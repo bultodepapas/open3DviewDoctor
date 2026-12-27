@@ -101,6 +101,29 @@ On isotropic grids the error scales with the voxel: about a third of a voxel on 
 
 **Not built yet:** self-intersection testing (reported as "not run"), and error-driven decimation.
 
+### Thick slices as built: filling in between them
+
+A routine 2D MRI has fine pixels and slices several millimetres apart. Meshing the label map as it is gives stacked slabs. Since 2026-12-27 the `prepare` stage fills in the label map between slices by shape-based interpolation before the surfaces are made, whenever the slices are more than 1.25 mm apart. The method, the data and every figure are in [experiments/thick-slice/README.md](../experiments/thick-slice/README.md).
+
+Measured on eight patients of the public SPIDER dataset, with slices 4.5 mm apart simulated from thin scans and perfect outlines (Ryzen 5 5500, VTK 9.7.3, `trasluz` 0.0.1):
+
+| Structure | Mean surface error, slices repeated | Mean surface error, filled in |
+| --- | --- | --- |
+| Vertebra | 0.37 mm | 0.23 mm |
+| Disc | 0.20 mm | 0.12 mm |
+| Spinal canal | 0.41 mm | 0.23 mm |
+
+What this does and does not change:
+
+- **It adds no measurement.** The surface between two slices is an estimate. The tier stays B, "measured, with gaps filled in", and the limit `thick_slices` is stated.
+- **The worst point does not improve** (vertebrae: 3.3 mm before, 3.6 mm after). What lies entirely between two slices stays unknown.
+- **Where a structure ends along the slice axis is known to one slice interval at best.** Filling in does not shrink that figure.
+- **Narrow structures lose volume in the filled map** (a 6 mm rod about 15 %). Volumes, gates 2 and 3 and the slice views therefore use the label map on the scan's own grid, never the filled one.
+- **Two checks instead of one.** Gate 5 compares the mesh with the filled map. A second hard check, `measured_slices_unchanged`, proves that on every slice of the scan the filled map equals the original labels.
+- **With a real segmentation model, its own error comes on top.** That was not measured here. Only lumbar spines were measured; vessels only as phantom rods.
+
+**Still to build:** a mark in the viewer for the slices that were measured, because a continuous surface no longer shows where they were; and registration between stacks, without which fusing several stacks makes the result worse (measured: the gain is gone at 1 mm of misalignment).
+
 ### Gate 2 as built, and what a mirrored scan showed
 
 Measured in the lab on 2026-12-26 with TotalSegmentator 2.18.0, task `total`, on nine public CTs that contain a whole heart, each run as stored and again mirrored on purpose. Eight of the nine come from the model's own training collection, so this is a favourable case for the model.
