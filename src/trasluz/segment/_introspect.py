@@ -38,6 +38,17 @@ def weight_sets(task):
         rel = info.get("rel_path")
         return (str(rel) + "/" if rel else "") + info["foldername"]
 
+    if "sub_modes" not in TASK_CONFIGS[task]:  # one network, no low-resolution twin
+        config = TASK_CONFIGS[task]
+        classes = sorted(m.class_map[task].values())
+        return {
+            "full": [{"folder": folder(config["task_id"]), "classes": classes}],
+            "fast": None,
+            "region": None,
+            "body": None,
+            "full_mm": config["resample"],
+            "fast_mm": None,
+        }
     modes = TASK_CONFIGS[task]["sub_modes"]
     is_mr = task.endswith("_mr")
     names = m.map_taskid_to_partname_mr if is_mr else m.map_taskid_to_partname_ct

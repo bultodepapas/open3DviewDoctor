@@ -102,3 +102,25 @@ def test_a_model_whose_table_was_corrected_keeps_its_own_codes():
     assert table.by_key("subclavian_artery_left").snomed_code == "85235006"
     other = build_table(classes, {"subclavian_artery_left": "36765005"}, "model", classes)
     assert other.by_key("subclavian_artery_left").snomed_code == "36765005"
+
+
+def test_every_level_is_named_as_an_estimate():
+    """The register of risks asks for it: a level is the model's count, not a fact of the scan."""
+    path = resources.files("trasluz.segment").joinpath("resources/structure_names.json")
+    names = json.loads(path.read_text("utf-8"))["names"]
+    levels = [k for k in names if k.startswith(("vertebrae_", "intervertebral_disc_"))]
+    assert len(levels) == 7 + 12 + 6 + 1 + 25
+    for key in levels:
+        n = names[key]
+        assert n["clinical_name"].endswith("(level estimated)"), key
+        assert n["name_en"].endswith("(estimated level)") and n["name_es"].endswith("(nivel estimado)"), key
+
+
+def test_structures_of_the_spine_model_have_a_name_and_a_code():
+    from trasluz.segment.spine import CLASSES as SPINE
+    from trasluz.segment.table import OWN_CODES
+
+    assert unnamed_classes(SPINE.values()) == []
+    discs = [k for k in SPINE.values() if k.startswith("intervertebral_disc_")]
+    assert {k for k in discs if k not in OWN_CODES} == {"intervertebral_disc_L5_L6"}
+    assert len(set(OWN_CODES.values())) == len(OWN_CODES)

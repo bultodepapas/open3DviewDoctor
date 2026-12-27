@@ -27,6 +27,11 @@ img = nib.load(args[args.index("-i") + 1])
 labels = np.zeros(img.shape, dtype=np.uint8)
 for label, (i, j, k) in plan["voxels"].items():
     labels[i, j, k] = int(label)
+boxes = plan.get("boxes", {})
+boxes = boxes.get(args[args.index("--task") + 1], boxes)
+for label, box in boxes.items():
+    if label.isdigit():
+        labels[tuple(slice(a, b) for a, b in zip(*box, strict=True))] = int(label)
 affine = img.affine.copy()
 if plan.get("shift_mm"):
     affine[0, 3] += plan["shift_mm"]

@@ -18,9 +18,10 @@ import shutil
 import subprocess
 import tempfile
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 import nibabel as nib
 import numpy as np
@@ -32,6 +33,7 @@ from trasluz.core.report import ToolRecord
 from trasluz.core.structures import StructureTable
 from trasluz.core.volume import Volume, load_nifti, save_nifti
 
+from . import spine as spine_model
 from .settings import SegmentationError, Settings, require_usage_stats_off
 from .table import (
     build_table,
@@ -42,6 +44,8 @@ from .table import (
 )
 
 OPEN_TASKS = ("total", "total_mr")
+#: Open as well, but no task to choose: the levels of the spine, added to ``total_mr``.
+HELPER_TASKS = ("vertebrae_mr",)
 LICENCE = "Apache-2.0 (code); weights of the open tasks need no licence key"
 
 #: GPU memory a job needs: a fixed part and a part per million voxels of the resampled image.
@@ -57,6 +61,9 @@ VRAM_REGION_MB = 3500
 #: TotalSegmentator splits by itself only above this many slices along the body axis;
 #: with fewer, the three overlapping parts are too short to be useful.
 MIN_SPLIT_SLICES = 200
+
+#: Labels of the spine model on its own 1 mm grid, next to ``labels.nii.gz``.
+SPINE_FILE = "spine-1mm.nii.gz"
 
 STEP_ORDER = ("default", "split", "roi_subset", "cpu", "fast")
 
@@ -102,6 +109,12 @@ class SegmentationResult:
     preview: bool
     not_found: list[str] = field(default_factory=list)
     """Classes the model was asked for and did not label. Not evidence of absence."""
+    more_tools: list[ToolRecord] = field(default_factory=list)
+    """Records of the other models that gave structures of this result, next to ``tool``."""
+
+    def models_by_structure(self) -> dict[str, dict[str, str]]:
+        """Which model gave which structure, in the form that the record of a run takes."""
+        return {s.key: {"model": s.model} for s in self.table.structures}
 
     def preview_gates(self) -> list[GateResult]:
         """One warning per structure when the low-resolution model produced the result."""
@@ -119,6 +132,7 @@ class SegmentationResult:
                 values={"model_resolution_mm": mm},
             )
             for s in self.table.structures
+            if not (self.more_tools and s.label > spine_model.OFFSET)  # made by the other model
         ]
 
 
@@ -167,7 +181,7 @@ def download_weights(settings: Settings, task: str, timeout_s: float = 6 * 3600)
 
 
 def _require_open(task: str) -> None:
-    if task not in OPEN_TASKS:
+    if task not in OPEN_TASKS + HELPER_TASKS:
         raise LicenceRequired(f"task {task!r} is not one of the open tasks {OPEN_TASKS}")
 
 
@@ -207,7 +221,7 @@ def plan_steps(
         if not subset:
             return tuple(p["folder"] for p in w["full"])
         parts = [p["folder"] for p in w["full"] if set(p["classes"]) & set(subset)]
-        return (*parts, w["region"])
+        return (*parts, *([w["region"]] if w["region"] else []))
 
     want = ("--roi_subset", *only) if only else ()
     full = weights_for(only)
@@ -233,7 +247,7 @@ def plan_steps(
 
     steps.append(Step("cpu", ("--device", "cpu", *want), full))
 
-    if _installed(info, [w["fast"]]):
+    if w["fast"] and _installed(info, [w["fast"]]):
         share = (w["full_mm"] / w["fast_mm"]) ** 3
         steps.append(Step("fast", ("--fast", *want), (w["fast"],), grid.vram_mb(share), preview=True))
     else:
@@ -359,11 +373,15 @@ def segment(
     allow_preview: bool = True,
     timeout_s: float = 2 * 3600,
     settings: Settings | None = None,
+    spine: Literal["auto", "off"] = "auto",
 ) -> SegmentationResult:
     """Segment a NIfTI volume and write ``labels.nii.gz``, ``structures.json``, ``provenance.json``.
 
     ``only`` asks for some classes from the start. ``fallback_subset`` names the classes to
     fall back to when memory runs out. ``first_step`` skips earlier steps of the plan.
+    With ``spine="auto"`` an MR in which ``total_mr`` found vertebrae goes through the spine model
+    as well, if that is installed (:mod:`trasluz.segment.spine`). Then ``spine-1mm.nii.gz`` holds
+    its labels on its own grid.
     Raises :class:`SegmentationError` when no step gives a usable label map.
     """
     settings = settings or Settings.from_env()
@@ -423,7 +441,118 @@ def segment(
 
     _fold_excluded(labels, info["classes"])
     label_map = reference.with_data(labels)
-    return _write(label_map, info, used, attempts, notes, volume_path, out_dir, only, fallback_subset)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / SPINE_FILE).unlink(missing_ok=True)  # of an earlier run
+    added = None
+    if task == "total_mr" and spine == "auto" and only is None and used.name != "roi_subset":
+        added = _add_spine(label_map, info["classes"], volume_path, out_dir, settings)
+        if added.used:
+            label_map = label_map.with_data(added.labels)
+    return _write(
+        label_map, info, used, attempts, notes, volume_path, out_dir, only, fallback_subset, added
+    )
+
+
+@dataclass
+class _Added:
+    """What the spine model added to the result, or why it added nothing."""
+
+    record: dict
+    labels: np.ndarray | None = None
+    classes: dict[int, str] = field(default_factory=dict)
+    models: dict[int, str] = field(default_factory=dict)
+    tool: ToolRecord | None = None
+
+    @property
+    def used(self) -> bool:
+        return self.labels is not None
+
+
+def _add_spine(
+    label_map: Volume, classes: dict[int, str], volume_path: Path, out_dir: Path, settings: Settings
+) -> _Added:
+    """The spine, level by level, from the first of the two models that gives one.
+
+    TotalSpineSeg first; ``vertebrae_mr`` of TotalSegmentator, which knows vertebrae and sacrum
+    only, when that is not installed or fails. Whatever goes wrong is written down, and with
+    neither of them ``total_mr`` stands as it is.
+    """
+    vertebrae = next((i for i, name in classes.items() if name == "vertebrae"), None)
+    if vertebrae is None or not np.any(label_map.data == vertebrae):
+        return _Added({"used": False, "reason": "the first model found no vertebrae"})
+    reasons = {}
+    for name, model in ((spine_model.NAME, _spine_by_levels), ("vertebrae_mr", _vertebrae_only)):
+        try:
+            added = model(label_map, classes, volume_path, out_dir, settings)
+        except (SegmentationError, OSError, ValueError) as error:
+            reasons[name] = str(error) if isinstance(error, SegmentationError) else type(error).__name__
+            continue
+        return replace(added, record={"used": True, "not_used": reasons, **added.record})
+    return _Added({"used": False, "reason": "; ".join(f"{k}: {v}" for k, v in reasons.items())})
+
+
+def _spine_by_levels(
+    label_map: Volume, classes: dict[int, str], volume_path: Path, out_dir: Path, settings: Settings
+) -> _Added:
+    where = spine_model.SpineSettings.from_env()
+    if where is None:
+        raise spine_model.SpineModelFailed("not installed")
+    found = spine_model.run(volume_path, label_map, settings, where)
+    labels, merged, how = spine_model.merge(
+        np.asarray(label_map.data), classes, found.labels, label_map.voxel_volume_mm3
+    )
+    save_nifti(found.fine, out_dir / SPINE_FILE)
+    fine_hash = write_sidecar(out_dir / SPINE_FILE)
+    files, weights_hash = spine_model.identity(where)
+    version = spine_model.version(where)
+    name = f"{spine_model.NAME} {version}"
+    tool = ToolRecord(
+        name=spine_model.NAME,
+        version=version,
+        role="segmentation (MR spine)",
+        licence=spine_model.LICENCE,
+        commercial_use=True,
+        checksum=weights_hash,
+        parameters={
+            "weights": spine_model.WEIGHTS_RELEASE,
+            "model_resolution_mm": spine_model.MODEL_MM,
+            "soften_mm": spine_model.SOFTEN_MM,
+        },
+    )
+    record = {
+        "model": name,
+        "weights_sha256": weights_hash,
+        "weights": files,
+        "model_resolution_mm": spine_model.MODEL_MM,
+        "labels_on_its_own_grid": SPINE_FILE,
+        "labels_on_its_own_grid_sha256": fine_hash,
+        "attempt": found.record,
+        **how,
+    }
+    models = {i: name for i in merged if i > spine_model.OFFSET}
+    return _Added(record, labels, merged, models, tool)
+
+
+def _vertebrae_only(
+    label_map: Volume, classes: dict[int, str], volume_path: Path, out_dir: Path, settings: Settings
+) -> _Added:
+    with tempfile.TemporaryDirectory(prefix="levels_", dir=settings.work_dir) as folder:
+        found = segment(
+            volume_path, folder, "vertebrae_mr", settings=settings, allow_preview=False, spine="off"
+        )
+    numbers = {name: i for i, name in spine_model.CLASSES.items()}
+    spine = np.zeros(label_map.shape, dtype=np.uint8)
+    for s in found.table.structures:
+        spine[found.label_map.data == s.label] = numbers[s.key]
+    labels, merged, how = spine_model.merge(
+        np.asarray(label_map.data), classes, spine, label_map.voxel_volume_mm3
+    )
+    name = found.table.structures[0].model
+    said = found.provenance
+    record = {"model": name, "attempt": said["attempts"][-1], **how}
+    record |= {k: said[k] for k in ("weights_sha256", "weights", "model_resolution_mm")}
+    models = {i: name for i in merged if i > spine_model.OFFSET}
+    return _Added(record, labels, merged, models, found.tool)
 
 
 def _fold_excluded(labels: np.ndarray, classes: dict[int, str]) -> None:
@@ -450,15 +579,19 @@ def _write(
     out_dir: Path,
     only: Sequence[str] | None,
     fallback_subset: Sequence[str] | None,
+    added: _Added | None = None,
 ) -> SegmentationResult:
     versions, task = info["versions"], info["task"]
+    classes = added.classes if added and added.used else info["classes"]
     present = [i for i in np.unique(label_map.data).tolist() if i != 0]
     model = f"TotalSegmentator {versions['TotalSegmentator']} {task}" + (" (fast)" if used.preview else "")
-    table = build_table(info["classes"], info["snomed"], model, present)
+    table = build_table(classes, info["snomed"], model, present, added.models if added else None)
 
     asked = set(only or info["classes"].values())
     if used.name == "roi_subset":
         asked = set(fallback_subset or ())
+    if added and added.used:  # labelled by the first model, and then replaced or left out
+        asked -= {*added.record["replaced"], *added.record["specks_left_out_mm3"]}
     not_found = sorted(asked - excluded_classes() - {s.key for s in table.structures})
     weights, weights_hash = _weights_identity(info, used.weights)
     resolution = info["weights"]["fast_mm" if used.preview else "full_mm"]
@@ -510,16 +643,27 @@ def _write(
         "not_labelled": not_found,
         "classes_never_kept": sorted(excluded_classes()),
         "classes_merged_into_their_organ": merged_classes(),
-        "classes_without_authored_name": unnamed_classes(info["classes"].values()),
+        "classes_without_authored_name": unnamed_classes(classes.values()),
         "names_status": names_review_status(),
         "tasks_that_need_a_licence_and_are_not_used": info["licensed_tasks"],
         "usage_statistics": "off",
         "tool": tool.model_dump(),
+        "spine_model": added.record if added else {"used": False, "reason": "not asked for"},
+        "model_by_structure": {s.key: s.model for s in table.structures},
     }
     provenance_path.write_text(json.dumps(provenance, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     write_sidecar(provenance_path)
     return SegmentationResult(
-        label_map, table, tool, provenance, label_path, table_path, provenance_path, used.preview, not_found
+        label_map,
+        table,
+        tool,
+        provenance,
+        label_path,
+        table_path,
+        provenance_path,
+        used.preview,
+        not_found,
+        [added.tool] if added and added.tool else [],
     )
 
 

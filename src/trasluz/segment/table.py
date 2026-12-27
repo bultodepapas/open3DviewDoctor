@@ -22,6 +22,36 @@ CODE_CORRECTIONS: dict[tuple[str, str], str] = {
     ("hip_right", "29836001"): "28254004",
 }
 
+#: Codes for structures of other models, which ship none. Looked up in the same way on the same
+#: day; each disc's entry names both its vertebrae ("Intervertebral disc, L4-L5"). A disc next to
+#: a sixth lumbar vertebra has no code here, and is shown without one.
+OWN_CODES: dict[str, str] = {
+    "spinal_canal": "61853006",
+    "intervertebral_disc_C2_C3": "1078209008",
+    "intervertebral_disc_C3_C4": "58820006",
+    "intervertebral_disc_C4_C5": "49400002",
+    "intervertebral_disc_C5_C6": "73959003",
+    "intervertebral_disc_C6_C7": "75095006",
+    "intervertebral_disc_C7_T1": "37414007",
+    "intervertebral_disc_T1_T2": "40908007",
+    "intervertebral_disc_T2_T3": "6004007",
+    "intervertebral_disc_T3_T4": "2620004",
+    "intervertebral_disc_T4_T5": "82965004",
+    "intervertebral_disc_T5_T6": "72692000",
+    "intervertebral_disc_T6_T7": "74401007",
+    "intervertebral_disc_T7_T8": "28693002",
+    "intervertebral_disc_T8_T9": "9188009",
+    "intervertebral_disc_T9_T10": "113209001",
+    "intervertebral_disc_T10_T11": "34959001",
+    "intervertebral_disc_T11_T12": "1537001",
+    "intervertebral_disc_T12_L1": "76206002",
+    "intervertebral_disc_L1_L2": "80064006",
+    "intervertebral_disc_L2_L3": "67459009",
+    "intervertebral_disc_L3_L4": "62551000",
+    "intervertebral_disc_L4_L5": "84020006",
+    "intervertebral_disc_L5_S1": "715056000",
+}
+
 
 @cache
 def _resource() -> dict:
@@ -60,12 +90,17 @@ def unnamed_classes(keys: Iterable[str]) -> list[str]:
 
 
 def build_table(
-    classes: Mapping[int, str], snomed: Mapping[str, str], model: str, labels: Iterable[int]
+    classes: Mapping[int, str],
+    snomed: Mapping[str, str],
+    model: str,
+    labels: Iterable[int],
+    models: Mapping[int, str] | None = None,
 ) -> StructureTable:
     """Rows for ``labels``, the integers present in one label map.
 
     ``classes`` and ``snomed`` come from the installed model, never from this package.
-    A class without an authored name keeps its key as its name.
+    A class without an authored name keeps its key as its name. ``models`` names the model of
+    a label where it is another than ``model``.
     """
     names = _resource()["names"]
     rows = []
@@ -76,7 +111,7 @@ def build_table(
         fallback = key.replace("_", " ")
         n = names.get(key, {})
         group = n.get("group")
-        code = snomed.get(key)
+        code = snomed.get(key) or OWN_CODES.get(key)
         code = CODE_CORRECTIONS.get((key, code), code)
         rows.append(
             Structure(
@@ -89,7 +124,7 @@ def build_table(
                 side=side_of(key),
                 group=group,
                 colour=colour_for(key, group),
-                model=model,
+                model=(models or {}).get(label, model),
             )
         )
     return StructureTable(structures=rows)
