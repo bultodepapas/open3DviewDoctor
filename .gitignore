@@ -16,6 +16,43 @@ DICOMDIR
 *.vdb
 *.seg.nrrd
 
+# Other image, volume and array containers
+*.IMA
+*.ima
+*.img
+*.hdr
+*.nii.zst
+*.mgz
+*.mgh
+*.vti
+*.vtk
+*.vtp
+*.npy
+*.npz
+*.zip
+*.iso
+*.tar
+*.tar.gz
+*.tgz
+
+# Run folders and what a run writes. A run belongs under data/ or outside the repository.
+/out/
+/work/
+/runs/
+/exchange/
+fidelity-report.json
+run.json
+explanation-*.json
+explanation-error.txt
+*audit.jsonl
+triage.json
+meshes.json
+gates.json
+**/ingest/study.json
+**/segment/provenance.json
+**/segment/structures.json
+*.sha256
+
 # Model weights
 weights/
 *.pth
@@ -30,8 +67,17 @@ weights/
 *.stl
 *.3mf
 *.ply
+*.blend
 *.blend1
+*.obj
+*.usd
+*.usda
+*.usdc
+*.exr
+*.mp4
+*.mov
 renders/
+screenshots/
 
 # Secrets
 .env

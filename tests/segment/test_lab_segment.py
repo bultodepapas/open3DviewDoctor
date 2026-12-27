@@ -3,7 +3,6 @@
 These tests print technical values only: structure names, volumes, check results, times.
 """
 
-import json
 import os
 from pathlib import Path
 
@@ -15,7 +14,7 @@ from trasluz.core.volume import load_nifti, save_nifti
 from trasluz.segment import Settings, segment
 from trasluz.segment.totalseg import introspect
 from trasluz.verify.anatomy import check_anatomy
-from trasluz.verify.orientation import check_orientation, mirrored_scan_was_checked
+from trasluz.verify.orientation import check_orientation
 
 pytestmark = pytest.mark.lab
 
@@ -28,24 +27,6 @@ def test_environment():
     assert not info["versions"]["torch"].startswith("2.9.")  # known memory regression
     assert info["gpu"] is not None
     assert not info["licence_required"]
-
-
-@pytest.mark.parametrize("series", ["s301_SAG_T2", "s501_SAG_T1"])
-def test_own_lumbar_mr(series):
-    folder = Path(os.environ["TRASLUZ_LAB_OWN"]) / "lumier-2025-07-24-mr-lumbar/nifti"
-    source = folder / f"{series}.nii.gz"
-    if not source.exists():
-        pytest.skip("the study is not on this machine")
-    result = segment(source, OUT / f"own-lumbar-{series}", "total_mr")
-    assert result.label_map.same_grid(load_nifti(source))
-    assert result.table.structures
-    gates = check_orientation(result.label_map, result.table)
-    gates += check_anatomy(result.label_map, result.table, modality="MR")
-    path = result.provenance_path.with_name("gates.json")
-    path.write_text(json.dumps([g.model_dump(mode="json") for g in gates], indent=1))
-    assert not any(g.stops_pipeline for g in gates)
-    # A lumbar MRI holds no heart: nothing here can rule out a mirrored source, and it must say so.
-    assert not mirrored_scan_was_checked(gates)
 
 
 PUBLIC_CT = "idc-cmb-lca/MSB-02936/nifti/CT_CHEST_ABDOMEN_PELVIS_WITH_8.nii.gz"

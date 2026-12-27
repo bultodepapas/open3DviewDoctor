@@ -8,7 +8,7 @@ Early code. The design is in `docs/`; the command-line pipeline is being written
 
 ## Rules that do not bend
 
-1. **No patient data in git.** `data/` and all medical image, mesh and weight formats are ignored. Never weaken `.gitignore`, never paste header values, report text or identifiers from a real study into a document, commit message or prompt.
+1. **No patient data in git.** `data/` and all medical image, mesh and weight formats are ignored. Never weaken `.gitignore`, never paste header values, report text or identifiers from a real study into a document, commit message or prompt. This repository is public. Nothing in it may describe a private study, the owner's included: not that it exists, not its body region, date, provider or folder name, not its matrix, spacing, slice or series counts, and not results measured on it. Tests and notes about a private study live under `data/` or in the lab only; documents and tests here use public datasets, phantoms or invented values.
 2. **Only the owner's own studies go on the lab server** (decision 17). Anyone else's stay off it until de-identification exists and is tested. They never leave the lab container or this machine.
 3. **Language models never produce geometry, measurements, left/right, or findings.** Not in the product, and not as a shortcut during development. See decision 1.
 4. **Nothing the product shows may name or hint at disease.** The excluded features are listed in [docs/risks-and-compliance.md](docs/risks-and-compliance.md).
@@ -32,7 +32,7 @@ Early code. The design is in `docs/`; the command-line pipeline is being written
 - Expected values in tests come from a phantom's definition or from a labelled measurement. Never from a guess.
 - Segmentation models run as a subprocess in their own environment, never imported into the pipeline's process.
 - New dependencies must allow commercial use (decision 18) and go in `pyproject.toml`.
-- Commit only when the owner asks.
+- The owner has given standing permission to commit and push to `main` (2026-12-27; a solo repository). Commit finished, tested pieces with a plain message. Before each commit, look at what is staged: no data, no run output, nothing about the lab's network.
 
 ## The lab server
 

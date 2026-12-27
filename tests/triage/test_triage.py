@@ -111,14 +111,15 @@ def test_images_without_any_scale_choose_nothing():
 
 
 def _spine():
-    sagittal = {"plane": "sagittal", "shape": (784, 784, 17), "voxel": (0.35, 0.35, 4.4)}
+    # An invented routine spine protocol: no number here comes from a real study.
+    sagittal = {"plane": "sagittal", "shape": (512, 512, 15), "voxel": (0.6, 0.6, 4.4)}
     common = {"modality": "MR", "spine": True}
     axial = [
-        stack(shape=(560, 560, n), voxel=(0.3, 0.3, 4.4), centre=(0, 0, 70 - 35 * g))
-        for g, n in enumerate((5, 5, 5, 6, 6))
+        stack(shape=(384, 384, n), voxel=(0.5, 0.5, 4.4), centre=(0, 0, 70 - 35 * g))
+        for g, n in enumerate((4, 4, 4, 4, 4))
     ]
     return study(
-        ({**common, "sequence": "T2"}, [stack("coronal", (672, 672, 19), (0.45, 0.45, 4.4))]),
+        ({**common, "sequence": "T2"}, [stack("coronal", (448, 448, 18), (0.7, 0.7, 4.4))]),
         ({**common, "sequence": "STIR"}, [stack(**sagittal)]),
         ({**common, "sequence": "T2"}, [stack(**sagittal)]),
         ({**common, "sequence": "T1"}, [stack(**sagittal)]),

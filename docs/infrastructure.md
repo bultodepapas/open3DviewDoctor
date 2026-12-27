@@ -111,8 +111,8 @@ First measurements, 2026-12-26. Hardware: the lab container (10 vCPU of a Ryzen 
 | What | Data | Time | Peak GPU memory | Peak RAM | GPU temperature |
 | --- | --- | --- | --- | --- | --- |
 | TotalSegmentator `total`, full resolution (1.5 mm model) | Public CT, chest-abdomen-pelvis, 512 × 512 × 624 at 0.82 × 0.82 × 1.0 mm (CMB-LCA, CC BY 4.0, see [research/07-public-data.md](research/07-public-data.md)) | 100 s | 6.8 GiB | 9.6 GiB | 38 → 55 °C |
-| TotalSegmentator `total_mr` | The owner's lumbar MRI, sagittal T2, 784 × 784 × 17 at 0.38 × 0.38 × 4.4 mm | 21 s | 2.4 GiB | 3.6 GiB | 37 → 43 °C |
-| Whole pipeline, DICOM to GLB and fidelity report | The same MRI study (13 files, 6 image series) | 65 s, of which segmentation 20 s and gate 5 on 21 structures 30 s | — | — | — |
+| TotalSegmentator `total_mr` | One thick-slice series of a private MRI study. Its details are kept out of this repository; the row will be replaced by a run on a public series | 21 s | 2.4 GiB | 3.6 GiB | 37 → 43 °C |
+| Whole pipeline, DICOM to GLB and fidelity report | The same private MRI study, given as the complete study folder | 65 s, of which segmentation 20 s and gate 5 30 s | — | — | — |
 | Whole pipeline, DICOM to GLB and fidelity report | The same public CT, given as the complete study folder (7 series) | 7 min 24 s: ingest 41 s, segmentation 110 s, gates 2–3 9 s, meshing 64 s, gate 5 on 108 structures 212 s, export 7 s | as above | not measured | — |
 | Blender Cycles with OptiX, 1920 × 1080, 256 samples | A test scene | 11 s | — | — | — |
 

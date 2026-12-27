@@ -25,6 +25,10 @@ Status: **accepted** (in force), **proposed** (recommended, awaiting the owner),
 | 17 | The host's memory does not gate the work; the owner's studies may be used in the lab | Accepted (owner) |
 | 18 | Apache-2.0 core, GPL studio; every default must be usable commercially | Accepted |
 | 19 | The project will be renamed | Accepted; name pending |
+| 20 | Code starts now; the package is provisionally `trasluz` | Accepted |
+| 21 | A structure cut off by the scan is shown as partial, not hidden | Accepted |
+| 22 | The first viewer has no build step | Accepted |
+| 23 | Voxels of an excluded class stay part of the organ they lie in | Accepted |
 
 ---
 
@@ -206,7 +210,9 @@ This is the owner's choice. Nothing in the architecture depends on it.
 
 **Decided on 2026-12-26**, after the first complete run on a real study. Changes one rule in [accuracy-and-verification.md](accuracy-and-verification.md): "a structure cut off by the scan is not reliable and not shown".
 
-**What happened.** A routine lumbar spine MRI (sagittal T2, 17 slices) went through the pipeline. The rule hid 12 of the 21 structures found, among them the vertebrae, the sacrum and the spinal cord. Every regional scan ends somewhere, and the spine, the cord, the aorta and the long muscles always continue past the end. The rule hid exactly what such a study is about.
+**What happened.** A routine regional MRI went through the pipeline. The rule hid more than half of the structures found, among them the ones the scan was centred on. Every regional scan ends somewhere, and long structures such as the spine, the aorta and the long muscles always continue past the end. The rule hid exactly what such a study is about.
+
+*Note of 2026-12-26: this paragraph first described the study in detail. The detail was removed, because facts about a private study do not belong in this repository ([CLAUDE.md](../CLAUDE.md), rule 1). The decision is unchanged.*
 
 **Decision.** A structure that touches the scan's edge is shown, ends in a flat cut where the images end, and has the state "check with care" with the reason "continues beyond the scan". Its volume is reported as "volume within the scan", never as the volume of the organ. It is hidden only when a hard gate fails.
 
@@ -223,3 +229,15 @@ This is the owner's choice. Nothing in the architecture depends on it.
 **Why.** Neither the development machine nor the lab has Node.js, and the product must open with no network. A viewer that is a folder of files is also the easiest thing to self-host and to audit. The linked-view idea, the two modes and the design tokens can all be tested this way.
 
 **When it is revisited.** When the viewer needs a component framework to stay maintainable, or when the bundle size on phones requires tree-shaking. The bridge between the 3D scene and the slices stays behind a small interface, so the move does not touch the pipeline.
+
+## 23. Voxels of an excluded class stay part of the organ they lie in
+
+**Decided on 2026-12-26.** Refines how rule 4 of [CLAUDE.md](../CLAUDE.md) is applied in the segmentation stage.
+
+**What happened.** Some segmentation models have classes that name a disease or an abnormality inside an organ. The first implementation deleted those classes from the label map. Deleting the voxels left a hole in the organ's surface, and a hole of that shape hints at exactly what the product must not show.
+
+**Decision.** A class on the excluded list that lies inside a named organ is folded into that organ before anything else reads the label map. The mapping is a fixed table in `src/trasluz/segment/resources/structure_names.json` (`merge_into`). The class never appears in the structure table, the report, the model or any text. An excluded class with no parent organ in the table is removed, as before.
+
+**Why this is still honest.** The model draws the organ's outline as the images show it. It makes no statement about what the tissue inside is, which is the position the product takes everywhere else.
+
+**Consequences.** The segmentation record lists which classes were folded, by the model's class name, in `classes_merged_into_their_organ`. That record is technical provenance and is not shown to a user. An organ's reported volume includes the folded voxels; volumes are not compared with reference ranges in anything a user sees.

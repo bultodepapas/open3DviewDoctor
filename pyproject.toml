@@ -24,7 +24,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.3", "ruff>=0.8"]
+dev = ["pytest>=8.3", "ruff>=0.8", "jsonschema>=4.20", "mcp>=2.4,<3"]
+# The MCP server of the tool layer (src/trasluz/tools/). Not needed by the pipeline.
+mcp = ["mcp>=2.4,<3"]
 
 [project.scripts]
 trasluz = "trasluz.cli:main"

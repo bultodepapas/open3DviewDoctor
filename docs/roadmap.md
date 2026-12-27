@@ -18,7 +18,7 @@ No dates are given. Each phase ends when its exit criteria are met, and the firs
 | 7 | Other inputs | X-ray, image stacks and degraded inputs, each in its proper tier |
 | 8 | Packaging and first users | Someone else can install it; real users test the patient view |
 
-CT comes first because it is the best-documented route to an accurate model and the simplest to verify. The lumbar spine comes first among MRI targets because the owner's own reference study is one, and a public dataset with ground truth (SPIDER) exists for it.
+CT comes first because it is the best-documented route to an accurate model and the simplest to verify. The lumbar spine comes first among MRI targets because it is one of the most common MRI exams and a public dataset with ground truth (SPIDER) exists for it.
 
 ## Phase 0 — Research and direction (done)
 
@@ -26,7 +26,7 @@ Delivered in this repository: the [concept](concept.md), the [architecture](arch
 
 ## Phase 1 — Lab and feasibility
 
-Everything here uses public data only.
+Measurements quoted from this phase use public data. Private studies may be run in the lab ([decision 17](decisions.md)); nothing about them is written into this repository.
 
 | # | Work | Answers |
 | --- | --- | --- |
@@ -122,7 +122,7 @@ A command-line pipeline for thin-slice CT, with no viewer, no Blender and no lan
 
 - Accuracy on SPIDER measured per structure, and the gap to thin-slice CT stated in the documentation.
 - The fused model is measurably closer to ground truth than any single series, or fusion is dropped.
-- The owner's reference study runs end to end on the lab host.
+- A complete routine study from a public dataset runs end to end on the lab host.
 
 Later MRI targets, in the order the evidence supports: brain (FastSurfer, SynthSeg), knee, abdomen.
 
@@ -162,4 +162,4 @@ The owner's decisions of 2026-12-26 (decisions 17 to 19) cleared the first three
 1. **Choose the name** from the shortlist in [research/06-naming.md](research/06-naming.md). This is the owner's choice.
 2. Finish the container's acceptance tests and record the measured figures.
 3. Fetch the golden set and start work items 1.3 to 1.9.
-4. Run the owner's own lumbar spine MRI through the MRI models as an early look at Phase 5. It stays inside the lab.
+4. Run a thick-slice spine MRI through the MRI models as an early look at Phase 5.

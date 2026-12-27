@@ -101,6 +101,17 @@ On isotropic grids the error scales with the voxel: about a third of a voxel on 
 
 **Not built yet:** self-intersection testing (reported as "not run"), and error-driven decimation.
 
+### Gate 2 as built, and what a mirrored scan showed
+
+Measured in the lab on 2026-12-26 with TotalSegmentator 2.18.0, task `total`, on nine public CTs that contain a whole heart, each run as stored and again mirrored on purpose. Eight of the nine come from the model's own training collection, so this is a favourable case for the model.
+
+- On the mirrored scans the model exchanged every left and right label. The check "left labels lie on the patient's left" passed on nine of nine mirrored scans, and "liver on the right, spleen on the left" passed on eight of nine. These two checks therefore do not detect a mirrored source. They detect a model that put a label on the wrong side of a correctly stored scan.
+- What stays mirrored is shape. The check that the tip of the heart points to the patient's left stopped nine of nine mirrored scans and none of the nine stored ones.
+
+**Consequence.** A scan without a whole heart has no reliable check against a mirrored source. For such a scan the report says where left and right come from: the scanner's own record for DICOM (`sides_from_scanner_record`), or unconfirmed for formats that carry no such record (`sides_unconfirmed`, with a warning on every structure). The sign of the affine determinant and the DICOM orientation vectors are still checked at ingest for every study.
+
+**Not measured:** MRI, scans from other sources than these nine, and people whose organs are mirrored.
+
 ### Two traps the research exposed
 
 **Agreement between models is not proof.** Four models trained on the TotalSegmentator dataset share the same rib and vertebra errors. A second opinion only counts if its training data is independent. The plan therefore uses MOOSE (trained on a separate cohort) as the first comparison for CT, and treats agreement between related models as no information.
