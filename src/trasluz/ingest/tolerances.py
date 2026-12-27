@@ -49,3 +49,8 @@ GAP_FRACTION = 0.05
 
 #: Largest distance between corner voxels as placed by our reader and by the second one.
 READER_CORNER_MM = 0.2
+
+
+def limits() -> dict[str, float]:
+    """Every value above by its name, for the record of a run."""
+    return {name.lower(): value for name, value in globals().items() if name.isupper()}

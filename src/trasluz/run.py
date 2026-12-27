@@ -14,15 +14,18 @@ import shutil
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
 
 from . import __version__
-from .core.gates import GateResult, Outcome
+from .core import origin
+from .core.gates import GATE_NAMES, GateResult, Outcome
 from .core.hashing import HashMismatch, sha256_file, sidecar_path, write_sidecar
+from .core.making import MAKING_KEY, RUN_NAME, GateMade, Images, Making, Setting, StageMade
 from .core.report import (
     Acquisition,
     FidelityReport,
@@ -34,11 +37,23 @@ from .core.structures import State, Structure, StructureTable, Tier, lowest_tier
 from .core.volume import load_nifti, save_nifti
 from .explain import FactsError, explain, table_problem
 from .export import GlbStructure, MeshError, write_glb, write_levels
-from .ingest import ingest_study
+from .ingest import SeriesRecord, StackRecord, ingest_study, tolerances
 from .ingest.errors import IngestError
 from .mesh import DisplayParameters, build_levels, build_meshes, save_mesh_set
-from .prepare import Interpolated, check_measured_slices, interpolate_files, needs_filling
+from .mesh.threads import worker_count
+from .prepare import (
+    MIN_RATIO,
+    Interpolated,
+    InterpolationRecord,
+    check_measured_slices,
+    choice_settings,
+    interpolate_files,
+    needs_filling,
+)
 from .triage import TriageRecord, rejection, triage
+from .triage import limits as triage_limits
+from .verify import anatomy as anatomy_gate
+from .verify import orientation as orientation_gate
 from .verify.anatomy import (
     check_anatomy,
     cut_off_structures,
@@ -46,7 +61,7 @@ from .verify.anatomy import (
     study_warnings_by_structure,
 )
 from .verify.orientation import check_orientation, heart_confirms_sides
-from .verify.roundtrip import check_roundtrips
+from .verify.roundtrip import RoundTripLimits, check_roundtrips
 
 Status = Literal["complete", "stopped", "refused", "error"]
 
@@ -59,7 +74,6 @@ TIER_A_MAX_VOXEL_MM = 1.25
 FILL_TO_MM = 1.0
 
 REPORT_NAME = "fidelity-report.json"
-RUN_NAME = "run.json"
 GLB_NAME = "model.glb"
 #: Every file by which a reader finds the result of a run, by its place in the run folder.
 RESULTS = (
@@ -86,6 +100,8 @@ class RunResult:
     stack_id: str | None = None
     states: dict[str, int] = field(default_factory=dict)
     seconds: dict[str, float] = field(default_factory=dict)
+    making: Making | None = None
+    """How the run was made (docs/runs.md)."""
 
     @property
     def exit_code(self) -> int:
@@ -110,9 +126,10 @@ def run_study(
     gate that fails stops the run: nothing is corrected automatically.
 
     However the run ends, ``run.json`` in the output folder says how: complete, stopped
-    or refused, with the reason and the stack that was chosen.
+    or refused, with the reason, the stack that was chosen and how the run was made.
     """
     out = Path(out_dir)
+    notes = _Notes()
     out.mkdir(parents=True, exist_ok=True)
     with _only_run_in(out):
         # What an earlier run left here must not be taken for the result of this one.
@@ -126,6 +143,7 @@ def run_study(
             result = _run_study(
                 source,
                 out,
+                notes,
                 task=task,
                 labels_path=labels_path,
                 table_path=table_path,
@@ -135,8 +153,9 @@ def run_study(
             )
         except BaseException as error:
             # The reason is the kind of error only: its text may quote a path or a header value.
-            _write_status(RunResult("error", type(error).__name__, out))
+            _write_status(RunResult("error", type(error).__name__, out, making=notes.making()))
             raise
+        result.making = notes.making()
         _write_status(result)
     return result
 
@@ -172,15 +191,16 @@ def _longer_fill_not_accepted(record, meshes, roundtrip) -> set[int]:
     }
 
 
-def _checked_levels(levels, meshes, label_map, model_mm, roundtrip):
-    """Gate 5 on every level. Returns the levels that may be served and their measured errors.
+def _checked_levels(levels, meshes, label_map, model_mm, roundtrip, limits):
+    """Gate 5 on every level. Returns the levels that may be served, their measured errors,
+    and per structure the levels at which it kept finer triangles.
 
     The finest level is the full display meshes, which ``roundtrip`` already measured, so
     it is not measured twice. A coarser level must not show a structure that fails gate 5
     when its full mesh passed: such a structure keeps the triangles of the next finer
     level, which did pass, and the error measured there.
     """
-    served, errors = [], {}
+    served, errors, kept = [], {}, {}
     for level in levels:
         if not served and all(
             m.mesh is meshes.meshes[k].display for k, m in level.meshes.items()
@@ -190,6 +210,7 @@ def _checked_levels(levels, meshes, label_map, model_mm, roundtrip):
             checks = check_roundtrips(
                 {k: (m.mesh, meshes.meshes[k].structure.label) for k, m in level.meshes.items()},
                 label_map,
+                limits=limits,
                 model_resolution_mm=model_mm,
             )
         measured = {
@@ -207,9 +228,11 @@ def _checked_levels(levels, meshes, label_map, model_mm, roundtrip):
             finer = served[-1]
             level = replace(level, meshes={**level.meshes, **{k: finer.meshes[k] for k in failed}})
             measured.update({k: errors[finer.name][k] for k in failed})
+            for k in failed:
+                kept.setdefault(k, []).append(level.name)
         served.append(level)
         errors[level.name] = measured
-    return served, errors
+    return served, errors, kept
 
 
 def _write_status(result: RunResult) -> None:
@@ -226,6 +249,7 @@ def _write_status(result: RunResult) -> None:
         "model": name(result.glb_path),
         "states": result.states,
         "seconds": result.seconds,
+        MAKING_KEY: result.making and result.making.model_dump(mode="json"),
     }
     path = result.out_dir / RUN_NAME
     path.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -235,6 +259,7 @@ def _write_status(result: RunResult) -> None:
 def _run_study(
     source: str | Path,
     out: Path,
+    notes: _Notes,
     *,
     task: str | None,
     labels_path: str | Path | None,
@@ -243,9 +268,11 @@ def _run_study(
     second_reader: bool,
     allow_preview: bool,
 ) -> RunResult:
-    clock = _Clock()
+    clock = notes.clock
 
     # 1 and 2: read the study, check its geometry, choose what to build from.
+    notes.stage("ingest", second_reader=second_reader)
+    notes.limits[1] = tolerances.limits()
     try:
         study = ingest_study(source, out / "ingest", second_reader=second_reader)
     except IngestError as error:
@@ -254,11 +281,16 @@ def _run_study(
     choice = triage(study)
     clock.lap("ingest")
     chosen = stack_id or choice.primary
+    notes.gates = list(study.study_gates)
+    notes.stage("triage", stack=None, reason=choice.reason, **triage_limits())
     if chosen is None or not choice.candidates:
         return RunResult("refused", choice.reason, out, seconds=clock.laps)
     if chosen not in {c.stack_id for c in choice.candidates}:
         return RunResult("refused", "this study has no stack with that name", out, seconds=clock.laps)
     series, stack = study.stack(chosen)
+    notes.images = images_of(series, stack)
+    notes.gates += stack.gates
+    notes.stage("triage", **_choice(choice, chosen), **triage_limits())
     if series.localizer or series.reformat:
         # They have no depth of their own, so naming one by hand changes nothing.
         reason = rejection(series, stack) or choice.reason
@@ -295,8 +327,13 @@ def _run_study(
             save_nifti(label_map, kept / "labels.nii.gz")
         if Path(table_path).resolve() != (kept / "structures.json").resolve():
             shutil.copyfile(table_path, kept / "structures.json")
-        for name in ("labels.nii.gz", "structures.json"):
-            write_sidecar(kept / name)
+        notes.stage(
+            "segment",
+            labels_from="a label map supplied by the caller",
+            labels_sha256=write_sidecar(kept / "labels.nii.gz"),
+            table_sha256=write_sidecar(kept / "structures.json"),
+            made_by=sorted({s.model for s in table.structures if not set(s.model) & set("/\\")}),
+        )
         labels_path = kept / "labels.nii.gz"
         tools.append(
             ToolRecord(name="label map supplied by the caller", version="-", role="segmentation")
@@ -313,8 +350,24 @@ def _run_study(
                 stack_id=chosen,
                 seconds=clock.laps,
             )
+        notes.stage("segment", labels_from="model", task=name, allow_preview=allow_preview)
         done = segment(volume_path, out / "segment", name, allow_preview=allow_preview)
         label_map, table = done.label_map, done.table
+        said = done.provenance
+        notes.stage(
+            "segment",
+            labels_from="model",
+            allow_preview=allow_preview,
+            model=done.tool.name,
+            version=done.tool.version,
+            weights_sha256=done.tool.checksum,
+            device=said.get("device"),
+            cuda=(said.get("versions") or {}).get("cuda"),
+            steps_tried=[a["step"] for a in said.get("attempts", [])],
+            **({"task": name} | done.tool.parameters),
+        )
+        if said.get("device") == "gpu":
+            notes.gpu = said.get("gpu")
         if problem := table_problem(table):  # a class without a reviewed name keeps its own
             return RunResult("refused", problem, out, stack_id=chosen, seconds=clock.laps)
         labels_path = done.label_map_path
@@ -331,6 +384,9 @@ def _run_study(
     present = [s for s in table.structures if np.any(label_map.data == s.label)]
     unverified, sides_limit = _laterality_unverified(orientation, present, stack.straight_from_scanner)
     clock.lap("gates_2_3")
+    notes.stage("gates_2_3")
+    notes.limits |= {2: orientation_gate.limits(), 3: anatomy_gate.limits()}
+    notes.gates += [*orientation, *anatomy, *unverified, *preview]
     stopped = [g for g in [*study.study_gates, *stack.gates, *orientation] if g.stops_pipeline]
 
     # 4b: fill in between thick slices, for the surfaces only. The gates above, the volumes and
@@ -339,7 +395,8 @@ def _run_study(
     # gate has already stopped the study.
     # A structure whose own slices chose a longer fill between them keeps it only if its surface
     # passes gate 5. If it does not, 4b and 5 are done once more with the usual fill for it.
-    shape_map, shape_path = label_map, labels_path
+    shape_map = label_map
+    round_trip_limits = RoundTripLimits()
     filled: list[GateResult] = []
     meshes = None
     roundtrip: dict[str, object] = {}
@@ -355,15 +412,17 @@ def _run_study(
                 target_spacing_mm=FILL_TO_MM,
                 usual_reach_for=sorted(not_accepted),
             )
-            shape_path = out / "prepare" / "labels.nii.gz"
-            shape_map = load_nifti(shape_path)
+            shape_map = load_nifti(out / "prepare" / "labels.nii.gz")
             filled = [check_measured_slices(label_map, Interpolated(shape_map, record))]
             best = lowest_tier(best, Tier.B)
             clock.lap("prepare")
+            notes.stage("prepare", _reaches(record, table), **_filling(record))
             if any(g.stops_pipeline for g in filled):
                 break
         if stopped:
             break
+        if record is None:
+            notes.stage("prepare", **_filling(None))
         meshes = build_meshes(
             label_map,
             table,
@@ -372,12 +431,24 @@ def _run_study(
         )
         save_mesh_set(meshes, out / "mesh", labels_path)
         clock.lap("mesh")
+        notes.stage(
+            "mesh",
+            {k: {"filled_between_slices": m.filled} for k, m in meshes.meshes.items()}
+            if record is not None
+            else None,
+            method="vtkSurfaceNets3D, bounded smoothing",
+            **asdict(meshes.display_parameters),
+            bound_mm=meshes.display_bound_mm,
+        )
         roundtrip = check_roundtrips(
             {key: (m.display, m.structure.label) for key, m in meshes.meshes.items()},
             label_map,
+            limits=round_trip_limits,
             model_resolution_mm=model_mm,
         )
         clock.lap("gate_5")
+        notes.stage("gate_5", model_resolution_mm=model_mm)
+        notes.limits[5] = asdict(round_trip_limits)
         again = _longer_fill_not_accepted(record, meshes, roundtrip) - not_accepted
         if not again:
             break
@@ -414,6 +485,7 @@ def _run_study(
         *preview,
         *[g for r in roundtrip.values() for g in r.gates],
     ]
+    notes.gates = everything
     cut_off = cut_off_structures(anatomy)
     # Without a confirmed scale a volume would be a number nobody can stand behind.
     voxel = label_map.voxel_volume_mm3 if candidate.to_scale else None
@@ -517,8 +589,8 @@ def _run_study(
             "best_possible_tier": best.value,
         }
         shutil.rmtree(out / "levels", ignore_errors=True)  # an earlier run may have left some
-        levels, errors = _checked_levels(
-            build_levels(meshes), meshes, label_map, model_mm, roundtrip
+        levels, errors, finer = _checked_levels(
+            build_levels(meshes), meshes, label_map, model_mm, roundtrip, round_trip_limits
         )
         write_levels(
             levels,
@@ -530,6 +602,12 @@ def _run_study(
             asset_extras=extras,
         )
         clock.lap("levels")
+        notes.stage(
+            "levels",
+            {k: {"finer_triangles_kept_at": names} for k, names in finer.items()},
+            names=[level.name for level in levels],
+            bounds_mm=[level.bound_mm for level in levels],
+        )
         glb_path = out / GLB_NAME
         write_glb(
             items,
@@ -538,6 +616,7 @@ def _run_study(
         )
         write_sidecar(glb_path)
     clock.lap("export")
+    notes.stage("export")
 
     # 9: text from the report, by templates. A model is never needed, and a failure
     # here never invalidates the model or the report.
@@ -547,6 +626,7 @@ def _run_study(
     except FactsError as error:
         (out / "explanation-error.txt").write_text(f"{error}\n", encoding="utf-8")
     clock.lap("explain")
+    notes.stage("explain", written_by="templates")
 
     states = {state.value: sum(s.state is state for s in structures) for state in State}
     if stopped:
@@ -637,6 +717,112 @@ def _vtk_version() -> str:
     return vtkVersion.GetVTKVersion()
 
 
+class _Notes:
+    """Collects how the run is made, so that the record exists however the run ends."""
+
+    def __init__(self) -> None:
+        self.clock = _Clock()
+        self.images: Images | None = None
+        self.gates: list[GateResult] = []
+        self.limits: dict[int, dict[str, Setting]] = {}
+        self.gpu: dict | None = None
+        self._stages: dict[str, StageMade] = {}
+        self._started = datetime.now(UTC)
+        self._program = origin.program()
+
+    def stage(
+        self, name: str, structures: dict[str, dict[str, Setting]] | None = None, /, **settings: Setting
+    ) -> None:
+        """A stage that is noted again, because it ran again or now knows more, replaces itself."""
+        self._stages[name] = StageMade(name=name, settings=settings, structures=structures or {})
+
+    def making(self) -> Making:
+        laps = self.clock.laps
+        return Making(
+            started_at=self._started,
+            program=self._program,
+            images=self.images,
+            stages=[
+                s.model_copy(update={"seconds": laps.get(s.name)}) for s in self._stages.values()
+            ],
+            gates=[self._gate(n) for n in GATE_NAMES],
+            machine=origin.machine(threads=worker_count(), gpu=self.gpu),
+        ).sealed()
+
+    def _gate(self, n: int) -> GateMade:
+        own = [g for g in self.gates if g.gate == n]
+        ran = {g.check for g in own if g.outcome is not Outcome.NOT_RUN}
+        return GateMade(
+            gate=n,
+            name=GATE_NAMES[n],
+            ran=bool(ran),
+            checks=sorted(ran),
+            checks_not_run=sorted({g.check for g in own} - ran),
+            limits=self.limits.get(n, {}) if ran else {},
+        )
+
+
+def images_of(series: SeriesRecord, stack: StackRecord) -> Images:
+    return Images(
+        modality=series.modality,
+        series_sha256=series.sha256,
+        volume_sha256=stack.volume_sha256,
+        shape=stack.shape,
+        voxel_size_mm=stack.voxel_size_mm,
+        affine_lps=stack.affine_lps,
+    )
+
+
+def _choice(choice: TriageRecord, chosen: str) -> dict[str, Setting]:
+    """Which stack, who chose it and why."""
+    c = choice.candidate(chosen)
+    return {
+        "stack": chosen,
+        "chosen_by": "rules" if chosen == choice.primary else "hand",
+        "chosen_by_rules": choice.primary,
+        "reason": c.reason,
+        "score": c.score,
+        **{f"points_{name}": value for name, value in c.points.items()},
+    }
+
+
+def _filling(record: InterpolationRecord | None) -> dict[str, Setting]:
+    asked = {"fill_above_mm": TIER_A_MAX_VOXEL_MM, "fill_above_pixel_ratio": MIN_RATIO}
+    if record is None:
+        return {"filled": False, **asked}
+    return {
+        "filled": True,
+        **asked,
+        "fill_to_mm": FILL_TO_MM,
+        "method": record.method,
+        "slice_interval_mm": record.slice_interval_mm,
+        "output_interval_mm": record.output_interval_mm,
+        "output_slices_per_slice": record.subdivisions,
+        **choice_settings(),
+    }
+
+
+#: What the hold-out test said, as a fact of the run. That another reach predicted the hidden slices
+#: better is no statement about the model (``prepare.records.HoldOut``).
+_TEST_SAYS = {
+    "other_reach_predicts_better": "other_reach_chosen",
+    "other_reach_not_accepted": "other_reach_taken_back_by_gate_5",
+    "usual_reach_kept": "usual_reach_kept",
+    "too_few_slices": "too_few_slices",
+}
+
+
+def _reaches(record: InterpolationRecord, table: StructureTable) -> dict[str, dict[str, Setting]]:
+    """How far each structure was filled between slices, and how that was chosen."""
+    return {
+        table.by_label(f.label).key: {
+            "reach_intervals": f.reach_intervals,
+            "test": _TEST_SAYS[f.hold_out.result] if f.hold_out else None,
+        }
+        for f in record.structures
+    }
+
+
 class _Clock:
     def __init__(self) -> None:
         self.laps: dict[str, float] = {}
@@ -649,4 +835,4 @@ class _Clock:
         self._last = now
 
 
-__all__ = ["RunResult", "run_study"]
+__all__ = ["RunResult", "images_of", "run_study"]

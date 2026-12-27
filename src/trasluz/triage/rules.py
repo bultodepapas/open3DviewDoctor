@@ -44,6 +44,15 @@ _ANATOMY = frozenset({"CT", "MR"})
 _NOT_FOR_FUSION = frozenset({"DWI"})
 
 
+def limits() -> dict[str, float | int]:
+    """What a stack must have to carry a model and to reach tier A, for the record of a run."""
+    return {
+        "tier_a_voxel_mm": TIER_A_VOXEL_MM,
+        "min_slices_to_carry": MIN_SLICES_TO_CARRY,
+        "min_depth_mm": MIN_DEPTH_MM,
+    }
+
+
 def triage(study: StudyRecord) -> TriageRecord:
     """Score every stack, choose one primary, and state the best tier the study can support."""
     without_image = study.skipped.get(WITHOUT_IMAGE, 0)

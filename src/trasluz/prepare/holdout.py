@@ -35,6 +35,16 @@ MARGIN = 0.05
 _HALFWAY = (-1 / 16, 9 / 16, 9 / 16, -1 / 16)
 
 
+def choice_settings() -> dict[str, float | int | list[float]]:
+    """How the reach is chosen, for the record of a run."""
+    return {
+        "usual_reach_intervals": USUAL_REACH,
+        "reaches_tested_intervals": list(REACHES),
+        "min_outlines_for_the_test": MIN_OUTLINES,
+        "margin_for_another_reach": MARGIN,
+    }
+
+
 def outline_length_mm(section: np.ndarray, pitch: tuple[float, float]) -> float:
     """Length of the outline of a slice, corrected for the steps of the pixels."""
     padded = np.pad(section, 1).astype(np.int8)

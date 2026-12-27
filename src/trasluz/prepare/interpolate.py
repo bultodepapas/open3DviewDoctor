@@ -45,6 +45,8 @@ from .holdout import REACHES, USUAL_REACH, chosen_reach, compare_reaches
 from .records import HoldOut, Interpolated, InterpolationRecord, StructureFill
 
 METHODS = ("shape", "nearest")
+#: Slices are filled in only if they are at least this many times as far apart as the pixels.
+MIN_RATIO = 1.5
 
 
 def slice_axis_of(volume: Volume) -> int:
@@ -57,13 +59,13 @@ def slice_axis_of(volume: Volume) -> int:
 
 
 def needs_filling(volume: Volume, limit_mm: float) -> bool:
-    """Slices further apart than ``limit_mm`` and at least 1.5 times as far as the pixels.
+    """Slices further apart than ``limit_mm`` and at least ``MIN_RATIO`` times as far as the pixels.
 
     The factor is a choice, not a measurement: on a coarse but even grid, adding slices along one
     axis would not address what limits the shape.
     """
     pixel, slices = sorted(volume.spacing)[1:]
-    return slices > limit_mm and slices >= 1.5 * pixel
+    return slices > limit_mm and slices >= MIN_RATIO * pixel
 
 
 def interpolate_labels(

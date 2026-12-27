@@ -1,6 +1,6 @@
 """Distance between surfaces: the only implementation in the project.
 
-``trasluz.verify.roundtrip`` documents how gate 5 uses it.
+``trasluz.verify.roundtrip`` documents how gate 5 uses it, docs/runs.md how two runs are compared.
 """
 
 from __future__ import annotations
@@ -74,6 +74,29 @@ def distance_to_surface(points: np.ndarray, mesh: TriangleMesh) -> np.ndarray:
     out = vtkDoubleArray()
     distance.FunctionValue(numpy_to_vtk(np.ascontiguousarray(points), deep=True), out)
     return np.abs(vtk_to_numpy(out))
+
+
+@dataclass(frozen=True)
+class Distances:
+    """From one surface to another. Mean and 95th percentile are weighted by area."""
+
+    mean: float
+    p95: float
+    max: float
+
+    @classmethod
+    def of(cls, values: np.ndarray, area: np.ndarray) -> Distances:
+        return cls(
+            float(np.average(values, weights=area)),
+            weighted_percentile(values, area, 95),
+            float(values.max()),
+        )
+
+
+def one_way(source: TriangleMesh, other: TriangleMesh, max_side: float) -> Distances:
+    """How far ``source`` is from ``other``, in mm. The other way round can give other values."""
+    points, area = surface_samples(source, max_side)
+    return Distances.of(distance_to_surface(points, other), area)
 
 
 @dataclass(frozen=True)

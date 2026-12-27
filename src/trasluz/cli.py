@@ -37,11 +37,27 @@ def _run(args: argparse.Namespace) -> int:
                 "report": str(result.report_path) if result.report_path else None,
                 "model": str(result.glb_path) if result.glb_path else None,
                 "seconds": result.seconds,
+                "run_id": result.making.run_id,
+                "recipe_sha256": result.making.recipe_sha256,
             },
             indent=2,
         )
     )
     return result.exit_code
+
+
+def _compare(args: argparse.Namespace) -> int:
+    from .compare import NotComparable, as_table, compare_runs
+
+    try:
+        found = compare_runs(args.run_a, args.run_b, other_study=args.other_study)
+    except NotComparable as reason:
+        print(f"refused: {reason}", file=sys.stderr)
+        return 3
+    if args.out:
+        found.save(args.out)
+    print(as_table(found))
+    return 0
 
 
 def _ingest(args: argparse.Namespace) -> int:
@@ -154,6 +170,17 @@ def main(argv: list[str] | None = None) -> int:
         "--no-preview", action="store_true", help="never fall back to the low-resolution model"
     )
     run.set_defaults(func=_run)
+
+    compare = sub.add_parser(
+        "compare", help="two runs of the same images: how they were made and what differs"
+    )
+    compare.add_argument("run_a", type=Path, help="a folder that `run` wrote")
+    compare.add_argument("run_b", type=Path, help="another one")
+    compare.add_argument("--out", type=Path, help="write the whole comparison to this JSON file")
+    compare.add_argument(
+        "--other-study", action="store_true", help="compare even if the images are not the same"
+    )
+    compare.set_defaults(func=_compare)
 
     ingest = sub.add_parser("ingest", help="read a study, check its geometry, list its stacks")
     ingest.add_argument("source")

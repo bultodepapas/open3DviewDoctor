@@ -20,6 +20,7 @@ import numpy as np
 from scipy import ndimage
 
 from trasluz.core.gates import GateResult, Outcome, derive_state
+from trasluz.core.hashing import sha256_bytes
 from trasluz.core.structures import State, Structure, StructureTable
 from trasluz.core.volume import Volume
 
@@ -57,6 +58,20 @@ def reference_ranges() -> dict:
     """
     path = resources.files("trasluz.verify").joinpath("resources/reference_ranges.json")
     return json.loads(path.read_text("utf-8"))
+
+
+def limits() -> dict[str, float | int | str]:
+    """The general limits, and which table holds those per structure, for the record of a run."""
+    table = json.dumps(reference_ranges(), sort_keys=True).encode()
+    return {
+        "min_largest_share": MIN_LARGEST_SHARE,
+        "max_wrong_side_share": MAX_WRONG_SIDE_SHARE,
+        "pair_margin_mm": PAIR_MARGIN_MM,
+        "max_level_gap_ratio": MAX_LEVEL_GAP_RATIO,
+        "min_voxels": MIN_VOXELS,
+        "edge_near_mm": EDGE_NEAR_MM,
+        "reference_ranges_sha256": sha256_bytes(table),
+    }
 
 
 def _limit(key: str, name: str, general: float | None = None) -> float | None:

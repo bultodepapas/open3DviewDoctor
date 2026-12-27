@@ -42,7 +42,12 @@ from trasluz.core.gates import GateResult, Outcome
 from trasluz.core.report import MeshFacts
 from trasluz.core.volume import Volume
 from trasluz.mesh import TriangleMesh, mesh_stats
-from trasluz.mesh.distance import distance_to_surface, surface_samples, weighted_percentile
+from trasluz.mesh.distance import (  # noqa: F401 - the last one for the experiments, which take it from here
+    Distances,
+    distance_to_surface,
+    surface_samples,
+    weighted_percentile,
+)
 from trasluz.mesh.voxelise import revoxelise, surface_fraction
 
 
@@ -129,8 +134,7 @@ def surface_deviation(
     def in_voxels(points: np.ndarray) -> np.ndarray:
         return mask.patient_to_index(points) * (spacing / voxel)
 
-    p95_mm, max_mm, mean_mm = [], [], []
-    p95_voxels, max_voxels = [], []
+    in_mm, in_voxel_sides = [], []
     for source, other in ((mesh, target), (target, mesh)):
         points, area = surface_samples(source, 1.5 * spacing.max())
         mm = distance_to_surface(points, other)
@@ -139,13 +143,14 @@ def surface_deviation(
         else:
             other_voxels = TriangleMesh(in_voxels(other.points), other.triangles)
             voxels = distance_to_surface(in_voxels(points), other_voxels)
-        mean_mm.append(float(np.average(mm, weights=area)))
-        p95_mm.append(weighted_percentile(mm, area, 95))
-        max_mm.append(float(mm.max()))
-        p95_voxels.append(weighted_percentile(voxels, area, 95))
-        max_voxels.append(float(voxels.max()))
+        in_mm.append(Distances.of(mm, area))
+        in_voxel_sides.append(Distances.of(voxels, area))
     return Deviation(
-        max(p95_mm), max(max_mm), max(p95_voxels), max(max_voxels), mean_mm=max(mean_mm)
+        p95_mm=max(d.p95 for d in in_mm),
+        max_mm=max(d.max for d in in_mm),
+        p95_voxels=max(d.p95 for d in in_voxel_sides),
+        max_voxels=max(d.max for d in in_voxel_sides),
+        mean_mm=max(d.mean for d in in_mm),
     )
 
 

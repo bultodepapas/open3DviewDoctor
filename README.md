@@ -25,6 +25,7 @@ A self-hosted tool that turns a medical imaging study into a 3D model of the pat
 | [docs/agent.md](docs/agent.md) | The chat loop behind the user's API key: providers, what is sent to them, the stand-in for tests |
 | [docs/app.md](docs/app.md) | The web application: upload, the automatic job, the result page, the chat, what it protects and what it does not |
 | [docs/modeller.md](docs/modeller.md) | The modelling workspace for an AI agent: sandbox, tools, the rules that decide what counts as measured |
+| [docs/runs.md](docs/runs.md) | What a run records about its own making, and how two runs of the same exam are compared |
 | [docs/accuracy-and-verification.md](docs/accuracy-and-verification.md) | What each input can support, the fidelity tiers and the verification gates |
 | [docs/status.md](docs/status.md) | Where the project stands now, who works on what, what comes next |
 | [docs/roadmap.md](docs/roadmap.md) | The phases, their exit criteria and what happens next |

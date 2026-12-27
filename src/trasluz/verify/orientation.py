@@ -57,6 +57,19 @@ VESSEL_MARGIN_MM = 5.0
 #: Below this volume a label may be a speck in the wrong place, not a structure.
 MIN_EVIDENCE_MM3 = 1000.0
 
+
+def limits() -> dict[str, float]:
+    """The values above, for the record of a run."""
+    return {
+        "organ_margin_mm": ORGAN_MARGIN_MM,
+        "heart_margin_mm": HEART_MARGIN_MM,
+        "min_liver_spleen_ratio": MIN_LIVER_SPLEEN_RATIO,
+        "pair_margin_mm": PAIR_MARGIN_MM,
+        "vessel_margin_mm": VESSEL_MARGIN_MM,
+        "min_evidence_mm3": MIN_EVIDENCE_MM3,
+    }
+
+
 _MIDLINE_PREFIXES = ("vertebrae", "sacrum", "spinal_cord", "intervertebral_discs")
 
 
