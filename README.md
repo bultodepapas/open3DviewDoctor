@@ -43,6 +43,7 @@ Each report is dated and lists its sources. Reports 01 to 05 cite published figu
 | [06](docs/research/06-naming.md) | A new name for the project: shortlist and collision checks |
 | [07](docs/research/07-public-data.md) | Public exams for testing: what exists, licences, what was fetched |
 | [08](docs/research/08-blender-studio.md) | Blender as the studio: MCP servers, headless practice, what a template may and may not do |
+| [09](docs/research/09-more-public-data.md) | More public test data: what was fetched, licences, and what the ingest stage did with each kind |
 
 ## Medical images never enter this repository
 

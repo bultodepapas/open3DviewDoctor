@@ -234,3 +234,10 @@ All opened on 2026-12-26 unless marked (s), which means read in a search result 
 50. https://www.cancerimagingarchive.net/collection/lidc-idri/
 
 IDC index: https://pypi.org/project/idc-index/, version 0.14.0, data release v26.
+
+## Notes added later
+
+**2026-12-27** (from [report 09](09-more-public-data.md)):
+
+- Section 4, Leeds cadaver knees: "no masks listed" is incomplete. Most knees come with a surface model (STL). In the one record opened (1604), the MRI headers also carry a birth date that does not look like a placeholder. Do not fetch the MRI files without removing it on the way in.
+- Section 5, "no public set was found with a clinical CT of real bones plus an optical or laser scan": still true for optical and laser scans. Sets with micro-CT of the same bones do exist under CC BY 4.0, for lumbar vertebrae and inner ears. Report 09 lists them.
