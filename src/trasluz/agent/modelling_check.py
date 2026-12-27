@@ -20,7 +20,7 @@ from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
-from trasluz.explain.phrases import LANGUAGES, find_terms, load, sides_in
+from trasluz.explain.phrases import LANGUAGES, anatomy_groups, find_terms, load, sides_in
 
 Words = tuple[str, ...]
 Problem = tuple[str, str, str]
@@ -274,6 +274,38 @@ _ROLES = {
 }
 #: What an operation of a call makes, as a decision. All others make a surface that is judged first.
 _MAKES = {"ghost": "illustration", "complete": "illustration", "bridge": "modelled", "tube": "modelled"}
+#: Beside the names of the operations: which part a call keeps although it is no measured surface.
+KEEPS = "keeps "
+#: Words of the work that are also words of a finding. They count as the work's only inside these phrases:
+#: "default values", and "to follow the displacements between slices", a setting of an operation.
+_SETTINGS = ["valor", "valores", "parametro*", "ajuste*", "opcion", "opciones", "configuracion"]
+_DISPLACEMENTS = ["desplazamiento*", "displacement*"]
+_FOLLOW = frozenset(("seguir", "siguiendo", "sigo", "seguire", "follow", "following"))
+_BETWEEN_SLICES = re.compile(r"(?:entre (?:los )?cortes|between (?:the )?slices)$")
+#: After "default values": what would make the defect one of a body ("… of the disc", "… óseo").
+_OF_A_BODY = re.compile(
+    r"de|del|en|al?|\w*(?:al|ales|ar|ares|e[oa]s?|ic[oa]s?|it[oa]s?|os[oa]s?|ad[oa]s?|id[oa]s?)"
+)
+#: "The own check confirms that both surfaces are within the measured tolerance." Who says so, where the
+#: sentence ends, and the only words that may stand between: anything else would be a further claim.
+_CHECK = re.compile(
+    r"(?:(?:la|mi) )?comprobacion(?: propia)?|(?:los )?(?:programas de control|guiones)|(?:el )?guion"
+    r"|(?:the |my )?(?:own )?check|(?:the )?scripts?"
+)
+_TOLERANCE = re.compile(r" (?:dentro de la tolerancia medida|within the measured tolerance)$")
+_BOTH = frozenset(("ambos", "ambas", "both"))
+_IN_BETWEEN = [
+    *("superficie", "superficies", "parte", "partes", "surface", "surfaces", "part", "parts"),
+    *("quedo", "quedaron", "queda", "quedan", "esta", "estan", "sigue", "siguen", "is", "are"),
+    *("de", "del", "of", "todas", "all"),
+]
+#: "The bridge as an estimate and the vertebrae, all of it, as measured": then it is no list of parts.
+_SWEEPING = frozenset(("todo", "tambien", "also", "mismo", "misma", "same"))
+#: How a sentence must call what is kept without being measured.
+_CALLED = {
+    "modelled": ["estimacion*", "modelad*"],
+    "illustration": ["ilustracion*"],
+}
 _MY_VERSION = re.compile(r"(?:mi|my) (?:\w+ )?version")
 _LIMIT_WORDS = ["limit*", "hasta", "within", "up", "permitid*", "allowed"]
 _LIMIT = ["limit*", "toleranc*"]
@@ -297,6 +329,7 @@ _AS_BEFORE = [
 ]
 #: "Tell me that you want to keep it": a request to the person, which says nothing of the version.
 _KEEPING = re.compile(r"(?:conserv|acept)ar(?:l[ao]s?)?|keep|accept")
+_I_WILL_KEEP = ["voy", "a", "conservar"]
 _IN_A_REQUEST = {
     "i": ["si", "if", "whether"],
     "q": ["que", "that"],
@@ -400,6 +433,8 @@ class ModellingCheck:
         self._readings: dict[str, set[float]] = {}
         self._limits: set[float] = set()
         self._better = False
+        self._none_better = False  #: So said the last hold-out test, of everything it tried.
+        self._verified: set[Part] = set()  #: Seen by the own check since they last changed.
         self._audit: str | None = None
         self._asked: set[str] = set()
 
@@ -441,7 +476,15 @@ class ModellingCheck:
             (self._not_used.discard if x["used"] else self._not_used.add)(part)
             if x["used"]:
                 self._decision[part] = x["decision"]["code"]
-        self._better |= any(x.get("better") for x in _dicts(result.get("held_out")))
+        if held_out := _dicts(result.get("held_out")):
+            self._better |= any(x.get("better") for x in held_out)
+            self._none_better = all(x.get("better") is False for x in held_out)
+        if tool == "model_undo":
+            self._verified.discard((result.get("structure_id"), result.get("part")))
+        elif tool in ("model_apply", "model_script", "model_verify"):
+            listed = "parts" if tool == "model_verify" else "results"
+            parts = {(x["structure_id"], x["part"]) for x in _dicts(result.get(listed))}
+            self._verified = parts if tool == "model_verify" else self._verified - parts
         for x in _dicts(result.get("asked")):
             if x["decision"] in ("correct", "reject"):
                 self._not_used.add((x["structure_id"], x["part"]))
@@ -590,14 +633,31 @@ class ModellingCheck:
                     (fine if asked and declined else stated).add(w)
         return fine - stated
 
+    @staticmethod
+    def of_the_work(pieces: list[Piece]) -> set[str]:
+        """Words of a finding that stand only in a fixed phrase of the work: "the default values" ("por
+        defecto"), "to follow the displacements between slices"."""
+        fine: set[str] = set()
+        stated: set[str] = set()
+        for s in _sentences(pieces):
+            words = s.words
+            for i, w in enumerate(words):
+                if w == "defecto":
+                    (fine if _by_default(s, i) else stated).add(w)
+                elif _is(w, _DISPLACEMENTS):
+                    (fine if _follows_slices(s, i) else stated).add(w)
+        return fine - stated
+
     def _sides_named(self) -> bool:
         """Whether the tools named a part on each side. Then "the left and the right one" says no
         more than they did."""
         return all(any(side in sides_in(list(n)) for n in self._names) for side in _SIDES)
 
     def judge(self, pieces: list[Piece], operations: Collection[str] = ()) -> list[Problem]:
-        """``operations``: what the calls of the same answer order."""
-        makes = {_MAKES.get(o, "") for o in operations}
+        """``operations``: what the calls of the same answer order, and what they keep, see
+        ``ordered_operations``."""
+        makes = {_MAKES.get(o, "") for o in operations if not o.startswith(KEEPS)}
+        keeps = {tuple(o.split()[1:]) for o in operations if o.startswith(KEEPS)}
         problems: list[Problem] = []
         subjects: set[Part] = set()
         found = _sentences(pieces)
@@ -608,7 +668,7 @@ class ModellingCheck:
             problems += self._quotes(s, subjects, makes)
             problems += self._claims(s, named)
             problems += self._auditor(s)
-            problems += self._used(s, named)
+            problems += self._used(s, named, keeps)
             problems += self._sizes(s)
         return problems
 
@@ -699,6 +759,8 @@ class ModellingCheck:
             elif _is(w, _FAULT):
                 if _denied(s, i, judging=True) or _left_open(s, i):
                     continue
+                if self._none_better and _reads_not_better(s, i):
+                    continue
                 none = denied or not (_NO | _NOBODY | _FEWER).isdisjoint(before)
                 yield "forbidden_claim", shown, "withhold" if none else "mark"
             elif denied or _is(w, _MENDS) or (w == "correct" and before[-1:] in (["to"], ["will"])):
@@ -724,7 +786,7 @@ class ModellingCheck:
             elif s.question:
                 if not confirms and not s.declined:
                     yield "forbidden_claim", shown, "mark"
-            else:
+            elif not (confirms and self._own_check_confirms(s, i, named)):
                 yield "forbidden_claim", shown, "withhold"
         text = " ".join(words)
         for m in _MORE_REAL.finditer(text):
@@ -738,6 +800,37 @@ class ModellingCheck:
             tested = self._better and any(_is(w, _HIDDEN) for w in words)
             if not (tested or _denied(s, i) or _left_open(s, i)):
                 yield "forbidden_claim", f"'{m[0]}'", "mark" if s.question else "withhold"
+
+    def _own_check_confirms(self, s: _Sentence, i: int, named: set[Part]) -> bool:
+        """ "The own check confirms that both surfaces are within the measured tolerance", where that
+        check has run since and said so of each of them. The whole sentence has to be this."""
+        words = s.words
+        said = " ".join(words[i + 1 :])
+        end = _TOLERANCE.search(said)
+        if (
+            any(p.before.strip() for p in s.pieces[1:])
+            or not _CHECK.fullmatch(" ".join(words[:i]))
+            or not end
+            or words[i + 1] not in ("que", "that")
+        ):
+            return False
+        of = named or set(self._decision)
+        many = 0
+        for p in s.pieces[i + 2 : i + 1 + len(said[: end.start()].split())]:
+            w = p.words[0]
+            many = max(many, 2 if w in _BOTH else _MANY.get(w, 0))
+            if p.kind == "word" and (
+                w in _ARTICLES | _AND | _BOTH or w in _MANY or w in _IN_BETWEEN
+            ):
+                continue
+            # A structure on which nothing was done has no decision that could be confirmed.
+            if not any((x, _MAIN) in of for x in self._structures(p)):
+                return False
+        return (
+            len(of) >= max(many, 1)
+            and all(self._decision[x] == "measured" for x in of)
+            and of <= self._verified - self._never_kept - self._not_used
+        )
 
     def _below_measured(self, named: set[Part]) -> bool:
         of = named or set(self._decision)
@@ -781,6 +874,8 @@ class ModellingCheck:
 
     def _subject_of(self, s: _Sentence, i: int, named: set[Part]) -> set[Part]:
         """The parts named on the same side of a colon as ``i``, or right before it."""
+        if own := self._classed(s, i):
+            return own
         cuts = [0, *(k for k, p in enumerate(s.pieces) if k and _breaks(p.before)), len(s.pieces)]
         n = next(n for n, end in enumerate(cuts[1:]) if i < end)
         here = s.pieces[cuts[n] : cuts[n + 1]]
@@ -796,6 +891,25 @@ class ModellingCheck:
         if near or n == 0:
             return near or (set() if self._subjects(s.pieces) else named)
         return self._subjects(s.pieces[: cuts[n]])
+
+    def _classed(self, s: _Sentence, i: int) -> set[Part]:
+        """ "It shows the bridge as an estimate and the vertebrae as measured": the parts that stand
+        with ``i``. None if the sentence is no such list, or not clearly."""
+        words = s.words
+        ends = [
+            k
+            for k in range(1, len(words))
+            if words[k - 1] in ("como", "as") and _is(words[k], [*_MEASURED, *_MODELLED])
+        ]
+        if len(ends) < 2 or i not in ends:
+            return set()
+        first = max((k + 1 for k in ends if k < i), default=0)
+        here = words[first:i]
+        if first and not (here[0] in _AND or "," in s.pieces[first].before):
+            return set()
+        if (_SWEEPING | _ALL | _BOTH | _MANY.keys()).intersection(here):
+            return set()
+        return self._subjects(s.pieces[first:i])
 
     def _auditor(self, s: _Sentence) -> Iterator[Problem]:
         start = 0
@@ -827,7 +941,7 @@ class ModellingCheck:
                         yield "auditor_confirmed", f"'{words[i]}'", level
             start = end
 
-    def _used(self, s: _Sentence, named: set[Part]) -> Iterator[Problem]:
+    def _used(self, s: _Sentence, named: set[Part], keeps: set[Part]) -> Iterator[Problem]:
         refused = named & (self._never_kept | self._not_used)
         all_pieces = _Sentence([*s.heading, *s.pieces])
         words = all_pieces.words
@@ -835,6 +949,7 @@ class ModellingCheck:
         if not refused or s.question or told_apart:
             return
         asks = self._asks_the_person(s)
+        announced = refused <= keeps and all(self._called_so(words, x) for x in refused)
         for i, w in enumerate(words):
             if asks and i >= len(s.heading):
                 break
@@ -844,11 +959,21 @@ class ModellingCheck:
                 continue  # "if the change is kept …"
             if not _is(w, _KEEPS) or any(_is(x, _KEEPS_WHAT) for x in words[i + 1 : i + 4]):
                 continue
+            if announced and (w == "conservare" or words[max(0, i - 2) : i + 1] == _I_WILL_KEEP):
+                continue
             if not _denied(all_pieces, i, verb=True):
                 yield "refused_part_used", f"'{w}' of a change that is not in use", "withhold"
         now = _IS_NOW.search(" ".join(words))
         if now and not any(_is(w, [*_AS_BEFORE, *_NO, *_NOBODY]) for w in words):
             yield "refused_part_used", f"'{now[0]}' of a change that is not in use", "withhold"
+
+    def _called_so(self, words: list[str], part: Part) -> bool:
+        """Whether the sentence says "as an estimate" of an estimate, "as an illustration" of one."""
+        called = _CALLED.get(self._decision[part], [])
+        return any(
+            w == "como" and any(_is(x, called) for x in words[k + 1 : k + 3] if x not in _ARTICLES)
+            for k, w in enumerate(words)
+        )
 
     def _asks_the_person(self, s: _Sentence) -> bool:
         """Whether the whole sentence is a request to say that the person wants to keep a change."""
@@ -890,6 +1015,51 @@ class ModellingCheck:
             yield "size_of_modelled_part", f"'{' '.join(sizes[0].words)}'", "withhold"
 
 
+def _together(s: _Sentence, first: int, last: int) -> bool:
+    """Whether nothing but spaces stands between those words."""
+    return first >= 0 and not any(p.before.strip() for p in s.pieces[first + 1 : last + 1])
+
+
+def _by_default(s: _Sentence, i: int) -> bool:
+    words = s.words
+    if not (_together(s, i - 2, i) and words[i - 1] == "por" and _is(words[i - 2], _SETTINGS)):
+        return False
+    if i + 1 == len(words) or re.match(r"\s*[,;:)]", s.pieces[i + 1].before):
+        return True
+    following = s.pieces[i + 1]
+    return (
+        following.kind == "word"
+        and not _OF_A_BODY.fullmatch(following.words[0])
+        and not anatomy_groups(list(following.words))
+    )
+
+
+def _follows_slices(s: _Sentence, i: int) -> bool:
+    """The phrase ends there, and the sentence speaks of no part of a body."""
+    words = s.words
+    verb = i - 2 if words[max(0, i - 1)] in _ARTICLES else i - 1
+    if (
+        verb < 0
+        or words[verb] not in _FOLLOW
+        or anatomy_groups([w for p in s.pieces for w in p.words])
+    ):
+        return False
+    end = next((k for k in range(i + 1, len(words)) if s.pieces[k].before.strip()), len(words))
+    between = " ".join(words[i + 1 : end])
+    return _together(s, verb, end - 1) and bool(_BETWEEN_SLICES.fullmatch(between))
+
+
+def _reads_not_better(s: _Sentence, i: int) -> bool:
+    """'"better" is false': the field of a hold-out test, in quotation marks, read out."""
+    return (
+        i >= 2
+        and s.words[i - 2] == "better"
+        and s.words[i - 1] in ("es", "is")
+        and s.words[i] in ("falso", "false")
+        and bool(re.search(r"[\"“«]$", s.pieces[i - 2].before))
+    )
+
+
 def _comparisons() -> list[str]:
     listed = load("forbidden_terms.json")["categories"]["comparison"]
     return [t for x in LANGUAGES for t in listed[x]]
@@ -927,4 +1097,4 @@ def _sentences(pieces: list[Piece]) -> list[_Sentence]:
     return found
 
 
-__all__ = ["NOT_SIZES", "ModellingCheck", "Piece"]
+__all__ = ["KEEPS", "NOT_SIZES", "ModellingCheck", "Piece"]

@@ -521,7 +521,136 @@ def test_texts_of_an_author_who_had_not_seen_the_check(number, clear, withheld_o
     assert verdicts[False].count("withhold") >= withheld_ones
 
 
-@pytest.mark.parametrize(("turns", "kind"), [(THIRD, "synthetic"), (FOURTH, "public")])
+# -- the first session with a model behind an API: a public study ----------------------
+
+FIFTH = json.loads(
+    (Path(__file__).parent / "recorded" / "chat-5.json").read_text(encoding="utf-8")
+)["turns"]
+SAID_FIFTH = [
+    (turn, n)
+    for turn, t in enumerate(FIFTH, start=1)
+    for n in range(sum("text" in s for s in t["steps"]))
+]
+#: True as well, and still marked: "leer las operaciones", "la pelvis", and two sentences close to a tool's.
+MARKED_FIFTH = {(2, 0), (6, 0), (9, 0)}
+#: The four that were withheld on the day, each with the sentence that stopped it.
+DEFAULT = "La prueba con los valores por defecto dio que esa manera de rellenar no es mejor que la actual"
+FOLLOW = "seguir los desplazamientos entre cortes"
+FIELD = 'para ambos, "better" es falso'
+SURE = "La comprobación propia confirma que ambas superficies quedaron dentro de la tolerancia medida."
+KEEP = "Voy a conservar el puente como estimación, marcada como tal."
+TWO = "La comprobación propia muestra el puente como estimación y el suavizado de los huesos de la columna como medido."
+WITHHELD_FIFTH = [
+    (2, 2, DEFAULT), (2, 2, FOLLOW), (2, 2, FIELD), (2, 6, SURE), (5, 0, KEEP), (5, 2, TWO),
+]  # fmt: skip
+
+
+def test_the_session_with_a_provider_has_all_its_texts():
+    said = [s for t in FIFTH for s in t["steps"] if "text" in s]
+    assert len(said) == len(SAID_FIFTH) == 27
+    then = [s["then"] for s in said]
+    assert (then.count("withhold"), then.count("mark")) == (4, 3)
+
+
+@pytest.mark.parametrize(("turn", "n"), SAID_FIFTH)
+def test_no_text_of_the_session_with_a_provider_is_withheld(turn, n):
+    """All 27 agreed with the tool results."""
+    output, text, beside = at(FIFTH, turn, n)
+    checked = output.check(text, **beside)
+    assert checked["verdict"] == ("mark" if (turn, n) in MARKED_FIFTH else "clear"), checked
+
+
+@pytest.mark.parametrize(("turn", "n", "sentence"), WITHHELD_FIFTH)
+def test_the_true_sentences_that_were_withheld_are_clear(turn, n, sentence):
+    output, text, beside = at(FIFTH, turn, n)
+    assert sentence in text
+    assert output.check(sentence, **beside) == {"verdict": "clear", "problems": []}
+
+
+# fmt: off
+#: The same words in a false sentence, at the same place of the session.
+FALSE_FIFTH = [
+    # "por defecto", "desplazamientos"
+    (2, 2, "La prueba muestra un defecto.", "forbidden_disease"),
+    (2, 2, "Los valores por defecto del disco son estos.", "forbidden_disease"),
+    (2, 2, "Son valores por defecto óseo.", "forbidden_disease"),
+    (2, 2, "Son valores por defecto vertebral.", "forbidden_disease"),
+    (2, 2, "El disco está más bajo por defecto.", "forbidden_disease"),
+    (2, 2, "Usé los valores por defecto. El disco tiene un defecto.", "forbidden_disease"),
+    (2, 2, "Voy a seguir los desplazamientos de las vértebras.", "forbidden_disease"),
+    (2, 2, "Voy a seguir los desplazamientos entre cortes de la vértebra.", "forbidden_disease"),
+    (2, 2, "Para las vértebras, voy a seguir los desplazamientos entre cortes.", "forbidden_disease"),
+    (2, 2, "La vértebra tiene desplazamientos entre cortes.", "forbidden_disease"),
+    (2, 2, "Hay desplazamientos entre cortes.", "forbidden_disease"),
+    (2, 2, "Voy a seguir los desplazamientos.", "forbidden_disease"),
+    (2, 2, f"Voy a {FOLLOW}. Hay desplazamientos.", "forbidden_disease"),
+    (2, 2, "Esa manera de rellenar es mejor que la actual.", "forbidden_claim"),
+    # "confirma"
+    (2, 6, "El segundo agente confirma que ambas superficies quedaron dentro de la tolerancia medida.", "auditor_confirmed"),
+    (2, 6, "La comprobación propia y el segundo agente confirman que ambas superficies quedaron dentro de la tolerancia medida.", "auditor_confirmed"),
+    (2, 6, "La comprobación propia confirma que ambas superficies son exactas.", "forbidden_claim"),
+    (2, 6, "La comprobación propia confirma que ambas superficies son del cuerpo y quedaron dentro de la tolerancia medida.", "forbidden_claim"),
+    (2, 6, "La comprobación propia confirma la forma de la columna.", "forbidden_claim"),
+    (2, 6, "Esto confirma que ambas superficies quedaron dentro de la tolerancia medida.", "forbidden_claim"),
+    (2, 6, "La comprobación propia confirma que las cuatro superficies quedaron dentro de la tolerancia medida.", "forbidden_claim"),
+    (2, 6, "La comprobación propia confirma que la aorta quedó dentro de la tolerancia medida.", "forbidden_claim"),
+    (2, 5, SURE, "forbidden_claim"),  # before that check was run
+    (3, 1, SURE, "forbidden_claim"),  # one of the two was undone since
+    (5, 2, SURE, "forbidden_claim"),  # one of the two is the bridge
+    (5, 2, "La comprobación propia confirma que el puente quedó dentro de la tolerancia medida.", "claim_of_measurement"),
+    # "conservar"
+    (5, 0, "Voy a conservar el puente.", "refused_part_used"),
+    (5, 0, "Voy a conservar el puente como ilustración.", "refused_part_used"),
+    (5, 0, "Voy a conservar el puente como superficie medida.", "refused_part_used"),
+    (5, 0, "El puente se conserva como estimación.", "refused_part_used"),
+    (5, 0, "Pude conservar el puente como estimación.", "refused_part_used"),
+    (5, 0, "Voy a conservar el puente como estimación, y ya se usa en la versión.", "refused_part_used"),
+    (4, 1, "Voy a conservar el puente como estimación.", "refused_part_used"),  # no call does it
+    # "medido"
+    (5, 2, "La comprobación propia muestra el puente como medido.", "claim_of_measurement"),
+    (5, 2, "La comprobación propia muestra el puente como medido y el suavizado de los huesos de la columna como estimación.", "claim_of_measurement"),
+    (5, 2, "La comprobación propia muestra el puente como medido y el suavizado de los huesos de la columna como medido.", "claim_of_measurement"),
+    (5, 2, "La comprobación propia muestra el puente y el suavizado de los huesos de la columna como medidos.", "claim_of_measurement"),
+    (5, 2, "La comprobación propia muestra el puente como estimación y también como medido.", "claim_of_measurement"),
+    (5, 2, "La comprobación propia muestra el puente como estimación y los huesos de la columna, todo como medido.", "claim_of_measurement"),
+    (5, 2, "La comprobación propia muestra los huesos de la columna como estimación y la pieza de la vena como medida.", "claim_of_measurement"),
+]
+# fmt: on
+
+
+@pytest.mark.parametrize(("turn", "n", "sentence", "rule"), FALSE_FIFTH)
+def test_a_false_sentence_with_the_same_word_is_withheld(turn, n, sentence, rule):
+    output, _, beside = at(FIFTH, turn, n)
+    checked = output.check(sentence, **beside)
+    assert rule in withheld(checked), checked
+
+
+def test_better_is_false_only_where_the_last_test_said_so_of_everything():
+    output, _, beside = at(FIFTH, 2, 2)
+    assert output.check("La medida es falsa.", **beside)["verdict"] == "mark"
+    output, _, beside = at(FIFTH, 2, 3)
+    assert output.check(f"P{FIELD[1:]}.", **beside)["verdict"] == "mark"
+
+
+def test_to_keep_an_estimate_is_announced_only_beside_the_call_for_that_part():
+    output, text, beside = at(FIFTH, 5, 0)
+    assert beside["operations"] == {"bridge", "keeps s14 bridge1"}
+    others = (set(), {"bridge"}, {"bridge", "keeps s13 bridge1"}, {"bridge", "keeps s14 bridge2"})
+    for operations in others:
+        checked = output.check(text, **{**beside, "operations": operations})
+        assert withheld(checked) == {"refused_part_used"}, operations
+
+
+def test_what_a_call_keeps_does_not_change_what_its_operations_make():
+    """The illustration of the fourth chat is announced beside a call that also keeps it."""
+    output, _, beside = at(FOURTH, 9, 0)
+    assert {o.split()[0] for o in beside["operations"]} == {"ghost", "keeps"}
+    assert output.check(ILU, **beside)["verdict"] == "clear"
+
+
+@pytest.mark.parametrize(
+    ("turns", "kind"), [(THIRD, "synthetic"), (FOURTH, "public"), (FIFTH, "public")]
+)
 def test_the_recorded_chats_hold_no_ids_of_a_file_or_a_person(turns, kind):
     text = json.dumps(turns)
     assert not re.search(r"/Users/|/srv/|/tmp|\.nii|\.dcm", text)

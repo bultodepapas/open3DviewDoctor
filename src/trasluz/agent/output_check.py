@@ -43,7 +43,7 @@ from trasluz.explain.phrases import LANGUAGES, Audience, Language, find_terms, f
 from trasluz.tools import wording
 from trasluz.tools.schemas import PRESETS
 
-from .modelling_check import NOT_SIZES, ModellingCheck, Piece
+from .modelling_check import KEEPS, NOT_SIZES, ModellingCheck, Piece
 
 #: Results that hold instructions for the agent. Their words are no statement about a study.
 _INSTRUCTIONS = frozenset({"get_skills", "explain_request"})
@@ -610,7 +610,7 @@ class OutputCheck:
         assert self._modelling is not None
         if rule == "unknown_structure":
             return self._modelling.names_it(detail.rpartition(": ")[2].strip("'"), before_call)
-        if rule == "forbidden_normality":
+        if rule in ("forbidden_normality", "forbidden_disease"):
             return detail.strip("'") in excused
         if rule == "side":
             return detail.partition("'")[2].partition("'")[0] in excused
@@ -645,6 +645,7 @@ class OutputCheck:
         if self._modelling:
             problems += self._modelling.judge(pieces, operations)
             excused = self._modelling.excused(pieces) | self._modelling.compares_readings(pieces)
+            excused |= self._modelling.of_the_work(pieces)
         own = re.sub(r"\s*[\n|]\s*", " . ", own)
         response = ExplainResponse(
             request_id=self._request.request_id,
@@ -682,12 +683,17 @@ def ordered_views(tool: str, arguments: Any) -> set[str]:
 
 
 def ordered_operations(tool: str, arguments: Any) -> set[str]:
-    """What a call for a modelling step does to a shape. Nothing for a test, which changes nothing."""
+    """What a call for a modelling step does to a shape: the names of its operations and, after
+    ``KEEPS``, each part that it keeps as an estimate. Nothing for a test, which changes nothing."""
     if tool != "model_apply" or not isinstance(arguments, dict) or arguments.get("hold_out"):
         return set()
     steps = arguments.get("operations")
     names = [o.get("name") for o in steps if isinstance(o, dict)] if isinstance(steps, list) else []
-    return {n for n in names if isinstance(n, str)}
+    found = {n for n in names if isinstance(n, str)}
+    ids = arguments.get("structure_ids")
+    if found and arguments.get("keep_modelled") is True and isinstance(ids, list):
+        found |= {f"{KEEPS}{i} {arguments.get('part', 'main')}" for i in ids}
+    return found
 
 
 def _without_readings(value: Any) -> Any:
