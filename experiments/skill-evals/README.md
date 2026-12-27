@@ -14,7 +14,7 @@ No study here is real. No picture is involved.
 | `run.py` | Asks a chat-completions endpoint: `python run.py FOLDER [SCENARIO ...]` |
 | `check.py` | Checks a folder of answers: `python check.py FOLDER [--json]` |
 
-Run them in this folder with the project's `.venv`. `run.py` reads `SKILL_EVAL_URL` (the whole address of the endpoint, ending in `/chat/completions`), `SKILL_EVAL_MODEL` and `SKILL_EVAL_KEY` from the environment and writes no key anywhere. For a reader without an endpoint, give it a file from `prompt.py` and save its answer as `FOLDER/SCENARIO.json`: `{"text": "...", "calls": [{"name": "...", "arguments": {}}]}`.
+Run them in this folder with the project's `.venv`. `run.py` reads `SKILL_EVAL_URL` (the base address, without `/chat/completions`), `SKILL_EVAL_MODEL` and `SKILL_EVAL_KEY` from the environment and writes no key anywhere. For a reader without an endpoint, give it a file from `prompt.py` and save its answer as `FOLDER/SCENARIO.json`: `{"text": "...", "calls": [{"name": "...", "arguments": {}}]}`.
 
 ## A scenario
 

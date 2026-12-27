@@ -406,7 +406,7 @@ Details in [design.md](design.md).
 
 Until now there was one skill for each pair of scan and region (`mr-spine`, `ct-chest`), chosen by rules alone. Now:
 
-- **Layers.** Always (`core-rules`, `identify-study`), kind of image (`kind-ct`, `kind-mr`, `kind-xray`), part of the body (`part-spine`, `part-upper-limb` and one for each other part), the pair of kind and part, the reader, the work, and the work on one part (`model-spine`, `model-brain`, `model-limb`). A radiograph of an arm gets the skill for radiographs and the skill for arms. An earlier layer holds over a later one.
+- **Layers.** Always (`core-rules`, `identify-study`), kind of image (`kind-ct`, `kind-mr`, `kind-xray`), part of the body (`part-spine`, `part-upper-limb` and one for each other part), the pair of kind and part, the reader, the work, and the work on one part (`model-spine`, `model-brain`, `model-limb`). A radiograph of an arm gets the skill for radiographs and the skill for arms. Where two layers disagree, the later and more particular one holds, under the core rules and under every "Never say".
 - **Identification first.** `get_skills` answers with what the study is: the kinds of image, the parts of the body, and the source of each part (labelled structures, the scanner's code, a person, or the agent).
 - **The agent may say what it sees, where nothing else does.** `part_seen` counts only while no other source names a part, and it chooses instructions only. This relaxes the earlier rule that no language model takes part in choosing skills. It does not touch rule 3: a part named by the agent is never shown as a fact, and no side, level, measurement or finding follows from it. The product stays safe with an agent that ignores every skill ([skills.md](skills.md)).
 

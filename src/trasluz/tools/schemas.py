@@ -567,7 +567,7 @@ class Identified(_Model):
     )
     layers: dict[str, list[str]] = Field(
         description="The skills that apply, by layer: always, kind, part, kind_and_part, reader, "
-        "work, work_and_part. Where two disagree, the earlier layer holds."
+        "work, work_and_part. Where two disagree, the later one holds, under the core rules."
     )
 
 
