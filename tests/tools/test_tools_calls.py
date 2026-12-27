@@ -26,8 +26,8 @@ from trasluz.run import run_study
 from trasluz.segment.totalseg import OPEN_TASKS
 from trasluz.tools import FileApprovals, Policy, Registry, Session, StudyEntry
 from trasluz.tools import registry as tools_registry
-from trasluz.tools.handlers import pipeline_runner
-from trasluz.tools.reasons import CHECKS
+from trasluz.tools.context import pipeline_runner
+from trasluz.tools.reasons import check_has_wording
 from trasluz.tools.schemas import Task, View
 from trasluz.tools.workspace import RunRecord
 
@@ -44,57 +44,70 @@ def first_study(registry):
 def test_list_studies_gives_random_ids_and_the_latest_report(built):
     registry, results = built
     studies = ok(registry.call("list_studies"))["studies"]
-    assert [s["report_id"] for s in studies] == [r["report_id"] for r in results]
+    assert [s["latest"]["report_id"] for s in studies] == [r["report_id"] for r in results]
     assert all(re.fullmatch(r"st_[0-9a-f]{16}", s["study_id"]) for s in studies)
     assert {s["kind"] for s in studies} == {"synthetic"}
 
 
 def test_list_series_gives_the_choice_and_its_reason(built):
     registry, _ = built
-    for study, tier, reason in zip(
+    # 1 mm voxels, then 2.5 mm slices. Both are NIfTI files, which never reach tier A.
+    for study, reasons in zip(
         ok(registry.call("list_studies"))["studies"],
-        ("A", "B"),
-        ("voxels_small_enough", "voxels_too_large"),
+        (["dicom_facts_available"], ["voxels_too_large", "dicom_facts_available"]),
         strict=True,
     ):
         out = ok(registry.call("list_series", {"study_id": study["study_id"]}))
-        assert (out["chosen_stack_id"], out["best_possible_tier"]) == ("s01-1", tier)
-        assert [r["code"] for r in out["reasons"]] == [reason]
+        assert (out["chosen_stack_id"], out["best_possible_tier"]["code"]) == ("s01-1", "B")
+        assert [r["code"] for r in out["reasons"]] == reasons
+        assert all(set(r["text"]) == {"en", "es"} for r in out["reasons"])
 
 
 def test_build_completes_or_is_stopped_by_a_gate(built):
     _, (complete, stopped) = built
     assert (complete["status"], complete["has_3d_model"]) == ("complete", True)
     # Nothing in this phantom confirms its one sided structure (tests/run/test_run.py).
-    assert complete["structures_by_state"] == {
-        "consistent": 3,
-        "check_with_care": 1,
-        "not_reliable": 0,
+    assert {c["code"]: c["text"]["en"] for c in complete["counts"]} == {
+        "all": "4 structures",
+        "consistent": "3 marked “Consistent with the images”",
+        "check_with_care": "1 marked “Check with care”",
     }
     assert (stopped["status"], stopped["has_3d_model"]) == ("stopped", False)
     assert [r["code"] for r in stopped["reasons"]] == ["gate_2"]
-    assert complete["labels_from"] == "supplied_label_map"
+    assert complete["labels_from"]["code"] == "supplied_label_map"
+
+
+def _facts(registry, report_id):
+    run = registry.session.resolve("rp", report_id)
+    return build_facts(registry.workspace.report(run))
 
 
 def test_get_report_returns_the_facts_of_the_explain_stage(built):
     registry, (complete, _) = built
-    run = registry.session.resolve("rp", complete["report_id"])
-    original = registry.workspace.run_dir(run) / "out" / "fidelity-report.json"
-    facts = build_facts(FidelityReport.load(original))
+    facts = _facts(registry, complete["report_id"])
     out = ok(registry.call("get_report", {"report_id": complete["report_id"]}))
-    assert out["facts"] == json.loads(facts.model_dump_json())
-    assert set(out["quantity_texts"]) == {q["id"] for q in out["facts"]["quantities"]}
+    for item, fact in zip(out["structures"], facts.structures, strict=True):
+        assert (item["id"], item["state"]["code"]) == (fact.id, fact.state)
+        assert item["tier"]["code"] == fact.tier
+        assert [r["code"] for r in item["reasons"]] == [r.code for r in fact.reasons]
+        assert item["checks"]["outcomes"] == {str(g.gate): g.outcome for g in fact.gates}
+    codes = [c["code"] for c in (*out["warnings"], *out["limits"])]
+    # The one note is of this layer: the phantom's blocks give no check of sides a hold.
+    assert sorted(codes) == sorted([*facts.limits, "sides_from_labels_only"])
+    assert out["study_checks"]["outcomes"] == {str(g.gate): g.outcome for g in facts.study_gates}
 
 
 def test_get_report_filters_and_pages(built, monkeypatch):
     registry, (complete, _) = built
     base = {"report_id": complete["report_id"]}
     one = ok(registry.call("get_report", {**base, "structures": ["s2"]}))
-    assert [s["id"] for s in one["facts"]["structures"]] == ["s2"]
-    assert {q["structure_id"] for q in one["facts"]["quantities"]} == {None, "s2"}
+    assert [s["id"] for s in one["structures"]] == ["s2"]
+    asked = {**base, "structures": ["s2"], "include_measurements": True}
+    measured = ok(registry.call("get_report", asked))["measurements"]
+    assert {m.get("structure_id") for m in measured} == {None, "s2"}
     monkeypatch.setattr("trasluz.tools.handlers.PAGE_SIZE", 3)
     pages = [ok(registry.call("get_report", {**base, "page": n})) for n in (1, 2)]
-    assert [len(p["facts"]["structures"]) for p in pages] == [3, 1]
+    assert [len(p["structures"]) for p in pages] == [3, 1]
     assert {p["pages"] for p in pages} == {2}
     assert code(registry.call("get_report", {**base, "page": 3})) == "page_out_of_range"
     assert code(registry.call("get_report", {**base, "structures": ["s9"]})) == "unknown_structure"
@@ -109,18 +122,23 @@ def test_describe_structure_is_the_pipelines_own_text(built, language, audience)
         (registry.workspace.run_dir(run) / "out" / f"explanation-{audience}.json").read_text()
     )
     expected = next(s for s in written["segments"] if s["structure_key"] == "marker_right")
+    if audience == "patient" or language == "es":
+        # The pipeline takes the name from the phantom's own table, the tools from names.py.
+        approved = {"en": "Right marker", "es": "Marcador derecho"}[language]
+        text = expected["text"][language]
+        expected["text"][language] = approved + text[text.index(":") :]
     args = {"structure_id": "s2", "language": language, "audience": audience}
     out = ok(registry.call("describe_structure", {"report_id": complete["report_id"], **args}))
     assert out["text"] == expected["text"][language]
-    assert out["notice"] and out["not_assessed"]
-    assert out["needs_human_approval"] is (audience == "patient")
+    assert out["shared"]["notice"] and out["shared"]["not_assessed"]
+    assert out["approval"]["state"] == ("waiting" if audience == "patient" else "not_needed")
 
 
 def test_render_view_writes_a_job_that_the_template_accepts(built):
     registry, (complete, stopped) = built
-    args = {"report_id": complete["report_id"], "view": "left", "hide": ["s1"]}
+    args = {"report_id": complete["report_id"], "views": ["left"], "hide": ["s1"]}
     out = ok(registry.call("render_view", args))
-    assert out["status"] == "job_written"
+    assert out["status"] == "queued"
     run = registry.session.resolve("rp", complete["report_id"])
     path = registry.workspace.run_dir(run) / "jobs" / out["job_id"] / "job.json"
     job = json.loads(path.read_text())
@@ -147,8 +165,9 @@ def test_a_renderer_can_be_injected(built, fails):
             raise RuntimeError(f"cannot write to {job}")
 
     second = Registry(registry.workspace, session=registry.session, renderer=renderer)
-    out = second.call("render_view", {"report_id": complete["report_id"], "view": "anterior"})
-    assert ok(out)["status"] == ("render_failed" if fails else "rendered")
+    out = second.call("render_view", {"report_id": complete["report_id"], "views": ["anterior"]})
+    # A renderer that leaves no record has not rendered anything that can be stated.
+    assert ok(out)["status"] == ("render_failed" if fails else "queued")
     assert seen == [["anterior"]]
 
 
@@ -158,11 +177,11 @@ def _answer(request):
     for spec in request["segments"]:
         tokens = ["{{" + p + "}}" for p in spec["required"]]
         text = {
-            lang: tokens[0] if spec["verbatim"] else "; ".join(tokens) + "."
-            for lang in ("en", "es")
+            lang: tokens[0] if spec.get("verbatim") else "; ".join(tokens) + "."
+            for lang in request["languages"]
         }
         segments.append(
-            {"section": spec["section"], "structure_id": spec["structure_id"], "text": text}
+            {"section": spec["section"], "structure_id": spec.get("structure_id"), "text": text}
         )
     return {"request_id": request["request_id"], "model": "test-model", "segments": segments}
 
@@ -173,8 +192,8 @@ def test_explain_exchange_accepts_checked_text_once(built):
     request = ok(registry.call("explain_request", {**base, "audience": "patient"}))
     args = {**base, "exchange_id": request["exchange_id"], "response": _answer(request)}
     out = ok(registry.call("explain_submit", args))
-    assert (out["accepted"], out["text_in_use"], out["violations"]) == (True, "yours", [])
-    assert out["needs_human_approval"] is True
+    assert (out["accepted"], out["violations"]) == (True, [])
+    assert {(t["source"], t["approval"]["state"]) for t in out["texts"]} == {("model", "waiting")}
     assert code(registry.call("explain_submit", args)) == "exchange_closed"
 
 
@@ -188,7 +207,7 @@ def test_explain_exchange_rejects_a_side_a_number_and_a_judgement(built):
     other = {**args, "report_id": stopped["report_id"]}
     assert code(registry.call("explain_submit", other)) == "unknown_id"
     out = ok(registry.call("explain_submit", args))
-    assert (out["accepted"], out["text_in_use"]) == (False, "templates")
+    assert (out["accepted"], {t["source"] for t in out["texts"]}) == (False, {"templates"})
     assert {"side", "number"} <= {v["rule"] for v in out["violations"]}
 
 
@@ -210,7 +229,7 @@ def test_a_finished_build_is_returned_and_not_run_again(one_study):
     assert (runs[0].task, runs[0].stack_id) == (None, None)
     # A new session gets a new id for the same report.
     other = Registry(registry.workspace)
-    report_id = ok(other.call("list_studies"))["studies"][0]["report_id"]
+    report_id = ok(other.call("list_studies"))["studies"][0]["latest"]["report_id"]
     assert report_id not in (None, results[0]["report_id"])
     assert ok(other.call("get_report", {"report_id": report_id}))["structures_in_report"] == 4
 
@@ -263,11 +282,11 @@ def test_a_study_that_fails_gate_1_is_refused_before_anything_runs(tmp_path):
     )
     study = first_study(registry)
     series = ok(registry.call("list_series", {"study_id": study}))
-    assert series["chosen_stack_id"] is None
+    assert "chosen_stack_id" not in series
     assert [r["code"] for r in series["stacks"][0]["reasons"]] == ["enough_slices"]
     for extra in ({}, {"stack_id": "s01-1"}):
         out = ok(registry.call("build_model", {"study_id": study, **extra}))
-        assert (out["status"], out["report_id"]) == ("refused", None)
+        assert (out["status"], out.get("report_id")) == ("refused", None)
 
 
 def test_without_labels_a_nifti_needs_a_task_and_a_missing_model_is_said(tmp_path, monkeypatch):
@@ -312,13 +331,17 @@ def test_unknown_and_malformed_arguments_are_refused(built):
         ("build_model", {"study_id": study, "stack_id": "--help"}),
         ("get_report", {"report_id": report, "page": "1"}),
         ("get_report", {"report_id": report, "page": 0}),
-        ("render_view", {"report_id": report, "view": "front"}),
-        ("render_view", {"report_id": report, "view": "left", "hide": ["block"]}),
+        ("render_view", {"report_id": report, "views": ["front"]}),
+        ("render_view", {"report_id": report, "views": ["left"], "hide": ["block"]}),
+        ("render_view", {"report_id": report}),
+        ("render_view", {"report_id": report, "views": ["left"], "preset": "all"}),
         ("list_studies", ["not", "an", "object"]),
     ]
     for name, args in bad:
         assert code(registry.call(name, args)) == "invalid_arguments", (name, args)
-    assert code(registry.call("run_shell", {"command": "ls"})) == "unknown_tool"
+    unknown = registry.call("run_shell", {"command": "ls"})
+    assert code(unknown) == "unknown_tool"
+    assert unknown["error"]["details"]["tools"] == [t.name for t in registry.specs()]
     huge = {"report_id": report, "structures": ["s1"] * 5000}
     assert code(registry.call("get_report", huge)) == "arguments_too_large"
     assert (
@@ -366,7 +389,8 @@ def test_the_default_policy_lets_out_no_facts_and_no_personal_study(tmp_path):
     registry = Registry(make_workspace(tmp_path, entries, Policy()))
     studies = ok(registry.call("list_studies"))["studies"]
     assert [s["kind"] for s in studies] == ["public"]
-    assert [t.name for t in registry.specs()] == ["list_studies"]
+    # get_skills gives the core rules at this level, and nothing about a study.
+    assert [t.name for t in registry.specs()] == ["list_studies", "get_skills"]
     for name in ("list_series", "build_model", "get_report", "explain_request"):
         assert code(registry.call(name, {})) == "not_permitted"
 
@@ -432,7 +456,11 @@ def test_file_approval_is_good_once_for_the_same_call(one_study):
     approvals.grant(first)
     other = registry.call("explain_request", {**report, "audience": "clinician"})
     assert code(other) == "approval_required"
-    assert ok(registry.call("explain_request", report))
+    request = ok(registry.call("explain_request", report))
+    # Reading the open request again needs nobody; a new one after the answer does.
+    assert ok(registry.call("explain_request", report))["exchange_id"] == request["exchange_id"]
+    answer = {"exchange_id": request["exchange_id"], "response": _answer(request)}
+    ok(registry.call("explain_submit", {"report_id": report["report_id"], **answer}))
     assert code(registry.call("explain_request", report)) == "approval_required"
 
 
@@ -523,16 +551,22 @@ def everything_an_agent_can_read(registry):
         args = {"study_id": study["study_id"]}
         answers.append(registry.call("list_series", args))
         answers.append(registry.call("build_model", args))
-        report_id = ok(answers[-1])["report_id"]
+        report_id = ok(answers[-1]).get("report_id")
         if report_id is None:
             continue
         base = {"report_id": report_id}
         answers.append(registry.call("get_report", base))
-        for s in ok(answers[-1])["facts"]["structures"]:
+        for s in ok(answers[-1])["structures"]:
             for audience in ("patient", "clinician"):
                 args = {**base, "structure_id": s["id"], "language": "en", "audience": audience}
                 answers.append(registry.call("describe_structure", args))
-        answers.append(registry.call("render_view", {**base, "view": "left"}))
+        for language in ("en", "es"):
+            args = {**base, "language": language, "audience": "clinician"}
+            answers.append(registry.call("get_report_text", args))
+        answers.append(registry.call("get_report", {**base, "include_measurements": True}))
+        answers.append(registry.call("render_view", {**base, "preset": "all"}))
+        job = {"job_id": ok(answers[-1])["job_id"]}
+        answers.append(registry.call("render_status", job))
         answers.append(registry.call("explain_request", {**base, "audience": "clinician"}))
     return json.dumps(answers, ensure_ascii=False)
 
@@ -633,7 +667,7 @@ def test_planted_dicom_header_text_does_not_reach_the_agent(tmp_path):
     registry = Registry(make_workspace(tmp_path, [entry]))
     study = first_study(registry)
     out = ok(registry.call("list_series", {"study_id": study}))
-    assert out["stacks"][0]["modality"] == "CT"
+    assert out["stacks"][0]["modality"]["code"] == "CT"
     assert_clean(json.dumps(out))
     for private in (dicom.SECRET, dicom.SECRET_ID, dicom.SECRET_TEXT, dicom.SECRET_DATE):
         assert private not in json.dumps(out)
@@ -669,4 +703,4 @@ def test_every_check_of_ingest_that_can_stop_or_cap_has_wording():
             if is_check and isinstance(node.args[0], ast.Constant):
                 names.add(node.args[0].value)
     assert len(names) > 15
-    assert names <= set(CHECKS), names - set(CHECKS)
+    assert [n for n in names if not check_has_wording(n)] == []

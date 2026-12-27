@@ -19,14 +19,15 @@ import tempfile
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from trasluz import __version__
-from trasluz.core.hashing import verify_sidecar
+from trasluz.core.hashing import HashMismatch, verify_sidecar
 from trasluz.core.report import FidelityReport
 from trasluz.ingest import RECORD_NAME, StudyRecord, ingest_study
 from trasluz.triage import triage
@@ -51,6 +52,18 @@ class StudyEntry(BaseModel):
     data_class: DataClass = "personal"
     labels: str | None = Field(default=None, description="A label map to use instead of a model.")
     table: str | None = Field(default=None, description="The structure table of 'labels'.")
+    alias: str | None = Field(
+        default=None,
+        pattern=r"^[a-z][a-z0-9-]{0,29}$",
+        description="Set by a person to tell studies apart. An agent and its provider see it.",
+    )
+
+    @field_validator("alias")
+    @classmethod
+    def _no_date_or_number(cls, value: str | None) -> str | None:
+        if value and sum(c.isdigit() for c in value) > 3:
+            raise ValueError("an alias has at most 3 digits, so that no date or number fits in it")
+        return value
 
 
 class WorkspaceConfig(BaseModel):
@@ -74,6 +87,16 @@ class RunRecord(BaseModel):
     pid: int | None = None
     outcome: dict[str, Any] | None = None
     error_code: str | None = None
+    task: str | None = Field(default=None, description="As asked for. None: by the kind of scan.")
+    after_stop: str | None = Field(
+        default=None, description="Key of the earlier stopped run that a person looked past."
+    )
+
+    @property
+    def halted(self) -> bool:
+        """It ended with a stop or a refusal, which only a person can look past."""
+        ends = ("stopped", "refused")
+        return self.state == "done" and (self.outcome or {}).get("status") in ends
 
     @property
     def alive(self) -> bool:
@@ -125,7 +148,7 @@ class Session:
         self.name = name
         self._path = path
         self._lock = threading.Lock()
-        self._state: dict[str, Any] = {"calls": 0, "builds": 0, "ids": {}}
+        self._state: dict[str, Any] = {"calls": 0, "builds": 0, "ids": {}, "sent": []}
 
     @contextmanager
     def _open(self) -> Iterator[dict[str, Any]]:
@@ -142,12 +165,20 @@ class Session:
                 yield state
                 _write(self._path, json.dumps(state, indent=1) + "\n")
 
-    def spend(self, what: Literal["calls", "builds"], limit: int) -> bool:
+    def spend(
+        self, what: Literal["calls", "builds", "frames"], limit: int, amount: int = 1
+    ) -> bool:
+        """Take ``amount`` from a budget. False, and nothing taken, if not that much is left."""
         with self._open() as state:
-            if state[what] >= limit:
+            spent = state.get(what, 0) + amount
+            if spent > limit:
                 return False
-            state[what] += 1
+            state[what] = spent
             return True
+
+    def spent(self, what: str) -> int:
+        with self._open() as state:
+            return state.get(what, 0)
 
     def issue(self, kind: IdKind, target: str) -> str:
         """The id of ``target`` in this session. The same target keeps its id."""
@@ -158,6 +189,20 @@ class Session:
             token = f"{kind}_{secrets.token_hex(8)}"
             state["ids"][token] = target
             return token
+
+    def issued(self, kind: IdKind) -> dict[str, str]:
+        """Every id of one kind in this session, with its target, oldest first."""
+        with self._open() as state:
+            return {t: v for t, v in state["ids"].items() if t.startswith(f"{kind}_")}
+
+    def first_time(self, what: str) -> bool:
+        """True once per session for the same text: whether it still has to be sent."""
+        with self._open() as state:
+            sent = state.setdefault("sent", [])
+            if what in sent:
+                return False
+            sent.append(what)
+            return True
 
     def resolve(self, kind: IdKind, token: str) -> str:
         with self._open() as state:
@@ -219,12 +264,25 @@ class Workspace:
                 digest.update(f"{f}|{stat.st_size}|{stat.st_mtime_ns}\n".encode())
         return digest.hexdigest()
 
+    def number(self, key: str) -> int:
+        """The place of a study among those offered, from 1."""
+        return list(self.studies()).index(key) + 1
+
+    def _listing_stamp(self, key: str) -> tuple[Path, str, bool]:
+        stamp = self.private / "ingest" / key / "fingerprint.txt"
+        current = f"{__version__} {self.fingerprint(key)}"
+        fresh = stamp.is_file() and stamp.read_text(encoding="ascii") == current
+        return stamp, current, fresh
+
+    def is_read(self, key: str) -> bool:
+        """Whether ``listing`` answers at once."""
+        return self._listing_stamp(key)[2]
+
     def listing(self, key: str) -> tuple[StudyRecord, TriageRecord]:
         """Ingest and triage of a study, read again only when its files changed."""
         folder = self.private / "ingest" / key
-        stamp = folder / "fingerprint.txt"
-        current = f"{__version__} {self.fingerprint(key)}"
-        if not (stamp.is_file() and stamp.read_text(encoding="ascii") == current):
+        stamp, current, fresh = self._listing_stamp(key)
+        if not fresh:
             shutil.rmtree(folder, ignore_errors=True)
             ingest_study(self.path(self._studies[key].source), folder)
             # The pipeline reads the study again for a build; these copies are not used.
@@ -252,16 +310,27 @@ class Workspace:
     def save_run(self, record: RunRecord) -> None:
         _write(self.run_dir(record.key) / "run.json", record.model_dump_json(indent=1) + "\n")
 
-    def latest_report(self, study: str) -> str | None:
-        """The newest finished run of a study, in its present state, that has a report."""
+    def runs(self, study: str) -> list[RunRecord]:
+        """Every run of a study in its present state, newest first."""
         current = self.fingerprint(study)
         found = []
         for path in (self.private / "runs").glob("*/run.json"):
             r = RunRecord.model_validate_json(path.read_text(encoding="utf-8"))
-            same_input = r.study == study and r.fingerprint == current
-            if same_input and r.state == "done" and self.report_path(r.key).is_file():
+            if r.study == study and r.fingerprint == current:
                 found.append(r)
-        return max(found, key=lambda r: r.started).key if found else None
+        return sorted(found, key=lambda r: r.started, reverse=True)
+
+    def finished(self, study: str) -> list[RunRecord]:
+        return [r for r in self.runs(study) if r.state == "done"]
+
+    @contextmanager
+    def starting(self, study: str) -> Iterator[None]:
+        """Held while deciding whether a run may start, so that two calls cannot both decide."""
+        folder = self.private / "runs"
+        folder.mkdir(exist_ok=True)
+        with open(folder / f".{study}.lock", "w", encoding="ascii") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
 
     def report_path(self, run_key: str) -> Path:
         """The copy of the fidelity report with approved names, the only one the tools read."""
@@ -300,7 +369,7 @@ class FileApprovals:
         if path.is_file() and json.loads(path.read_text(encoding="utf-8"))["state"] == "granted":
             path.unlink()
             return True
-        record = {"state": "pending", "time": now(), **request.__dict__}
+        record = {"state": "pending", "time": now(), **asdict(request)}
         _write(path, json.dumps(record, indent=1, ensure_ascii=False) + "\n")
         return False
 
@@ -318,3 +387,68 @@ class FileApprovals:
         _write(
             path, json.dumps({**record, "state": "granted"}, indent=1, ensure_ascii=False) + "\n"
         )
+
+
+class TextApprovals:
+    """Texts that a person must approve before a patient, or anyone for a model's text, sees them.
+
+    The id is the hash of the text, so an approval holds for that text and no other. A model's
+    text that was approved is the one in use for its report, audience and language.
+    """
+
+    def __init__(self, workspace: Workspace):
+        self.folder = workspace.private / "texts"
+
+    def _path(self, approval_id: str) -> Path:
+        if not re.fullmatch(r"[0-9a-f]{12}", approval_id):
+            raise ValueError("an approval id is 12 characters from 0-9 and a-f")
+        return self.folder / f"{approval_id}.json"
+
+    @staticmethod
+    def _id(run: str, text: dict[str, Any]) -> str:
+        body = json.dumps([run, text], ensure_ascii=False, sort_keys=True)
+        return hashlib.sha256(body.encode()).hexdigest()[:12]
+
+    def _read(self, path: Path) -> dict[str, Any]:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if self._id(record["run"], record["text"]) != path.stem:
+            raise HashMismatch(f"{path} changed after it was written")
+        return record
+
+    def submit(self, run: str, text: dict[str, Any]) -> tuple[str, bool]:
+        """The id of this text and whether a person has approved it."""
+        approval_id = self._id(run, text)
+        path = self._path(approval_id)
+        if path.is_file():
+            return approval_id, self._read(path)["state"] == "approved"
+        record = {
+            "approval_id": approval_id,
+            "state": "waiting",
+            "time": now(),
+            "run": run,
+            "text": text,
+        }
+        _write(path, json.dumps(record, indent=1, ensure_ascii=False) + "\n")
+        return approval_id, False
+
+    def records(self) -> list[dict[str, Any]]:
+        """Oldest first, by the time they were handed in or approved."""
+        return sorted((self._read(p) for p in self.folder.glob("*.json")), key=lambda r: r["time"])
+
+    def in_use(self, run: str, audience: str, language: str) -> dict[str, Any] | None:
+        """The model's text that a person approved last, or None: then the templates are used."""
+        found = None
+        for r in self.records():
+            text = r["text"]
+            about = (r["run"], text["audience"], text["language"]) == (run, audience, language)
+            if about and text["source"] == "model" and r["state"] == "approved":
+                found = r
+        return found
+
+    def waiting(self) -> list[dict[str, Any]]:
+        return [r for r in self.records() if r["state"] == "waiting"]
+
+    def grant(self, approval_id: str) -> None:
+        path = self._path(approval_id)
+        record = {**self._read(path), "state": "approved", "time": now()}
+        _write(path, json.dumps(record, indent=1, ensure_ascii=False) + "\n")

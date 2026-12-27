@@ -13,7 +13,9 @@ def built(tmp_path_factory):
     """Study 1 is complete, study 2 is stopped by gate 2. Shared by tests that only read."""
     root = tmp_path_factory.mktemp("ws")
     entries = [add_phantom(root, "a", chiral_block()), add_phantom(root, "b", swapped_trunk())]
-    workspace = make_workspace(root, entries, OPEN.model_copy(update={"max_calls": 10_000}))
+    workspace = make_workspace(
+        root, entries, OPEN.model_copy(update={"max_calls": 10_000, "max_frames": 10_000})
+    )
     registry = Registry(workspace, caller="fixture")
     results = [
         ok(registry.call("build_model", {"study_id": s["study_id"]}))

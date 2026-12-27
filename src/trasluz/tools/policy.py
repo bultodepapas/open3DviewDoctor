@@ -13,10 +13,15 @@ ToolName = Literal[
     "list_series",
     "build_model",
     "get_report",
+    "get_report_text",
     "describe_structure",
     "render_view",
+    "render_context",
+    "render_turntable",
+    "render_status",
     "explain_request",
     "explain_submit",
+    "get_skills",
 ]
 DataLevel = Literal["L0", "L1"]
 DataClass = Literal["synthetic", "public", "personal"]
@@ -39,6 +44,9 @@ class Policy(BaseModel):
         default=(), description="Standing approval by the operator for tools that need one."
     )
     max_calls: int = Field(default=80, ge=1, description="Per session, refused calls included.")
+    max_frames: int = Field(
+        default=200, ge=0, description="Pictures ordered per session; each frame of a video counts."
+    )
     max_builds: int = Field(default=5, ge=0, description="Pipeline runs started per session.")
 
     def allows(self, tool: str, level: DataLevel) -> bool:
@@ -55,6 +63,9 @@ class ApprovalRequest:
     session: str
     caller: str
     subject: str
+    #: How an earlier run of the same study was stopped, when this call would look past it.
+    #: Whoever builds an approver must show it.
+    earlier_stop: str | None = None
 
 
 Approver = Callable[[ApprovalRequest], bool]

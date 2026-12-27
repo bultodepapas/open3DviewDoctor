@@ -59,7 +59,10 @@ def build_server(registry: Registry) -> Any:
             )
         error = envelope["error"]
         if error["code"] == "unknown_tool":
-            raise MCPError(types.INVALID_PARAMS, error["message"])
+            names = ", ".join(error["details"]["tools"])
+            raise MCPError(
+                types.INVALID_PARAMS, f"There is no tool with this name. The tools are: {names}."
+            )
         text = json.dumps({"error": error}, ensure_ascii=False, separators=(",", ":"))
         return types.CallToolResult(
             content=[types.TextContent(type="text", text=text)], is_error=True

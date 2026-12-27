@@ -7,12 +7,14 @@ import json
 import re
 import secrets
 import time
+from dataclasses import replace
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from .context import Context, Renderer, Runner, pipeline_runner
 from .errors import ToolError
-from .handlers import KNOWN_ERRORS, TOOLS, Context, Renderer, Runner, ToolSpec, pipeline_runner
+from .handlers import KNOWN_ERRORS, TOOLS, ToolSpec
 from .policy import ApprovalRequest, Approver, Policy, deny
 from .workspace import Session, Workspace, append_line, now
 
@@ -78,8 +80,8 @@ class Registry:
         self.context = Context(workspace, self.session, self.policy, runner, renderer, build_wait_s)
 
     def specs(self) -> list[ToolSpec]:
-        """The tools this policy allows, always in the same order."""
-        return [t for t in TOOLS if self.policy.allows(t.name, t.level)]
+        """The tools that exist here and that this policy allows, always in the same order."""
+        return [t for t in TOOLS if self.policy.allows(t.name, t.level) and t.available()]
 
     def call(self, name: str, arguments: Any = None) -> dict[str, Any]:
         started = time.perf_counter()
@@ -87,8 +89,8 @@ class Registry:
         approval = "not_needed"
         try:
             spec, args = self._admit(name, arguments)
-            approval = self._approve(spec, args)
-            envelope = {"ok": True, "result": self._run(spec, args)}
+            approval, context = self._approve(spec, args)
+            envelope = {"ok": True, "result": self._run(spec, args, context)}
         except ToolError as error:
             if error.code == "approval_required":
                 approval = "denied"
@@ -113,8 +115,8 @@ class Registry:
         if not self.session.spend("calls", self.policy.max_calls):
             raise ToolError("budget_exhausted")
         spec = _SPECS.get(name) if isinstance(name, str) else None
-        if spec is None:
-            raise ToolError("unknown_tool")
+        if spec is None or not spec.available():
+            raise ToolError("unknown_tool", tools=[t.name for t in self.specs()])
         if not self.policy.allows(spec.name, spec.level):
             raise ToolError("not_permitted")
         if not isinstance(arguments, dict):
@@ -141,31 +143,41 @@ class Registry:
             )
             raise ToolError(code) from None
 
-    def _approve(self, spec: ToolSpec, args: BaseModel) -> str:
+    def _approve(self, spec: ToolSpec, args: BaseModel) -> tuple[str, Context]:
+        """What was decided, and the context the handler gets."""
         check = spec.needs_approval
         if check is None:
-            return "not_needed"
+            return "not_needed", self.context
         # Resolving the ids first means nobody is asked about a call that cannot succeed.
         subject = self._guarded(spec.name, lambda: self._subject(args))
         if not self._guarded(spec.name, lambda: check(self.context, args)):
-            return "not_needed"
-        if spec.name in self.policy.preapproved:
-            return "standing"
+            return "not_needed", self.context
+        look = spec.earlier_stop
+        stop = self._guarded(spec.name, lambda: look(self.context, args)) if look else None
+        if stop is None and spec.name in self.policy.preapproved:
+            return "standing", self.context
         arguments = args.model_dump(mode="json")
-        # The arguments come from the validated model, so the order of the keys is fixed.
-        digest = hashlib.sha256(_dump([self.session.name, spec.name, arguments]).encode())
+        # The arguments come from the validated model, so the order of the keys is fixed. The stop
+        # is part of the id: a grant given before a stop, or for another one, does not count.
+        parts = [self.session.name, spec.name, arguments, *([stop] if stop else [])]
         request = ApprovalRequest(
-            approval_id=digest.hexdigest()[:12],
+            approval_id=hashlib.sha256(_dump(parts).encode()).hexdigest()[:12],
             tool=spec.name,
             arguments=arguments,
             session=self.session.name,
             caller=self.caller,
             subject=subject,
+            earlier_stop=stop,
         )
         # Only a plain True counts, so a callback that returns nothing or a message denies.
-        if self._guarded(spec.name, lambda: self.approver(request)) is not True:
+        granted = self._guarded(spec.name, lambda: self.approver(request)) is True
+        if stop is not None:
+            # Not an error: the handler answers with the earlier result unless a person said yes.
+            context = replace(self.context, past_stop=granted, approval_id=request.approval_id)
+            return "granted" if granted else "denied", context
+        if not granted:
             raise ToolError("approval_required", approval_id=request.approval_id)
-        return "granted"
+        return "granted", self.context
 
     def _subject(self, args: BaseModel) -> str:
         """The study a call is about, for the person who approves. Never shown to the agent."""
@@ -178,9 +190,10 @@ class Registry:
             key = run.study
         return self.workspace.study(key).source
 
-    def _run(self, spec: ToolSpec, args: BaseModel) -> dict[str, Any]:
+    def _run(self, spec: ToolSpec, args: BaseModel, context: Context) -> dict[str, Any]:
         def action() -> dict[str, Any]:
-            text = spec.handler(self.context, args).model_dump_json()
+            # Without the empty fields: a bare null says nothing and invites a guess.
+            text = spec.handler(context, args).model_dump_json(exclude_none=True)
             if len(text.encode()) > spec.max_result_bytes:
                 raise ToolError("result_too_large", limit_bytes=spec.max_result_bytes)
             spec.output.model_validate_json(text)

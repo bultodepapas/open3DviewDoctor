@@ -1,8 +1,8 @@
 # Tools for an AI agent
 
-Eight typed tools through which a language model (Claude, DeepSeek, an OpenAI model, a local model) can operate the pipeline. The pipeline does not need them: it finishes with no language model ([decision 1](../../../docs/decisions.md), [the language-model layer](../../../docs/architecture.md#the-language-model-layer)).
+Typed tools through which a language model (Claude, DeepSeek, an OpenAI model, a local model) can operate the pipeline. The pipeline does not need them: it finishes with no language model ([decision 1](../../../docs/decisions.md), [the language-model layer](../../../docs/architecture.md#the-language-model-layer)).
 
-The agent plans and explains. The software measures.
+The agent plans and explains. The software measures. The agent states only what a tool returned, so every place where it would have to compose, compare, translate or paraphrase is a defect of this layer.
 
 ## What an agent can and cannot do
 
@@ -10,9 +10,9 @@ The agent plans and explains. The software measures.
 | --- | --- |
 | See which studies the operator offers, by random id | Learn a path, a file name, a patient identifier, a date or any text stored in the images |
 | See technical facts of each stack and why the rules chose one | Use a stack that the rules rejected, or get past a gate that stopped a study |
-| Start the pipeline, with a person's approval | Pass free text to a command line: tasks and views are enumerations |
+| Start the pipeline, with a person's approval | Pass free text to a command line: tasks, views, presets and regions are enumerations |
 | Read the L1 facts and the checked template texts | Receive pixels, meshes, coordinates or a rendered picture |
-| Order a picture and hide structures in it | Write or change a Blender script |
+| Order pictures or a turntable: which structures, which views | Write or change a Blender script, or choose colours, light, camera angle or captions |
 | Write an explanation from placeholders, which a checker accepts or rejects | State a number, a side, a body part or a finding of its own in it |
 
 The checker covers text handed in with `explain_submit`. What an agent says in its own chat is outside the software's control: the rules are stated to it (`INSTRUCTIONS` in `handlers.py`), and nothing it says there enters the product.
@@ -25,20 +25,55 @@ Run `python -m trasluz.tools.call --workspace DIR --list` for the rules, the ful
 
 | Tool | Arguments | Returns | Level | Approval |
 | --- | --- | --- | --- | --- |
-| `list_studies` | none | Study ids, kind, latest report id | L0 | no |
-| `list_series` | `study_id` | Technical facts per stack, role, best tier, reasons | L1 | no |
-| `build_model` | `study_id`, `stack_id?`, `task?` (`total` or `total_mr`) | `complete`, `stopped`, `refused` or `running`; report id; counts by state; reasons | L1 | **yes**, when a run would start |
-| `get_report` | `report_id`, `structures?`, `page?` | The facts of `trasluz.explain.build_facts`, 25 structures per page, and approved wording for each number | L1 | no |
-| `describe_structure` | `report_id`, `structure_id`, `language`, `audience` | Checked template text, what was not assessed, the notice | L1 | no |
-| `render_view` | `report_id`, `view`, `hide?` | Job id, opaque image id, status | L1 | no |
-| `explain_request` | `report_id`, `audience`, `languages?` | Rules, segments, placeholders, allowed words | L1 | **yes** |
-| `explain_submit` | `report_id`, `exchange_id`, `response` | Accepted, or rejected with reasons and templates in use | L1 | no; accepted text needs a person's approval before it is shown |
+| `list_studies` | none | Id, neutral label, kind, how the latest run ended, earlier runs | L0 | no |
+| `list_series` | `study_id` | Technical facts per stack, kind of scan, role, best tier, reasons | L1 | no |
+| `build_model` | `study_id`, `stack_id?`, `task?` (`total` or `total_mr`) | `complete`, `stopped`, `refused` or `running`; report id; warnings; counts by state; reasons; next step | L1 | **yes**, when a run would start |
+| `get_report` | `report_id`, `structures?`, `page?`, `include_measurements?` | Names, project key, side, `partial`, tier, state, reasons, checks, rank by volume; 25 structures per page | L1 | no |
+| `get_report_text` | `report_id`, `language`, `audience` | The whole explanation, ready to quote, with its approval state | L1 | no; see [texts](#approval-of-texts) |
+| `describe_structure` | `report_id`, `structure_id`, `language`, `audience` | The part of that text about one structure | L1 | no; the same |
+| `render_view` | `report_id`, `preset` or `views`, `hide?` | A job for plain stills | L1 | **yes** |
+| `render_context` | `report_id`, `views`, `focus`, `hide?`, `language?` | A job for stills with some structures solid and the rest faint | L1 | **yes** |
+| `render_turntable` | `report_id`, `start?`, `preset?` (`short` or `full`), `hide?`, `language?` | A job for a video of one turn | L1 | **yes** |
+| `render_status` | `job_id` | `queued`, `rendered`, or `render_failed` with a fixed reason | L1 | no |
+| `explain_request` | `report_id`, `audience`, `languages?`, `resend_rules?` | Segments, placeholders and, once per session, the rules | L1 | **yes**, for a new request |
+| `explain_submit` | `report_id`, `exchange_id`, `response` | Accepted or not; the final text, filled in; which text is in use for whom | L1 | no; see [texts](#approval-of-texts) |
+| `get_skills` | `study_id?`, `report_id?`, `region?`, `audience?`, `studio?` | [Working instructions](../../../docs/skills.md). Without a study: the core rules | L0; with a study L1 | no |
 
-Every answer is `{"ok": true, "result": …}` or `{"ok": false, "error": {"code", "message", "details"?}}`. The codes and their fixed sentences are in `errors.py`. An exception's own text goes to `private/errors.jsonl`, never to the agent.
+`get_skills` exists only where `trasluz.skills` does, and the render tools only where `studio/validate_job.py` does.
+
+Every answer is `{"ok": true, "result": …}` or `{"ok": false, "error": {"code", "message", "details"?}}`. The codes and their fixed sentences are in `errors.py`. An exception's own text goes to `private/errors.jsonl`, never to the agent. An empty field is left out; there is no `null`.
+
+### Ready text
+
+- Every code comes as `{"code", "text": {"en", "es"}}`. The text is the explain stage's where that stage has one. The rest is in `resources/phrases.json` of this package and **awaits clinical, legal and translation review**.
+- `warnings` go with every result about a model: `build_model`, `get_report`, `describe_structure` and the render tools. Limits that hold for every model are in `limits`.
+- `sides_from_labels_only` is this layer's own warning: structures have a side, and no check of left and right could run, as in a scan of one joint.
+- A label of the low-resolution preview model has the reason `preview_model` instead of the general one of gate 3.
+- Numbers are left out unless `include_measurements` is set, and then they are rounded text. The technical facts of `list_series` (voxel size, spacing) are the exception.
+- `rank_by_model_volume` orders structures by voxel volume, so that the agent need not compare. Equal volumes share a rank. Without a confirmed scale there is no rank. `ranking_note` says that this is no statement about the body.
+- `kind_note` says that a synthetic or public study is not the reader's.
+- `key` is given only for the project's own keys. Any other key could be text from a file.
+
+### A stop holds
+
+After a run was stopped or refused, `build_model` with other arguments starts nothing. It returns the earlier result with the note `already_stopped` or `already_refused`. A standing approval does not cover a new attempt: a person approves it with `admin approve`, and `admin pending` shows them when the earlier run stopped and why. The new result then carries the warning `approved_after_stop`, and `list_studies` keeps the earlier run in the list. A study whose files changed is a new input. A stack that the rules reject is refused on every call, without a run.
 
 `build_model` is safe to repeat: the same input and arguments return the finished result, or `running` while a run is going. Over MCP it answers `running` after 45 seconds (`--build-wait`); from a shell it waits to the end.
 
-`render_view` writes a job for [`studio/templates/still.py`](../../../studio/README.md) into `private/runs/<run>/jobs/<job_id>/job.json`. It does not start Blender unless a renderer is passed to `Registry`.
+### Pictures
+
+An order becomes `private/runs/<run>/jobs/<job_id>/job.json`, a job for one of the [studio templates](../../../studio/README.md). The agent gives ids and choices from lists. The rest (model, hash, labels, folder, size, samples, frames, speed) is filled in here ([decision 25](../../../docs/decisions.md)).
+
+- **Check.** Every job goes through `studio/validate_job.py --files` before it counts. That program runs as a subprocess: the studio is GPL-3.0-or-later and shares no process with this package. A refused job is deleted and answered with `job_refused`.
+- **Quota.** `max_frames` per session. A still counts as one, a turntable as 24 (`short`) or 72 (`full`).
+- **Running it.** Nothing here starts Blender unless a renderer is passed to `Registry`. `python -m trasluz.tools.admin jobs DIR` prints the command for each open order.
+- **Status.** `rendered` needs a `render.json` that matches the order: template, model hash, structures, focus, every file, and the statement that no vertex moved. Otherwise `render_failed` with the reason `record_mismatch`. Without a `render.json` the status stays `queued`, also when the renderer was run by hand and failed: pictures without a record are not usable.
+- **Sides.** When left and right are not confirmed, that sentence is part of `camera` for views from the left or right and for turntables, not a separate field that could be dropped. We mark such pictures and do not ask the agent to acknowledge the limit: a model would acknowledge it by itself, with no person involved. The person sees the order when approving it. A job has no field for a warning, so the text is also kept in `order.json` beside it, for whoever runs the renderer.
+- Models with a structure of tier C or D get only plain stills: the other two templates have no reviewed look for them.
+
+### Writing the explanation
+
+`get_report_text` needs no model. An agent writes its own text only when a person wants that: `explain_request`, then `explain_submit`. The rules are sent once per session under a `rules_id`; `resend_rules` sends them again. Repeating a request that was not answered returns the same one. `explain_submit` returns the final text with the facts filled in by the checker's code, and `texts_in_use` for both audiences and languages.
 
 ## The workspace
 
@@ -53,6 +88,8 @@ python -m trasluz.tools.admin add DIR /path/to/study --data-class public
 python -m trasluz.tools.admin demo DIR      # two synthetic studies, to try it out
 ```
 
+`admin studies DIR` lists the studies with their folders. `admin alias DIR SOURCE ALIAS` (or `add --alias`) gives one a neutral name for the agent: lower-case letters, digits and hyphens, at most three digits, and no word from the file's name. Without one the label is a number, the kind of study and, at level L1, the kind of scan and the number of stacks.
+
 A study can name a ready label map and its table (`--labels`, `--table`), which then stand in for the segmentation model.
 
 ### The policy
@@ -61,12 +98,13 @@ A study can name a ready label map and its table (`--labels`, `--table`), which 
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `data_level` | `L0` | `L0`: only `list_studies` works. `L1`: structured facts may go to the agent. **Every result goes to whoever runs the agent's model**, so `L1` is the operator's consent to that provider. L2 (pictures) is not built |
+| `data_level` | `L0` | `L0`: only `list_studies` and the core rules of `get_skills` work, and nothing about the content of a study is told. `L1`: structured facts may go to the agent. **Every result goes to whoever runs the agent's model**, so `L1` is the operator's consent to that provider. L2 (pictures) is not built |
 | `data_classes` | `synthetic`, `public` | Kinds of study offered. `personal` must be added by hand. Without it, personal studies are not listed at all |
-| `enabled` | all tools | Tools offered |
+| `enabled` | all tools | Tools offered. A workspace that lists them by hand does not get new tools until they are added |
 | `preapproved` | none | Tools with a standing approval, so nobody is asked per call |
 | `max_calls` | 80 | Calls per session. Refused calls count |
 | `max_builds` | 5 | Pipeline runs started per session |
+| `max_frames` | 200 | Pictures ordered per session. Each frame of a video counts |
 
 ### Approval
 
@@ -77,7 +115,23 @@ python -m trasluz.tools.admin pending DIR
 python -m trasluz.tools.admin approve DIR 1a2b3c4d5e6f
 ```
 
-In Python, `Registry(..., approver=callback)` takes any function from `ApprovalRequest` to `bool`. The default denies. Only `True` grants.
+The agent learns of a grant by repeating the call.
+
+In Python, `Registry(..., approver=callback)` takes any function from `ApprovalRequest` to `bool`. The default denies. Only `True` grants. Whoever writes one must show `earlier_stop`.
+
+### Approval of texts
+
+A text is approved on its own, by the hash of what it says, for one audience and one language:
+
+| Text | Needs a person |
+| --- | --- |
+| Fixed wording for a clinician | no |
+| Fixed wording for a patient | **yes** |
+| Written by a model, for anyone | **yes** |
+
+`get_report_text`, `describe_structure` and `explain_submit` say in `approval` whether the text is `not_needed`, `waiting` or `approved`, and what that obliges the agent to do. `admin pending` lists the waiting texts, `admin show DIR ID` prints one, `admin approve DIR ID` approves it. The agent learns of it by calling `get_report_text` again. A model's approved text then replaces the fixed wording for that audience and language. The approval of `explain_request` is something else: permission for a model to write, not a judgement of the text.
+
+These rules reach the agent as an instruction. An application that shows texts to patients must check the state itself.
 
 ## Connecting an agent
 

@@ -13,6 +13,8 @@ from importlib import resources
 
 from trasluz.core.report import FidelityReport
 
+from .wording import has_own, own
+
 #: Keys that the generators in ``trasluz.phantoms`` and the demo workspace use.
 _PHANTOM_KEY = re.compile(
     r"block|marker_(right|anterior|superior)|sphere|cube|core|shell_\d{1,2}"
@@ -34,8 +36,14 @@ def approved_names(key: str) -> tuple[str, str, str]:
         return entry["clinical_name"], entry["name_en"], entry["name_es"]
     if _PHANTOM_KEY.fullmatch(key):
         plain = re.sub(r"[_.]", " ", key)
-        return f"phantom {plain}", plain, plain
+        name = own("phantom", key) if has_own("phantom", key) else {"en": plain, "es": plain}
+        return f"phantom {plain}", name["en"], name["es"]
     return UNNAMED
+
+
+def approved_key(key: str) -> str | None:
+    """The key itself, if it is one of the project's. Any other could be text from a file."""
+    return key if approved_names(key) != UNNAMED else None
 
 
 def with_approved_names(report: FidelityReport) -> FidelityReport:

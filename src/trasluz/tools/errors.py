@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 MESSAGES: dict[str, str] = {
-    "unknown_tool": "There is no tool with this name.",
+    "unknown_tool": "There is no tool with this name. 'details' lists the tools there are.",
     "invalid_arguments": "The arguments do not fit the input schema of this tool. See 'details'.",
     "arguments_too_large": "The arguments are larger than this tool accepts.",
     "budget_exhausted": "The call budget of this session is used up. Stop and tell the person.",
@@ -22,6 +22,21 @@ MESSAGES: dict[str, str] = {
     "task_does_not_fit": "This task is for another kind of scan: 'total' is for CT, 'total_mr' is for MR.",
     "no_model": "This report has no 3D model, so there is nothing to render.",
     "nothing_to_show": "Every structure would be hidden.",
+    "not_in_model": (
+        "These structures are not shown in the model, so a picture cannot be about them. Use "
+        "structures with a state other than 'not_reliable', and do not hide them."
+    ),
+    "no_reviewed_look": (
+        "This model holds a structure of accuracy tier C or D. The template has no reviewed look "
+        "for it, so it makes no picture. render_view can make plain stills."
+    ),
+    "job_refused": (
+        "The renderer's own check refused this order, so nothing was written. It was logged for "
+        "the operator."
+    ),
+    "frame_budget_exhausted": (
+        "This order has more pictures than the session has left. 'left' says how many it has."
+    ),
     "exchange_closed": "An answer was already given for this request. Start a new explain_request.",
     "study_unreadable": "The study could not be read as medical images. A person must look at it.",
     "segmentation_unavailable": "No segmentation model is available on this machine. A person must set it up.",

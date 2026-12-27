@@ -1,32 +1,48 @@
 """Inputs and outputs of the tools. JSON Schemas are generated from these models.
 
-The outputs are the whitelist: no field holds a path, a file name, a key, a hash of an image, a
-date or text from the study.
+The outputs are the whitelist: no field holds a path, a file name, a hash of an image, a date or
+text from the study. An optional field without a value is left out of the answer, so an
+agent never meets a bare null.
 """
 
 from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from trasluz.core.structures import Tier
-from trasluz.explain import ExplainResponse, Facts, Violation
+from trasluz.core.structures import Side
+from trasluz.explain import ExplainResponse, Violation
 from trasluz.explain.phrases import Audience, Language
-from trasluz.explain.render import SegmentSpec
 
-from .reasons import Reason
+from .wording import Checks, Coded, Text
 
 #: The open tasks (trasluz.segment.totalseg.OPEN_TASKS; a test keeps the two equal).
 Task = Literal["total", "total_mr"]
 #: The views of studio/templates/still.py (a test keeps the two equal).
 View = Literal["anterior", "posterior", "left", "right", "superior", "inferior"]
-
+Preset = Literal["standard", "all"]
+PRESETS: dict[Preset, tuple[View, ...]] = {
+    "standard": ("anterior", "posterior", "left", "right"),
+    "all": ("anterior", "posterior", "left", "right", "superior", "inferior"),
+}
+MAX_FOCUS = 24
+Start = Literal["anterior", "posterior", "left", "right"]
+#: Preset of a turntable to its number of frames. All run at the same speed.
+TURNS = {"short": 24, "full": 72}
+#: The regions of trasluz.skills (a test keeps the two equal).
+Region = Literal["chest", "abdomen_pelvis", "trunk", "head_neck", "brain", "spine", "limb"]
+Kind = Literal["synthetic", "public", "personal"]
+Status = Literal["complete", "stopped", "refused", "running"]
+PictureStatus = Literal["queued", "rendered", "render_failed"]
+#: The template of studio/templates that makes the pictures.
+Drawing = Literal["still", "context", "turntable"]
 StudyId = Annotated[str, Field(pattern=r"^st_[0-9a-f]{16}$", description="From list_studies.")]
 ReportId = Annotated[str, Field(pattern=r"^rp_[0-9a-f]{16}$", description="From build_model.")]
 ExchangeId = Annotated[
     str, Field(pattern=r"^ex_[0-9a-f]{16}$", description="From explain_request.")
 ]
+JobId = Annotated[str, Field(pattern=r"^jb_[0-9a-f]{16}$", description="From a render tool.")]
 StackId = Annotated[
     str, Field(pattern=r"^s\d{2,4}-\d{1,4}$", description="From list_series, for example 's01-1'.")
 ]
@@ -67,6 +83,15 @@ class GetReportIn(_Model):
         default=None, max_length=200, description="Only these structures. Leave out for all."
     )
     page: int = Field(default=1, ge=1, le=1000, description="25 structures per page.")
+    include_measurements: bool = Field(
+        default=False, description="true only when the person asked for sizes or volumes."
+    )
+
+
+class GetReportTextIn(_Model):
+    report_id: ReportId
+    language: Language
+    audience: Audience
 
 
 class DescribeStructureIn(_Model):
@@ -76,12 +101,68 @@ class DescribeStructureIn(_Model):
     audience: Audience
 
 
+Hide = Annotated[
+    list[StructureId],
+    Field(max_length=200, description="Structures to leave out of the pictures."),
+]
+Notice = Annotated[Language, Field(description="Of the notice drawn into the picture.")]
+
+
 class RenderViewIn(_Model):
     report_id: ReportId
-    view: View = Field(description="Where the camera stands, relative to the patient.")
-    hide: list[StructureId] = Field(
-        default_factory=list, max_length=200, description="Structures to leave out of the picture."
+    preset: Preset | None = Field(
+        default=None,
+        description="'standard': front, back, left and right. 'all': also from above and below.",
     )
+    views: list[View] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=6,
+        description="Instead of preset: where the camera stands, relative to the patient.",
+    )
+    hide: Hide = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _one_way_to_say_it(self) -> RenderViewIn:
+        if (self.preset is None) == (self.views is None):
+            raise ValueError("give either 'preset' or 'views'")
+        return self
+
+
+class RenderContextIn(_Model):
+    report_id: ReportId
+    views: list[View] = Field(
+        min_length=1,
+        max_length=6,
+        description="Where the camera stands, relative to the patient. One picture each.",
+    )
+    focus: list[StructureId] = Field(
+        min_length=1, max_length=MAX_FOCUS, description="The structures to draw solid."
+    )
+    hide: Hide = Field(default_factory=list)
+    language: Notice = "en"
+
+    @model_validator(mode="after")
+    def _apart(self) -> RenderContextIn:
+        if set(self.focus) & set(self.hide):
+            raise ValueError("a structure cannot be both in 'focus' and in 'hide'")
+        return self
+
+
+class RenderTurntableIn(_Model):
+    report_id: ReportId
+    start: Start = Field(default="anterior", description="Where the camera starts.")
+    preset: Literal["short", "full"] = Field(
+        default="short",
+        description="'short': 24 frames. 'full': 72 frames, which turns more smoothly and takes "
+        "longer to make. Every frame counts against the session's limit.",
+    )
+    hide: Hide = Field(default_factory=list)
+    language: Notice = "en"
+
+
+class RenderStatusIn(_Model):
+    job_id: JobId
 
 
 class ExplainRequestIn(_Model):
@@ -89,6 +170,9 @@ class ExplainRequestIn(_Model):
     audience: Audience
     languages: list[Language] = Field(
         default=["en", "es"], min_length=1, max_length=2, description="Languages to write in."
+    )
+    resend_rules: bool = Field(
+        default=False, description="true if you no longer have the rules sent earlier."
     )
 
 
@@ -98,13 +182,45 @@ class ExplainSubmitIn(_Model):
     response: ExplainResponse = Field(description="Your texts, one entry per requested segment.")
 
 
+class GetSkillsIn(_Model):
+    study_id: StudyId | None = Field(
+        default=None, description="Leave out to get only the core rules, which hold for all."
+    )
+    report_id: ReportId | None = Field(
+        default=None, description="Of a build of this study: only then is the region known."
+    )
+    region: Region | None = Field(
+        default=None, description="Only if a person stated it. Never a guess of yours."
+    )
+    audience: Audience | None = Field(default=None, description="Who reads the explanation.")
+    studio: bool = Field(default=False, description="true when pictures or a video are wanted.")
+
+    @model_validator(mode="after")
+    def _about_a_study(self) -> GetSkillsIn:
+        if self.study_id is None and (self.report_id or self.region):
+            raise ValueError("'report_id' and 'region' need a 'study_id'")
+        return self
+
+
 # -- outputs ---------------------------------------------------------------
+
+
+class Build(_Model):
+    status: Status
+    status_text: Text
+    report_id: str | None = Field(default=None, description="Absent when there is no report.")
+    reasons: list[Coded] = Field(default_factory=list, description="Why it stopped or was refused.")
 
 
 class StudyItem(_Model):
     study_id: str
-    kind: Literal["synthetic", "public", "personal"]
-    report_id: str | None = Field(default=None, description="The latest finished build, if any.")
+    label: Text = Field(description="Use it to tell studies apart when you talk to a person.")
+    kind: Kind
+    kind_note: Text | None = Field(default=None, description="Say it when you explain this study.")
+    latest: Build | None = Field(default=None, description="The latest run. Absent: none yet.")
+    earlier: list[Build] = Field(
+        default_factory=list, description="Up to 5 runs before it, newest first."
+    )
 
 
 class ListStudiesOut(_Model):
@@ -114,41 +230,82 @@ class ListStudiesOut(_Model):
 class StackItem(_Model):
     stack_id: str
     role: Literal["primary", "fusion", "alternative", "rejected"]
-    modality: Literal["CT", "MR", "other"]
+    modality: Coded = Field(
+        description="Kind of image: CT, MR, another DICOM code, or 'not_stated' for a file that "
+        "does not say it."
+    )
     sequence: Literal["T1", "T2", "T2*", "PD", "STIR", "FLAIR", "DWI", "TOF"] | None = None
     n_slices: int
     orientation: Literal["axial", "coronal", "sagittal", "oblique"] | None = None
     shape: tuple[int, int, int] | None = None
-    voxel_size_mm: tuple[float, float, float] | None = None
+    voxel_size_mm: tuple[float, float, float] | None = Field(default=None, description="Rounded.")
     slice_spacing_mm: float | None = None
     slice_thickness_mm: float | None = None
-    best_tier: Tier | None = None
-    reasons: list[Reason]
+    best_tier: Coded | None = None
+    reasons: list[Coded]
 
 
 class ListSeriesOut(_Model):
     study_id: str
     chosen_stack_id: str | None = Field(
-        description="The rules' choice. null: nothing can be built."
+        default=None, description="The rules' choice. Absent: nothing can be built."
     )
-    best_possible_tier: Tier | None
-    reasons: list[Reason] = Field(description="Why this stack was chosen, or why none was.")
+    best_possible_tier: Coded | None = None
+    reasons: list[Coded] = Field(description="Why this stack was chosen, or why none was.")
+    next_step: Text | None = Field(default=None, description="Set when nothing can be built.")
     stacks: list[StackItem]
     stacks_not_shown: int = 0
 
 
 class BuildModelOut(_Model):
-    status: Literal["complete", "stopped", "refused", "running"]
+    status: Status
+    status_text: Text
+    note: Coded | None = Field(
+        default=None, description="How this result came about, if not by a run of this call."
+    )
+    warnings: list[Coded] = Field(
+        default_factory=list, description="Say them whenever you speak about this model."
+    )
+    reasons: list[Coded] = Field(default_factory=list, description="Why it stopped or was refused.")
+    next_step: Text | None = Field(default=None, description="Who must do what now. Not you.")
+    new_run_approval_id: str | None = Field(
+        default=None, description="For the person, if they decide on a new run after the stop."
+    )
     report_id: str | None = Field(default=None, description="Set for 'complete' and 'stopped'.")
+    earlier_report_id: str | None = Field(
+        default=None, description="The latest report before this run. It still exists."
+    )
     has_3d_model: bool = False
     stack_id: str | None = None
-    labels_from: Literal["segmentation_model", "supplied_label_map"] | None = None
-    structures_by_state: dict[Literal["consistent", "check_with_care", "not_reliable"], int] = (
-        Field(default_factory=dict)
+    labels_from: Coded | None = None
+    counts: list[Coded] = Field(default_factory=list, description="Structures by state, in words.")
+    kind_note: Text | None = None
+
+
+class StructureItem(_Model):
+    id: str
+    name: Text = Field(description="Holds the side, if there is one.")
+    clinical_name: str
+    key: str | None = Field(default=None, description="The project's key, as skills use it.")
+    side: Side | None = Field(default=None, description="Absent: the structure has no side.")
+    partial: bool | None = Field(
+        default=None,
+        description="true: it reaches the end of the images and goes on beyond them. Absent: not "
+        "known.",
     )
-    reasons: list[Reason] = Field(
-        default_factory=list, description="Why it was stopped or refused. Empty when complete."
+    tier: Coded
+    state: Coded
+    reasons: list[Coded] = Field(default_factory=list, description="Report them with the state.")
+    checks: Checks = Field(description="Checks of this structure alone.")
+    rank_by_model_volume: int | None = Field(
+        default=None, description="1 has the most voxels in this model. See 'ranking_note'."
     )
+
+
+class Measurement(_Model):
+    id: str
+    structure_id: str | None = None
+    text: Text
 
 
 class GetReportOut(_Model):
@@ -157,10 +314,67 @@ class GetReportOut(_Model):
     pages: int
     structures_in_report: int
     has_3d_model: bool
-    facts: Facts = Field(description="The facts of this page. Counts cover the whole report.")
-    quantity_texts: dict[str, dict[Language, str]] = Field(
-        description="Quantity id to approved, rounded wording. State a number only in these words."
+    kind_note: Text | None = None
+    warnings: list[Coded] = Field(description="Say them whenever you speak about this model.")
+    limits: list[Coded] = Field(description="Limits that hold for every model.")
+    modality: Coded
+    best_possible_tier: Coded
+    outlines_reviewed: Coded = Field(description="Whether a person reviewed the outlines.")
+    counts: list[Coded] = Field(description="Structures in the whole report, in words.")
+    checks_note: Text = Field(description="How study_checks and a structure's checks relate.")
+    study_checks: Checks = Field(description="Checks of the scan as a whole.")
+    structures: list[StructureItem]
+    largest_by_model_volume: str | None = Field(
+        default=None, description="Structure id. Absent on a tie or without a confirmed scale."
     )
+    ranking_note: Text | None = Field(default=None, description="Say it when you use a rank.")
+    measurements: list[Measurement] | None = Field(
+        default=None, description="Only on request. State a number only in these words."
+    )
+    not_assessed: list[Coded]
+    notice: Text
+
+
+class Approval(_Model):
+    """Whether a person must approve a text, and what the agent does until then."""
+
+    state: Literal["not_needed", "waiting", "approved"]
+    approval_id: str | None = None
+    what_to_do: str
+
+
+class Shared(_Model):
+    """What belongs with every text of one report. Once per result."""
+
+    not_assessed: str
+    notice: str
+    kind_note: str | None = None
+    ai_label: str | None = Field(default=None, description="Set when a model wrote the text.")
+
+
+class StructureText(_Model):
+    structure_id: str
+    text: str
+
+
+class ReportText(_Model):
+    """The explanation of one report for one audience in one language, ready to quote."""
+
+    audience: Audience
+    language: Language
+    source: Literal["templates", "model"] = Field(
+        description="'model': written in explain_submit. 'templates': the fixed wording."
+    )
+    approval: Approval
+    summary: str
+    limits: str
+    structures: list[StructureText]
+    shared: Shared
+
+
+class GetReportTextOut(_Model):
+    report_id: str
+    text: ReportText = Field(description="Quote it unchanged.")
 
 
 class DescribeStructureOut(_Model):
@@ -168,42 +382,108 @@ class DescribeStructureOut(_Model):
     structure_id: str
     language: Language
     audience: Audience
+    source: Literal["templates", "model"]
+    approval: Approval
+    warnings: list[Coded] = Field(description="Say them with the text.")
     text: str = Field(description="Checked text. Quote it unchanged.")
-    not_assessed: str = Field(description="Show it with the text.")
-    notice: str = Field(description="Show it with the text.")
-    needs_human_approval: bool = Field(description="A person approves it before a patient sees it.")
+    shared: Shared = Field(description="Show it with the text, once per conversation turn.")
 
 
-class RenderViewOut(_Model):
-    job_id: str
+class Picture(_Model):
     image_id: str = Field(description="Names the picture for the person. You cannot open it.")
-    status: Literal["job_written", "rendered", "render_failed"]
-    view: View
-    hidden: list[str]
+    view: View | None = Field(default=None, description="Absent for a video.")
+    camera: Text = Field(description="Where the camera stands, with what is not confirmed.")
+
+
+class RenderOut(_Model):
+    job_id: str
+    status: PictureStatus
+    status_text: Text
+    reason: Coded | None = Field(default=None, description="Set when the status is render_failed.")
+    warnings: list[Coded] = Field(description="Say them whenever you speak about the pictures.")
+    drawing: Drawing
+    drawing_text: Text | None = Field(default=None, description="Say it with the pictures.")
+    pictures: list[Picture]
+    focus: list[str] | None = Field(default=None, description="Ids of the structures drawn solid.")
+    hidden: list[str] = Field(description="Ids of the structures left out.")
+    marks_not_drawn: list[str] | None = Field(
+        default=None,
+        description="Ids of the faint structures that have a state or an edge of the scan which "
+        "the picture does not mark. Give their state from get_report.",
+    )
+    kind_note: Text | None = None
+
+
+class RenderStatusOut(RenderOut):
+    structures_shown: list[str] | None = Field(
+        default=None, description="Ids, as the renderer recorded them."
+    )
+    geometry: Coded | None = Field(
+        default=None, description="Set when the renderer recorded that the geometry is unchanged."
+    )
+    renderer_version: str | None = None
+
+
+class Rules(_Model):
+    instructions: str | None = Field(default=None, description="Rules for the texts.")
+    allowed_words: dict[Language, str] = Field(description="Separated by spaces.")
+
+
+class Segment(_Model):
+    section: str
+    structure_id: str | None = None
+    required: list[str]
+    optional: list[str] | None = None
+    verbatim: Literal[True] | None = Field(
+        default=None, description="The text is the required placeholder alone."
+    )
+    max_chars: int
 
 
 class ExplainRequestOut(_Model):
     report_id: str
     exchange_id: str
     request_id: str = Field(description="Copy it into response.request_id.")
-    instructions: str = Field(description="Rules for the text.")
+    rules_id: str = Field(description="Names the rules that hold for this request.")
+    rules: Rules | None = Field(
+        default=None,
+        description="Sent once per session. Absent: the rules with this rules_id still hold.",
+    )
     audience: Audience
     languages: list[Language]
-    segments: list[SegmentSpec]
-    placeholders: dict[str, dict[Language, str]]
-    allowed_words: dict[Language, str] = Field(description="Separated by spaces.")
+    segments: list[Segment]
+    placeholders: dict[str, dict[Language, str]] = Field(description="What each one turns into.")
+
+
+class TextInUse(_Model):
+    audience: Audience
+    language: Language
+    source: Literal["templates", "model"]
 
 
 class ExplainSubmitOut(_Model):
     report_id: str
     exchange_id: str
-    accepted: bool
+    accepted: bool = Field(description="Whether your text passed the checker.")
     violations: list[Violation] = Field(
         description="Why the text was rejected, at most 40 entries."
     )
     violations_total: int
-    text_in_use: Literal["yours", "templates"]
-    needs_human_approval: bool = Field(description="A person approves it before it is shown.")
+    texts: list[ReportText] = Field(
+        description="One per language, filled in: yours if accepted, otherwise the templates."
+    )
+    texts_in_use: list[TextInUse] = Field(
+        description="What get_report_text returns now, for every audience and language."
+    )
+
+
+class SkillText(_Model):
+    name: str
+    instructions: str
+
+
+class GetSkillsOut(_Model):
+    skills: list[SkillText]
 
 
 # -- the render job --------------------------------------------------------
@@ -221,6 +501,38 @@ class StillJob(_Model):
     height: int = Field(default=1600, ge=64, le=4096)
     samples: int = Field(default=64, ge=1, le=1024)
     hide: list[str] = Field(default_factory=list)
+
+
+class _StudioJob(_Model):
+    """What the version 2 templates have in common. studio/validate_job.py checks the values."""
+
+    version: Literal[2] = 2
+    model: str
+    model_sha256: str
+    labels: str | None = None
+    out_dir: str
+    width: int = 1200
+    height: int = 1200
+    samples: int = 64
+    hide: list[str] = Field(default_factory=list)
+    language: Language = "en"
+
+
+class ContextJob(_StudioJob):
+    """The job description of studio/templates/context.py, version 2."""
+
+    template: Literal["context"] = "context"
+    views: list[View]
+    focus: list[str]
+
+
+class TurntableJob(_StudioJob):
+    """The job description of studio/templates/turntable.py, version 2."""
+
+    template: Literal["turntable"] = "turntable"
+    start: Start
+    frames: int
+    fps: int = 12
 
 
 def json_schema(

@@ -21,6 +21,9 @@ from trasluz.tools import (
 )
 from trasluz.tools.schemas import json_schema
 
+#: ``get_skills`` depends on an optional package.
+OFFERED = [t.name for t in TOOLS if t.available()]
+
 
 def test_schemas_are_valid_and_refuse_unknown_fields():
     jsonschema = pytest.importorskip("jsonschema")
@@ -38,6 +41,14 @@ def test_results_fit_their_output_schema(built):
     calls = {
         "list_studies": {},
         "get_report": {"report_id": complete["report_id"]},
+        "get_report_text": {
+            "report_id": complete["report_id"],
+            "language": "en",
+            "audience": "patient",
+        },
+        "render_view": {"report_id": complete["report_id"], "preset": "standard"},
+        "render_context": {"report_id": complete["report_id"], "views": ["left"], "focus": ["s2"]},
+        "render_turntable": {"report_id": complete["report_id"]},
         "explain_request": {"report_id": complete["report_id"], "audience": "patient"},
     }
     for t in TOOLS:
@@ -49,7 +60,7 @@ def test_results_fit_their_output_schema(built):
 def test_anthropic_shape(built):
     registry, _ = built
     tools = anthropic_tools(registry)
-    assert [t["name"] for t in tools] == [t.name for t in TOOLS]
+    assert [t["name"] for t in tools] == OFFERED
     for t in tools:
         assert set(t) == {"name", "description", "input_schema"}
         assert re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", t["name"])
@@ -89,7 +100,7 @@ def test_shell_entry_points(tmp_path):
     root = tmp_path / "demo"
     assert _run("admin", "demo", root, "--ask").returncode == 0
     listing = _run("call", "--workspace", root, "--list")
-    assert all(f"## {t.name}" in listing.stdout for t in TOOLS)
+    assert all(f"## {name}" in listing.stdout for name in OFFERED)
     done = _run("call", "--workspace", root, "list_studies")
     study = json.loads(done.stdout)["result"]["studies"][0]["study_id"]
     args = json.dumps({"study_id": study})
@@ -146,11 +157,11 @@ def test_mcp_server_over_stdio(tmp_path):
         )["result"]
         assert hello["serverInfo"]["name"] == "trasluz"
         assert "tools" in hello["capabilities"]
-        assert "Never add or estimate a number" in hello["instructions"]
+        assert "Never add, estimate, compare or correct a number" in hello["instructions"]
         client.send({"method": "notifications/initialized"})
 
         tools = client.ask("tools/list", {})["result"]["tools"]
-        assert [t["name"] for t in tools] == [t.name for t in TOOLS]
+        assert [t["name"] for t in tools] == OFFERED
         assert all({"description", "inputSchema", "outputSchema"} <= set(t) for t in tools)
 
         def call(name, arguments):
@@ -164,7 +175,8 @@ def test_mcp_server_over_stdio(tmp_path):
         refused = call("get_report", {"report_id": "rp_" + "0" * 16})["result"]
         assert refused["isError"] is True
         assert json.loads(refused["content"][0]["text"])["error"]["code"] == "unknown_id"
-        assert call("run_shell", {})["error"]["code"] == -32602
+        unknown = call("run_shell", {})["error"]
+        assert unknown["code"] == -32602 and "get_report_text" in unknown["message"]
     finally:
         client.process.stdin.close()
         assert client.process.wait(timeout=30) == 0

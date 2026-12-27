@@ -1,0 +1,466 @@
+{
+  "_review": "awaiting review: clinical and legal, and by a native medical translator",
+  "_note": "Sentences of the tool layer that have no counterpart in trasluz/explain/resources/phrases.json. Everything that has one is taken from there. {limit}, {n} and the like are filled in by code.",
+  "status": {
+    "complete": {
+      "en": "The 3D model and its report are ready.",
+      "es": "El modelo 3D y su informe están listos."
+    },
+    "complete_without_model": {
+      "en": "The report is ready. No structure could be shown, so there is no 3D model.",
+      "es": "El informe está listo. No se pudo mostrar ninguna estructura, así que no hay modelo 3D."
+    },
+    "stopped": {
+      "en": "A check stopped the process, so no 3D model was made.",
+      "es": "Una comprobación detuvo el proceso, así que no se creó ningún modelo 3D."
+    },
+    "refused": {
+      "en": "Nothing was built from these images.",
+      "es": "No se creó nada a partir de estas imágenes."
+    },
+    "running": {
+      "en": "The model is still being made.",
+      "es": "El modelo todavía se está creando."
+    }
+  },
+  "note": {
+    "preview_model": {
+      "en": "The outlines were made by the low-resolution preview model.",
+      "es": "Los contornos los trazó el modelo de vista previa, de baja resolución."
+    },
+    "sides_from_labels_only": {
+      "en": "No check of left and right could run on this scan. The side in a structure's name rests on the labelling of the outlines alone.",
+      "es": "En este estudio no se pudo ejecutar ninguna comprobación de izquierda y derecha. El lado en el nombre de una estructura depende solo del etiquetado de los contornos."
+    },
+    "already_stopped": {
+      "en": "An earlier run of this study was stopped. This call started nothing and returns that result. Only a person can approve a new run.",
+      "es": "Un intento anterior con este estudio se detuvo. Esta solicitud no inició nada y devuelve ese resultado. Solo una persona puede aprobar un nuevo intento."
+    },
+    "already_refused": {
+      "en": "An earlier run of this study was refused. This call started nothing and returns that result. Only a person can approve a new run.",
+      "es": "Un intento anterior con este estudio fue rechazado. Esta solicitud no inició nada y devuelve ese resultado. Solo una persona puede aprobar un nuevo intento."
+    },
+    "another_run": {
+      "en": "Another run of this study has not finished, so this call started nothing.",
+      "es": "Otro intento con este estudio no ha terminado, así que esta solicitud no inició nada."
+    },
+    "approved_after_stop": {
+      "en": "An earlier run of this study was stopped or refused. A person approved this new run.",
+      "es": "Un intento anterior con este estudio se detuvo o fue rechazado. Una persona aprobó este nuevo intento."
+    }
+  },
+  "next_step": {
+    "gate_1": {
+      "en": "The person in charge of this software must look at the original images and at how they were exported. No tool can override this check.",
+      "es": "La persona encargada de este programa debe revisar las imágenes originales y la forma en que se exportaron. Ninguna herramienta puede anular esta comprobación."
+    },
+    "gate_2": {
+      "en": "The person in charge of this software must compare left and right in the original images with the scanner's record. No tool can override this check.",
+      "es": "La persona encargada de este programa debe comparar la izquierda y la derecha de las imágenes originales con el registro del equipo. Ninguna herramienta puede anular esta comprobación."
+    },
+    "stopped": {
+      "en": "The person in charge of this software must look at the report and the original images. No tool can override this check.",
+      "es": "La persona encargada de este programa debe revisar el informe y las imágenes originales. Ninguna herramienta puede anular esta comprobación."
+    },
+    "refused": {
+      "en": "The person in charge of this software must look at the input files. No tool can make them usable.",
+      "es": "La persona encargada de este programa debe revisar los archivos de entrada. Ninguna herramienta puede hacer que sirvan."
+    },
+    "several_people": {
+      "en": "The person in charge of this software must separate the images, so that each study holds one person. No tool can do this.",
+      "es": "La persona encargada de este programa debe separar las imágenes para que cada estudio sea de una sola persona. Ninguna herramienta puede hacerlo."
+    },
+    "no_task": {
+      "en": "The person in charge of this software must say whether the scan is CT or MR.",
+      "es": "La persona encargada de este programa debe indicar si el estudio es TC o RM."
+    }
+  },
+  "gate_stop": {
+    "1": {
+      "en": "The geometry of the images did not pass.",
+      "es": "La geometría de las imágenes no superó la comprobación."
+    },
+    "2": {
+      "en": "Left and right could not be trusted. A person must check the orientation of the scan.",
+      "es": "No se pudo confiar en la izquierda y la derecha. Una persona debe revisar la orientación del estudio."
+    },
+    "other": {
+      "en": "A check that can stop the process did not pass.",
+      "es": "No se superó una comprobación que puede detener el proceso."
+    },
+    "consequence": {
+      "en": "Nothing was corrected and no 3D model was made.",
+      "es": "No se corrigió nada y no se creó ningún modelo 3D."
+    }
+  },
+  "labels_from": {
+    "supplied_label_map": {
+      "en": "The outlines come from a label map that was supplied with the study. No segmentation model was run.",
+      "es": "Los contornos vienen de un mapa de etiquetas entregado con el estudio. No se ejecutó ningún modelo de segmentación."
+    },
+    "segmentation_model": {
+      "en": "The outlines were made by a segmentation model.",
+      "es": "Los contornos los trazó un modelo de segmentación."
+    }
+  },
+  "kind_note": {
+    "synthetic": {
+      "en": "This is a test object made by software, not a scan of a person. There is no patient and no clinician's report behind it, also where a text says “your scan” or “your clinician”.",
+      "es": "Este es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico»."
+    },
+    "public": {
+      "en": "This is an example study from a public collection, not a scan of the reader, also where a text says “your scan” or “your clinician”.",
+      "es": "Este es un estudio de ejemplo de una colección pública, no el estudio de quien lee, aunque un texto diga «su estudio» o «su médico»."
+    }
+  },
+  "checks_scope": {
+    "en": "The checks of the study look at the scan as a whole. The checks of a structure look at that structure alone. The same check can have one result for the study and another for a structure; that is not a contradiction.",
+    "es": "Las comprobaciones del estudio miran las imágenes en conjunto. Las de una estructura miran solo esa estructura. La misma comprobación puede tener un resultado para el estudio y otro para una estructura; eso no es una contradicción."
+  },
+  "ranking": {
+    "en": "The order follows the volume of the voxels in this model. It says nothing about size in the body.",
+    "es": "El orden sigue el volumen de los vóxeles en este modelo. No dice nada sobre el tamaño en el cuerpo."
+  },
+  "modality": {
+    "not_stated": {
+      "en": "kind of scan not stated",
+      "es": "tipo de estudio no indicado"
+    },
+    "CT": {
+      "en": "CT",
+      "es": "TC"
+    },
+    "MR": {
+      "en": "MRI",
+      "es": "RM"
+    },
+    "CR": {
+      "en": "X-ray image",
+      "es": "radiografía"
+    },
+    "DX": {
+      "en": "X-ray image",
+      "es": "radiografía"
+    },
+    "MG": {
+      "en": "mammogram",
+      "es": "mamografía"
+    },
+    "US": {
+      "en": "ultrasound",
+      "es": "ecografía"
+    },
+    "PT": {
+      "en": "PET",
+      "es": "PET"
+    },
+    "NM": {
+      "en": "nuclear medicine image",
+      "es": "imagen de medicina nuclear"
+    },
+    "XA": {
+      "en": "X-ray images of blood vessels",
+      "es": "imágenes de vasos sanguíneos con rayos X"
+    },
+    "RF": {
+      "en": "X-ray images in motion",
+      "es": "imágenes de rayos X en movimiento"
+    },
+    "SC": {
+      "en": "screenshot or scanned page",
+      "es": "captura de pantalla o página escaneada"
+    },
+    "OT": {
+      "en": "another kind of image",
+      "es": "otro tipo de imagen"
+    },
+    "other": {
+      "en": "another kind of image",
+      "es": "otro tipo de imagen"
+    }
+  },
+  "label": {
+    "study": {
+      "en": "Study {n}",
+      "es": "Estudio {n}"
+    },
+    "synthetic": {
+      "en": "test object",
+      "es": "objeto de prueba"
+    },
+    "public": {
+      "en": "public example",
+      "es": "ejemplo público"
+    },
+    "personal": {
+      "en": "personal study",
+      "es": "estudio personal"
+    },
+    "one_stack": {
+      "en": "1 stack of slices",
+      "es": "1 conjunto de cortes"
+    },
+    "stacks": {
+      "en": "{n} stacks of slices",
+      "es": "{n} conjuntos de cortes"
+    }
+  },
+  "phantom": {
+    "block": {
+      "en": "block",
+      "es": "bloque"
+    },
+    "marker_right": {
+      "en": "right marker",
+      "es": "marcador derecho"
+    },
+    "marker_anterior": {
+      "en": "front marker",
+      "es": "marcador anterior"
+    },
+    "marker_superior": {
+      "en": "upper marker",
+      "es": "marcador superior"
+    }
+  },
+  "camera": {
+    "anterior": {
+      "en": "The camera stands in front of the patient and looks at their front.",
+      "es": "La cámara está delante del paciente, que se ve de frente."
+    },
+    "posterior": {
+      "en": "The camera stands behind the patient and looks at their back.",
+      "es": "La cámara está detrás del paciente, que se ve de espaldas."
+    },
+    "left": {
+      "en": "The camera stands on the patient's left side and looks at their left.",
+      "es": "La cámara está al lado izquierdo del paciente y muestra su izquierda."
+    },
+    "right": {
+      "en": "The camera stands on the patient's right side and looks at their right.",
+      "es": "La cámara está al lado derecho del paciente y muestra su derecha."
+    },
+    "superior": {
+      "en": "The camera is above the patient's head and looks towards the feet.",
+      "es": "La cámara está por encima de la cabeza del paciente y mira hacia los pies."
+    },
+    "inferior": {
+      "en": "The camera is below the patient's feet and looks towards the head.",
+      "es": "La cámara está por debajo de los pies del paciente y mira hacia la cabeza."
+    }
+  },
+  "picture": {
+    "queued": {
+      "en": "The pictures are ordered. The person in charge of this software has to run the renderer, and no picture can be used before it has recorded that it finished.",
+      "es": "Las imágenes están pedidas. La persona encargada de este programa debe ejecutar el programa que las crea, y ninguna imagen se puede usar antes de que este registre que terminó."
+    },
+    "rendered": {
+      "en": "The renderer recorded that it made every picture of this order.",
+      "es": "El programa que crea las imágenes registró que hizo todas las de este pedido."
+    },
+    "render_failed": {
+      "en": "There is no picture that can be used.",
+      "es": "No hay ninguna imagen que se pueda usar."
+    },
+    "context": {
+      "en": "The chosen structures are drawn solid. The others are drawn faintly around them, without the marks for their state.",
+      "es": "Las estructuras elegidas se ven sólidas. Las demás se ven tenues a su alrededor, sin las marcas de su estado."
+    },
+    "geometry_unchanged": {
+      "en": "The renderer compared the geometry before and after its work and recorded no change.",
+      "es": "El programa que crea las imágenes comparó la geometría antes y después de su trabajo y no registró ningún cambio."
+    }
+  },
+  "reason": {
+    "voxels_small_enough": {
+      "en": "Every voxel side is within the {limit} mm limit of tier A.",
+      "es": "Cada lado del vóxel está dentro del límite de {limit} mm del nivel A."
+    },
+    "voxels_too_large": {
+      "en": "The largest voxel side is above the {limit} mm limit of tier A, so the shape between slices is filled in.",
+      "es": "El lado mayor del vóxel supera el límite de {limit} mm del nivel A, así que la forma entre cortes se rellena."
+    },
+    "scale_not_confirmed": {
+      "en": "The scale of the images is not confirmed, so a model is tier B at best.",
+      "es": "La escala de las imágenes no está confirmada, así que un modelo llega como máximo al nivel B."
+    },
+    "localizer": {
+      "en": "It is a planning view, not a volume.",
+      "es": "Es una vista de planificación, no un volumen."
+    },
+    "reformat": {
+      "en": "It was computed from another series; the original slices are needed.",
+      "es": "Se calculó a partir de otra serie; se necesitan los cortes originales."
+    },
+    "not_ct_or_mr": {
+      "en": "Only CT and MR series are used.",
+      "es": "Solo se usan series de TC y RM."
+    },
+    "no_geometry": {
+      "en": "Its geometry is not known.",
+      "es": "No se conoce su geometría."
+    },
+    "several_people": {
+      "en": "The input seems to hold images of more than one person. One person at a time.",
+      "es": "La entrada parece contener imágenes de más de una persona. Debe ser una persona a la vez."
+    },
+    "no_usable_series": {
+      "en": "No series in this study can be turned into a 3D model.",
+      "es": "Ninguna serie de este estudio se puede convertir en un modelo 3D."
+    },
+    "no_task": {
+      "en": "The file does not say whether it is CT or MR.",
+      "es": "El archivo no indica si es TC o RM."
+    },
+    "pipeline_refused": {
+      "en": "The pipeline refused this input.",
+      "es": "El proceso rechazó esta entrada."
+    },
+    "other_check": {
+      "en": "A check without approved wording did not pass. The person in charge of this software can see which one.",
+      "es": "No se superó una comprobación que aún no tiene texto aprobado. La persona encargada de este programa puede ver cuál."
+    }
+  },
+  "check": {
+    "nifti_readable": {
+      "en": "The file cannot be read.",
+      "es": "El archivo no se puede leer."
+    },
+    "one_volume": {
+      "en": "The file does not hold one 3D volume within the size limit.",
+      "es": "El archivo no contiene un único volumen 3D dentro del límite de tamaño."
+    },
+    "affine_valid": {
+      "en": "The position matrix of the file is not usable.",
+      "es": "La matriz de posición del archivo no se puede usar."
+    },
+    "position_present": {
+      "en": "The position of the volume in the patient is missing or contradictory.",
+      "es": "La posición del volumen en el paciente falta o es contradictoria."
+    },
+    "values_finite": {
+      "en": "Some voxels hold no number.",
+      "es": "Algunos vóxeles no contienen un número."
+    },
+    "image_position_present": {
+      "en": "The images do not state their position in the patient.",
+      "es": "Las imágenes no indican su posición en el paciente."
+    },
+    "scale_present": {
+      "en": "The size of the images in millimetres is unknown.",
+      "es": "No se conoce el tamaño de las imágenes en milímetros."
+    },
+    "not_a_localizer": {
+      "en": "The images are marked as a planning view, not a volume.",
+      "es": "Las imágenes están marcadas como vista de planificación, no como volumen."
+    },
+    "single_channel": {
+      "en": "The images are in colour, so their values are not scanner intensities.",
+      "es": "Las imágenes están en color, así que sus valores no son intensidades del equipo."
+    },
+    "one_frame_of_reference": {
+      "en": "The slices do not share one coordinate system.",
+      "es": "Los cortes no comparten un mismo sistema de coordenadas."
+    },
+    "matrix_size_uniform": {
+      "en": "The slices do not all have the same number of rows and columns.",
+      "es": "No todos los cortes tienen el mismo número de filas y columnas."
+    },
+    "volume_size_within_limit": {
+      "en": "The volume is larger than the size limit.",
+      "es": "El volumen supera el límite de tamaño."
+    },
+    "pixel_spacing_uniform": {
+      "en": "The pixel spacing changes between slices.",
+      "es": "El espaciado de los píxeles cambia entre cortes."
+    },
+    "in_plane_axes_orthonormal": {
+      "en": "The row and column directions are not at a right angle.",
+      "es": "Las direcciones de filas y columnas no forman un ángulo recto."
+    },
+    "orientation_uniform": {
+      "en": "The slices do not all have the same orientation.",
+      "es": "No todos los cortes tienen la misma orientación."
+    },
+    "enough_slices": {
+      "en": "There are too few slices to form a volume.",
+      "es": "Hay muy pocos cortes para formar un volumen."
+    },
+    "slice_positions_unique": {
+      "en": "Several slices share a position.",
+      "es": "Varios cortes comparten una posición."
+    },
+    "no_missing_slices": {
+      "en": "Slices are missing.",
+      "es": "Faltan cortes."
+    },
+    "slice_spacing_uniform": {
+      "en": "The slices are not evenly spaced.",
+      "es": "Los cortes no están separados de manera uniforme."
+    },
+    "slice_step_along_normal": {
+      "en": "The grid is not rectangular, as with a tilted gantry.",
+      "es": "La cuadrícula no es rectangular, como ocurre con un equipo inclinado."
+    },
+    "pixels_decoded": {
+      "en": "The pixel data could not be decoded.",
+      "es": "No se pudieron decodificar los datos de los píxeles."
+    },
+    "pixels_not_blank": {
+      "en": "Every voxel has the same value.",
+      "es": "Todos los vóxeles tienen el mismo valor."
+    },
+    "second_reader_geometry": {
+      "en": "A second reader program places this stack elsewhere.",
+      "es": "Un segundo programa de lectura ubica este conjunto en otro lugar."
+    },
+    "second_reader_pixels": {
+      "en": "A second reader program finds other voxel values.",
+      "es": "Un segundo programa de lectura encuentra otros valores de vóxel."
+    },
+    "original_images": {
+      "en": "The images are not the scanner's original slices, so detail may be lost.",
+      "es": "Las imágenes no son los cortes originales del equipo, así que puede faltar detalle."
+    },
+    "lossless_pixels": {
+      "en": "The images were compressed with loss, so fine detail may have changed.",
+      "es": "Las imágenes se comprimieron con pérdida, así que el detalle fino puede haber cambiado."
+    },
+    "slices_contiguous": {
+      "en": "Gaps or thick slices limit the detail along the slice axis.",
+      "es": "Los espacios entre cortes o los cortes gruesos limitan el detalle en esa dirección."
+    },
+    "dicom_facts_available": {
+      "en": "The file does not state how the images were made, so a model is tier B at best.",
+      "es": "El archivo no indica cómo se hicieron las imágenes, así que un modelo llega como máximo al nivel B."
+    }
+  },
+  "camera_turn": {
+    "anterior": {
+      "en": "The camera starts in front of the patient and goes around them once: it passes their left side, then their back and then their right side.",
+      "es": "La cámara empieza delante del paciente y da una vuelta completa: pasa por su lado izquierdo, luego por su espalda y después por su lado derecho."
+    },
+    "left": {
+      "en": "The camera starts on the patient's left side and goes around them once: it passes their back, then their right side and then their front.",
+      "es": "La cámara empieza al lado izquierdo del paciente y da una vuelta completa: pasa por su espalda, luego por su lado derecho y después por delante."
+    },
+    "posterior": {
+      "en": "The camera starts behind the patient and goes around them once: it passes their right side, then their front and then their left side.",
+      "es": "La cámara empieza detrás del paciente y da una vuelta completa: pasa por su lado derecho, luego por delante y después por su lado izquierdo."
+    },
+    "right": {
+      "en": "The camera starts on the patient's right side and goes around them once: it passes their front, then their left side and then their back.",
+      "es": "La cámara empieza al lado derecho del paciente y da una vuelta completa: pasa por delante, luego por su lado izquierdo y después por su espalda."
+    }
+  },
+  "render_reason": {
+    "renderer_error": {
+      "en": "The renderer stopped with an error. The person in charge of this software can see which one.",
+      "es": "El programa que crea las imágenes se detuvo con un error. La persona encargada de este programa puede ver cuál."
+    },
+    "record_mismatch": {
+      "en": "The renderer's record does not match this order, so its pictures are not used. The person in charge of this software must look at it.",
+      "es": "El registro del programa que crea las imágenes no coincide con este pedido, así que sus imágenes no se usan. La persona encargada de este programa debe revisarlo."
+    }
+  }
+}

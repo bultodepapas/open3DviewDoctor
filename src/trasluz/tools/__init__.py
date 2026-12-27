@@ -8,7 +8,14 @@ from .errors import ToolError
 from .handlers import INSTRUCTIONS, TOOLS, RunRequest, ToolSpec
 from .policy import ApprovalRequest, Policy, deny
 from .registry import Registry
-from .workspace import FileApprovals, Session, StudyEntry, Workspace, WorkspaceConfig
+from .workspace import (
+    FileApprovals,
+    Session,
+    StudyEntry,
+    TextApprovals,
+    Workspace,
+    WorkspaceConfig,
+)
 
 __all__ = [
     "INSTRUCTIONS",
@@ -20,6 +27,7 @@ __all__ = [
     "RunRequest",
     "Session",
     "StudyEntry",
+    "TextApprovals",
     "ToolError",
     "ToolSpec",
     "Workspace",

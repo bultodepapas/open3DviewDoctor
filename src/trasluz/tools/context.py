@@ -1,0 +1,113 @@
+"""What the handlers share: the state of a session and the way to a report."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from trasluz.core.gates import Outcome
+from trasluz.core.report import FidelityReport
+from trasluz.explain import build_facts
+from trasluz.run import GLB_NAME, RunResult, run_study
+
+from . import wording
+from .errors import ToolError
+from .policy import Policy
+from .wording import Coded
+from .workspace import RunRecord, Session, Workspace
+
+
+@dataclass(frozen=True)
+class RunRequest:
+    """Everything a runner gets. The task comes from an enumeration, never from free text."""
+
+    source: Path
+    out_dir: Path
+    task: str | None
+    stack_id: str | None
+    labels: Path | None
+    table: Path | None
+
+
+Runner = Callable[[RunRequest], RunResult]
+#: Renders a job description. Raises on failure.
+Renderer = Callable[[Path], None]
+
+
+def pipeline_runner(r: RunRequest) -> RunResult:
+    return run_study(
+        r.source,
+        r.out_dir,
+        task=r.task,
+        labels_path=r.labels,
+        table_path=r.table,
+        stack_id=r.stack_id,
+    )
+
+
+@dataclass
+class Context:
+    workspace: Workspace
+    session: Session
+    policy: Policy
+    runner: Runner = pipeline_runner
+    renderer: Renderer | None = None
+    #: How long build_model waits before it answers "running". None waits to the end.
+    build_wait_s: float | None = None
+    #: Set per call by the registry: a person allowed this very call to look past an earlier stop.
+    past_stop: bool = False
+    #: Set per call by the registry: names the approval that would allow it.
+    approval_id: str | None = None
+
+
+def load_report(ctx: Context, report_id: str) -> tuple[RunRecord, FidelityReport]:
+    run_key = ctx.session.resolve("rp", report_id)
+    record = ctx.workspace.run(run_key)
+    if record is None:
+        raise ToolError("unknown_id", id=report_id)
+    ctx.workspace.study(record.study)  # the policy may have changed since the id was issued
+    return record, ctx.workspace.report(run_key)
+
+
+def kind_of(ctx: Context, record: RunRecord) -> str:
+    return ctx.workspace.study(record.study).data_class
+
+
+def known(ids: dict[str, str], wanted: list[str]) -> list[str]:
+    unknown = [i for i in wanted if i not in ids]
+    if unknown:
+        raise ToolError("unknown_structure", structure_ids=unknown[:10])
+    return list(dict.fromkeys(wanted))
+
+
+def has_model(ctx: Context, run_key: str) -> bool:
+    return (ctx.workspace.run_dir(run_key) / "out" / GLB_NAME).is_file()
+
+
+#: Check of the segmentation stage that marks a label of its low-resolution model.
+PREVIEW_CHECK = "segmentation_preview"
+
+
+def is_preview(report: FidelityReport) -> bool:
+    return any(g.check == PREVIEW_CHECK for x in report.structures for g in x.gates)
+
+
+def _sides_from_labels_only(report: FidelityReport) -> bool:
+    """A structure has a side and no check of left and right could run, as in a scan of one joint."""
+    orientation = [g for g in report.study_gates if g.gate == 2]
+    ran = any(g.outcome is not Outcome.NOT_RUN for g in orientation)
+    return bool(orientation) and not ran and any(x.side for x in report.structures)
+
+
+def warnings_of(record: RunRecord, report: FidelityReport) -> list[Coded]:
+    """What goes with everything said about this build: how it came about, then sides, then the
+    other limits."""
+    found = []
+    if record.after_stop:
+        found.append(wording.coded("note", "approved_after_stop"))
+    if is_preview(report):
+        found.append(wording.coded("note", "preview_model"))
+    if _sides_from_labels_only(report):
+        found.append(wording.coded("note", "sides_from_labels_only"))
+    return found + wording.warnings(build_facts(report))
