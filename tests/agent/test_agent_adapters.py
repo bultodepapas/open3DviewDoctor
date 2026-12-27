@@ -396,3 +396,27 @@ def test_only_one_error_event_per_failure(server, tmp_path):
     server.answers = [(401, error("authentication_error"))]
     chat = ChatSession(Registry(workspace(tmp_path / "ws"), caller="t"), config(server))
     assert only(run(chat.send("hola")), "error")["code"] == "authentication_error"
+
+
+@pytest.mark.parametrize(
+    ("said", "kept"),
+    [
+        ("claude-opus-5-6", "claude-opus-5-6"),
+        ("org/model:4bit", "org/model:4bit"),
+        ("/home/someone/models/x.gguf", None),
+        ("http://192.168.0.9:8000/x", None),
+        ("192.168.0.9/x", None),
+        ("a name with spaces", None),
+        ({"id": "x"}, None),
+        (None, None),
+    ],
+)
+def test_the_name_a_provider_answers_with_is_kept_only_if_it_is_a_name(server, said, kept):
+    request = Request("rules", [], (UserTurn(texts=("hola",)),))
+    for kind, answer in (
+        ("anthropic", claude([{"type": "text", "text": "x"}], model=said)),
+        ("openai_compatible", completion({"content": "x"}) | {"model": said}),
+    ):
+        server.answers = [(200, answer)]
+        client = make_provider(config(server, kind))
+        assert client.send(client.encode(request)).model == kept

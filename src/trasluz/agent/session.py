@@ -16,7 +16,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from trasluz import __version__
+from trasluz.core.hashing import sha256_bytes
 from trasluz.explain.phrases import LANGUAGES
+from trasluz.modeler.records import Worker
 from trasluz.skills import CORE, load_skill, system_prompt
 from trasluz.tools import (
     AUDITOR_INSTRUCTIONS,
@@ -28,7 +31,7 @@ from trasluz.tools import (
 from trasluz.tools.skills import mark_sent
 from trasluz.tools.workspace import append_line, now
 
-from .config import ProviderConfig
+from .config import ProviderConfig, model_name
 from .events import Event, error_event, is_retryable
 from .messages import AssistantTurn, Provider, ProviderError, Reply, Request, ToolCall, UserTurn
 from .output_check import OutputCheck, ordered_operations, ordered_views
@@ -233,6 +236,13 @@ class ChatSession:
             mark_sent(registry.session, [_AUDITOR_SKILL])
         else:
             self._prepare_chat(language, audience)
+        # Who works here, for the record of a modelled version. Never the address or the key.
+        registry.session.worker = Worker(
+            provider=provider.kind,
+            model=model_name(provider.model) or "not recorded",
+            instructions_sha256=sha256_bytes(self._system.encode()),
+            program_version=__version__,
+        )
 
         self._history: list[UserTurn | AssistantTurn] = []
         #: Not accepted by the provider yet: results of the last reply's calls, and typed text.
@@ -410,6 +420,8 @@ class ChatSession:
         except ProviderError as error:
             raise _Stop(error.reason, error.status, error.code) from None
         record.add(reply)
+        worker = self._registry.session.worker
+        self._registry.session.worker = worker.model_copy(update={"reported_model": reply.model})
         if reply.stop == "cut_off" and (reply.calls or not reply.text):
             raise _Stop("reply_cut_off")  # a call that was cut off must not run
         if (reply.stop == "tools") != bool(reply.calls):

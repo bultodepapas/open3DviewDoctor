@@ -31,8 +31,17 @@ BASE_URLS = {
     "deepseek": "https://api.deepseek.com",
 }
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,119}")
+#: What a server says about itself may be a path or an address. Neither is a model's name.
+_NO_NAME = re.compile(r"://|\.\.|\.(?:local|lan|internal)\b|\d+\.\d+\.\d+\.\d+")
 _KEY = re.compile(r"[\x21-\x7e]{8,1000}")
 _LOCAL_SUFFIXES = (".localhost", ".local", ".lan", ".internal", ".home.arpa")
+
+
+def model_name(value: object) -> str | None:
+    """``value`` if it can be recorded as the name of a model."""
+    if not isinstance(value, str) or not _MODEL.fullmatch(value) or _NO_NAME.search(value):
+        return None
+    return value
 
 
 def _is_local(host: str) -> bool:

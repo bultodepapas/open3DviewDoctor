@@ -56,6 +56,8 @@ class Reply:
     native: Any
     bytes_in: int = 0
     tokens: dict[str, int] = field(default_factory=dict)
+    #: The model that the provider says has answered: a name can stand for another one tomorrow.
+    model: str | None = None
 
 
 class Provider(Protocol):

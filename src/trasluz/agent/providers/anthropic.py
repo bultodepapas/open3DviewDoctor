@@ -7,7 +7,7 @@ from typing import Any
 
 from trasluz.tools import anthropic_result
 
-from ..config import ProviderConfig
+from ..config import ProviderConfig, model_name
 from ..messages import AssistantTurn, ProviderError, Reply, Request, ToolCall
 from ._http import DEFAULT_TIMEOUT_S, counts, dump, post_json
 
@@ -105,4 +105,5 @@ class AnthropicMessages:
             raise ProviderError("malformed_reply")
         text, calls = read_content(answer.get("content"))
         tokens = counts(answer.get("usage"), _USAGE)
-        return Reply(stop, text, calls, answer["content"], size, tokens)
+        named = model_name(answer.get("model"))
+        return Reply(stop, text, calls, answer["content"], size, tokens, named)

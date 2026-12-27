@@ -39,6 +39,30 @@ class Step(_Model):
     parameters: dict[str, float | int | str | bool | None] = Field(default_factory=dict)
 
 
+class Worker(_Model):
+    """Which model worked, as a modeller or as an auditor. Never an address or a key."""
+
+    provider: str = Field(description="Kind of provider, such as 'anthropic' or 'standin'.")
+    model: str = Field(description="The name that was asked for.")
+    reported_model: str | None = Field(
+        default=None, description="The name the provider answered with. None: it gave none."
+    )
+    instructions_sha256: str | None = Field(default=None, description="Of the system prompt.")
+    skills: dict[str, str] = Field(
+        default_factory=dict, description="Skills it was given: name to sha256 of the text."
+    )
+    program_version: str
+
+    def note_in(self, workers: list[Worker]) -> int:
+        """Its position in the list, added if it is new. Only more skills make nobody new."""
+        for n, w in enumerate(workers):
+            if w.model_copy(update={"skills": self.skills}) == self:
+                workers[n] = w.model_copy(update={"skills": w.skills | self.skills})
+                return n
+        workers.append(self)
+        return len(workers) - 1
+
+
 class CandidatePart(_Model):
     key: str = Field(description="Structure key of the run.")
     part: str = MAIN
@@ -77,6 +101,10 @@ class CandidateManifest(_Model):
         default=None, description="Of the measured model.glb the work started from."
     )
     parts: list[CandidatePart]
+    modellers: list[Worker] = Field(default_factory=list, description="Empty: not known.")
+    steps: int | None = Field(default=None, description="Results that were judged on the way.")
+    steps_kept: int | None = None
+    submission: int | None = Field(default=None, description="Of this workspace, from 1 on.")
 
     def save(self, folder: str | Path) -> None:
         path = Path(folder) / CANDIDATE_NAME

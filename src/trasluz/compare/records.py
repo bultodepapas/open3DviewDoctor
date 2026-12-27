@@ -12,8 +12,9 @@ from trasluz.core.gates import Outcome
 from trasluz.core.making import Machine, Setting
 from trasluz.core.report import MeshFacts
 from trasluz.core.structures import State, Tier
+from trasluz.modeler.records import Worker
 
-SCHEMA_VERSION = "0.1"
+SCHEMA_VERSION = "0.2"
 In = Literal["both", "a", "b"]
 
 
@@ -131,6 +132,15 @@ class AgentSide(_Model):
     )
     counts: dict[str, int]
     parts: list[AgentPart]
+    version: int | None = Field(
+        default=None, description="Its number among the versions handed in for the run."
+    )
+    modellers: list[Worker] = Field(default_factory=list, description="Empty: not recorded.")
+    auditors: list[Worker] = Field(default_factory=list)
+    steps: int | None = Field(default=None, description="Results that were judged on the way.")
+    steps_kept: int | None = None
+    submission: int | None = None
+    audit_rounds: int | None = None
 
 
 class AgentDecision(_Model):

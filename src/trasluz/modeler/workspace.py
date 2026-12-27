@@ -34,6 +34,7 @@ from .records import (
     PartVerdict,
     Role,
     Step,
+    Worker,
     read_mesh,
     write_mesh,
 )
@@ -99,6 +100,12 @@ class State(BaseModel):
     steps: list[StepRecord] = Field(default_factory=list)
     tests: list[Tested] = Field(default_factory=list)
     submissions: int = 0
+    modellers: list[Worker] = Field(
+        default_factory=list, description="Who made the steps. Empty: not known."
+    )
+    version: int | None = Field(
+        default=None, description="Number of the version handed in last, see versions.py."
+    )
 
 
 @cache
@@ -155,6 +162,9 @@ def checked(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 class Modelling:
     """An open workspace. Not safe for two callers at once: the tools hold a lock."""
+
+    #: Who is at work now. None: not known.
+    worker: Worker | None = None
 
     def __init__(self, folder: str | Path, run: RunFolder):
         self.folder, self.run = Path(folder), run
@@ -325,7 +335,13 @@ class Modelling:
         self._log(kind, structure, part, verdict.decision, verdict.reasons, kept)
         return verdict, kept
 
+    def sign(self) -> None:
+        """Note who is at work as one of those who made this version."""
+        if self.worker is not None:
+            self.worker.note_in(self.state.modellers)
+
     def _log(self, kind, structure, part, decision, reasons, kept) -> None:
+        self.sign()
         self.state.steps.append(
             StepRecord(
                 number=len(self.state.steps) + 1, kind=kind, structure=structure, part=part,
@@ -415,7 +431,7 @@ class Modelling:
 
     # -- handing in -------------------------------------------------------------
 
-    def candidate(self, name: str = "candidate") -> Path:
+    def candidate(self, name: str = "candidate", *, submission: int | None = None) -> Path:
         """Write the parts that differ from the measured model as a candidate folder."""
         folder = self.folder / name
         shutil.rmtree(folder, ignore_errors=True)
@@ -431,9 +447,12 @@ class Modelling:
                         sha256=item.sha256, history=item.history,
                     )
                 )  # fmt: skip
+        judged = [s.kept for s in self.state.steps if s.kind != "undo"]
         CandidateManifest(
-            made_by=self.state.made_by, model_sha256=self.state.model_sha256, parts=parts
-        ).save(folder)
+            made_by=self.state.made_by, model_sha256=self.state.model_sha256, parts=parts,
+            modellers=self.state.modellers, steps=len(judged), steps_kept=sum(judged),
+            submission=submission,
+        ).save(folder)  # fmt: skip
         return folder
 
 

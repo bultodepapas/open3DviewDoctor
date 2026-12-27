@@ -55,7 +55,13 @@ def mark_sent(session: Session, names: list[str]) -> None:
 
 def sent_key(name: str, text: str) -> str:
     """Under which a session notes that it was given this text of a skill."""
-    return f"skill/{name}/{hashlib.sha256(text.encode()).hexdigest()[:12]}"
+    return f"skill/{name}/{hashlib.sha256(text.encode()).hexdigest()}"
+
+
+def given(session: Session) -> dict[str, str]:
+    """The skills that reached the session's reader: name to sha256 of the text."""
+    notes = [what.split("/") for what in session.sent if what.startswith("skill/")]
+    return {name: sha for _, name, sha in notes}
 
 
 def general(

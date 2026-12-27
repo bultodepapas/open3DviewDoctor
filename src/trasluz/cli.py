@@ -49,8 +49,16 @@ def _run(args: argparse.Namespace) -> int:
 def _compare(args: argparse.Namespace) -> int:
     from .compare import NotComparable, as_table, compare_runs
 
+    if args.run_b is None and args.agent_versions is None:
+        print("refused: give a second run, or --agent-versions N M", file=sys.stderr)
+        return 3
     try:
-        found = compare_runs(args.run_a, args.run_b, other_study=args.other_study)
+        found = compare_runs(
+            args.run_a,
+            args.run_b or args.run_a,
+            other_study=args.other_study,
+            agent_versions=args.agent_versions and tuple(args.agent_versions),
+        )
     except NotComparable as reason:
         print(f"refused: {reason}", file=sys.stderr)
         return 3
@@ -175,7 +183,16 @@ def main(argv: list[str] | None = None) -> int:
         "compare", help="two runs of the same images: how they were made and what differs"
     )
     compare.add_argument("run_a", type=Path, help="a folder that `run` wrote")
-    compare.add_argument("run_b", type=Path, help="another one")
+    compare.add_argument(
+        "run_b", type=Path, nargs="?", help="another one; without it, two versions of the first"
+    )
+    compare.add_argument(
+        "--agent-versions",
+        type=int,
+        nargs=2,
+        metavar=("N", "M"),
+        help="take the agent's version N of the first and M of the second, see agent-versions/",
+    )
     compare.add_argument("--out", type=Path, help="write the whole comparison to this JSON file")
     compare.add_argument(
         "--other-study", action="store_true", help="compare even if the images are not the same"

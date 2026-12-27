@@ -8,7 +8,7 @@ from typing import Any
 
 from trasluz.tools import openai_result
 
-from ..config import ProviderConfig
+from ..config import ProviderConfig, model_name
 from ..messages import AssistantTurn, ProviderError, Reply, Request, ToolCall
 from ._http import DEFAULT_TIMEOUT_S, counts, dump, post_json
 
@@ -117,4 +117,5 @@ class ChatCompletions:
         tokens = counts(
             answer.get("usage"), {"input": "prompt_tokens", "output": "completion_tokens"}
         )
-        return Reply(stop, (text or "").strip(), calls, _native(message, calls), size, tokens)
+        native, named = _native(message, calls), model_name(answer.get("model"))
+        return Reply(stop, (text or "").strip(), calls, native, size, tokens, named)

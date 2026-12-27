@@ -4,6 +4,7 @@ A workspace belongs to one report. Its files live in the run's private folder:
 
     runs/KEY/modelling/NAME/      the agent's workspace: parts, steps, candidate, audit.json
     runs/KEY/out/agent/           the agent's version, see trasluz.modeler.merge
+    runs/KEY/out/agent-versions/  every version handed in, see trasluz.modeler.versions
 
 Neither agent ever gets a path, a picture or a mesh. What counts as measured is decided by
 trasluz.modeler.rules alone; an audit can only take away.
@@ -25,12 +26,13 @@ from trasluz.explain import build_facts
 from trasluz.explain.facts import structure_ids
 from trasluz.modeler import phrases, rules, sandbox
 from trasluz.modeler.merge import AgentModel, AuditDecision, InForce, audit_state, merge
-from trasluz.modeler.records import MAIN, CandidateManifest, PartVerdict, Step
+from trasluz.modeler.records import MAIN, CandidateManifest, PartVerdict, Step, Worker
 from trasluz.modeler.rundir import RunFolder
 from trasluz.modeler.verify import verify
+from trasluz.modeler.versions import AGENT_FOLDER, keep, reserve
 from trasluz.modeler.workspace import Modelling, StepRefused, Tested, checked, operations
 
-from . import wording
+from . import skills, wording
 from .context import Context, has_model, known, load_report
 from .errors import ToolError
 from .schemas import ReportId, StructureId
@@ -38,8 +40,6 @@ from .wording import Coded, Text
 from .workspace import now
 
 FOLDER = "modelling"
-#: Where the merged model goes, inside the run's folder.
-AGENT_FOLDER = "agent"
 MAX_STEPS = 400
 MAX_AT_ONCE = 24
 MAX_CODE = 20_000
@@ -478,9 +478,17 @@ def _open(ctx: Context, workspace_id: str) -> Iterator[Modelling]:
     key, folder = _folder(ctx, workspace_id)
     with _locked(folder):
         try:
-            yield Modelling(folder, RunFolder(ctx.workspace.run_dir(key) / "out"))
+            m = Modelling(folder, RunFolder(ctx.workspace.run_dir(key) / "out"))
+            m.worker = _worker(ctx)
+            yield m
         except StepRefused as error:
             raise _refused(error) from None
+
+
+def _worker(ctx: Context) -> Worker | None:
+    """Which model calls, with the skills it was given up to now."""
+    worker = ctx.session.worker
+    return worker and worker.model_copy(update={"skills": skills.given(ctx.session)})
 
 
 def _refused(error: StepRefused) -> ToolError:
@@ -772,7 +780,9 @@ SUBMITTED = "submitted"
 
 
 def _audit(folder: Path) -> dict[str, Any]:
-    """What the auditor decided: ``{"parts": {"s3 main": {decision, reasons, sha256, round}}}``."""
+    """What the auditor decided: ``{"parts": {"s3 main": {decision, reasons, sha256, round}}}``.
+
+    ``auditors`` are the models that decided. A decision names its own by position."""
     path = folder / AUDIT
     if not path.is_file():
         return {"parts": {}, "round": 0}
@@ -822,14 +832,44 @@ def _submitted(m: Modelling) -> CandidateManifest:
     return CandidateManifest.load(m.folder / SUBMITTED)
 
 
-def _write_model(m: Modelling, record: dict[str, Any]):
-    return merge(m.run, m.folder / SUBMITTED, m.run.path / AGENT_FOLDER, audit=_in_force(m, record))
+def _write_model(m: Modelling, record: dict[str, Any]) -> AgentModel:
+    """The current version, and its copy among all that were handed in."""
+    audit = _in_force(m, record)
+    said = [record["parts"][f"{_id(m, key)} {part}"] for key, part in audit]
+    at = sorted({s["auditor"] for s in said if s.get("auditor") is not None})
+    with _locked(m.folder.parent):  # another workspace of this run writes the same folder
+        made = merge(
+            m.run, m.folder / SUBMITTED, m.run.path / AGENT_FOLDER, audit=audit,
+            auditors=[Worker(**record["auditors"][n]) for n in at],
+            audit_rounds=record["round"], version=m.state.version,
+        )  # fmt: skip
+        if m.state.version is not None:
+            keep(m.run.path, m.state.version)
+    return made
+
+
+def _is_latest(m: Modelling) -> bool:
+    """Whether the version of this run that was handed in last came from this workspace."""
+    latest = m.folder.parent / "latest.json"
+    return latest.is_file() and json.loads(latest.read_text("utf-8"))["workspace"] == m.folder.name
+
+
+def _auditor(m: Modelling, record: dict[str, Any]) -> int | None:
+    """The position of the model that audits now in the record's list. None: not known."""
+    if m.worker is None:
+        return None
+    known_ = [Worker(**w) for w in record.get("auditors", [])]
+    position = m.worker.note_in(known_)
+    record["auditors"] = [w.model_dump() for w in known_]
+    return position
 
 
 def model_submit(ctx: Context, args: ModelSubmitIn) -> ModelSubmitOut:
     with _open(ctx, args.workspace_id) as m:
-        m.candidate(SUBMITTED)
+        m.sign()
+        m.candidate(SUBMITTED, submission=m.state.submissions + 1)
         m.state.submissions += 1
+        m.state.version = reserve(m.run.path)
         m.save()
         record = _audit(m.folder)
         made = _write_model(m, record)
@@ -867,8 +907,7 @@ def _objections(m: Modelling, record: dict[str, Any]) -> list[AuditSaid]:
 
 def _version(m: Modelling) -> list[PartInVersion]:
     """What the files hold now, if they were written from this workspace."""
-    latest = m.folder.parent / "latest.json"
-    if not latest.is_file() or json.loads(latest.read_text("utf-8"))["workspace"] != m.folder.name:
+    if not _is_latest(m):
         return []
     given = {(p.key, p.part): p.sha256 for p in _submitted(m).parts}
     now_ = {(m.key(i), n): p.sha256 for i, kept in m.state.parts.items() for n, p in kept.items()}
@@ -1036,7 +1075,8 @@ def audit_decide(ctx: Context, args: AuditDecideIn) -> AuditDecideOut:
     with _open(ctx, args.workspace_id) as m:
         _not_the_modeller(ctx, m)
         record = _audit(m.folder)
-        if record.get("seen", {}).get(ctx.session.name) != m.state.submissions:
+        seen = record.get("seen", {}).get(ctx.session.name)
+        if seen != m.state.submissions or not _is_latest(m):
             raise StepRefused("submission_changed")
         given = {f"{_id(m, p.key)} {p.part}": p.sha256 for p in _submitted(m).parts}
         unknown = [d for d in args.decisions if f"{d.structure_id} {d.part}" not in given]
@@ -1050,7 +1090,7 @@ def audit_decide(ctx: Context, args: AuditDecideIn) -> AuditDecideOut:
             record["submission"] = m.state.submissions
         if record["round"] > ROUNDS and any(d.decision == "correct" for d in args.decisions):
             raise ToolError("last_audit_round")
-        kept = []
+        kept, auditor = [], _auditor(m, record)
         for d in args.decisions:
             name = f"{d.structure_id} {d.part}"
             before = record["parts"].get(name)
@@ -1059,7 +1099,7 @@ def audit_decide(ctx: Context, args: AuditDecideIn) -> AuditDecideOut:
                 continue
             record["parts"][name] = {
                 "decision": d.decision, "reasons": list(d.reasons), "sha256": given[name],
-                "submission": m.state.submissions, "by": ctx.session.name,
+                "submission": m.state.submissions, "by": ctx.session.name, "auditor": auditor,
             }  # fmt: skip
         _write_audit(m.folder, record)
         made = _write_model(m, record)

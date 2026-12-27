@@ -30,6 +30,7 @@ from trasluz import __version__
 from trasluz.core.hashing import HashMismatch, verify_sidecar
 from trasluz.core.report import FidelityReport
 from trasluz.ingest import RECORD_NAME, StudyRecord, ingest_study
+from trasluz.modeler.records import Worker
 from trasluz.triage import triage
 from trasluz.triage.records import TriageRecord
 
@@ -147,6 +148,8 @@ class Session:
         if not SESSION_NAME.fullmatch(name):
             raise ValueError("a session name uses a-z, 0-9 and '-', at most 40 characters")
         self.name = name
+        #: Which model calls, set by the loop that talks with it. None: not known.
+        self.worker: Worker | None = None
         self._path = path
         self._lock = threading.Lock()
         self._state: dict[str, Any] = {"calls": 0, "builds": 0, "ids": {}, "sent": []}

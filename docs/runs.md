@@ -43,12 +43,32 @@ It prints a table and writes the whole comparison as JSON (`src/trasluz/compare/
 
 The distance is measured by the code of gate 5 (`src/trasluz/mesh/distance.py`), sampled in the same way. Both directions are kept, because a piece that only one run has shows in one of them only. The table gives the larger.
 
+### Two agents on the same run
+
+`agent/` in the run folder is the version that a person sees now. Each version handed in is also kept under `agent-versions/1/`, `2/` and so on, with the same files (`src/trasluz/modeler/versions.py`). An audit belongs to its version and changes that copy; handing in again makes a new number. To compare two of them:
+
+```bash
+trasluz compare RUN --agent-versions 1 2
+```
+
+With two runs, the first number is for the first one. Without the option the current version of each run is taken.
+
+`agent-model.json` says who made the version, from schema 0.3 on:
+
+| Field | Holds |
+| --- | --- |
+| `modellers`, `auditors` | For each model that worked on it: kind of provider, the name asked for, the name the provider answered with, a hash of the system prompt, a hash of each skill it was given, version of the program. Never an address or a key |
+| `steps`, `steps_kept` | Results that were judged on the way, and those that were kept |
+| `submission`, `audit_rounds` | How often its workspace had handed in, and how many rounds of audit it had |
+| `version` | Its number under `agent-versions/` |
+
+An empty list means not known: an older record, or an agent that came through MCP or the shell, where the tools cannot see which model calls. `modellers` lists only models that made a step or handed in. `auditors` lists only those whose decision still holds for this version.
+
 ### What it does not say
 
 - **Neither run is the truth.** The comparison says by how much two runs differ, never which one is right. Two runs that agree can share the same error.
 - **There is no comparison with a reference.** A label map as reference has steps of a voxel, and a surface that follows the steps would seem to fit it best. Tests against phantoms and thin scans are described in [accuracy-and-verification.md](accuracy-and-verification.md).
-- **Who the agent was** is known only as far as `made_by` in its record says. Today that is the word "agent".
-- **One agent's version per run folder.** A new one replaces the one before, so comparing two agents needs two copies of the run.
+- **Two agents were not necessarily told the same.** The table says when their system prompts or skills differ, and leaves it at that.
 - **The coarser levels** for the browser are not compared, only the full display meshes.
 
 ### Time

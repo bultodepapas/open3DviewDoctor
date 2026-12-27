@@ -30,6 +30,7 @@ from trasluz.mesh.store import MANIFEST_NAME
 from trasluz.modeler.merge import AGENT_GLB, AGENT_RECORD, AgentModel
 from trasluz.modeler.records import MAIN
 from trasluz.modeler.rundir import RunFolder
+from trasluz.modeler.versions import AGENT_FOLDER, versions
 from trasluz.run import REPORT_NAME, images_of
 
 from .records import (
@@ -50,7 +51,6 @@ from .records import (
 )
 
 LABELS = "segment/labels.nii.gz"
-AGENT_FOLDER = "agent"
 #: As in gate 5: triangles with a side longer than this many voxel sides are divided.
 _SAMPLE_SIDES = 1.5
 #: Two grids are one grid if no term of their affines differs by more. In mm.
@@ -62,14 +62,21 @@ class NotComparable(ValueError):
 
 
 def compare_runs(
-    folder_a: str | Path, folder_b: str | Path, *, other_study: bool = False
+    folder_a: str | Path,
+    folder_b: str | Path,
+    *,
+    other_study: bool = False,
+    agent_versions: tuple[int, int] | None = None,
 ) -> Comparison:
-    """Compare two finished run folders.
+    """Compare two finished run folders. The same folder twice compares two agents' versions of it.
 
-    Raises :class:`NotComparable` for a run without a report, and for two runs that were not made
-    from the same images unless ``other_study`` is set.
+    ``agent_versions``: which of the versions handed in to take for A and for B. Without it the
+    current one of each. Raises :class:`NotComparable` for a run without a report or without that
+    version, and for two runs that were not made from the same images unless ``other_study`` is set.
     """
     a, b = _Run.read(folder_a, "A"), _Run.read(folder_b, "B")
+    for run, name, number in zip((a, b), "AB", agent_versions or (), strict=False):
+        run.take_version(name, number)
     images_differ = _images_differ(a.images, b.images)
     if images_differ and not other_study:
         raise NotComparable(images_differ)
@@ -100,6 +107,16 @@ class _Run:
     ended: dict
     report: FidelityReport
     making: Making | None
+    #: Which of the versions handed in, and its folder. None: the current one.
+    version: int | None = None
+    agent_folder: Path | None = None
+
+    def take_version(self, name: str, number: int) -> None:
+        found = versions(self.path)
+        if number not in found:
+            has = ", ".join(map(str, found)) or "none"
+            raise NotComparable(f"Run {name} has no agent's version {number}. It has: {has}.")
+        self.version, self.agent_folder = number, found[number]
 
     @classmethod
     def read(cls, folder: str | Path, name: str) -> _Run:
@@ -158,12 +175,12 @@ class _Run:
 
     @cached_property
     def agent(self) -> AgentModel | None:
-        folder = self.path / AGENT_FOLDER
+        folder = self.agent_folder or self.path / AGENT_FOLDER
         return AgentModel.load(folder) if (folder / AGENT_RECORD).is_file() else None
 
     @cached_property
     def _agent_nodes(self):
-        return read_glb(self.path / AGENT_FOLDER / AGENT_GLB)[0]
+        return read_glb((self.agent_folder or self.path / AGENT_FOLDER) / AGENT_GLB)[0]
 
     def agent_mesh(self, node: str) -> TriangleMesh:
         found = self._agent_nodes[node]
@@ -388,4 +405,11 @@ def _agent_side(run: _Run, side: float) -> AgentSide | None:
         of_this_model=fits,
         counts=dict(made.counts),
         parts=[part(s.key, p) for s in made.structures for p in s.parts],
+        version=run.version or made.version,
+        modellers=made.modellers,
+        auditors=made.auditors,
+        steps=made.steps,
+        steps_kept=made.steps_kept,
+        submission=made.submission,
+        audit_rounds=made.audit_rounds,
     )

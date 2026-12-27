@@ -32,7 +32,7 @@ from trasluz.export import GlbStructure, write_glb
 from trasluz.run import GLB_NAME, REPORT_NAME
 
 from . import phrases, rules
-from .records import MAIN, CandidateManifest, Decision, PartVerdict, Role, Step, read_mesh
+from .records import MAIN, CandidateManifest, Decision, PartVerdict, Role, Step, Worker, read_mesh
 from .rundir import RunFolder
 from .verify import verify
 
@@ -89,7 +89,7 @@ class Illustrations(_Model):
 
 
 class AgentModel(_Model):
-    schema_version: str = "0.2"
+    schema_version: str = "0.3"
     rules_version: str
     made_by: str
     measured_model: str = GLB_NAME
@@ -105,6 +105,19 @@ class AgentModel(_Model):
     audit_text: dict[str, str]
     counts: dict[Decision, int]
     structures: list[StructureRecord]
+    # From 0.3 on: who made it. In an older record none of this is known.
+    version: int | None = Field(default=None, description="Its folder's number, see versions.py.")
+    modellers: list[Worker] = Field(default_factory=list, description="Empty: not known.")
+    auditors: list[Worker] = Field(
+        default_factory=list,
+        description="Whose decisions hold for this version. Empty: nobody's, or not known whose.",
+    )
+    steps: int | None = Field(default=None, description="Results that were judged on the way.")
+    steps_kept: int | None = None
+    submission: int | None = Field(default=None, description="Of its workspace, from 1 on.")
+    audit_rounds: int | None = Field(
+        default=None, description="Rounds of audit in its workspace up to now."
+    )
 
     @classmethod
     def load(cls, folder: str | Path) -> AgentModel:
@@ -164,6 +177,9 @@ def merge(
     out_dir: str | Path,
     *,
     audit: dict[tuple[str, str], InForce] | None = None,
+    auditors: list[Worker] | None = None,
+    audit_rounds: int | None = None,
+    version: int | None = None,
 ) -> AgentModel:
     """Judge the candidate, apply the audit and write both files."""
     verify_sidecar(run.path / GLB_NAME)
@@ -257,6 +273,13 @@ def merge(
         audit_text=phrases.say("audit", audited),
         counts=counts,
         structures=records,
+        version=version,
+        modellers=manifest.modellers,
+        auditors=auditors or [],
+        steps=manifest.steps,
+        steps_kept=manifest.steps_kept,
+        submission=manifest.submission,
+        audit_rounds=audit_rounds,
     )
     path = out / AGENT_RECORD
     path.write_text(record.model_dump_json(indent=2) + "\n", encoding="utf-8")

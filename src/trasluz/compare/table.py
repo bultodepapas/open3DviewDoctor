@@ -6,6 +6,7 @@ import re
 from collections.abc import Sequence
 
 from trasluz.core.making import Setting
+from trasluz.modeler.records import Worker
 
 from .records import AgentSide, CheckDiffers, Comparison, RunSide, StructureCompared, Surfaces
 
@@ -155,6 +156,9 @@ def _agents(c: Comparison) -> list[str]:
     lines = ["Versions that an AI agent worked on:"]
     for name, side in (("A", c.agents.a), ("B", c.agents.b)):
         lines.append(f"  {name}: {_agent(side)}")
+        if side:
+            lines.append(f"     {_who(side)}")
+    lines += _instructions(c.agents.a, c.agents.b)
     rows = []
     for d in c.agents.decisions:
         found = [
@@ -185,7 +189,41 @@ def _agent(side: AgentSide | None) -> str:
         return "no such version"
     counts = ", ".join(f"{n} {what}" for what, n in side.counts.items() if n) or "no part"
     stale = "" if side.of_this_model else "; made from another model than the one in the folder"
-    return f"made by {side.made_by}, rules {side.rules_version}, audit {side.audit}; {counts}{stale}"
+    number = f"version {side.version}, " if side.version else ""
+    return (
+        f"{number}made by {side.made_by}, rules {side.rules_version}, audit {side.audit}; "
+        f"{counts}{stale}"
+    )
+
+
+def _who(side: AgentSide) -> str:
+    said = [f"modeller: {_names(side.modellers) or 'not recorded'}"]
+    if side.steps is not None:
+        said.append(f"{side.steps} steps, {side.steps_kept} kept")
+    if side.submission is not None:
+        said.append(f"handed in {side.submission}x")
+    if side.auditors:
+        said.append(f"auditor: {_names(side.auditors)}, {side.audit_rounds} rounds")
+    return "; ".join(said)
+
+
+def _names(workers: Sequence[Worker]) -> str:
+    def name(w: Worker) -> str:
+        answered = w.reported_model not in (None, w.model)
+        return f"{w.provider} {w.model}" + (f" (answered as {w.reported_model})" if answered else "")
+
+    return ", ".join(dict.fromkeys(name(w) for w in workers))
+
+
+def _instructions(a: AgentSide | None, b: AgentSide | None) -> list[str]:
+    """Two models are compared fairly only if they were told the same."""
+    if not (a and b and a.modellers and b.modellers):
+        return []
+    told = [{w.instructions_sha256 for w in s.modellers} for s in (a, b)]
+    given = [{x for w in s.modellers for x in w.skills.items()} for s in (a, b)]
+    lines = [] if told[0] == told[1] else ["  The modellers' system prompts differ."]
+    skills = sorted({name for name, _ in given[0] ^ given[1]})
+    return lines + ([f"  Skills that differ: {', '.join(skills)}"] if skills else [])
 
 
 def _times(c: Comparison) -> list[str]:
