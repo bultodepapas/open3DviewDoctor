@@ -25,7 +25,7 @@ OBLIQUE = ph.rotation_xyz(20, -15, 30)
 GRIDS = {
     "iso_1.0": {"spacing": (1.0, 1.0, 1.0)},
     "iso_0.5": {"spacing": (0.5, 0.5, 0.5)},
-    "thick_slices": {"spacing": (0.5, 0.5, 4.4)},
+    "thick_slices": {"spacing": (0.6, 0.6, 5.0)},
     "oblique": {"spacing": (0.8, 0.8, 1.5), "direction": OBLIQUE},
     "negative_determinant": {"spacing": (0.8, 0.8, 1.5), "reversed_axes": (2,)},
     "oblique_negative": {"spacing": (0.8, 0.8, 1.5), "direction": OBLIQUE, "reversed_axes": (0, 1, 2)},
@@ -100,11 +100,7 @@ def test_smoothing_does_not_turn_faces_around(grid):
     away = mesh.points[mesh.triangles].mean(axis=1) - CENTRE
     size = np.linalg.norm(area, axis=1)
     cosine = np.einsum("ij,ij->i", area, away) / (size * np.linalg.norm(away, axis=1))
-    # On 0.5 x 0.5 x 4.4 mm the edges of the slice steps overhang slightly: 1 % of
-    # the area, cosine -0.16 at worst (measured, VTK 9.7.3). A turned face would be near -1.
-    limit = -0.25 if max(p.labels.spacing) > 4 else 0.0
-    assert cosine.min() > limit
-    assert size[cosine < 0].sum() <= 0.02 * size.sum()
+    assert cosine.min() > 0
 
 
 def test_neighbours_share_the_same_surface_after_smoothing():

@@ -1,4 +1,4 @@
-"""Turn the voxel faces of one structure into a closed two-manifold.
+"""Turn the faces of one structure into a closed two-manifold.
 
 Where two voxels of a structure touch only along an edge or at a corner, their
 faces share points, and an edge can belong to four triangles. Such a mesh
@@ -22,10 +22,18 @@ def _paired_edges(triangles: np.ndarray, owner: np.ndarray, n: int) -> tuple[np.
     """
     start, end = triangles.ravel(), np.roll(triangles, -1, axis=1).ravel()
     key = np.minimum(start, end) * n + np.maximum(start, end)
-    order = np.lexsort((np.repeat(owner, 3), key))
-    _, counts = np.unique(key, return_counts=True)
+    order = np.argsort(key, kind="stable")
+    key = key[order]
+    first = np.flatnonzero(np.concatenate([[True], key[1:] != key[:-1]]))
+    counts = np.diff(np.append(first, len(key)))
     if np.any((counts != 2) & (counts != 4)):
         raise ValueError("the surface is not closed")
+    crowded = first[counts == 4]
+    if len(crowded):
+        rows = crowded[:, None] + np.arange(4)
+        group = order[rows]
+        by_owner = np.argsort(owner[group // 3], axis=1, kind="stable")
+        order[rows] = np.take_along_axis(group, by_owner, axis=1)
     return order.reshape(-1, 2), np.repeat(counts, counts // 2)
 
 

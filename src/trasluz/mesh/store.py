@@ -3,19 +3,20 @@
 from __future__ import annotations
 
 import re
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict
-from vtkmodules.util.numpy_support import numpy_to_vtk, vtk_to_numpy
-from vtkmodules.vtkCommonCore import vtkPoints, vtkStringArray, vtkVersion
-from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkPolyData
+from vtkmodules.util.numpy_support import vtk_to_numpy
+from vtkmodules.vtkCommonCore import vtkStringArray, vtkVersion
 from vtkmodules.vtkIOXML import vtkXMLPolyDataReader, vtkXMLPolyDataWriter
 
 from trasluz.core.hashing import HashMismatch, sha256_file
 from trasluz.core.structures import Structure
 
 from .build import MeshSet, StructureMeshes
+from .polydata import to_polydata
 from .smooth import DisplayParameters
 from .surface import MeshStats, TriangleMesh, mesh_stats
 
@@ -37,6 +38,7 @@ class MeshEntry(BaseModel):
     display_displacement_max_mm: float
     display_displacement_mean_mm: float
     touches_scan_edge: bool
+    filled_between_slices: bool = False
 
 
 class MeshManifest(BaseModel):
@@ -47,26 +49,9 @@ class MeshManifest(BaseModel):
     labels_sha256: str | None = None
     vtk_version: str
     display_bound_mm: float
-    display_parameters: dict[str, float | int | None]
+    display_parameters: dict[str, bool | int | float | None]
     empty_structures: list[str]
     meshes: list[MeshEntry]
-
-
-def to_polydata(mesh: TriangleMesh) -> vtkPolyData:
-    """The mesh as a VTK object with float64 points."""
-    points = vtkPoints()
-    points.SetDataTypeToDouble()
-    points.SetData(numpy_to_vtk(np.ascontiguousarray(mesh.points), deep=True))
-    offsets = np.arange(0, 3 * len(mesh.triangles) + 1, 3, dtype=np.int64)
-    cells = vtkCellArray()
-    cells.SetData(
-        numpy_to_vtk(offsets, deep=True),
-        numpy_to_vtk(np.ascontiguousarray(mesh.triangles).ravel(), deep=True),
-    )
-    poly = vtkPolyData()
-    poly.SetPoints(points)
-    poly.SetPolys(cells)
-    return poly
 
 
 def write_vtp(mesh: TriangleMesh, path: str | Path) -> None:
@@ -133,19 +118,14 @@ def save_mesh_set(
                 display_displacement_max_mm=float(moved.max()),
                 display_displacement_mean_mm=float(moved.mean()),
                 touches_scan_edge=item.touches_scan_edge,
+                filled_between_slices=item.filled,
             )
         )
-    p = meshes.display_parameters
     manifest = MeshManifest(
         labels_sha256=sha256_file(labels_path) if labels_path else None,
         vtk_version=vtkVersion().GetVTKVersion(),
         display_bound_mm=meshes.display_bound_mm,
-        display_parameters={
-            "iterations": p.iterations,
-            "relaxation": p.relaxation,
-            "inflation": p.inflation,
-            "max_displacement_mm": p.max_displacement_mm,
-        },
+        display_parameters=asdict(meshes.display_parameters),
         empty_structures=meshes.empty_structures,
         meshes=entries,
     )
@@ -175,16 +155,11 @@ def load_mesh_set(folder: str | Path) -> MeshSet:
             reference=read_vtp(folder / e.reference_file),
             display=read_vtp(folder / e.display_file),
             touches_scan_edge=e.touches_scan_edge,
+            filled=e.filled_between_slices,
         )
-    p = manifest.display_parameters
     return MeshSet(
         meshes=meshes,
-        display_parameters=DisplayParameters(
-            iterations=int(p["iterations"]),
-            relaxation=float(p["relaxation"]),
-            inflation=float(p["inflation"]),
-            max_displacement_mm=p["max_displacement_mm"],
-        ),
+        display_parameters=DisplayParameters(**manifest.display_parameters),
         display_bound_mm=manifest.display_bound_mm,
         empty_structures=manifest.empty_structures,
     )

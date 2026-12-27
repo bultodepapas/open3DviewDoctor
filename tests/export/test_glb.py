@@ -21,7 +21,7 @@ from trasluz.mesh import (
 
 GRIDS = {
     "isotropic": {"spacing": (1.0, 1.0, 1.0)},
-    "thick_slices": {"spacing": (0.5, 0.5, 4.4)},
+    "thick_slices": {"spacing": (0.6, 0.6, 5.0)},
     "oblique": {"spacing": (0.8, 0.8, 1.5), "direction": ph.rotation_xyz(20, -15, 30)},
     "negative_determinant": {"spacing": (0.8, 0.8, 1.5), "reversed_axes": (0,)},
 }
