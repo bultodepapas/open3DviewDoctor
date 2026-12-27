@@ -10,6 +10,18 @@ from importlib import resources
 from trasluz.core.structures import Side, Structure, StructureTable
 from trasluz.design import colour_for
 
+#: Codes the model's own table gives wrongly: (class, code it ships) to the code of the
+#: structure itself. Meanings as returned by tx.fhir.org on 2026-12-27 for SNOMED CT
+#: International Edition 20260701. Keyed by the shipped code as well, so a model whose
+#: table has been corrected is left alone.
+CODE_CORRECTIONS: dict[tuple[str, str], str] = {
+    # shipped: "Structure of right subclavian artery"; this: "Structure of left subclavian artery"
+    ("subclavian_artery_left", "29700009"): "85235006",
+    # shipped: "Hip region structure", a region; this: "Innominate bone structure", the bone
+    ("hip_left", "29836001"): "28254004",
+    ("hip_right", "29836001"): "28254004",
+}
+
 
 @cache
 def _resource() -> dict:
@@ -64,11 +76,13 @@ def build_table(
         fallback = key.replace("_", " ")
         n = names.get(key, {})
         group = n.get("group")
+        code = snomed.get(key)
+        code = CODE_CORRECTIONS.get((key, code), code)
         rows.append(
             Structure(
                 label=label,
                 key=key,
-                snomed_code=snomed.get(key),
+                snomed_code=code,
                 clinical_name=n.get("clinical_name", fallback),
                 name_en=n.get("name_en", fallback),
                 name_es=n.get("name_es", fallback),

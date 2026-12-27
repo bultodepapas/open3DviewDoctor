@@ -79,3 +79,26 @@ def test_name_resource_is_complete_and_marked_for_review():
             assert has_es == (side == s), key
             assert (s in n["name_en"].split()) == (side == s), key
             assert (s in n["clinical_name"].lower().split()) == (side == s), key
+
+
+def test_codes_the_model_ships_wrongly_are_corrected():
+    """Meanings looked up on tx.fhir.org, SNOMED CT International Edition 20260701."""
+    classes = {1: "subclavian_artery_left", 2: "subclavian_artery_right", 3: "hip_left", 4: "hip_right"}
+    shipped = {
+        "subclavian_artery_left": "29700009",  # the right artery
+        "subclavian_artery_right": "29700009",
+        "hip_left": "29836001",  # the hip region, not the bone
+        "hip_right": "29836001",
+    }
+    table = build_table(classes, shipped, "model", classes)
+    assert table.by_key("subclavian_artery_left").snomed_code == "85235006"
+    assert table.by_key("subclavian_artery_right").snomed_code == "29700009"
+    assert table.by_key("hip_left").snomed_code == table.by_key("hip_right").snomed_code == "28254004"
+
+
+def test_a_model_whose_table_was_corrected_keeps_its_own_codes():
+    classes = {1: "subclavian_artery_left"}
+    table = build_table(classes, {"subclavian_artery_left": "85235006"}, "model", classes)
+    assert table.by_key("subclavian_artery_left").snomed_code == "85235006"
+    other = build_table(classes, {"subclavian_artery_left": "36765005"}, "model", classes)
+    assert other.by_key("subclavian_artery_left").snomed_code == "36765005"

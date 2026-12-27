@@ -177,6 +177,8 @@ All 119 names in `structure_names.json` were read, and all 85 SNOMED CT codes us
 
 The error is in TotalSegmentator's table and should be reported there. The project makes it worse: `segment/_introspect.py:24-32` keeps `property_type` and **drops the laterality modifier**, so every left/right pair shares one code. Decision 2 identifies structures "by name and SNOMED CT code", which is therefore not unique. Fix: an override table with a test, and export the modifiers `7771000` (left) and `24028007` (right).
 
+> Note, 2026-12-27: the first two rows are corrected in `src/trasluz/segment/table.py` (`CODE_CORRECTIONS`, with a test). The four codes were looked up again on tx.fhir.org (International Edition 20260701): `85235006` is "Structure of left subclavian artery" and `28254004` is "Innominate bone structure". Both hip bones carry `28254004`; the sided codes and the laterality modifiers are still not exported, and the upstream table has not been reported.
+
 No code exists for the whole lungs, "vertebrae" or "intervertebral discs". They are left empty, which is right.
 
 ### 3.2 Names
