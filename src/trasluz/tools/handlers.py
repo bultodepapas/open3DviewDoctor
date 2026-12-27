@@ -903,8 +903,8 @@ TOOLS: tuple[ToolSpec, ...] = (
             "Returns technical facts per stack (kind of scan, slices, voxel size in mm), its role, "
             "the best tier it can support and the reasons. Roles: primary (chosen), fusion (shares "
             "coordinates with the primary), alternative (usable on its own), rejected (cannot be "
-            "used). Without a chosen_stack_id nothing can be built: give the reasons and "
-            "'next_step'. The first call on a study reads all its files and can take a minute."
+            "used). Without a chosen_stack_id nothing can be built: give the reasons, and "
+            "'next_step' where there is one. The first call on a study reads all its files and can take a minute."
         ),
         input=s.ListSeriesIn,
         output=s.ListSeriesOut,
@@ -920,7 +920,8 @@ TOOLS: tuple[ToolSpec, ...] = (
             "call after a few minutes; it does not start again). A new run needs a person's "
             "approval; repeating a finished one returns its result. After a stop or refusal, other "
             "arguments start nothing: you get that result again with the note 'already_stopped' or "
-            "'already_refused'. Only if the person decides on a new run by themselves, give them "
+            "'already_refused'. The one exception is the reason 'no_task' (a file that does not say "
+            "whether it is CT or MR): ask the person, then call again with 'task'. Only if the person decides on a new run by themselves, give them "
             "new_run_approval_id; once they approved it, repeat the same call."
         ),
         input=s.BuildModelIn,
