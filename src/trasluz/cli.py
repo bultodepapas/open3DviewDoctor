@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import sys
 from pathlib import Path
@@ -154,6 +155,8 @@ def main(argv: list[str] | None = None) -> int:
     view.set_defaults(func=_serve)
 
     args = parser.parse_args(argv)
+    # What a run writes is health data: readable by the person who ran it, nobody else.
+    os.umask(0o077)
     return args.func(args)
 
 

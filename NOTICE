@@ -1,0 +1,49 @@
+open3DviewDoctor (working name; package "trasluz")
+Copyright 2026 the open3DviewDoctor authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE), except the
+directory studio/, which is licensed under the GNU General Public License,
+version 3 or later (see studio/LICENSE).
+
+This is research and educational software. It is not a medical device.
+
+----------------------------------------------------------------------
+Data derived from third parties
+
+src/trasluz/verify/resources/reference_ranges.json contains statistics computed
+from the "TotalSegmentator" CT dataset, small version 2.0.1, by J. Wasserthal
+and co-authors, University Hospital Basel.
+https://doi.org/10.5281/zenodo.10047263
+Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+Changes: only summary statistics are included; no image or mask.
+The authors do not endorse this software.
+
+----------------------------------------------------------------------
+Software included in web/vendor/
+
+three.js 0.187.0, MIT License. See web/vendor/three/.
+NiiVue 0.69.0, Copyright (c) 2021, Niivue, BSD 2-Clause License.
+See web/vendor/niivue/. Its bundle contains further libraries and the
+Roboto font (Apache License 2.0). Versions, hashes and licence texts are
+listed in web/vendor/VERSIONS.md.
+
+----------------------------------------------------------------------
+Software used, not included
+
+The Python packages named in pyproject.toml are installed by the user and
+keep their own licences. A list with versions as installed on 2026-12-26 is
+in docs/audits/2026-12-26-privacy-compliance-licences.md, appendix B.
+
+SimpleITK: Copyright 2010-2019 Insight Software Consortium,
+Copyright 2020 NumFOCUS. Apache License 2.0. A distribution that contains
+SimpleITK must include its complete NOTICE file.
+
+Segmentation: TotalSegmentator, Apache License 2.0, run as a separate
+program in its own environment. Please cite Wasserthal et al., Radiology:
+Artificial Intelligence, 2023, https://doi.org/10.1148/ryai.230024
+
+Blender, GNU General Public License version 3 or later, run as a separate
+program by the scripts in studio/.
+
+NVIDIA CUDA libraries, if installed, are subject to the NVIDIA EULA and are
+not distributed with this software.
