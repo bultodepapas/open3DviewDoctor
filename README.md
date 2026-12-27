@@ -1,0 +1,43 @@
+# open3DviewDoctor
+
+A self-hosted tool that turns a medical imaging study into a 3D model of the patient's own anatomy, shows it in a browser next to the original images, and says for every structure how far it can be trusted.
+
+**Status: planning.** Research and technical direction are complete. No code exists yet.
+
+> open3DviewDoctor is research and educational software. It is not a medical device, has not been cleared or approved by any authority, and must not be used for diagnosis, treatment or any clinical decision.
+
+## The idea in five lines
+
+- **Local models measure.** Segmentation networks and deterministic code on your own server produce the geometry.
+- **Every structure has a tier**, from "measured from your scan" to "illustration, not your anatomy". The tool may refuse to build what the input cannot support.
+- **Verification is part of the product.** Each model ships with a fidelity report, and its outline can be checked against the source slices.
+- **Language models explain; they do not perceive.** They work from structured facts, and by default nothing leaves the server.
+- **Blender is the studio.** It makes the images, video and AR files, and never touches the measured geometry.
+
+## Documents
+
+| Read this | To learn |
+| --- | --- |
+| [docs/concept.md](docs/concept.md) | What the project is, who it is for, and how the original brief changed |
+| [docs/architecture.md](docs/architecture.md) | The pipeline, the components and the chosen stack |
+| [docs/accuracy-and-verification.md](docs/accuracy-and-verification.md) | What each input can support, the fidelity tiers and the verification gates |
+| [docs/roadmap.md](docs/roadmap.md) | The phases, their exit criteria and what happens next |
+| [docs/decisions.md](docs/decisions.md) | Each direction-setting choice, its reason, and what is still open |
+| [docs/risks-and-compliance.md](docs/risks-and-compliance.md) | Safety, privacy and regulatory limits, and the wording used |
+| [docs/infrastructure.md](docs/infrastructure.md) | The lab server and what must be true before results are trusted |
+
+### Research behind them
+
+Each report was compiled on 2026-12-26 from primary sources and lists them. Figures are published ones; nothing was measured on the project's hardware.
+
+| Report | Topic |
+| --- | --- |
+| [01](docs/research/01-segmentation-models.md) | Segmentation models, licences, and what fits in 8 GB of VRAM |
+| [02](docs/research/02-prior-art-and-ecosystem.md) | Existing open and commercial tools, and what to reuse |
+| [03](docs/research/03-reconstruction-methods-and-limits.md) | What CT, MRI, X-ray and degraded inputs can honestly support |
+| [04](docs/research/04-pipeline-blender-and-viewers.md) | Ingestion, meshing, Blender, export formats and web viewers |
+| [05](docs/research/05-llm-roles-verification-compliance.md) | What language models can do here, verification, datasets, privacy and regulation |
+
+## Medical images never enter this repository
+
+Test data comes from public datasets, fetched into `data/`, which git ignores along with every common medical image, mesh and model-weight format. Do not weaken [.gitignore](.gitignore).

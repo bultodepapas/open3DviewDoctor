@@ -1,0 +1,132 @@
+# Accuracy and verification
+
+What "accurate" means in this project, what each kind of input can support, and the checks every model must pass before anyone sees it.
+
+The evidence behind this page is in [research/01](research/01-segmentation-models.md), [research/03](research/03-reconstruction-methods-and-limits.md) and [research/05](research/05-llm-roles-verification-compliance.md). Numbers quoted here are published figures. None has been measured on our hardware yet.
+
+## The claim we make
+
+> Every surface in a model is either traceable to voxels of the source images, or visibly labelled as not being so. Every model ships with a report saying how far each structure can be trusted and why.
+
+We do not claim diagnostic accuracy, surgical-planning accuracy or sub-voxel accuracy. For the best input (CT with slices of 1.25 mm or less), the defensible statement for large bones and solid organs is "within about 1–1.5 mm on average, with larger local errors possible".
+
+## Where the error comes from
+
+A review of 139 papers on medical 3D models found a median error of 0.8 mm from segmentation, 0.26 mm from printing and 0.825 mm in total. Segmentation dominates. The pipeline treats each stage as a separate, measured source of error.
+
+| Stage | Typical contribution | What we control |
+| --- | --- | --- |
+| Acquisition | Set by the scan: slice thickness, artefacts, MRI distortion of 1–3 mm away from the centre | Nothing. We read it, report it, and let it cap the tier |
+| Segmentation | The largest term. General models work at 1.5 mm; a one-voxel boundary error is normal | Model choice, native-grid refinement for bone, independent second model, rule checks |
+| Meshing and smoothing | Small if bounded, large if not. Laplacian smoothing visibly shrinks airways; decimation damages measurements | Bounded smoothing, deviation measured against the unsmoothed mask, measurements only on the reference mesh |
+| Scene building and export | Should be zero. In practice: unit errors, axis flips, accidental edits | The geometry lock below |
+| Presentation | Photorealism raises perceived certainty without raising accuracy | Plain default look, tier styling, source slices one click away |
+
+## Fidelity tiers
+
+Tiers apply to each structure, not to the study. One scene can hold a Tier A femur and a Tier B meniscus.
+
+| Tier | Shown to the user as | Criteria | How it is built | Measuring |
+| --- | --- | --- | --- | --- |
+| **A** | Measured from your scan | Original volumetric data, valid geometry, largest voxel side ≤ 1.25 mm, structure visible in this sequence, no major artefact nearby | Segmentation, refinement on the native grid, isosurface, bounded smoothing | Allowed, on the reference mesh |
+| **B** | Measured, with gaps filled in | Real slices that are thick, gapped, lossy, or whose scale was supplied by the user | Fusion of several series, contour interpolation; self-trained super-resolution for display only | Allowed with ± one slice interval along the slice axis. Disabled without a confirmed scale |
+| **C** | Estimated from flat images | One or two projections and a validated shape model for that bone | Shape model or learned 2D-to-3D | Disabled |
+| **D** | Illustration, not your anatomy | Template or atlas | Generic model | Disabled |
+
+Rules:
+
+1. **The lowest tier wins.** A structure takes the lowest tier of any step that produced it.
+2. **Tiers only go down automatically.** Raising one needs a named human reviewer and a date.
+3. **Refusing is a valid result.** If the input cannot support a 3D model, the tool shows the 2D images and says why.
+4. **Tier D never mixes silently with patient data.** It lives in a separate layer with a distinct flat style and a watermark that survives export and screenshots.
+5. **Absence is not evidence.** The report lists what was not assessed. A model with no visible tumour says nothing about tumours.
+6. **Tier and provenance travel with every export.**
+
+The thresholds (1.25 mm, the smoothing limits below) are starting proposals. Phase 1 experiments set the real values.
+
+### What each input supports
+
+| Input | Best tier | Honest expectation |
+| --- | --- | --- |
+| CT, slices ≤ 1.25 mm | A | Bone about 0.2–0.9 mm against physical references in published studies. Organs and vessels need contrast |
+| CT, 1.5–5 mm | B | About 0.9–1.4 mm RMS on a mandible study, worse along the slice axis. Thin bone and joints unreliable |
+| CBCT | A for bone | High resolution, unreliable intensity. No fixed thresholds |
+| MRI, 3D near-isotropic | A | Bone about 0.3–0.8 mm, plus distortion off-centre |
+| MRI, routine 2D with 3–5 mm slices | B | In-plane contours measured. Between slices, interpolated: up to one slice interval of uncertainty |
+| Image stack as JPEG or PNG, scale confirmed | B | Shape only as good as the supplied scale. Intensities outside the exported window are lost |
+| Image stack, no scale | B, "not to scale" | Shape only. No measuring |
+| Two X-ray views of a supported bone | C | Outline measured, shape from a population model. A late research feature; no validated open weights exist today |
+| One X-ray | None | 2D overlay on the image, plus an optional Tier D illustration |
+| Report only, or a few images | D | Nothing patient-specific |
+
+A single X-ray does not contain a 3D model. Depth would come entirely from the training population, which predicts average anatomy well and the patient's fracture or deformity badly. That is the opposite of what the patient needs, so the tool does not offer it.
+
+General image-to-3D generators (TRELLIS, Hunyuan3D, SAM 3D) are excluded for anatomy. A 2026 benchmark measured them below 0.26 voxel Dice on medical slices.
+
+## Verification gates
+
+Every study passes these in order. A hard gate stops the pipeline. A soft gate lowers the structure's status and records the reason.
+
+| # | Gate | Catches | Type |
+| --- | --- | --- | --- |
+| 1 | **Geometry.** Spacing computed from slice positions, not from the thickness tag. Missing or duplicated slices. Gantry tilt. Units. Fake DICOM (secondary capture, lossy export) | Stretched, sheared or mis-scaled models | Hard |
+| 2 | **Orientation.** One internal coordinate convention. Sign of the affine determinant tested. After segmentation: liver on the patient's right, spleen and cardiac apex on the left | Mirrored models. Segmentation models swap left and right silently on a mirrored scan | Hard. On conflict, stop and ask a human. Never auto-correct: situs inversus exists |
+| 3 | **Anatomical rules.** Structure touches the scan edge. Connected components. Minimum volume. Paired labels on the correct sides. Vertebra and rib count and order. Intensity range per structure on CT | Truncated anatomy shown as whole, fragments, swapped labels, skipped levels, leakage into the wrong tissue | Soft, per structure |
+| 4 | **Independent second model**, for selected structures | Structure-specific failures of the primary model | Soft. Disagreement is mapped onto the surface |
+| 5 | **Mesh round trip.** The final mesh is re-voxelised and compared with the mask: volume change, 95th-percentile and maximum surface deviation, watertightness, self-intersections | Errors added by meshing, smoothing, decimation | Hard above the limit |
+| 6 | **Geometry lock.** The mesh exported from Blender is compared vertex-by-vertex with the mesh that went in | Any edit, rescale or axis flip during scene building or export | Hard |
+| 7 | **Contour overlay.** Outlines of the *final* mesh are drawn on the source slices in three planes | Everything the automatic checks missed. This is the RSNA 3D Printing group's published practice | Human sign-off before a model is shared |
+
+Starting limits for gate 5, to be tuned on phantoms: volume change ≤ 2 % (≤ 5 % for thin or small structures); 95th-percentile deviation ≤ 1 voxel; maximum ≤ 2 voxels; no claimed detail below about 2 voxels.
+
+### Two traps the research exposed
+
+**Agreement between models is not proof.** Four models trained on the TotalSegmentator dataset share the same rib and vertebra errors. A second opinion only counts if its training data is independent. The plan therefore uses MOOSE (trained on a separate cohort) as the first comparison for CT, and treats agreement between related models as no information.
+
+**A matching projection is not proof of depth.** For anything inferred from X-rays, re-projecting the model onto the image is necessary and insufficient: many 3D shapes cast the same shadow.
+
+### What a language model may do in verification
+
+A vision-language model can add a warning. It can never clear one, decide left from right, or produce a number. Published tests show these models at chance level on left/right questions for rotated CT slices, and far better at choosing the better of two overlays (about 94–97 %) than at judging one (at most 72 %). If used, it compares two candidates, with the order swapped on a second pass.
+
+## The status the user sees
+
+One global accuracy percentage would imply a calibration that does not exist. Each structure gets one of three states, with the reason attached:
+
+| State | Meaning |
+| --- | --- |
+| Consistent with the images | All checks passed |
+| Check with care | A named check raised a warning |
+| Not reliable, not shown | A hard gate failed, or the structure is cut off by the scan |
+
+Clicking a structure opens the source slices with its outline drawn. The interface sends the user to the images, not to a score.
+
+## The fidelity report
+
+Every model carries a machine-readable report, also rendered for people. It records:
+
+- the source series, with content hashes;
+- the acquisition facts that limit detail (voxel size, slice spacing, artefacts found);
+- each model and tool used, with version, checksum and licence;
+- per structure: tier, state, the result of each gate, volume, and the deviation between the display mesh and the reference mesh;
+- what was not assessed;
+- who signed off the contour overlay, and when.
+
+## How we test the pipeline itself
+
+| Set | Content | Purpose | Runs |
+| --- | --- | --- | --- |
+| G0 | Generated phantoms: sphere and cube, thin plate and tubes, nested shells, an asymmetric "R" block; with anisotropic, tilted and missing-slice variants | Exact ground truth for scale, volume, minimum feature and orientation | Every commit |
+| G1 | About 10 CT cases from the TotalSegmentator small subset and 5 from its MRI v3 set, no heads (CC BY 4.0) | Regression. Not an accuracy claim: the model was trained on this data | Every pipeline change |
+| G2 | About 5 cases each from CT-ORG, SPIDER and LIDC-IDRI | Independent accuracy and real DICOM ingestion | Before a release |
+| G3 | Two or three torso, spine or pelvis cases from the above | Public demos, with attribution | — |
+
+Metrics: Dice paired with a surface metric (normalised surface Dice with a stated tolerance, and HD95), computed per case before averaging; centreline Dice for vessels and airways; label accuracy for vertebrae and ribs. One metric implementation is pinned and its version recorded, because open-source tools disagree by more than 100 mm on Hausdorff distance for the same data.
+
+## Experiments that set the thresholds (Phase 1)
+
+1. Resample one thin CT to 1, 1.25, 2, 3 and 5 mm and measure surface error per bone. This fixes the boundary between tiers A and B.
+2. Measure how much refining a 1.5 mm bone mask on the native CT grid reduces surface error.
+3. Compare bounded surface-nets smoothing, Taubin and windowed-sinc in millimetres on thin bone, vessels and airways.
+4. Feed the pipeline a deliberately mirrored scan, a scan with metal, and a partial field of view. Each must be caught by a gate.
+5. Run every stage twice on the golden set. CPU stages must give identical output. GPU segmentation can vary slightly between runs, so it is compared against a tolerance that this experiment sets.

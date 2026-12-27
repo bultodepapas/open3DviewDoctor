@@ -1,0 +1,191 @@
+# Decision log
+
+The choices that set the project's direction, each with its reason and what was rejected. Add new entries at the end; do not rewrite old ones. When a decision changes, add an entry that supersedes it.
+
+Status: **accepted** (in force), **proposed** (recommended, awaiting the owner), **open** (needs evidence from Phase 1).
+
+| # | Decision | Status |
+| --- | --- | --- |
+| 1 | Geometry is measured locally; language models never produce it | Accepted |
+| 2 | The voxel label map is the canonical result | Accepted |
+| 3 | Every structure carries a fidelity tier | Accepted |
+| 4 | Verification gates are mandatory and their result is shown | Accepted |
+| 5 | Blender is the studio, not the reconstruction engine | Accepted |
+| 6 | Local first; cloud is opt-in and never receives original images | Accepted |
+| 7 | TotalSegmentator is the primary model, with independent second opinions | Accepted, sizing open |
+| 8 | A plain pipeline of file-in, file-out stages on PostgreSQL and a hashed store | Accepted |
+| 9 | NiiVue for slices, three.js for the 3D model | Accepted, to verify |
+| 10 | A dedicated lab container on Uranio; CT 611 is a sandbox only | Accepted; partly superseded by 17 |
+| 11 | Not a medical device: a fixed list of excluded features | Accepted |
+| 12 | X-ray input gives a 2D overlay, not a 3D model | Accepted |
+| 13 | Build on 3DScan, or stay independent | Open |
+| 14 | Project licence | Accepted (see 18) |
+| 15 | Project name | Rename agreed; name pending (see 19) |
+| 16 | No third-party LLM gateway in the first version | Accepted |
+| 17 | The host's memory does not gate the work; the owner's studies may be used in the lab | Accepted (owner) |
+| 18 | Apache-2.0 core, GPL studio; every default must be usable commercially | Accepted |
+| 19 | The project will be renamed | Accepted; name pending |
+
+---
+
+## 1. Geometry is measured locally; language models never produce it
+
+**Decision.** Surfaces, measurements, left/right and pass/fail come from deterministic code and local specialist models. Language models plan within fixed tools, explain structured results and translate.
+
+**Why.** General vision-language models scored a mean IoU of 0.05–0.24 on medical grounding, and answer left/right questions on rotated CT slices at chance. Agents given a detector's findings scored 0.69–1.00 on a radiology benchmark; the same agents reading pixels scored 0.00–0.25. The three largest vendors state that their models are not for interpreting CT or MRI.
+
+**Rejected.** Letting a cloud model reconstruct or correct anatomy directly, as the original brief suggested.
+
+## 2. The voxel label map is the canonical result
+
+**Decision.** The integer label map on the scan's grid, with a table mapping each label to a code and name, is the result. Meshes, scenes and exports are rebuilt from it. Structures are identified by name and SNOMED CT code.
+
+**Why.** It can be checked against the source voxels. Volumes computed from it do not depend on smoothing. TotalSegmentator renumbers classes between major versions.
+
+**Rejected.** The mesh, or a Blender file, as the source of truth.
+
+## 3. Every structure carries a fidelity tier
+
+**Decision.** Four tiers per structure, A (measured) to D (illustration). The lowest tier of any step wins; tiers only fall automatically; refusing is a valid outcome.
+
+**Why.** Inputs differ by an order of magnitude in what they support, and one scene can mix them. Without a label, an interpolated or inferred surface looks exactly like a measured one.
+
+**Rejected.** One confidence percentage per model: it implies a calibration that does not exist.
+
+## 4. Verification gates are mandatory and their result is shown
+
+**Decision.** Seven gates, some of which stop the pipeline. A person signs off the contour overlay before a model is shared. Each structure shows one of three states with its reason.
+
+**Why.** Segmentation is the largest error source. A mirrored scan is segmented without any error message. Checking the final mesh outline against the source images is the published practice of the RSNA 3D printing group. No open project reviewed documents a per-structure report, which makes this the project's clearest contribution.
+
+**Rejected.** Treating agreement between models as proof: models trained on the same data share errors.
+
+## 5. Blender is the studio, not the reconstruction engine
+
+**Decision.** Blender 5.2 LTS runs as a subprocess with fixed, reviewed templates driven by a validated job description. It produces stills, video, raw-volume images and AR files. The product works with it switched off. Anything it writes is compared vertex-by-vertex with the approved mesh.
+
+**Why.** Blender adds presentation quality, not accuracy. Each extra conversion can rescale, rename or mirror. Its organ shading does not survive export to the web format. Blender's own page warns that its MCP server runs generated code without guards.
+
+**Changes the brief.** The brief asked for reconstruction "using Blender". Blender stays central to what the user sees and takes away, and leaves the path that produces measured geometry.
+
+**Rejected.** A language model writing Blender scripts in production; Blender as a Python module inside the application process.
+
+## 6. Local first; cloud is opt-in and never receives original images
+
+**Decision.** Default level L0: nothing leaves the server. L1 (structured facts) and L2 (de-identified renders, never a head) are opt-in with a preview of the payload. L3 (original images) is not supported. Providers are on an allow-list. DeepSeek's hosted API is limited to public and synthetic data. Free tiers are blocked.
+
+**Why.** Health data is a sensitive category in Colombia, the EU and elsewhere; in Colombia the household exemption ends when data is supplied to a third party. DeepSeek's policy places data in China and says not to send sensitive data. A rendered head re-identifies its owner. Structured facts carry most of the value.
+
+**Rejected.** Sending de-identified slices to a vision model for triage or quality control by default.
+
+## 7. TotalSegmentator is the primary model, with independent second opinions
+
+**Decision.** TotalSegmentator, pinned, open tasks only, usage statistics off. MOOSE 4.x as the independent comparison for CT, CADS `open` for extra structures, MRSegmentator and spine-specific tools for MRI. nnInteractive for correction, optional and off by default. No weights bundled; a manifest records each model's licence.
+
+**Why.** Broadest open coverage, actively maintained. "Open" often covers only the code: several attractive models have non-commercial or key-gated weights.
+
+**Open.** Whether the current release fits the 8 GiB card in split or streaming mode, and how good the second-opinion models are. Phase 1 measures both.
+
+**Rejected.** VISTA3D automatic mode, SAT and VoxTell with many prompts (too much memory); SuPreM, SegVol and MedSAM2 (unclear licences or unmaintained); training our own large models.
+
+## 8. A plain pipeline of file-in, file-out stages on PostgreSQL and a hashed store
+
+**Decision.** Python stages that read and write content-addressed files. FastAPI, PostgreSQL, and a PostgreSQL-backed job queue with one GPU lane. Native services in the lab container; Docker Compose for other users.
+
+**Why.** Fewest services on one small server; one database to back up; any stage can run elsewhere; resumability without a workflow engine. Uploads do not need a PACS.
+
+**Rejected for now.** Orthanc as a required component (useful later for DICOM networking, as a separate service); Temporal and Prefect (more than one server needs); Docker with NVIDIA inside the unprivileged LXC (a history of breaking).
+
+## 9. NiiVue for slices, three.js for the 3D model
+
+**Decision.** NiiVue 1.x, pinned to an exact version, for slices and label outlines. three.js on WebGL2 for the model. A small bridge of our own. OHIF later, as an optional expert viewer.
+
+**Why.** NiiVue already links a point on the 3D render to the slices and reports label names. three.js gives control over the patient experience. Both work in patient millimetres.
+
+**To verify.** NiiVue 1.0 was a release candidate on the research date. Performance on a mid-range phone with 100 labels is unmeasured. The slice engine sits behind an interface so Cornerstone3D can replace it.
+
+**Rejected.** Building on OHIF for the patient view (too complex for patients; picking a mesh is undocumented); pixel streaming (each viewer would hold the only GPU).
+
+## 10. A dedicated lab container on Uranio; CT 611 is a sandbox only
+
+**Decision.** A new unprivileged LXC container with the shared GPU holds the pipeline and its own copy of Blender. The existing Blender container is used only for early experiments with public data. No real patient study on the lab host until its memory is validated and de-identification is tested.
+
+**Why.** The existing container lets agent-written code reach the Internet, which is wrong for patient studies. The host's memory configuration produced one bit error in about 50 minutes of stress and is recorded as unvalidated; a flipped bit can corrupt a mask without crashing anything.
+
+**Rejected.** A VM with the GPU passed through (the other guests would lose the card); reusing CT 611 for production.
+
+## 11. Not a medical device: a fixed list of excluded features
+
+**Decision.** The tool is for education, discussion and research. Excluded: disease detection, normal/abnormal flags, surgical planning, implant sizing, cutting guides, treatment suggestions, urgency triage, and any claim of clinical accuracy. Measurements are properties of the model, approximate, and hidden by default in the patient view. A notice stays on screen.
+
+**Why.** Regulation follows intended purpose, not price or licence. US policy treats general patient education, and display for patient consultation with a persistent notice, as non-device functions, and treats building 3D models to plan surgery as a device function. Education alongside planning did not spare comparable products from clearance.
+
+**Needs review.** Colombia's decree includes software for investigating anatomical structure. A local opinion is required before a public release that invites patients.
+
+## 12. X-ray input gives a 2D overlay, not a 3D model
+
+**Decision.** A single radiograph is shown with a 2D anatomy overlay. A generic illustration may be offered in a separate, clearly marked layer. Two-view reconstruction of one bone is a late research item.
+
+**Why.** A radiograph records total attenuation along each ray; infinitely many shapes cast the same image. Learned methods predict average anatomy and are weakest on the fracture or deformity the patient cares about. No validated open weights were found.
+
+**Rejected.** General image-to-3D generators, which scored below 0.26 Dice on medical slices.
+
+## 13. Build on 3DScan, or stay independent
+
+**Status: open.** 3DScan is an Apache-2.0, self-hosted project with DICOM upload, TotalSegmentator, nnInteractive correction, volume rendering and an MCP server. It shares much of this project's back-end plan and is moving fast. It presents itself as a radiology research workbench and documents no patient view, no fidelity report and no Blender.
+
+**Recommendation.** Install it in Phase 1 and run one study through it before writing a back end. Then choose: build on it, contribute the verification layer to it, or only borrow ideas. Its youth (no adoption yet, one author) argues against depending on it; its licence makes borrowing easy.
+
+## 14. Project licence
+
+**Status: proposed.** Apache-2.0 for the core. The Blender templates as a separate component under GPL-3.0-or-later, invoked as a subprocess.
+
+**Why.** Apache-2.0 matches the main dependencies and keeps options open. Scripts that import Blender's Python interface should be assumed to need a GPL-compatible licence.
+
+**Consequences.** No code may be copied from MedVault (AGPL), Bioxel Nodes or MedBlend (GPL) into the core. Optional non-commercial models stay downloads, never bundled.
+
+**Owner's question.** Will commercial use ever be wanted? If so, nnInteractive and several TotalSegmentator tasks need replacing or licensing, and the share-alike terms of CADS `open` weights matter.
+
+## 15. Project name
+
+**Status: proposed.** Reconsider "open3DviewDoctor" before any public release.
+
+**Why.** "Doctor" in the name pulls towards a medical purpose, while the positioning in decision 11 depends on the opposite. Regulators weigh names, screenshots and marketing together with disclaimers. A name about seeing or understanding one's own scan fits the purpose better.
+
+This is the owner's choice. Nothing in the architecture depends on it.
+
+## 16. No third-party LLM gateway in the first version
+
+**Decision.** A thin adapter of our own for the Anthropic format and the OpenAI-compatible format.
+
+**Why.** The most widely used self-hosted gateway shipped two compromised releases in March 2026 and had serious vulnerabilities afterwards. Two formats cover every provider in scope. If a gateway is adopted later, it is pinned by hash, bound to localhost and has payload logging disabled.
+
+## 17. The host's memory does not gate the work; the owner's studies may be used in the lab
+
+**Decided by the owner on 2026-12-26.** Supersedes the memory gate in decision 10 and in [infrastructure.md](infrastructure.md).
+
+**Decision.** Work on Uranio proceeds without waiting for the memory configuration to be validated. The owner's own imaging studies may be copied to the lab container and used for experiments.
+
+**Why.** The node and the data are the owner's, and so is the risk.
+
+**What stays.** The cheap protections cost nothing and remain: a content hash on every artefact, checked on read; measurements that matter are repeated; the lab user cannot reach the private network. The owner's studies stay inside the lab container and this Mac, and are not sent to any external service.
+
+**What this does not cover.** Other people's studies. Those still need de-identification and the deny-by-default egress policy first.
+
+## 18. Apache-2.0 core, GPL studio; every default must be usable commercially
+
+**Decided on 2026-12-26**, delegated by the owner. Closes decision 14.
+
+**Decision.** The core is Apache-2.0; the [LICENSE](../LICENSE) file is in place. The Blender templates will be a separate component under GPL-3.0-or-later, run as a subprocess. Commercial use is kept possible: every model and library in the default installation must allow it. Models with non-commercial weights are optional downloads, off by default, and never bundled.
+
+**Why.** Deciding against commercial use now would be cheap today and expensive to undo. Keeping it open costs only discipline about defaults, which the licence manifest already enforces.
+
+**Consequences.** nnInteractive stays optional. TotalSegmentator's key-gated tasks are not used by default. CADS is used with its `open` weights only.
+
+## 19. The project will be renamed
+
+**Decided by the owner on 2026-12-26.** Closes decision 15 in principle.
+
+**Decision.** "open3DviewDoctor" is a working name. A replacement is being chosen from a researched shortlist; the criteria are no "doctor", "med" or "diagnos", easy in Spanish and English, and free on GitHub, PyPI and npm.
+
+**Until then.** Documents and the lab container keep the working name. Renaming the repository, the container's hostname and the text is one mechanical pass.

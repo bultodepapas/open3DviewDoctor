@@ -1,0 +1,51 @@
+# Medical images and anything derived from a patient never enter this repository.
+# Test data comes from public datasets, fetched by script into data/ (ignored).
+data/
+studies/
+uploads/
+derived/
+*.dcm
+*.dicom
+DICOMDIR
+*.nii
+*.nii.gz
+*.nrrd
+*.mha
+*.mhd
+*.raw
+*.vdb
+*.seg.nrrd
+
+# Model weights
+weights/
+*.pth
+*.pt
+*.onnx
+*.safetensors
+
+# Generated 3D output
+*.glb
+*.gltf
+*.usdz
+*.stl
+*.3mf
+*.ply
+*.blend1
+renders/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# OS, editors, Python
+.DS_Store
+.vscode/
+.idea/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
