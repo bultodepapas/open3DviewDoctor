@@ -2,24 +2,13 @@
 
 from __future__ import annotations
 
-import colorsys
-import hashlib
 import json
 from collections.abc import Iterable, Mapping
 from functools import cache
 from importlib import resources
 
 from trasluz.core.structures import Side, Structure, StructureTable
-
-_GROUP_HUE = {  # degrees on the colour wheel, saturation, lightness
-    "bone": (42.0, 0.35, 0.80),
-    "cartilage": (190.0, 0.30, 0.78),
-    "disc": (200.0, 0.40, 0.65),
-    "muscle": (8.0, 0.50, 0.52),
-    "vessel": (350.0, 0.70, 0.48),
-    "nerve": (52.0, 0.85, 0.58),
-    "organ": (25.0, 0.55, 0.55),
-}
+from trasluz.design import colour_for
 
 
 @cache
@@ -31,6 +20,11 @@ def _resource() -> dict:
 def excluded_classes() -> frozenset[str]:
     """Classes that name a disease. Their voxels never leave the segmentation stage."""
     return frozenset(_resource()["excluded_classes"]["keys"])
+
+
+def merged_classes() -> dict[str, str]:
+    """Excluded class to the organ that receives its voxels (decision 23)."""
+    return dict(_resource()["excluded_classes"].get("merge_into", {}))
 
 
 def names_review_status() -> str:
@@ -45,22 +39,6 @@ def side_of(key: str) -> Side | None:
     if "right" in parts:
         return "right"
     return None
-
-
-def colour_for(key: str, group: str | None) -> tuple[int, int, int]:
-    """A colour that depends only on the key, so it is the same for every model and version.
-
-    Left and right members of a pair share the colour: a colour must not be the only
-    thing that tells the sides apart, and must not suggest a difference between them.
-    """
-    hue, sat, light = _GROUP_HUE.get(group or "", (0.0, 0.0, 0.70))
-    base = "_".join(p for p in key.split("_") if p not in ("left", "right"))
-    digest = hashlib.sha256(base.encode()).digest()
-    spread = 60.0 if group == "organ" else 14.0
-    hue += (digest[0] / 255.0 - 0.5) * 2 * spread
-    light += (digest[1] / 255.0 - 0.5) * 0.16
-    r, g, b = colorsys.hls_to_rgb((hue % 360.0) / 360.0, min(max(light, 0.0), 1.0), sat)
-    return round(r * 255), round(g * 255), round(b * 255)
 
 
 def unnamed_classes(keys: Iterable[str]) -> list[str]:
