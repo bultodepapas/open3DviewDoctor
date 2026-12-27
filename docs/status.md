@@ -6,6 +6,10 @@ Where the project stands, who works on what, and what comes next. Written on 202
 
 Experimental and private. Nothing is released. The effort goes into the tool: what it can build, how accurate it is, what the AI agents can do with it. Basic safeguards stay (the rules in [CLAUDE.md](../CLAUDE.md)); the larger security, licence and wording reviews wait until a public release is considered.
 
+## The owner's verdict on the results (2026-12-27)
+
+The models are not good enough: on a thick-slice spine MRI the result is blocky, the vertebrae are one fused mass, and the viewer draws it badly. "Faithful" has so far meant faithful to the segmentation's outline map, which is far coarser than the images. The product idea is the AI agent as modeller: it identifies and separates the structures, models them in detail, and checks the model against the original images with scripts (simulated slices, simulated radiographs, overlays), with inferred anatomy kept apart from what the images support. Quality comes first until this changes; the four workstreams at the top of the table below exist for it.
+
 ## What exists
 
 One version number, `0.0.1`; a build is identified by its commit.
@@ -45,7 +49,11 @@ One lead and several sub-agents, each with its own files so that they can work a
 | Role | Owns | Now |
 | --- | --- | --- |
 | Lead | Review, commits, deployment to the lab, anything that needs root there, [decisions.md](decisions.md), this file | |
-| Application | `src/trasluz/app`, `web/`, `tests/app`, `tests/web`, [app.md](app.md) | Two kinds of user (own exams, professional with patients), names for studies. Next: every processing run kept and comparable in the page |
+| Viewer | `web/js`, `web/css/viewer.css`, `web/index.html`, colours | The look of the 3D model: no dashes and stripes over everything, materials, light, framing |
+| Anatomy | `src/trasluz/segment`, the structure table, spine skills | Spine MRI: individual vertebrae, discs, sacrum, canal; a survey of usable models, measured in the lab |
+| Resolution | `src/trasluz/prepare`, `src/trasluz/mesh`, a new `src/trasluz/fuse` | Outlines refined on the image's own grid; sagittal, axial and coronal series fused; surfaces without voxel steps; a first number that compares the surface with the image |
+| Modeller with eyes | `src/trasluz/modeler`, `studio/modeler`, a new `src/trasluz/simulate` | Simulated slices and radiographs of the model compared with the originals; pictures the agent can look at; reference shapes fitted to the scan, with supported, in-between and inferred surface kept apart |
+| Application | `src/trasluz/app`, `web/app`, `tests/app`, [app.md](app.md) | Two kinds of user (own exams, professional with patients), names for studies. Next: every processing run kept and comparable in the page |
 | Runs and comparison | `src/trasluz/run.py`, `src/trasluz/compare`, `src/trasluz/core` | A run records how it was made; `trasluz compare` measures two runs against each other |
 | Modelling chat | `src/trasluz/agent`, `src/trasluz/tools/modelling.py`, `skills/`, [agent.md](agent.md), [modeller.md](modeller.md) | Round six: the false alarms and unclear instructions of the second live session |
 | Stand-ins | Nothing in the repository: they play a provider's model in a live session | Started per session, then end |
@@ -54,7 +62,7 @@ Rules for sub-agents: they do not commit, do not touch the lab's system, never r
 
 ## Next
 
-1. Finish the three pieces in the table and deploy them to the lab instance.
+1. Quality first: finish the four quality workstreams, measure each against truth on public data, and show the result in the lab instance on real spine MRI. Then the other three pieces in the table.
 2. In the application: keep every processing run of a study; show for each run how it was made (tool build, settings, and for an AI version which provider and model modelled and which audited); compare two runs side by side with `trasluz compare`.
 3. Compare AI agents on the same studies: the same modelling task given to different models (first stand-ins of different strength, then real providers once a key is entered in the settings), judged by the scripts, never by the models themselves.
 4. Accuracy: the next measured gains are expected from thick-slice MRI (the fill between slices) and from flagging structures seen on a single slice. A 2D view for radiographs (decision 12) so that such a study shows something instead of being refused.
