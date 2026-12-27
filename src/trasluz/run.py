@@ -14,7 +14,7 @@ import shutil
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
@@ -154,6 +154,43 @@ def _only_run_in(out: Path) -> Iterator[None]:
         except OSError as error:
             raise RunFolderBusy(f"another run is writing to {out.name}") from error
         yield
+
+
+def _checked_levels(levels, meshes, label_map, model_mm, roundtrip):
+    """Gate 5 on every level. Returns the levels that may be served and their measured errors.
+
+    A coarser level must not show a structure that fails gate 5 when its full mesh
+    passed. Such a structure keeps the triangles of the next finer level, which did
+    pass, and the error measured there. The full meshes themselves were checked before
+    the report was written; if they fail here the two checks disagree and the run stops.
+    """
+    served, errors = [], {}
+    for level in levels:
+        checks = check_roundtrips(
+            {k: (m.mesh, meshes.meshes[k].structure.label) for k, m in level.meshes.items()},
+            label_map,
+            model_resolution_mm=model_mm,
+        )
+        measured = {
+            k: MeshError(
+                mean_mm=c.deviation.mean_mm,
+                p95_mm=c.deviation.p95_mm,
+                max_mm=c.deviation.max_mm,
+            )
+            for k, c in checks.items()
+        }
+        failed = [k for k, c in checks.items() if roundtrip[k].passed and not c.passed]
+        if failed:
+            if not served:
+                raise ValueError(f"level {level.name} failed gate 5 after passing it")
+            finer = served[-1]
+            level = replace(
+                level, meshes={**level.meshes, **{k: finer.meshes[k] for k in failed}}
+            )
+            measured.update({k: errors[finer.name][k] for k in failed})
+        served.append(level)
+        errors[level.name] = measured
+    return served, errors
 
 
 def _write_status(result: RunResult) -> None:
@@ -441,25 +478,9 @@ def _run_study(
             "best_possible_tier": best.value,
         }
         shutil.rmtree(out / "levels", ignore_errors=True)  # an earlier run may have left some
-        levels = build_levels(meshes)
-        errors = {}
-        for level in levels:
-            checks = check_roundtrips(
-                {k: (m.mesh, meshes.meshes[k].structure.label) for k, m in level.meshes.items()},
-                label_map,
-                model_resolution_mm=model_mm,
-            )
-            errors[level.name] = {
-                k: MeshError(
-                    mean_mm=c.deviation.mean_mm,
-                    p95_mm=c.deviation.p95_mm,
-                    max_mm=c.deviation.max_mm,
-                )
-                for k, c in checks.items()
-            }
-            # A coarser level that fails gate 5 must not be served.
-            if any(not c.passed for k, c in checks.items() if roundtrip[k].passed):
-                raise ValueError(f"level {level.name} failed gate 5")
+        levels, errors = _checked_levels(
+            build_levels(meshes), meshes, label_map, model_mm, roundtrip
+        )
         write_levels(
             levels,
             items,

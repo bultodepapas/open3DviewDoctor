@@ -177,3 +177,37 @@ def test_the_limits_of_the_study_travel_with_the_model_files(tmp_path):
         _, extras = read_glb(path)
         assert extras["limits"] == report.acquisition.limits, path.name
         assert extras["best_possible_tier"] == "B"
+
+
+def test_a_coarse_level_that_fails_gate_5_keeps_the_finer_triangles(tmp_path, monkeypatch):
+    """The run must finish, and the coarse level must not show what failed the check."""
+    import trasluz.run as run_module
+
+    real, calls = run_module.check_roundtrips, []
+
+    class Failed:
+        """The same measurement, reported as outside the limits."""
+
+        passed = False
+
+        def __init__(self, result):
+            self.deviation, self.facts, self.gates = result.deviation, result.facts, result.gates
+
+    def check(meshes, labels, **kwargs):
+        results = real(meshes, labels, **kwargs)
+        calls.append(len(calls))
+        if len(calls) == 4:  # the full meshes, lod0, lod1, then lod2
+            results = {**results, "block": Failed(results["block"])}
+        return results
+
+    monkeypatch.setattr(run_module, "check_roundtrips", check)
+    result = _run(tmp_path, phantoms.chiral_block(spacing=(1.0, 1.0, 1.0)))
+    assert result.status == "complete", result.reason
+    index = json.loads((result.out_dir / "levels" / "levels.json").read_text())
+    by_name = {level["name"]: level["structures"] for level in index["levels"]}
+    assert by_name["lod2"]["block"]["n_triangles"] == by_name["lod1"]["block"]["n_triangles"]
+    assert by_name["lod2"]["block"]["error"] == by_name["lod1"]["block"]["error"]
+    assert (
+        by_name["lod2"]["marker_right"]["n_triangles"]
+        <= by_name["lod1"]["marker_right"]["n_triangles"]
+    )
