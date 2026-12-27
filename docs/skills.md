@@ -17,7 +17,7 @@ A skill says how to work with the tools: in which order to call them, what this 
 | `xray-2d` | Radiographs: no 3D model ([decision 12](decisions.md)); the flat drawing is planned, not built |
 | `unsupported-modalities` | Ultrasound, mammography, nuclear medicine, screenshots, photos of film |
 | `explain-patient`, `explain-clinician` | Who reads the explanation |
-| `studio-blender` | Pictures and videos from the fixed Blender templates |
+| `studio-blender` | Pictures and videos: the render tools, and the job files behind them |
 
 `mr-brain`, `mr-joint` and part of `ct-bone-extremity` mostly say what is not supported yet. That is their purpose: an agent without them would promise too much.
 
@@ -68,7 +68,7 @@ prompt = system_prompt(names)   # plain text for a provider without skills
 
 `list_skills()` gives names and descriptions, `load_skill(name)` the instructions without the header.
 
-Agents that use the typed tools get the same texts from `get_skills`, which calls these functions. It does not yet accept a region stated by a person or a wish for pictures; only the Python functions do.
+Agents that use the typed tools get the same texts from `get_skills`, which calls these functions. Without arguments it gives the core rules, also at data level L0. With a study it applies the rules above to the stack and the task that the run used; `region` takes what a person stated, `audience` the reader, and `studio` a wish for pictures.
 
 `skills/` is the only source. The installed package needs the texts too, so `python skills/build.py` copies them into `src/trasluz/skills/resources/`. A test fails when the copy is out of date. Never edit the copy.
 

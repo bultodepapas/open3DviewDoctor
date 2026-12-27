@@ -154,15 +154,16 @@ def _with_simpleitk(stack: Stack, volume: Volume) -> list[GateResult]:
 def _exact_pixels(theirs: np.ndarray, stack: Stack, volume: Volume, reader: str) -> GateResult:
     """GDCM ignores the rescale of MR images, so stored values are an accepted match too."""
     ours = volume.data.astype(np.float64)
-    difference, compared = _largest_difference(ours, theirs), "rescaled values"
-    if difference > _pixel_tolerance(ours):
+    difference, compared = np.abs(ours - theirs), "rescaled values"
+    tolerance = _pixel_tolerance(ours)
+    ok = bool(np.all(difference <= tolerance))  # a value that is no number never passes
+    if not ok:
         slope = np.array([f.slope for f in stack.frames])
         intercept = np.array([f.intercept for f in stack.frames])
         stored = (ours - intercept) / slope
-        d = _largest_difference(stored, theirs)
-        if d <= _pixel_tolerance(ours) / float(np.min(np.abs(slope))):
-            ours, difference, compared = stored, d, "stored values"
-    ok = compared == "stored values" or difference <= _pixel_tolerance(ours)
+        d = np.abs(stored - theirs)
+        if np.all(d <= tolerance / np.abs(slope)):
+            ours, difference, compared, ok = stored, d, "stored values", True
     return result(
         PIXELS,
         "hard",
@@ -172,19 +173,15 @@ def _exact_pixels(theirs: np.ndarray, stack: Stack, volume: Volume, reader: str)
         else "A second reader finds other voxel values.",
         reader=reader,
         compared=compared,
-        largest_difference=float(f"{difference:.4g}"),
+        largest_difference=float(f"{difference.max():.4g}"),
         mean_ours=float(f"{ours.mean():.8g}"),
         mean_second_reader=float(f"{theirs.mean():.8g}"),
     )
 
 
-def _largest_difference(a: np.ndarray, b: np.ndarray) -> float:
-    return float(np.max(np.abs(a - b)))
-
-
-def _pixel_tolerance(values: np.ndarray) -> float:
-    """Room for float32 rounding only."""
-    return 1e-3 + 1e-6 * float(np.max(np.abs(values)))
+def _pixel_tolerance(values: np.ndarray) -> np.ndarray:
+    """Room for float32 rounding only, voxel by voxel: one huge value must not excuse the rest."""
+    return 1e-3 + 1e-6 * np.abs(values)
 
 
 # -- dcm2niix -------------------------------------------------------------

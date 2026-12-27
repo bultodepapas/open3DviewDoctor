@@ -10,7 +10,7 @@ This is the kind of scan the pipeline fits best, and the one with the most struc
 
 ## Build
 
-Leave `task` out; `total` runs for CT. A long scan takes longer than a regional one. On `running`, wait and repeat the same call. If the graphics memory is not enough, the pipeline falls back by itself; its last step is a low-resolution preview, which puts every structure in `check_with_care` with the reason `gate_3`. If all structures carry that reason, say that a person should look in the report file.
+Leave `task` out; `total` runs for CT. A long scan takes longer than a regional one. On `running`, wait and repeat the same call. If the graphics memory is not enough, the pipeline falls back by itself; its last step is a low-resolution preview. Then `preview_model` is among the `warnings`, and every structure is in `check_with_care`. Say the warning first.
 
 ## What the images can support
 
@@ -36,7 +36,7 @@ At the top: `skull`, `brain`, the neck vessels, the arms. At the bottom: `femur_
 
 One region at a time, at most six structures. A good opening: `heart`, `liver`, `spleen`, both kidneys, `aorta`. Ask which region the reader wants next, and do not pick one for a medical reason.
 
-Views: `anterior` with the ribs, `sternum` and `costal_cartilages` hidden for the organs; `posterior` for spine, ribs and shoulder blades; `left` for the length of the spine. Say what is hidden. A turntable suits the skeleton, if a studio job is wanted.
+Views: `anterior` with the ribs, `sternum` and `costal_cartilages` hidden for the organs; `posterior` for spine, ribs and shoulder blades; `left` for the length of the spine. Say what is hidden. `render_turntable` suits the skeleton.
 
 ## Traps
 

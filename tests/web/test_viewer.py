@@ -103,7 +103,7 @@ def test_the_two_views(open_page, chiral_url):
     page = open_page(chiral_url)
     page.locator("[data-id=block]").click()
     simple = text(page, "#detail")
-    assert PHRASES["state"]["consistent"]["en"] in simple and PHRASES["tier"]["A"]["en"] in simple
+    assert PHRASES["state"]["consistent"]["en"] in simple and PHRASES["tier"]["B"]["en"] in simple
     assert "cm³" not in simple and "mm" not in simple, "numbers are hidden in the simple view"
     assert page.evaluate("viewer.slices.tiles().length") == 1
     choose(page, "mode", "clinician")

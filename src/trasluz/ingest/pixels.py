@@ -15,6 +15,8 @@ from .geometry import affine_from_positions
 from .quiet import quiet_dicom
 from .stacks import Stack
 
+_INT32 = np.iinfo(np.int32)
+
 
 class DecodeError(RuntimeError):
     """The pixel data could not be decoded. The message names the error type only."""
@@ -65,6 +67,8 @@ def load_volume(stack: Stack) -> tuple[Volume, RescaleFacts]:
     frames = stack.frames
     rows, cols = frames[0].rows, frames[0].cols
     integral = all(f.slope == 1.0 and f.intercept.is_integer() for f in frames)
+    if integral and any(abs(f.intercept) > _INT32.max for f in frames):
+        raise DecodeError("ValueOutOfRange")
     data: np.ndarray | None = None
     by_file: dict[Path, list[int]] = {}
     for k, f in enumerate(frames):
@@ -80,9 +84,13 @@ def load_volume(stack: Stack) -> tuple[Volume, RescaleFacts]:
                 data = np.empty((cols, rows, len(frames)), dtype=dtype, order="F")
             plane = stored[f.index].T
             if integral:
-                data[:, :, k] = plane.astype(np.int64) + int(f.intercept)
+                values = plane.astype(np.int64) + int(f.intercept)
+                if values.min() < _INT32.min or values.max() > _INT32.max:
+                    raise DecodeError("ValueOutOfRange")  # it would wrap around without a word
+                data[:, :, k] = values
             else:
-                data[:, :, k] = plane * f.slope + f.intercept
+                with np.errstate(over="ignore", invalid="ignore"):  # gate 1 refuses the result
+                    data[:, :, k] = plane * f.slope + f.intercept
     assert data is not None
     if integral:
         data = _smallest_integer(data)

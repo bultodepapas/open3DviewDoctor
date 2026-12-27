@@ -6,8 +6,8 @@
    "en": "A computer drew this 3D model from the images of your scan. The model covers {{n:count_all}}: {{n:count_consistent}}, {{n:count_check_with_care}} and {{n:count_not_reliable}}. For now, {{review}}.",
    "es": "Un programa de computador dibujó este modelo 3D con las imágenes de su estudio. El modelo incluye {{n:count_all}}: {{n:count_consistent}}, {{n:count_check_with_care}} y {{n:count_not_reliable}}. Por ahora, {{review}}."}},
   {"section": "acquisition", "structure_id": null, "text": {
-   "en": "The way the images were taken sets a limit on the detail: {{limits}}.",
-   "es": "La forma en que se tomaron las imágenes pone un límite al detalle: {{limits}}."}},
+   "en": "The images set a limit on the detail: {{limits}}.",
+   "es": "Las imágenes ponen un límite al detalle: {{limits}}."}},
   {"section": "structure", "structure_id": "s1", "text": {
    "en": "{{name:s1}}: {{tier:s1}}. The label for this shape is “{{state:s1}}”.",
    "es": "{{name:s1}}: {{tier:s1}}. La indicación para esta forma es «{{state:s1}}»."}},
@@ -18,8 +18,8 @@
    "en": "Liver: measured, with gaps filled in. The label is “Check with care”, because {{reasons:s3}}.",
    "es": "Hígado: medición con vacíos rellenados. La indicación es «Revisar con cuidado», porque {{reasons:s3}}."}},
   {"section": "structure", "structure_id": "s4", "text": {
-   "en": "{{name:s4}}: {{state:s4}}. The reason is that {{reasons:s4}}.",
-   "es": "{{name:s4}}: {{state:s4}}. El motivo es que {{reasons:s4}}."}},
+   "en": "{{name:s4}}: {{state:s4}}, because {{reasons:s4}}.",
+   "es": "{{name:s4}}: {{state:s4}}, porque {{reasons:s4}}."}},
   {"section": "not_assessed", "structure_id": null, "text": {"en": "{{not_assessed}}", "es": "{{not_assessed}}"}},
   {"section": "notice", "structure_id": null, "text": {"en": "{{notice}}", "es": "{{notice}}"}}
  ]

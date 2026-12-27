@@ -51,7 +51,7 @@ def ingest_study(
         found = discover(source, tmp, limits)
         images: list[ImageObject] = []
         for f in (f for f in found.files if f.kind == "dicom"):
-            image = read_image(f)
+            image = read_image(f, limits)
             if isinstance(image, str):
                 found.skip(image)
             else:
@@ -151,7 +151,7 @@ def _process_stack(
     if volume is not None and facts is not None:
         gates.append(hard("pixels_decoded", True, "The pixel data was decoded.", ""))
         gates += _value_checks(volume, facts, series.images[0].modality)
-        if second_reader:
+        if second_reader and not stopped(gates):
             gates += cross_check(stack, volume, series_was_split=len(series.stacks) > 1)
     usable = volume is not None and not stopped(gates)
     record = StackRecord(
@@ -184,8 +184,17 @@ def _is_hounsfield(modality: str, facts: RescaleFacts) -> bool:
 
 
 def _value_checks(volume: Volume, facts: RescaleFacts, modality: str) -> list[GateResult]:
+    finite = hard(
+        "values_finite",
+        bool(np.all(np.isfinite(volume.data))),
+        "Every voxel has a value.",
+        "Some voxels hold no number.",
+    )
+    if stopped([finite]):
+        return [finite]
     low, high = float(volume.data.min()), float(volume.data.max())
     out = [
+        finite,
         hard(
             "pixels_not_blank",
             high > low,

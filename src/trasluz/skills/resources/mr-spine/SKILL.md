@@ -49,7 +49,7 @@ Nearly everything, and that is what a regional scan does. `vertebrae`, `spinal_c
 
 `vertebrae`, `intervertebral_discs`, `spinal_cord`, `sacrum`.
 
-Views: `left` or `right` shows the row and matches the plane that was measured. `posterior` and `anterior` look along the coarse direction, so steps and flat areas there come from the slices. `spinal_cord` is hidden by the bones; hide `vertebrae` for a second picture and say so. For a studio job, `context` with `intervertebral_discs` and `spinal_cord` in `focus` works well.
+Views: `left` or `right` shows the row and matches the plane that was measured. `posterior` and `anterior` show mostly surface that was filled in between slices. It looks smooth and is an estimate. `spinal_cord` is hidden by the bones; hide `vertebrae` for a second order and say so. `render_context` with `intervertebral_discs` and `spinal_cord` in `focus` works well.
 
 ## Traps
 

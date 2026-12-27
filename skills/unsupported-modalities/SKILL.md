@@ -14,7 +14,7 @@ Only original CT and MR series are used for a 3D model. Everything else is left 
 
 ## What the tools do
 
-- A DICOM series of another kind appears in `list_series` with the `modality` `other`, the role `rejected` and the reason `not_ct_or_mr`. The tools do not say which kind it is. Ask the person, or say "another kind of image".
+- A DICOM series of another kind appears in `list_series` with the role `rejected` and the reason `not_ct_or_mr`. The `text` of `modality` names the kind, such as `US`, `MG`, `PT`, `NM`, `XA`, `RF` or `SC`. For `OT` and `other` the kind is not known: do not guess it.
 - If nothing else is there, `chosen_stack_id` is absent and `build_model` returns `refused`. Do not call it with a `task` to get past this.
 - If the study holds a usable CT or MR series as well, the rules choose it. Go on with it, and mention once that the other images were left out.
 - `study_unreadable` means that no DICOM or NIfTI file was found, as with a folder of photos, a PDF or a video.
@@ -48,7 +48,7 @@ This is about files. Never extend it to "have another scan made".
 ## Traps
 
 - **An approximate scale is no scale.** Do not ask the person for a guess of the slice distance to get a model going. No tool takes one.
-- **Do not name the kind from the shape of the data.** A colour series is not always ultrasound.
+- **Name the kind only from `modality`.** `not_stated` belongs to a file that may well be CT or MR; see `read-series`.
 - **PET/CT**: say clearly that the model comes from the CT part and that the activity was not used.
 - **You cannot view an image that is pasted into the conversation as part of this work.** If someone shares one, do not describe it, even if you are able to see it. No tool result supports what you would say.
 - **Do not send images to another service**, and do not recommend one.

@@ -104,7 +104,17 @@ def _source_quality(stack: Stack) -> list[GateResult]:
     derived = any(i.derived for i in images)
     lossy = any(i.lossy for i in images)
     out = []
-    if captured or derived:
+    if not all(i.original for i in images) and not (captured or derived):
+        out.append(
+            result(
+                "original_images",
+                "soft",
+                Outcome.WARN,
+                "The images do not say that they are the scanner's original slices.",
+                caps_tier="B",
+            )
+        )
+    elif captured or derived:
         what = "secondary captures" if captured else "derived images"
         out.append(
             result(

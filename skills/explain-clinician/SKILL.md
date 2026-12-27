@@ -10,9 +10,9 @@ The reader has a few minutes, often with a patient beside them. Their first ques
 
 ## Choose the way
 
-- `get_report_text` with `audience` `clinician` for the complete written text. Quote it unchanged, with what is in `shared`.
+- `get_report_text` with `audience` `clinician` for the complete written text. Quote it unchanged, with what is in `shared`. `get_report_text` does not carry the `warnings` `sides_from_labels_only`, `preview_model` and `approved_after_stop`: take them from `build_model` or `get_report` and say them with it.
 - `describe_structure` with the same `audience` for one structure.
-- `get_report` for a compact overview that you assemble from its fields. Set `include_measurements` if the reader wants sizes.
+- `get_report` for a compact overview that you assemble from its fields. Sizes appear only if you set `include_measurements`; do that when the reader asks for them. The written text for a clinician holds them already.
 - `explain_request` and `explain_submit` only when a person asks you to write the text yourself. The `rules` come with the request. Words may be typed only as the reviewed sentences listed there, and facts enter as placeholders such as `{{tier:s1}}`. One mistake rejects the whole answer.
 
 ## The overview, in this order
@@ -20,12 +20,12 @@ The reader has a few minutes, often with a patient beside them. Their first ques
 1. **Source**: `modality` and `best_possible_tier`; with `measurements`, also voxel size and slice spacing.
 2. **Warnings and limits**: every entry of `warnings` and `limits`, in its own `text`. Those about sides come first.
 3. **What was built**: `counts`, which cover the whole report on every page.
-4. **What asks for care**: structures in `check_with_care`, grouped by reason, partial ones separately. Then those in `not_reliable`, which are not in the model.
+4. **What asks for care**: structures in `check_with_care`, grouped by reason. Take partial ones from `partial`. Then those in `not_reliable`, which are not in the model.
 5. **Checks**: the `text` of `study_checks`, with `checks_note` if a structure's own checks differ. An `incomplete` check had parts that did not run.
 6. **Review**: `outlines_reviewed`.
 7. `not_assessed` and `notice`.
 
-Use `clinical_name` in English. For Spanish there is only `name`. Keep one line per structure.
+Use `clinical_name` in English, with `side`, which it may not contain. For Spanish there is only `name`. Keep one line per structure.
 
 ## Reason codes
 
@@ -40,7 +40,8 @@ Quote the `text` of a reason. This table is for your own reading and for groupin
 | `intensity` | CT values under it differ from those of the reference labels. CT only |
 | `order` | Its place in the row of vertebrae or ribs does not fit, so its level name may be wrong |
 | `gate_2` | Left and right could not be confirmed |
-| `gate_3` | Another anatomical rule, or a label made by the low-resolution preview model. The report file says which |
+| `preview_model` | The low-resolution preview model drew it. The same code is then among the `warnings` |
+| `gate_3` | Another anatomical rule. The tools do not say which one; the report file does |
 | `gate_5` | Its surface and its mask differ more than the limits allow |
 | `unchecked` | No check ran on it |
 
@@ -53,7 +54,7 @@ These are statements about labels. The limits behind them find faulty labels and
 - Surface deviations compare the mesh with the mask. They do not say how close the mask is to the anatomy. Say this whenever you quote one.
 - Tier `B` distances along the slice axis are uncertain by up to one slice interval.
 - Without a confirmed scale (`scale_unconfirmed`) the tools give no millimetres. Do not work them out.
-- Do not subtract, average or compare structures, sides or studies.
+- For an order by volume use `rank_by_model_volume` with `ranking_note`. Do not subtract, average or compare structures, sides or studies.
 
 ## Level names
 

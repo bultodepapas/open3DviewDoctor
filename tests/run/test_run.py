@@ -9,7 +9,7 @@ from trasluz import phantoms
 from trasluz.core.hashing import verify_sidecar
 from trasluz.core.report import FidelityReport
 from trasluz.core.structures import State, Tier
-from trasluz.core.volume import save_nifti
+from trasluz.core.volume import load_nifti, save_nifti
 from trasluz.export import read_glb
 from trasluz.phantoms import mirror_without_affine
 from trasluz.run import run_study
@@ -40,7 +40,8 @@ def test_chiral_block_goes_from_study_to_glb_the_right_way_round(tmp_path):
         "marker_anterior",
         "marker_superior",
     }
-    assert report.best_possible_tier is Tier.A
+    # A NIfTI file does not say how its slices were acquired, so it cannot be tier A.
+    assert report.best_possible_tier is Tier.B
     states = {s.key: s.state for s in report.structures}
     # Nothing in this phantom can confirm left and right, so the one sided structure
     # asks for care; the others pass every check.
@@ -63,6 +64,19 @@ def test_thick_slices_cap_the_tier_at_b(tmp_path):
     assert report.best_possible_tier is Tier.B
     assert all(s.tier is Tier.B for s in report.structures)
     assert "thick_slices" in report.acquisition.limits
+    # Surfaces are made from a map filled in between the slices; everything else keeps the scan's
+    # own grid, and a hard check proves the filled map equals the labels on every measured slice.
+    filled = load_nifti(result.out_dir / "prepare" / "labels.nii.gz")
+    kept = load_nifti(result.out_dir / "segment" / "labels.nii.gz")
+    assert max(filled.spacing) <= 1.0 < max(kept.spacing)
+    assert kept.shape == tuple(report.acquisition.shape)
+    checks = {g.check: g.outcome.value for g in report.study_gates}
+    assert checks["measured_slices_unchanged"] == "pass"
+
+
+def test_thin_slices_are_not_filled_in(tmp_path):
+    result = _run(tmp_path, phantoms.sphere(spacing=(1.0, 1.0, 1.0)))
+    assert not (result.out_dir / "prepare").exists()
 
 
 def test_volumes_in_the_report_match_the_phantom(tmp_path):

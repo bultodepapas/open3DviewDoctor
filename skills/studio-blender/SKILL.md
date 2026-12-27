@@ -1,27 +1,60 @@
 ---
 name: studio-blender
-description: How to order pictures and turntable videos of a verified model from the fixed Blender templates, by filling in a job description and nothing else. Use it when a person wants a still, a picture with faded context, or a rotating video.
+description: How to order pictures and turntable videos of a verified model with the render tools, or by filling in a job file for the fixed Blender templates. Use it when a person wants a still, a picture of a few structures with the rest faint around them, or a rotating video.
 license: Apache-2.0
 ---
 
 # Order pictures from the Blender studio
 
-Blender makes pictures of meshes that the pipeline has already checked. It never makes or changes a shape. You choose from fixed fields; fixed scripts do the rest. You never write, change or suggest Blender Python, and you never see the picture.
+Blender makes pictures of meshes that the pipeline has already checked. It never makes or changes a shape. You choose structures, views and a preset; fixed templates do the rest. You never write, change or suggest Blender Python, and you never see the picture.
 
-## Which door
+## Which tool
 
-- **You have the typed tools**: use `render_view` with a `report_id` and either a `preset` (`standard`: front, back and both sides; `all`: also from above and below) or a list of `views`, and optionally `hide` with structure ids such as `s3`. It fills in the job for you and makes plain stills only. One call can order several pictures, but `hide` holds for all of them.
-- **You are asked to fill in a job file**: use the templates below. The person or the host program gives you the structure keys and the values of `model`, `model_sha256`, `labels` and `out_dir`. If one is missing, ask for it. Never make up a path, a hash or a key.
+| The person wants | Tool | You choose |
+| --- | --- | --- |
+| The whole model, plain | `render_view` | `preset` `standard` (front, back, left and right) or `all`, or a list of `views`; `hide` |
+| A few structures, with the rest faint around them | `render_context` | `views`, `focus` (1 to 24 structures), `hide`, `language` |
+| A rotating video | `render_turntable` | `start`, `preset` `short` or `full`, `hide`, `language` |
 
-`job_written` means that a person still has to run the renderer. Ask `render_status` with the `job_id` later. Do not say that a picture exists until the `status` is `rendered`. On `render_failed` or `render_incomplete`, give the `status_text` and stop. Give `warnings` and the text in `camera` with every picture.
+Structures are given as ids from `get_report`, such as `s3`. Colours, light, size and camera angle cannot be chosen. If a wish does not fit these fields, say so. A new look needs a new template, reviewed by a person.
 
-## Templates
+## Ordering
 
-| `template` | `version` | Makes | Own fields |
-| --- | --- | --- | --- |
-| `still` | 1 | One plain picture per view | `views`, `hide` |
-| `context` | 2 | Chosen structures at full strength, the rest faint around them | `views`, `focus` (1 to 24 keys), `hide` |
-| `turntable` | 2 | The model turned once around the head-foot axis, as frames | `start`, `frames`, `fps`, `hide` |
+1. Settle views, focus and what to hide with the person first. Every order needs their approval, and another choice is another order. So order once, not to try things out.
+2. Each frame counts against the session's limit: a still as one, a video as 24 (`short`) or 72 (`full`). Use `short` unless the person asks for a smoother one. On `frame_budget_exhausted`, say what is `left`; do not split the order to get around it.
+3. The answer is `queued`. A person still has to run the renderer. Give the `status_text`, and ask `render_status` later, not again and again.
+4. `rendered`: every picture exists. Until then, never speak of a picture as if it did.
+5. `render_failed`: give the `reason` (`renderer_error` or `record_mismatch`) and stop. A person must look at it.
+
+Errors with a clear next step: `no_model` and `nothing_to_show` mean that there is nothing to draw. `not_in_model`: a structure in `focus` is not shown in the model; choose another. `no_reviewed_look`: the model holds a structure of tier `C` or `D`, and only `render_view` can draw it.
+
+## Choosing well
+
+- **Views** name where the camera stands, relative to the patient. The regional skill says which suit the region. Never describe a side from a view.
+- **`focus`** is what the picture is about. Up to six structures stay readable. Pick them by the rule in the core rules, or take those the person named.
+- **`hide`** removes a structure completely, in every picture of the order. Use it for what covers the subject. In `render_context`, structures that are neither in `focus` nor in `hide` stay as a faint ghost, which often makes hiding needless. Never hide a structure because its state is `check_with_care`.
+- **`language`** sets the notice in the picture. Use the reader's.
+
+## What goes with a picture
+
+- The sentence in `camera`, whole. It includes what is not confirmed about left and right.
+- `warnings`, `kind_note` and, if it is there, `drawing_text`.
+- The names of the structures in `hidden`.
+- For each id in `marks_not_drawn`, its name, `state` and `reasons` from `get_report`: the picture does not mark them.
+- Pictures from `render_view` carry no marks for state, tier or a cut edge at all. Give them in words for every structure that is not `consistent` or is `partial`.
+- `outlines_reviewed` from the report.
+
+If the skull or a head is in the picture, say that it must stay on this machine. The template prints its own notice; do not crop it, and do not promise a picture without it.
+
+## Without the render tools: a job file
+
+Only if you are asked to fill in a job yourself. The person or the host program gives you the keys and the values of `model`, `model_sha256`, `labels` and `out_dir`. If one is missing, ask. Never make up a path, a hash or a key.
+
+| `template` | `version` | Own fields |
+| --- | --- | --- |
+| `still` | 1 | `views`, `hide` |
+| `context` | 2 | `views`, `focus`, `hide` |
+| `turntable` | 2 | `start`, `frames`, `fps`, `hide` |
 
 A job for `context`, with invented values:
 
@@ -41,39 +74,10 @@ A job for `context`, with invented values:
 }
 ```
 
-## Choosing well
-
-- **Views** name where the camera stands, relative to the patient: `anterior`, `posterior`, `left`, `right`, `superior`, `inferior`. The regional skill says which suit the region. In `anterior`, the patient's left is on the right of the picture. The template draws the letters R and L from the coordinates. Never describe a side from a view.
-- **`focus`** is what the picture is about. Up to six structures stay readable. Pick them by the rule in the core rules.
-- **Context** is every structure that is neither in `focus` nor in `hide`. It is drawn as a faint ghost, one layer deep. Its marks for state and partial are not drawn, so say in the caption that the faint parts carry no marks.
-- **`hide`** removes a structure completely. Use it for what covers the subject. A key must not be in both lists. Whenever you hide something, say so next to the picture. Never hide a structure because its state is `check_with_care`.
-- **`start`** is `anterior`, `posterior`, `left` or `right`. A turntable of `frames` 72 has a step of 5 degrees. With `fps` a video is written as well; without it, only the frames.
-- **`language`** sets the notice and the legend. Use the reader's.
-- Leave `width`, `height`, `samples` and `seed` out unless the person asks.
-
-## What the validator rejects
-
-`studio/validate_job.py` checks a job before Blender starts, and the template checks it again. It rejects:
-
-- a field it does not know, including any for colour, text, light, camera position or code;
-- a `template` and `version` that do not belong together;
-- a path that is not absolute or holds `..`; a `model` that is not a `.glb`; `labels` that are not `.nii.gz`;
-- a view, language or theme outside the lists; a number outside its range; an odd `width` or `height` in version 2;
-- a repeated entry in a list, and a key in both `focus` and `hide`;
-- with the files at hand: a model whose hash differs, or an `out_dir` that is not empty.
-
-In version 2 the template also refuses a key that the model does not have, and a partial structure without `labels`, because the cut face could not be marked. In `still` version 1 an unknown key in `hide` is passed over in silence, so compare the keys yourself.
-
-When a job is rejected, correct the named fields. If the wish cannot be said with these fields, say so to the person. A new look needs a new template, reviewed by a person.
-
-## What goes with a picture
-
-The `warnings`, the notice, what was hidden, whether anything is partial, and whether a person has reviewed the outlines. If the skull or a head is in the picture, say that it must stay on this machine.
-
-The template prints its own notice in the picture, in the `language` of the job. Do not crop it, and do not promise a picture without it.
+`studio/validate_job.py` checks a job before Blender starts. It rejects a field it does not know, a value outside its list or range, a key in both `focus` and `hide`, a path that is not absolute, a model whose hash differs and an `out_dir` that is not empty. Correct the named fields and nothing else. In `still`, an unknown key in `hide` is passed over in silence, so compare the keys yourself.
 
 ## Never say
 
 - What the picture shows of the body, or that something is visible in it. You have not seen it.
 - "Realistic", "lifelike" or "exactly as it is". A better picture is not a more accurate model.
-- That an arrow, a colour or a close-up can mark a lesion, a tumour or a "problem area". No template does this, and a job must not be built to hint at it through `focus` or `hide`.
+- That an arrow, a colour or a close-up can mark a lesion, a tumour or a "problem area". No template does this, and an order must not be built to hint at it through `focus` or `hide`.

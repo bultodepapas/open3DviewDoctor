@@ -53,6 +53,7 @@ The thresholds (1.25 mm, the smoothing limits below) are starting proposals. Pha
 | CBCT | A for bone | High resolution, unreliable intensity. No fixed thresholds |
 | MRI, 3D near-isotropic | A | Bone about 0.3–0.8 mm, plus distortion off-centre |
 | MRI, routine 2D with 3–5 mm slices | B | In-plane contours measured. Between slices, interpolated: up to one slice interval of uncertainty |
+| NIfTI, any voxel size | B | The file does not say how the scan was made. Thin voxels may have been resampled from thick slices, so the voxel size is not taken as proof of detail |
 | Image stack as JPEG or PNG, scale confirmed | B | Shape only as good as the supplied scale. Intensities outside the exported window are lost |
 | Image stack, no scale | B, "not to scale" | Shape only. No measuring |
 | Two X-ray views of a supported bone | C | Outline measured, shape from a population model. A late research feature; no validated open weights exist today |
@@ -76,6 +77,12 @@ Every study passes these in order. A hard gate stops the pipeline. A soft gate l
 | 5 | **Mesh round trip.** The final mesh is re-voxelised and compared with the mask: volume change, 95th-percentile and maximum surface deviation, watertightness, self-intersections | Errors added by meshing, smoothing, decimation | Hard above the limit |
 | 6 | **Geometry lock.** The mesh exported from Blender is compared vertex-by-vertex with the mesh that went in | Any edit, rescale or axis flip during scene building or export | Hard |
 | 7 | **Contour overlay.** Outlines of the *final* mesh are drawn on the source slices in three planes | Everything the automatic checks missed. This is the RSNA 3D Printing group's published practice | Human sign-off before a model is shared |
+
+Three rules of gates 1 to 3 as built:
+
+- **A warning about the study reaches the structures.** A warning of gate 1 lowers every structure to "check with care", because the images are the same for all. A warning of gate 2 lowers the structures that have a side and those the check compares.
+- **The scan ends where its image data ends.** A structure that ends at empty padding inside the grid, as after a tilted resampling or beside a circular field of view, is partial like one that ends at the edge of the grid. Padding is found by its constant value from the border of the grid inwards.
+- **Without a confirmed scale no volume is stated**, and the report carries the limit `scale_unconfirmed`.
 
 Starting limits for gate 5, to be tuned on phantoms: volume change ≤ 2 % (≤ 5 % for thin or small structures); 95th-percentile deviation ≤ 1 voxel; maximum ≤ 2 voxels; no claimed detail below about 2 voxels.
 
@@ -131,7 +138,7 @@ Measured in the lab on 2026-12-26 with TotalSegmentator 2.18.0, task `total`, on
 - On the mirrored scans the model exchanged every left and right label. The check "left labels lie on the patient's left" passed on nine of nine mirrored scans, and "liver on the right, spleen on the left" passed on eight of nine. These two checks therefore do not detect a mirrored source. They detect a model that put a label on the wrong side of a correctly stored scan.
 - What stays mirrored is shape. The check that the tip of the heart points to the patient's left stopped nine of nine mirrored scans and none of the nine stored ones.
 
-**Consequence.** A scan without a whole heart has no reliable check against a mirrored source. For such a scan the report says where left and right come from: the scanner's own record for DICOM (`sides_from_scanner_record`), or unconfirmed for formats that carry no such record (`sides_unconfirmed`, with a warning on every structure). The sign of the affine determinant and the DICOM orientation vectors are still checked at ingest for every study.
+**Consequence.** A scan without a whole heart has no reliable check against a mirrored source. For such a scan the report says where left and right come from: the scanner's own record for DICOM (`sides_from_scanner_record`), or unconfirmed for derived images, secondary captures and formats that carry no such record (`sides_unconfirmed`, with a warning on every structure that has a side). See [decision 24](decisions.md). The sign of the affine determinant and the DICOM orientation vectors are still checked at ingest for every study.
 
 **Not measured:** MRI, scans from other sources than these nine, and people whose organs are mirrored.
 
@@ -151,7 +158,7 @@ One global accuracy percentage would imply a calibration that does not exist. Ea
 
 | State | Meaning |
 | --- | --- |
-| Consistent with the images | All checks passed |
+| Consistent with the images | Every check that ran passed. The report lists the checks that did not run as "not run", among them gates 4, 6 and 7 in every run so far |
 | Check with care | A named check raised a warning. This includes a structure that continues beyond the scan: it is shown as partial, with a flat cut where the images end ([decision 21](decisions.md)) |
 | Not reliable, not shown | A hard gate failed |
 

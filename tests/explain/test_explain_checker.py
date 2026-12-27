@@ -1,11 +1,12 @@
 import copy
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from trasluz.explain import ExplainResponse, TemplateProvider, build_facts, build_request, check
-from trasluz.explain.phrases import anatomy_groups, find_terms, load
+from trasluz.explain.phrases import anatomy_groups, find_terms, load, words
 from trasluz.explain.render import fill
 
 CASES = json.loads(
@@ -59,9 +60,15 @@ def test_each_bad_answer_is_rejected_for_its_reason(case, good, request_patient)
         "There is a gap in it.", "It has a hole.", "All clear.", "It hurts.",
         "This part is different.", "The other shape is here.", "Everything checks out.",
         "It is not visible.", "Le foie est malade dans cette image.",
+        "It may be the reason you came for this scan.", "What you have may come from here.",
+        "There is an area in it that has been noted.", "A part of it was taken.",
+        "Part of it had to go.", "Take this report with you and go for the scans.",
+        "The scan shows it the way it is made to be.",
     )] + [("es", s) for s in (
         "Hay algo raro en esta forma.", "Está torcido.", "Se ve un hueco en esta forma.",
         "Hay pérdida de hueso.", "Le falta calcio.", "No requiere nada.",
+        "Puede ser el motivo de su estudio.", "Hay una zona en ella que puede ser lo que usted tiene.",
+        "La zona está tomada.", "Una parte fue tomada.",
     )],
 )
 def test_harmful_sentences_are_rejected(good, request_patient, language, sentence):
@@ -80,6 +87,67 @@ def test_plain_connecting_sentences_are_accepted(good, request_patient, language
     _segment(good, "s1")["text"][language] += " " + sentence
     verdict = _verdict(good, request_patient)
     assert verdict.accepted, verdict.violations
+
+
+def _only_rules(request, good, segment, en, es=None):
+    text = _segment(good, segment)["text"]
+    text["en"], text["es"] = en, es or text["es"]
+    return _verdict(good, request).rules
+
+
+def test_a_sentence_of_allowed_words_must_still_be_a_reviewed_one(good, request_patient):
+    """Allowed words can form a sentence that hints at something. The sentence is the unit."""
+    start = "{{name:s1}}: {{tier:s1}}. {{state:s1}}. "
+    for sentence in (
+        "The scan shows it the way it is made to be.",
+        "This shape is here because of what the images are.",
+        "This shape comes from the images of your scan?",
+    ):
+        assert _only_rules(request_patient, good, "s1", start + sentence) == {"unreviewed_sentence"}
+
+
+@pytest.mark.parametrize("start", ["Reason: {{reasons:s2}}", "The label is {{state:s2}}, because {{reasons:s2}}"])
+def test_no_cause_can_be_added_to_a_reason(good, request_patient, start):
+    en = "{{name:s2}}: {{tier:s2}}. {{state:s2}}. " + start
+    rules = _only_rules(request_patient, good, "s2", en + ", because of the method used to take the scan.")
+    assert rules == {"unreviewed_word"}
+    rules = _only_rules(
+        request_patient, good, "s2",
+        "{{name:s2}}: {{tier:s2}}. {{state:s2}}: {{reasons:s2}}, because of the method used to make the images.",
+    )
+    assert rules == {"unreviewed_sentence"}
+
+
+def test_a_summary_cannot_give_a_structure_another_state(good, request_patient):
+    """s1 is consistent and s4 is not reliable; both of these texts say the opposite."""
+    named = (
+        "This model has {{n:count_all}}. In it, {{n:count_not_reliable}}: {{name:s1}}, and "
+        "{{n:count_consistent}}: {{name:s4}}. Then {{n:count_check_with_care}}. {{review}}."
+    )
+    assert "placeholder_not_allowed" in _only_rules(request_patient, good, "summary", named)
+    typed = (
+        "The model covers {{n:count_all}}: {{n:count_consistent}}, {{n:count_check_with_care}} "
+        "and {{n:count_not_reliable}}: liver. {{review}}."
+    )
+    assert _only_rules(request_patient, good, "summary", typed) == {"wrong_structure"}
+
+
+def test_the_writer_is_given_the_sentences_the_checker_accepts(request_patient):
+    listed = load("sentences.json")
+    assert "NEEDS CLINICAL AND LEGAL REVIEW" in listed["_status"]
+    for section in ("summary", "acquisition", "structure"):
+        for language in ("en", "es"):
+            assert all(f"- {s}" in request_patient.system for s in listed[section][language])
+
+
+def test_the_reviewed_sentences_use_only_the_reviewed_words():
+    listed = load("sentences.json")
+    for section in ("summary", "acquisition", "structure"):
+        for language in ("en", "es"):
+            allowed = set(load("allowed_words.json")[language])
+            for sentence in listed[section][language]:
+                typed = re.sub(r"\{\{[a-z_]+\}\}|3D", " ", sentence)
+                assert set(words(typed)) <= allowed, sentence
 
 
 def test_the_vocabulary_holds_no_forbidden_word():
@@ -105,7 +173,8 @@ def test_languages_that_name_different_sides_disagree(good, request_patient):
     s1["text"]["en"] += " It is on the left."
     s1["text"]["es"] += " Está a la derecha."
     verdict = _verdict(good, request_patient)
-    assert verdict.rules == {"side", "language_disagreement"}
+    # The English side is the right one, so there only the sentence itself is refused.
+    assert verdict.rules == {"side", "language_disagreement", "unreviewed_sentence"}
 
 
 def test_an_answer_to_another_request_is_rejected(good, request_patient):

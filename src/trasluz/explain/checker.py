@@ -4,12 +4,14 @@ It does not know or care who wrote the text: templates, a hosted model, a local 
 and a stand-in all pass through here. It never repairs a text. Any violation rejects
 the whole answer and the caller falls back to the templates.
 
-The real barrier is the vocabulary: a writer may type only reviewed words. A list of
-forbidden words can never be complete ("the bone is thinning"), so it serves to give
-precise reasons and to catch forbidden phrases made of allowed words.
+The real barrier is the list of reviewed sentences: a writer may type only those, and
+place the facts in them. A list of forbidden words can never be complete ("the bone is
+thinning"), and reviewed words can still form a sentence that hints at a finding ("the
+scan shows it the way it is made to be"). The word lists serve to give precise reasons,
+and as a second barrier.
 
-What the checker cannot do is judge meaning, which is why text written by a model still
-needs a person's approval.
+The checker does not judge meaning, which is why text written by a model still needs a
+person's approval.
 """
 
 from __future__ import annotations
@@ -46,6 +48,8 @@ _ROMAN = re.compile(r"(?=[MDCLXVI]{2})M*(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V
 _ROMAN_LOWER = frozenset({"ii", "iii", "iv", "vi", "vii", "viii", "ix", "xi", "xii"})
 _SINGLE_LETTERS = {"en": frozenset("a"), "es": frozenset("aeouy")}
 _SENTENCE_END = re.compile(r"[.!?]")
+#: One figure, or several joined by commas and one "and".
+_FIGURES = re.compile(r"\{\{n\}\}(?: (?:(?:and|y) )?\{\{n\}\})*")
 
 class Violation(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -201,6 +205,36 @@ def _check_vocabulary(prose: _Prose, language: Language) -> list[Problem]:
     return [("unreviewed_word", f"not in the reviewed vocabulary: '{w}'") for w in unknown]
 
 
+def _shape(sentence: str) -> str:
+    """A sentence as folded words and kinds of placeholder. Question and exclamation marks
+    stay, because they change what a sentence says; other punctuation does not count."""
+    parts = PLACEHOLDER.split(_DIMENSION.sub(" threedimensional ", sentence))
+    tokens: list[str] = []
+    for i, part in enumerate(parts):
+        if i % 2:
+            tokens.append(token(part.split(":")[0]))
+        else:
+            for piece in re.split(r"([!?¿¡])", part):
+                tokens += [piece] if piece in tuple("!?¿¡") else words(piece)
+    return _FIGURES.sub("{{n}}", " ".join(tokens))
+
+
+@cache
+def _reviewed_shapes(section: str, language: Language) -> frozenset[str]:
+    return frozenset(_shape(s.rstrip(".")) for s in load("sentences.json")[section][language])
+
+
+def _check_sentences(text: str, section: str, language: Language) -> list[Problem]:
+    """Typed words appear only in reviewed sentences. Placeholders alone need no review."""
+    reviewed = _reviewed_shapes(section, language)
+    return [
+        ("unreviewed_sentence", f"not one of the reviewed sentences: '{sentence.strip()[:80]}'")
+        for sentence in text.split(".")
+        if (shape := _shape(sentence)) not in reviewed
+        and not all(t.startswith("{{") for t in shape.split())
+    ]
+
+
 class _Checker:
     def __init__(self, request: ExplainRequest):
         self.facts: Facts = request.facts
@@ -287,7 +321,9 @@ class _Checker:
 
     def _check_body_parts(self, prose: _Prose, spec: SegmentSpec) -> list[Problem]:
         everything = set().union(*self.groups.values())
-        allowed = self.groups[spec.structure_id] if spec.structure_id else everything
+        # Outside its own segment a structure is not named: the text could pair it with a
+        # state that belongs to another one.
+        allowed = self.groups[spec.structure_id] if spec.structure_id else set()
         return [
             (
                 "wrong_structure" if group in everything else "unknown_structure",
@@ -337,6 +373,8 @@ class _Checker:
                 problems.append(("too_long", f"{length} characters, limit {spec.max_chars}"))
         if not problems:  # otherwise a more precise reason is already there
             problems += _check_vocabulary(prose, language)
+        if not problems:
+            problems += _check_sentences(text, spec.section, language)
         return problems, text
 
     def _check_agreement(self, texts: dict[Language, str]) -> list[Problem]:

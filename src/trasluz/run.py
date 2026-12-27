@@ -32,14 +32,20 @@ from .core.report import (
 )
 from .core.structures import State, Structure, StructureTable, Tier, lowest_tier
 from .core.volume import load_nifti, save_nifti
-from .explain import FactsError, explain
+from .explain import FactsError, explain, table_problem
 from .export import GlbStructure, write_glb
 from .ingest import ingest_study
 from .ingest.errors import IngestError
 from .mesh import build_meshes, save_mesh_set
-from .triage import triage
-from .verify.anatomy import check_anatomy, cut_off_structures, structure_state
-from .verify.orientation import check_orientation, mirrored_scan_was_checked
+from .prepare import Interpolated, check_measured_slices, interpolate_files, needs_filling
+from .triage import TriageRecord, rejection, triage
+from .verify.anatomy import (
+    check_anatomy,
+    cut_off_structures,
+    structure_state,
+    study_warnings_by_structure,
+)
+from .verify.orientation import check_orientation, heart_confirms_sides
 from .verify.roundtrip import check_roundtrip
 
 Status = Literal["complete", "stopped", "refused", "error"]
@@ -49,10 +55,25 @@ DEFAULT_TASK = {"CT": "total", "MR": "total_mr"}
 
 #: Above this largest voxel side a structure cannot be tier A (docs/accuracy-and-verification.md).
 TIER_A_MAX_VOXEL_MM = 1.25
+#: Thick slices are filled in until they are at most this far apart (experiments/thick-slice).
+FILL_TO_MM = 1.0
 
 REPORT_NAME = "fidelity-report.json"
 RUN_NAME = "run.json"
 GLB_NAME = "model.glb"
+#: Every file by which a reader finds the result of a run, by its place in the run folder.
+RESULTS = (
+    RUN_NAME,
+    REPORT_NAME,
+    GLB_NAME,
+    "explanation-patient.json",
+    "explanation-clinician.json",
+    "explanation-error.txt",
+    "ingest/study.json",
+    "segment/labels.nii.gz",
+    "segment/structures.json",
+    "mesh/meshes.json",
+)
 
 
 @dataclass
@@ -95,7 +116,10 @@ def run_study(
     out.mkdir(parents=True, exist_ok=True)
     with _only_run_in(out):
         # What an earlier run left here must not be taken for the result of this one.
-        for name in (RUN_NAME, REPORT_NAME, GLB_NAME):
+        given = {Path(p).resolve() for p in (source, labels_path, table_path) if p is not None}
+        for name in RESULTS:
+            if (out / name).resolve() in given:
+                continue  # an earlier result handed in as the input of this run
             for stale in (out / name, sidecar_path(out / name)):
                 stale.unlink(missing_ok=True)
         try:
@@ -174,9 +198,15 @@ def _run_study(
     choice = triage(study)
     clock.lap("ingest")
     chosen = stack_id or choice.primary
-    if chosen is None:
+    if chosen is None or not choice.candidates:
         return RunResult("refused", choice.reason, out, seconds=clock.laps)
+    if chosen not in {c.stack_id for c in choice.candidates}:
+        return RunResult("refused", "this study has no stack with that name", out, seconds=clock.laps)
     series, stack = study.stack(chosen)
+    if series.localizer or series.reformat:
+        # They have no depth of their own, so naming one by hand changes nothing.
+        reason = rejection(series, stack) or choice.reason
+        return RunResult("refused", reason, out, stack_id=chosen, seconds=clock.laps)
     if not stack.usable or stack.volume_file is None:
         failed = [g.message for g in stack.gates if g.stops_pipeline]
         reason = "; ".join(failed) or "the chosen stack is not usable"
@@ -186,7 +216,9 @@ def _run_study(
     if stack.volume_sha256 and sha256_file(volume_path) != stack.volume_sha256:
         raise HashMismatch(f"{volume_path} changed after it was written")
     image = load_nifti(volume_path)
-    best = _best_tier(choice.best_possible_tier, stack.tier_cap, stack.largest_voxel_side_mm)
+    candidate = choice.candidate(chosen)
+    by_hand = _chosen_by_hand(choice, chosen)
+    best = _best_tier(candidate.best_tier, stack.tier_cap, stack.largest_voxel_side_mm)
 
     # 4: segmentation, or a label map made elsewhere.
     tools = [ToolRecord(name=n, version=v, role="reader") for n, v in sorted(study.readers.items())]
@@ -194,8 +226,10 @@ def _run_study(
     if labels_path is not None:
         if table_path is None:
             raise ValueError("a label map needs its structure table")
-        label_map = load_nifti(labels_path)
         table = StructureTable.load(table_path)
+        if problem := table_problem(table):
+            return RunResult("refused", problem, out, stack_id=chosen, seconds=clock.laps)
+        label_map = load_nifti(labels_path)
         # Kept in the run folder, like a model's result, so that a viewer can show the labels.
         kept = out / "segment"
         kept.mkdir(parents=True, exist_ok=True)
@@ -224,6 +258,8 @@ def _run_study(
             )
         done = segment(volume_path, out / "segment", name, allow_preview=allow_preview)
         label_map, table = done.label_map, done.table
+        if problem := table_problem(table):  # a class without a reviewed name keeps its own
+            return RunResult("refused", problem, out, stack_id=chosen, seconds=clock.laps)
         labels_path = done.label_map_path
         preview = done.preview_gates()
         tools.append(done.tool)
@@ -232,22 +268,37 @@ def _run_study(
         raise ValueError("the label map is not on the grid of the image")
 
     # Gates 2 and 3.
-    orientation = check_orientation(label_map, table)
+    orientation = check_orientation(label_map, table, image)
     anatomy = check_anatomy(label_map, table, image, series.modality)
     present = [s for s in table.structures if np.any(label_map.data == s.label)]
-    unverified, sides_limit = _laterality_unverified(orientation, present, series.source)
+    unverified, sides_limit = _laterality_unverified(orientation, present, stack.straight_from_scanner)
     clock.lap("gates_2_3")
     stopped = [g for g in [*study.study_gates, *stack.gates, *orientation] if g.stops_pipeline]
 
-    # 5: meshes and gate 5. Skipped when a hard gate has already stopped the study.
+    # 4b: fill in between thick slices, for the surfaces only. The gates above, the volumes and
+    # the slice views keep the labels on the grid of the scan.
+    shape_map, shape_path = label_map, labels_path
+    filled: list[GateResult] = []
+    shutil.rmtree(out / "prepare", ignore_errors=True)  # an earlier run may have left one
+    if not stopped and needs_filling(label_map, TIER_A_MAX_VOXEL_MM):
+        record = interpolate_files(labels_path, out / "prepare", target_spacing_mm=FILL_TO_MM)
+        shape_path = out / "prepare" / "labels.nii.gz"
+        shape_map = load_nifti(shape_path)
+        filled = [check_measured_slices(label_map, Interpolated(shape_map, record))]
+        stopped += [g for g in filled if g.stops_pipeline]
+        best = lowest_tier(best, Tier.B)
+        clock.lap("prepare")
+
+    # 5: meshes and gate 5, both on the map the surfaces are made from. Skipped when a hard
+    # gate has already stopped the study.
     meshes = None
     roundtrip: dict[str, object] = {}
     if not stopped:
-        meshes = build_meshes(label_map, table)
-        save_mesh_set(meshes, out / "mesh", labels_path)
+        meshes = build_meshes(shape_map, table)
+        save_mesh_set(meshes, out / "mesh", shape_path)
         clock.lap("mesh")
         for key, item in meshes.meshes.items():
-            roundtrip[key] = check_roundtrip(item.display, label_map, item.structure.label, key)
+            roundtrip[key] = check_roundtrip(item.display, shape_map, item.structure.label, key)
         clock.lap("gate_5")
         tools.append(
             ToolRecord(
@@ -264,17 +315,22 @@ def _run_study(
         *study.study_gates,
         *stack.gates,
         *orientation,
+        *filled,
+        *by_hand,
         *[g for g in anatomy if g.structure is None],
+        *_checks_not_run(meshes is not None),
     ]
     everything = [
         *study_level,
+        *study_warnings_by_structure(study_level, present),
         *anatomy,
         *unverified,
         *preview,
         *[g for r in roundtrip.values() for g in r.gates],
     ]
     cut_off = cut_off_structures(anatomy)
-    voxel = label_map.voxel_volume_mm3
+    # Without a confirmed scale a volume would be a number nobody can stand behind.
+    voxel = label_map.voxel_volume_mm3 if candidate.to_scale else None
     structures = []
     for s in present:
         own = [g for g in everything if g.structure == s.key]
@@ -294,7 +350,9 @@ def _run_study(
                 reasons=[
                     g.message for g in [*stopped, *own] if g.outcome in (Outcome.WARN, Outcome.FAIL)
                 ],
-                volume_mm3=float(np.count_nonzero(label_map.data == s.label) * voxel),
+                volume_mm3=None
+                if voxel is None
+                else float(np.count_nonzero(label_map.data == s.label) * voxel),
                 touches_scan_edge=s.key in cut_off,
                 mesh=rt.facts if rt is not None else None,
                 gates=own,
@@ -304,6 +362,12 @@ def _run_study(
     limits = ["small_detail"]
     if (stack.largest_voxel_side_mm or 0) > TIER_A_MAX_VOXEL_MM:
         limits.insert(0, "thick_slices")
+    if series.source == "nifti":
+        limits.append("acquisition_not_stated")
+    if not candidate.to_scale:
+        limits.append("scale_unconfirmed")
+    if by_hand:
+        limits.append("chosen_by_hand")
     if sides_limit:
         limits.append(sides_limit)
     report = FidelityReport(
@@ -378,25 +442,27 @@ def _run_study(
     if stopped:
         reason = "; ".join(f"gate {g.gate} {g.check}: {g.message}" for g in stopped)
         return RunResult("stopped", reason, out, report_path, None, chosen, states, clock.laps)
+    reason = by_hand[0].message if by_hand else choice.reason
     return RunResult(
-        "complete", choice.reason, out, report_path, glb_path, chosen, states, clock.laps
+        "complete", reason, out, report_path, glb_path, chosen, states, clock.laps
     )
 
 
 def _laterality_unverified(
-    orientation: list[GateResult], present: list[Structure], source: str
+    orientation: list[GateResult], present: list[Structure], from_scanner: bool
 ) -> tuple[list[GateResult], str | None]:
-    """What to say when gate 2 could not have exposed a mirrored source scan.
+    """What to say unless the shape of a whole heart confirmed left and right.
 
     Only the shape of a whole heart exposes one (measured: see verify/orientation.py).
-    Without it, left and right rest on the orientation the scanner recorded. For DICOM
-    that record is the scanner's own, and the report states the limit once. For a file
-    that does not come straight from a scanner there is no such record to lean on, so
-    every sided structure also asks for care. A check that did not run is never a pass.
+    Without it, left and right rest on the orientation the scanner recorded. For original
+    DICOM images that record is the scanner's own, and the report states the limit once.
+    For anything else (NIfTI, derived images, screenshots) there is no such record to lean
+    on, so every sided structure also asks for care. A check that did not run is never a
+    pass. See decision 24.
     """
-    if mirrored_scan_was_checked(orientation):
+    if heart_confirms_sides(orientation):
         return [], None
-    if source == "dicom":
+    if from_scanner:
         return [], "sides_from_scanner_record"
     warnings = [
         GateResult(
@@ -411,6 +477,41 @@ def _laterality_unverified(
         if s.side is not None
     ]
     return warnings, "sides_unconfirmed"
+
+
+def _chosen_by_hand(choice: TriageRecord, chosen: str) -> list[GateResult]:
+    """A warning about the whole study when a person named another stack than the rules chose."""
+    if chosen == choice.primary:
+        return []
+    candidate = choice.candidate(chosen)
+    message = "These images were chosen by hand; the program's rules chose others."
+    if candidate.role == "rejected":
+        message = f"These images were chosen by hand; the program's rules had left them out: {candidate.reason}"
+    return [
+        GateResult(
+            gate=1,
+            check="chosen_by_hand",
+            kind="soft",
+            outcome=Outcome.WARN,
+            message=message,
+            values={"chosen": chosen, "chosen_by_rules": choice.primary},
+        )
+    ]
+
+
+def _checks_not_run(meshes_built: bool) -> list[GateResult]:
+    """The gates this run did not go through, said out loud: a missing one looks like a pass."""
+    missing: list[tuple[int, str, Literal["hard", "soft"], str]] = [
+        (4, "second_model", "soft", "No independent second model was run, so nothing was compared."),
+        (6, "geometry_lock", "hard", "No scene was built from this model, so there was nothing to compare."),
+        (7, "contour_overlay", "hard", "Nobody has reviewed the outlines on the source images yet."),
+    ]
+    if not meshes_built:
+        missing.insert(1, (5, "mesh_round_trip", "hard", "No surface was built, so there was none to check."))
+    return [
+        GateResult(gate=n, check=check, kind=kind, outcome=Outcome.NOT_RUN, message=message)
+        for n, check, kind, message in missing
+    ]
 
 
 def _best_tier(from_triage: Tier | None, cap: Tier | None, largest_side_mm: float | None) -> Tier:

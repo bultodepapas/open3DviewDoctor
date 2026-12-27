@@ -5,7 +5,7 @@ import pytest
 from anatomy_phantom import GRIDS, TRUNK, build, mirrored, swap_labels
 
 from trasluz.core.gates import Outcome
-from trasluz.verify.orientation import check_orientation, mirrored_scan_was_checked
+from trasluz.verify.orientation import check_orientation, heart_confirms_sides
 
 
 def run(volume, table):
@@ -58,7 +58,7 @@ def test_heart_shape_exposes_a_mirrored_scan_when_every_name_looks_right(grid):
     assert good["heart_tip"].values["tip_left_of_centre_mm"] > 10
     assert bad["paired_sides"].outcome == Outcome.PASS
     assert bad["heart_tip"].stops_pipeline
-    assert mirrored_scan_was_checked(list(good.values()))
+    assert heart_confirms_sides(list(good.values()))
 
 
 def test_heart_tip_is_found_without_using_the_side():
@@ -74,7 +74,7 @@ def test_a_cut_heart_neither_confirms_nor_stops():
     for v in (volume, mirrored(volume)):
         r = check_orientation(type(volume)(v.data[:, :, :top], volume.affine), table)
         assert r[0].outcome == Outcome.WARN
-        assert not mirrored_scan_was_checked(r)
+        assert not heart_confirms_sides(r)
 
 
 def test_liver_named_spleen_on_a_mirrored_scan():
@@ -105,7 +105,7 @@ def test_mirrored_scan_without_organs_is_not_reported_as_checked():
     assert r["heart_tip"].outcome == r["organ_sides"].outcome == Outcome.NOT_RUN
     assert r["paired_sides"].outcome == Outcome.PASS
     assert "does not rule out a mirrored scan" in r["paired_sides"].message
-    assert not mirrored_scan_was_checked(list(r.values()))
+    assert not heart_confirms_sides(list(r.values()))
 
 
 def test_one_swapped_pair_stops_the_pipeline():

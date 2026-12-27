@@ -17,13 +17,17 @@ import pydicom
 from pydicom.dataset import Dataset
 from pydicom.uid import UID
 
-from .discover import FoundFile
+from .discover import DEFAULT_LIMITS, FoundFile, Limits
 from .quiet import quiet_dicom
 from .sequence import MrTiming, classify_mr
 
 #: Reason recorded for DICOM objects that hold no scanner image.
 WITHOUT_IMAGE = "DICOM object without a scanner image"
 _SECONDARY_CAPTURE = "1.2.840.10008.5.1.4.1.1.7"
+#: Reason recorded when the number of frames cannot be true. Nothing is read frame by frame then.
+FRAME_COUNT = "DICOM file whose number of frames does not fit its content"
+#: The least a frame can take in a file: the header of its item in compressed pixel data.
+_MIN_FRAME_BYTES = 8
 #: Raw data, registrations, segmentations, surfaces; radiotherapy objects; parametric maps. Some
 #: have rows and columns, but none is an image from the scanner.
 _NOT_SCANNER_IMAGES = re.compile(r"1\.2\.840\.10008\.5\.1\.4\.1\.1\.(66|481|30)(\..*)?")
@@ -115,6 +119,7 @@ class ImageObject:
     modality: str
     multiframe: bool
     secondary_capture: bool
+    original: bool  # the image type says ORIGINAL; False also when it says nothing
     derived: bool
     reformat: bool
     localizer: bool
@@ -141,7 +146,7 @@ class ImageObject:
         )
 
 
-def read_image(file: FoundFile) -> ImageObject | str:
+def read_image(file: FoundFile, limits: Limits = DEFAULT_LIMITS) -> ImageObject | str:
     """Parse one file. Returns the reason, as text, when it holds no image."""
     try:
         with quiet_dicom():
@@ -152,9 +157,21 @@ def read_image(file: FoundFile) -> ImageObject | str:
                 return WITHOUT_IMAGE
             if not ds.get("Rows") or not ds.get("Columns"):
                 return WITHOUT_IMAGE
+            if not _frame_count_fits(ds, file, limits):
+                return FRAME_COUNT
             return _image_object(ds, file)
     except Exception:  # noqa: BLE001 - a damaged header can raise anything; its text may quote values
         return "unreadable file"
+
+
+def _frame_count_fits(ds: Dataset, file: FoundFile, limits: Limits) -> bool:
+    n = int(ds.get("NumberOfFrames") or 1)
+    if n == 1 and "PerFrameFunctionalGroupsSequence" not in ds:
+        return True
+    if not 1 <= n <= limits.max_frames or n * _MIN_FRAME_BYTES > file.path.stat().st_size:
+        return False
+    per_frame = ds.get("PerFrameFunctionalGroupsSequence")
+    return per_frame is None or len(per_frame) == n
 
 
 def _image_object(ds: Dataset, file: FoundFile) -> ImageObject:
@@ -178,6 +195,7 @@ def _image_object(ds: Dataset, file: FoundFile) -> ImageObject:
         modality=modality if modality in _MODALITIES else "OTHER",
         multiframe="PerFrameFunctionalGroupsSequence" in ds,
         secondary_capture=sop == _SECONDARY_CAPTURE or sop.startswith(_SECONDARY_CAPTURE + "."),
+        original="ORIGINAL" in tokens,
         derived=bool(tokens & {"DERIVED", "SECONDARY"}),
         reformat=bool(tokens & _REFORMAT_TOKENS),
         localizer=bool(tokens & _LOCALIZER_TOKENS),

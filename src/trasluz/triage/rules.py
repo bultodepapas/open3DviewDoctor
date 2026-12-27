@@ -103,7 +103,7 @@ def best_tier(stack: StackRecord) -> tuple[Tier, str]:
             (
                 g.message
                 for g in stack.gates
-                if g.outcome is Outcome.WARN and g.values.get("caps_tier")
+                if g.outcome is not Outcome.PASS and g.values.get("caps_tier")
             ),
             "A geometry check limits the detail.",
         )

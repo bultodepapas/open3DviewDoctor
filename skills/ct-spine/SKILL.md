@@ -46,7 +46,7 @@ The first and last vertebra, `spinal_cord`, `aorta`, all muscles, and every orga
 
 The whole vertebrae as one row, then `sacrum` if it is there, then `spinal_cord`.
 
-Views: `left` for the row, `anterior` and `posterior` next. Hide muscles and organs, and say so. `spinal_cord` lies inside the bones and does not show unless they are hidden. For a studio job, `context` with the vertebrae in `focus` keeps the ribs and `sacrum` as faint orientation.
+Views: `left` for the row, `anterior` and `posterior` next. Hide muscles and organs, and say so. `spinal_cord` lies inside the bones and does not show unless they are hidden. `render_context` with the vertebrae in `focus` keeps the ribs and `sacrum` as faint orientation.
 
 ## Traps
 

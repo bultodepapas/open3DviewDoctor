@@ -37,7 +37,7 @@ Not supported yet: the womb and the ovaries, zones of the prostate, the bile duc
 
 Abdomen: `liver`, `spleen`, both kidneys, `aorta`. Pelvis: `urinary_bladder`, `sacrum`, both hip bones.
 
-Views: `anterior` first, with the bowel hidden if it covers the organs; say so. `posterior` for the kidneys. With thick axial slices, `anterior` and the side views show steps along the body. They come from the slices.
+Views: `anterior` first, with the bowel hidden if it covers the organs; say so. `posterior` for the kidneys. With thick axial slices, `anterior` and the side views show mostly surface that was filled in between slices. It looks smooth and is an estimate.
 
 ## Traps
 

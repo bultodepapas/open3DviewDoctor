@@ -8,12 +8,14 @@ import re
 import stat
 import struct
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import Literal
+from typing import BinaryIO, Literal
 
 import pydicom
-from pydicom.uid import MediaStorageDirectoryStorage
+from pydicom.filereader import read_dataset, read_preamble
+from pydicom.uid import DeflatedExplicitVRLittleEndian, MediaStorageDirectoryStorage
 
 from ..core.hashing import sha256_file
 from .errors import IngestError, LimitExceeded, UnsafeArchive
@@ -38,6 +40,8 @@ class Limits:
     ratio_exempt_bytes: int = 64 << 20
     #: Pixels one stack may decode to. Headers can claim any size.
     max_voxels: int = 1_500_000_000
+    #: Frames one file may claim.
+    max_frames: int = 50_000
 
 
 DEFAULT_LIMITS = Limits()
@@ -82,7 +86,7 @@ def discover(source: str | Path, workdir: str | Path, limits: Limits = DEFAULT_L
     found = Discovery(n_files_seen=len(paths))
     seen: set[str] = set()
     for path in paths:
-        kind = sniff(path)
+        kind = sniff(path, limits)
         if kind not in ("dicom", "nifti"):
             found.skip(kind)
             continue
@@ -95,12 +99,49 @@ def discover(source: str | Path, workdir: str | Path, limits: Limits = DEFAULT_L
     return found
 
 
-def sniff(path: Path) -> str:
+def check_expansion(unpacked: int, packed: int, limits: Limits) -> None:
+    """The rule for everything compressed: refuse what grows beyond the ratio limit."""
+    if (
+        unpacked > limits.ratio_exempt_bytes
+        and unpacked / max(1, packed) > limits.max_compression_ratio
+    ):
+        raise LimitExceeded(
+            f"the input expands more than {limits.max_compression_ratio:g} times"
+        )
+
+
+def _says_deflated(f: BinaryIO, start: int, implicit: bool) -> bool:
+    """Leaves ``f`` at the start of the data set when the meta group names the deflated syntax."""
+    f.seek(start)
+    try:
+        meta = read_dataset(f, implicit, True, stop_when=lambda tag, vr, n: tag >> 16 != 2)
+        return str(meta.get("TransferSyntaxUID", "")) == DeflatedExplicitVRLittleEndian
+    except Exception:  # noqa: BLE001 - the group is not written in this form
+        return False
+
+
+def _check_deflated(path: Path, limits: Limits) -> None:
+    """Measure a deflated DICOM file in small steps: pydicom unpacks it whole, without a limit."""
+    with open(path, "rb") as f, quiet_dicom():
+        read_preamble(f, force=True)
+        start = f.tell()
+        # pydicom accepts a meta group in either form.
+        if not any(_says_deflated(f, start, implicit) for implicit in (False, True)):
+            return
+        packed = path.stat().st_size
+        inflate, unpacked = zlib.decompressobj(-zlib.MAX_WBITS), 0
+        while not inflate.eof and (chunk := inflate.unconsumed_tail or f.read(_CHUNK)):
+            unpacked += len(inflate.decompress(chunk, _CHUNK))
+            check_expansion(unpacked, packed, limits)
+
+
+def sniff(path: Path, limits: Limits = DEFAULT_LIMITS) -> str:
     """``dicom``, ``nifti``, or the reason the file is left out."""
     try:
         with open(path, "rb") as f:
             head = f.read(560)
         if head[128:132] == b"DICM" or _starts_like_dicom(head):
+            _check_deflated(path, limits)
             return _confirm_dicom(path)
         if head[:4] == b"PK\x03\x04":
             return "nested archive"
@@ -108,7 +149,7 @@ def sniff(path: Path) -> str:
             with gzip.open(path, "rb") as g:
                 head = g.read(560)
         return "nifti" if _is_nifti(head) else "not an imaging file"
-    except (OSError, EOFError, ValueError):
+    except (OSError, EOFError, ValueError, zlib.error):
         return "unreadable file"
 
 
@@ -198,13 +239,7 @@ def _extract(archive: Path, workdir: Path, limits: Limits) -> list[Path]:
             declared = sum(e.file_size for e in entries)
             packed = max(1, sum(e.compress_size for e in entries))
             _check_counts(len(entries), declared, limits)
-            if (
-                declared > limits.ratio_exempt_bytes
-                and declared / packed > limits.max_compression_ratio
-            ):
-                raise LimitExceeded(
-                    f"the archive expands more than {limits.max_compression_ratio:g} times"
-                )
+            check_expansion(declared, packed, limits)
             folder = workdir / "unpacked"
             folder.mkdir(parents=True, exist_ok=True)
             written = 0

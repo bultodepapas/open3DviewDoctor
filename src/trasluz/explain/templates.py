@@ -8,12 +8,12 @@ from .phrases import Audience, Bilingual
 from .provider import ExplainRequest, ExplainResponse, ResponseSegment
 from .render import SegmentSpec, token
 
-TEMPLATE_VERSION = "templates-1"
+TEMPLATE_VERSION = "templates-2"
 
 _REASON_LEAD: dict[State, Bilingual] = {
     State.CONSISTENT: {"en": ". Note: ", "es": ". Nota: "},
     State.CARE: {"en": ": ", "es": ": "},
-    State.NOT_RELIABLE: {"en": ". Reason: ", "es": ". Motivo: "},
+    State.NOT_RELIABLE: {"en": ": ", "es": ": "},
 }
 
 

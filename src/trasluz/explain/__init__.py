@@ -2,7 +2,7 @@
 
 from .checker import Verdict, Violation, check
 from .exchange import ExchangePending, FileExchangeProvider
-from .facts import Facts, FactsError, build_facts
+from .facts import Facts, FactsError, build_facts, table_problem
 from .provider import (
     ExplainRequest,
     ExplainResponse,
@@ -36,4 +36,5 @@ __all__ = [
     "finish_exchange",
     "parse_response",
     "prepare_exchange",
+    "table_problem",
 ]

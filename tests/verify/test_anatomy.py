@@ -171,7 +171,9 @@ def test_intensity_only_on_ct(monkeypatch):
     spleen = pick(ct, "ct_intensity", "spleen")
     assert (spleen.outcome, spleen.values["median_hu"]) == (Outcome.WARN, -800.0)
     assert pick(ct, "ct_intensity", "aorta").outcome == Outcome.NOT_RUN
-    assert not [r for r in check_anatomy(volume, table, image, "MR") if r.check == "ct_intensity"]
+    mr = [r for r in check_anatomy(volume, table, image, "MR") if r.check == "ct_intensity"]
+    assert len(mr) == len(table.structures)
+    assert {r.outcome for r in mr} == {Outcome.NOT_RUN}  # said, not left out
 
 
 def test_image_on_another_grid_is_refused():

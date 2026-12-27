@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..core.gates import GateResult
+from ..core.gates import GateResult, Outcome
 from ..core.structures import Tier
 
 SCHEMA_VERSION = "0.1"
@@ -54,6 +54,11 @@ class StackRecord(_Model):
     volume_file: str | None = Field(default=None, description="Relative to the study record.")
     volume_sha256: str | None = None
     gates: list[GateResult] = Field(default_factory=list)
+
+    @property
+    def straight_from_scanner(self) -> bool:
+        """Every image is marked ORIGINAL and none as derived or captured (decision 24)."""
+        return any(g.check == "original_images" and g.outcome is Outcome.PASS for g in self.gates)
 
 
 class SeriesRecord(_Model):

@@ -80,6 +80,17 @@ class Provider(Protocol):
     def complete(self, request: ExplainRequest) -> ExplainResponse: ...
 
 
+def _sentence_list() -> str:
+    """The reviewed sentences, from the file the checker reads, so the two cannot differ."""
+    lines = ["Reviewed sentences, by section and language:"]
+    for section, by_language in load("sentences.json").items():
+        if section.startswith("_"):
+            continue
+        for language in LANGUAGES:
+            lines += ["", f"{section}, {language}:", *(f"- {s}" for s in by_language[language])]
+    return "\n".join(lines)
+
+
 @cache
 def system_prompt() -> tuple[str, str]:
     """The prompt and its version. The version carries a hash, so an edit always shows."""
@@ -87,6 +98,7 @@ def system_prompt() -> tuple[str, str]:
     match = re.match(r"Prompt version: (\S+)\n", text)
     if match is None:
         raise RuntimeError("PROVIDER_PROMPT.md must start with 'Prompt version: <name>'")
+    text = f"{text.strip()}\n\n{_sentence_list()}"
     digest = hashlib.sha256(text.encode()).hexdigest()[:8]
     return text[match.end() :].strip(), f"{match.group(1)}+{digest}"
 

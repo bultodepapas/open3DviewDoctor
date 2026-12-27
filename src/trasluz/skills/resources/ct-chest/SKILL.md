@@ -33,7 +33,7 @@ Not supported yet: chambers and walls of the heart, its own arteries, the airway
 
 The five lobes, `heart`, `aorta`, `trachea`, `sternum`, then the ribs as a group.
 
-Views: `anterior` first. The ribs and `sternum` cover everything in front, so order a second picture with them hidden, and say that they are hidden. `left` and `right` show the lobes. `posterior` shows the shoulder blades and the spine.
+Views: `anterior` first. The ribs and `sternum` cover everything in front, so make a second order with them hidden, and say that they are hidden. `left` and `right` show the lobes. `posterior` shows the shoulder blades and the spine.
 
 ## Traps
 

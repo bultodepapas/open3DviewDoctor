@@ -1,0 +1,76 @@
+{
+  "_status": "NEEDS CLINICAL AND LEGAL REVIEW. Written by a language model during development; not yet reviewed.",
+  "_note": "The only sentences with typed words that a writer may use. Allowed words alone can still hint at a finding, a cause or a judgement, so the sentence is the unit of review. A placeholder here stands for any placeholder of that kind that the segment allows; {{n}} stands for one figure or a list of them. A sentence made of placeholders alone needs no entry. Punctuation other than the full stop is not compared. Adding a sentence is a safety decision: ask what it could suggest about a person's health.",
+  "summary": {
+    "en": [
+      "This 3D model was built by computer from the images of your scan.",
+      "A computer drew this 3D model from the images of your scan.",
+      "3D model for discussion, teaching and research, built automatically from the scan.",
+      "It covers {{n}}.",
+      "The model covers {{n}}.",
+      "The model shows {{n}}.",
+      "For now, {{review}}."
+    ],
+    "es": [
+      "Este modelo 3D se creó de forma automática a partir de las imágenes de su estudio.",
+      "Un programa de computador dibujó este modelo 3D con las imágenes de su estudio.",
+      "Modelo 3D para conversación, docencia e investigación, creado de forma automática.",
+      "Incluye {{n}}.",
+      "El modelo incluye {{n}}.",
+      "El modelo muestra {{n}}.",
+      "Por ahora, {{review}}."
+    ]
+  },
+  "acquisition": {
+    "en": [
+      "What limits the detail: {{limits}}.",
+      "The images set a limit on the detail: {{limits}}.",
+      "Limits: {{limits}}.",
+      "Acquisition: {{modality}}.",
+      "Acquisition: {{modality}}, with {{n}}.",
+      "Checks on the scan as a unit: {{study_checks}}."
+    ],
+    "es": [
+      "Qué limita el detalle: {{limits}}.",
+      "Las imágenes ponen un límite al detalle: {{limits}}.",
+      "Límites: {{limits}}.",
+      "Adquisición: {{modality}}.",
+      "Adquisición: {{modality}}, con {{n}}.",
+      "Comprobaciones del estudio en conjunto: {{study_checks}}."
+    ]
+  },
+  "structure": {
+    "en": [
+      "{{state}}, because {{reasons}}.",
+      "{{name}}: {{state}}, because {{reasons}}.",
+      "The label is {{state}}.",
+      "The label is {{state}}, because {{reasons}}.",
+      "The label for this shape is {{state}}.",
+      "The label for this shape is {{state}}, because {{reasons}}.",
+      "In this model, {{name}} carries this label: {{state}}.",
+      "In this model, {{name}} carries this label: {{state}}, because {{reasons}}.",
+      "Note: {{reasons}}.",
+      "Checks: {{checks}}.",
+      "Model figures: {{n}}.",
+      "This shape comes from the images of your scan.",
+      "The computer drew this shape from the images of your scan.",
+      "The computer followed its outline in the images."
+    ],
+    "es": [
+      "{{state}}, porque {{reasons}}.",
+      "{{name}}: {{state}}, porque {{reasons}}.",
+      "La indicación es {{state}}.",
+      "La indicación es {{state}}, porque {{reasons}}.",
+      "La indicación para esta forma es {{state}}.",
+      "La indicación para esta forma es {{state}}, porque {{reasons}}.",
+      "En este modelo, {{name}} lleva esta etiqueta: {{state}}.",
+      "En este modelo, {{name}} lleva esta etiqueta: {{state}}, porque {{reasons}}.",
+      "Nota: {{reasons}}.",
+      "Comprobaciones: {{checks}}.",
+      "Cifras del modelo: {{n}}.",
+      "Esta forma viene de las imágenes de su estudio.",
+      "El programa dibujó esta forma con las imágenes de su estudio.",
+      "El programa siguió su contorno en las imágenes."
+    ]
+  }
+}

@@ -31,6 +31,7 @@ Status: **accepted** (in force), **proposed** (recommended, awaiting the owner),
 | 23 | Voxels of an excluded class stay part of the organ they lie in | Accepted |
 | 24 | For scanner DICOM, left and right rest on the scanner's record | Accepted; a known residual risk |
 | 25 | No Blender MCP server in the product; the studio is driven by typed tools | Accepted |
+| 26 | Which study-level warnings lower a structure's state | Accepted |
 
 ---
 
@@ -258,6 +259,8 @@ This is the owner's choice. Nothing in the architecture depends on it.
 
 **Why.** Lowering every sided structure of every DICOM study would make the state useless: it would say "check with care" always, and so say nothing. The scanner's record is the same evidence a radiology viewer relies on.
 
+*Note of 2026-12-27, as built:* the limit `sides_from_scanner_record` is left out when a whole heart passed its check, because its wording says that nothing in the images can confirm the sides. Images typed `ORIGINAL\\SECONDARY`, and images that state no type, count as not straight from a scanner.
+
 **Known residual risk.** A DICOM file whose orientation was changed before it arrived, by a faulty converter or anonymiser that left the image type untouched, cannot be told from scanner output. The product says where its left and right come from; it does not claim to have verified them.
 
 ## 25. No Blender MCP server in the product; the studio is driven by typed tools
@@ -276,3 +279,18 @@ This is the owner's choice. Nothing in the architecture depends on it.
 **Why.** `bpy` can move any vertex and write any file, so with free-form code no statement about a picture would hold; the same request would not give the same picture twice; and a reviewer can approve a template once, but nobody can approve code that is new each time. The measurements behind the last two points are in the report: Blender's GLB re-export changed the vertex count, its STL export merged structures, and the other view transforms shifted palette colours by up to 43 of 255.
 
 **Rejected.** A community server that runs any Python, downloads assets and reports usage by default.
+
+## 26. Which study-level warnings lower a structure's state
+
+**Decided on 2026-12-27**, after finding 1 of the [code audit](audits/2026-12-26-code-and-security.md): a warning about the whole study lowered nothing, so a check could suspect a left/right error while every structure still read "consistent".
+
+**Decision.**
+
+- A study-level warning of gate 2 (orientation) lowers every structure that has a side, and the structures the check compares.
+- A study-level warning of gate 1 (geometry and source) lowers every structure. This covers images that are not the scanner's originals, lossy compression, a stack chosen by hand against the rules, an unconfirmed scale and a second reader that disagrees.
+- One exception: gaps between slices (`slices_contiguous`). They are a property of the scan, and tier B, "measured, with gaps filled in", already states them.
+- A hard gate that fails still stops the study.
+
+**Why the exception.** Routine 2D MRI always has slices further apart than they are thick. If that alone lowered the state, every such study would read "check with care" on every structure, and the state would no longer separate the structures that passed their checks from those that did not. The tier says how much was measured; the state says whether the checks agreed.
+
+**Rejected.** Lowering nothing (the state before the audit). Lowering everything for any warning (tried on 2026-12-27: a routine thick-slice study came out with all structures in the same state).

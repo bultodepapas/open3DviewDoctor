@@ -50,7 +50,7 @@ Views: `anterior` and the side of the joint. The joint surfaces themselves are n
 
 ## Traps
 
-- **The side of a single joint.** Only one side is in the scan, so there is no partner to compare with and no heart to check. The side in the name comes from the segmentation model alone, and the limit about sides covers the scan and not this label. Say that a person must confirm the side on the images, before you use it.
+- **The side of a single joint.** Only one side is in the scan, so there is no partner to compare with and no heart to check. The side in the name comes from the segmentation model alone. The warning `sides_from_labels_only` says so when no check of the sides could run. Give it before you use the side, and say that a person must confirm the side on the images.
 - **The gap between two bones** in the model is not the joint space. The cartilage in it was not labelled, so the gap only shows that nothing is drawn there. This is the sentence people most need to hear with a joint model.
 - **Fewer checks than on CT.** Brightness is not checked on MR. `consistent` rests on less.
 - **Weak bones.** Published results of this task are clearly lower for the shoulder blade than for the thigh bone (docs/research/01-segmentation-models.md).

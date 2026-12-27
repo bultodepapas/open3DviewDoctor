@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import tempfile
 from pathlib import Path
@@ -10,9 +11,9 @@ import nibabel as nib
 import numpy as np
 
 from ..core.gates import GateResult, Outcome
-from ..core.volume import Volume, load_nifti
+from ..core.volume import Volume, holds_one_volume, load_nifti
 from . import tolerances as tol
-from .discover import DEFAULT_LIMITS, Limits
+from .discover import DEFAULT_LIMITS, Limits, check_expansion
 from .geometry import hard, result, stopped
 
 _NO_FACTS = (
@@ -38,17 +39,24 @@ def _read_named(path: Path, limits: Limits) -> tuple[Volume | None, list[GateRes
         header = nib.load(str(path))
     except Exception:  # noqa: BLE001 - nibabel raises many types; its text may quote the file name
         return None, [hard("nifti_readable", False, "", "The NIfTI file cannot be read.")], False
-    shape = tuple(n for n in header.shape if n != 1)
+    one_volume = hard(
+        "one_volume",
+        holds_one_volume(header.shape) and math.prod(header.shape) <= limits.max_voxels,
+        "The file holds one 3D volume.",
+        "The file does not hold one 3D volume within the size limit.",
+        shape=[int(n) for n in header.shape],
+    )
+    if stopped([one_volume]):
+        return None, [one_volume], False
+    if path.name.endswith(".gz"):
+        # Before any voxel is unpacked: the header says how much there is to unpack.
+        declared = math.prod(header.shape) * header.get_data_dtype().itemsize
+        check_expansion(declared, path.stat().st_size, limits)
     millimetres = header.header.get_xyzt_units()[0] == "mm"
     gates = [
-        result("dicom_facts_available", "soft", Outcome.NOT_RUN, _NO_FACTS),
-        hard(
-            "one_volume",
-            len(shape) == 3 and int(np.prod(header.shape)) <= limits.max_voxels,
-            "The file holds one 3D volume.",
-            "The file does not hold one 3D volume within the size limit.",
-            shape=[int(n) for n in header.shape],
-        ),
+        # Thin voxels in the file may be resampled from thick slices, and nothing here tells.
+        result("dicom_facts_available", "soft", Outcome.NOT_RUN, _NO_FACTS, caps_tier="B"),
+        one_volume,
         _placement(header),
         result(
             "scale_unit_stated",

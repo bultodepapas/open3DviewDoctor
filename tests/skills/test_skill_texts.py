@@ -264,13 +264,6 @@ def test_suggested_sentences_come_in_pairs_and_stay_neutral(name):
         assert not re.search(r"\d", re.sub(r"\b[23]D\b", "", sentence)), sentence
 
 
-def test_labels_are_the_approved_ones():
-    for kind, keys in (("tier", "ABCD"), ("state", load("phrases.json")["state"])):
-        for key in keys:
-            label = phrase(kind, key)
-            assert f"| `{key}` | {label['en']} | {label['es']} |" in SOURCES[CORE]
-
-
 # -- text for a provider without skills -------------------------------------
 
 

@@ -53,7 +53,7 @@ def test_template_text_for_the_patient(report):
         "llega al borde del estudio, así que puede faltar una parte."
     )
     assert result.text("structure", "en", "kidney_left").startswith(
-        "Left kidney: not reliable, not shown. Reason: the comparison"
+        "Left kidney: not reliable, not shown: the comparison"
     )
     assert result.text("notice", "en") == NOTICE_EN
     assert result.text("notice", "es") == NOTICE_ES
@@ -69,6 +69,14 @@ def test_template_text_for_the_clinician_has_the_measurements(report):
     assert "cm³" not in result.text("structure", "en", "kidney_left")
     assert "only the part inside the scan" in result.text("structure", "en", "femur_right")
     assert "0.5 × 0.5 × 4.4 mm" in result.text("acquisition", "en")
+
+
+def test_the_study_line_says_which_checks_it_covers(report):
+    """"Anatomical rules: not run" for the study beside "passed" for a structure reads as a
+    contradiction unless the study's line says that it leaves the structures' checks out."""
+    text = explain(report, audience="clinician")
+    assert "only the checks that cover the scan as a whole" in text.text("acquisition", "en")
+    assert "solo las comprobaciones del estudio en conjunto" in text.text("acquisition", "es")
 
 
 def test_file_exchange_round_trip(report_path, tmp_path, good):

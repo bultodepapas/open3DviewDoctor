@@ -20,10 +20,10 @@ import numpy as np
 from scipy import ndimage
 
 from trasluz.core.gates import GateResult, Outcome, derive_state
-from trasluz.core.structures import State, StructureTable
+from trasluz.core.structures import State, Structure, StructureTable
 from trasluz.core.volume import Volume
 
-from ._labels import Labelled, measure, outer_faces, pairs
+from ._labels import Labelled, is_cut, measure, outer_faces, pairs
 
 EDGE_CHECK = "touches_scan_edge"
 
@@ -87,15 +87,18 @@ def _edge(volume: Volume, item: Labelled) -> GateResult:
         for axis, s in enumerate(item.box)
         for gap in (s.start, volume.shape[axis] - s.stop)
     ]
-    if faces:
+    if faces or item.at_padding:
         return _result(
             EDGE_CHECK,
             Outcome.FAIL,
             item.key,
-            "The structure continues beyond the scan, so only part of it is labelled.",
+            "The structure continues beyond the scan, so only part of it is labelled."
+            if faces
+            else "The structure ends where the image data ends, so only part of it may be labelled.",
             touches=True,
             faces=names,
-            distance_to_edge_mm=0.0,
+            at_padding=item.at_padding,
+            distance_to_edge_mm=0.0 if faces else round(min(gaps), 2),
         )
     near = min(gaps) <= EDGE_NEAR_MM
     return _result(
@@ -350,7 +353,7 @@ def _vertebrae(volume: Volume, found: dict[str, Labelled]) -> list[GateResult]:
     items = {k.removeprefix("vertebrae_"): v for k, v in found.items() if k.startswith("vertebrae_")}
     items = {k: v for k, v in items.items() if k in LEVELS}
     if len(items) >= 2:
-        where = {k: v.centroid for k, v in items.items() if not outer_faces(volume, v)}
+        where = {k: v.centroid for k, v in items.items() if not is_cut(volume, v)}
         return _sequence("vertebra_sequence", "vertebra", LEVELS, items, where)
     reason = (
         "This model gives all vertebrae one label, so their levels cannot be checked."
@@ -366,7 +369,7 @@ def _ribs(volume: Volume, found: dict[str, Labelled]) -> list[GateResult]:
         items = {m[1]: v for k, v in found.items() if (m := re.fullmatch(rf"rib_{side}_(\d+)", k))}
         if len(items) >= 2:
             levels = [str(i) for i in range(1, 13)]
-            where = {k: _back_end(volume, v) for k, v in items.items() if not outer_faces(volume, v)}
+            where = {k: _back_end(volume, v) for k, v in items.items() if not is_cut(volume, v)}
             out += _sequence(f"rib_sequence_{side}", f"{side} rib", levels, items, where)
     return out
 
@@ -379,12 +382,12 @@ def check_anatomy(
 ) -> list[GateResult]:
     """Run gate 3. ``structure`` is None for the results that cover a whole row of levels.
 
-    Intensities are checked only for ``modality == "CT"`` and only when ``image`` is given
-    and lies on the grid of the label map: MR intensities have no fixed scale.
+    ``image`` lies on the grid of the label map. Intensities are checked only with it and only
+    for ``modality == "CT"``: MR intensities have no fixed scale. The result is then NOT_RUN.
     """
     if image is not None and not image.same_grid(label_map):
         raise ValueError("the image and the label map are not on the same grid")
-    found = measure(label_map, table)
+    found = measure(label_map, table, image)
     out: list[GateResult] = []
     for item in found.values():
         edge = _edge(label_map, item)
@@ -395,6 +398,9 @@ def check_anatomy(
         ]
         if modality == "CT" and image is not None:
             out.append(_intensity(image, item))
+        else:
+            message = "The images are not known to be CT, so their values under this label were not checked."
+            out.append(_result("ct_intensity", Outcome.NOT_RUN, item.key, message))
     out += _pair_checks(label_map, found)
     out += _vertebrae(label_map, found) + _ribs(label_map, found)
     return out
@@ -407,6 +413,47 @@ def cut_off_structures(results: list[GateResult]) -> set[str]:
         for r in results
         if r.check == EDGE_CHECK and r.outcome == Outcome.FAIL and r.structure
     }
+
+
+#: Structures a gate 2 check is about, although they are not paired.
+_ABOUT = {
+    "heart_tip": {"heart"},
+    "liver_spleen_size": {"liver", "spleen"},
+    "organ_sides": {"liver", "spleen"},
+    "vessel_sides": {"aorta", "inferior_vena_cava"},
+}
+
+
+#: Study-level warnings whose whole content is a lower tier. They do not also lower the state.
+_STATED_BY_TIER = frozenset({"slices_contiguous"})
+
+
+def study_warnings_by_structure(
+    study_level: list[GateResult], structures: list[Structure]
+) -> list[GateResult]:
+    """Each warning about the study, repeated for every structure it casts doubt on.
+
+    Without this a study-level warning would lower nothing. Gate 3 reports on each structure
+    itself, so only gates 1 and 2 are carried over.
+    """
+    out = []
+    for g in study_level:
+        soft_failure = g.outcome == Outcome.FAIL and not g.stops_pipeline
+        if g.structure is not None or not (g.outcome == Outcome.WARN or soft_failure):
+            continue
+        # Gaps between slices are a property of the scan, stated by tier B: "measured, with gaps
+        # filled in". Repeating that as a state would make every routine thick-slice study read
+        # "check with care" throughout, and the state would tell the reader nothing (decision 26).
+        if g.check in _STATED_BY_TIER:
+            continue
+        for s in structures:
+            # Any other gate 1 warning covers every voxel, so every structure.
+            covered = g.gate == 1
+            if g.gate == 2:  # left and right: the paired structures, and those the check compares
+                covered = s.side is not None or s.key in _ABOUT.get(g.check, ())
+            if covered:
+                out.append(g.model_copy(update={"structure": s.key}))
+    return out
 
 
 def structure_state(results: list[GateResult], key: str) -> State:
@@ -424,4 +471,5 @@ __all__ = [
     "cut_off_structures",
     "reference_ranges",
     "structure_state",
+    "study_warnings_by_structure",
 ]

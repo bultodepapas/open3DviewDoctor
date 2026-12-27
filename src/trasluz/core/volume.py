@@ -103,6 +103,15 @@ class Volume:
         return replace(self, data=data)
 
 
+def holds_one_volume(shape: tuple[int, ...]) -> bool:
+    """True for a 3D file, or one whose axes after the third all have length 1.
+
+    A length of 1 on one of the first three axes is never dropped: the affine belongs to
+    those axes, and dropping one would turn time into depth.
+    """
+    return len(shape) >= 3 and all(n == 1 for n in shape[3:])
+
+
 def load_nifti(path: str | Path) -> Volume:
     """Read a NIfTI file. The file's RAS affine is converted to LPS.
 
@@ -110,10 +119,9 @@ def load_nifti(path: str | Path) -> Volume:
     """
     img = nib.load(str(path))
     data = np.asanyarray(img.dataobj)
-    if data.ndim != 3:
-        data = np.squeeze(data)
-    if data.ndim != 3:
+    if not holds_one_volume(data.shape):
         raise ValueError(f"{path}: expected a 3D image, got shape {img.shape}")
+    data = data.reshape(data.shape[:3], order="A")
     return Volume(data=np.ascontiguousarray(data), affine=LPS_RAS @ np.asarray(img.affine, dtype=np.float64))
 
 

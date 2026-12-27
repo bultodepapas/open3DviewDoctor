@@ -30,7 +30,7 @@ mirrored scan whose labels the model has exchanged.
 scans without upper-abdominal organs. The course of these vessels varies between people.
 
 A scan without a whole heart therefore has no reliable protection against a mirrored
-source here: see :func:`mirrored_scan_was_checked`.
+source here: see :func:`heart_confirms_sides`.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ from trasluz.core.gates import GateResult, Outcome
 from trasluz.core.structures import StructureTable
 from trasluz.core.volume import Volume
 
-from ._labels import Labelled, measure, outer_faces, pairs
+from ._labels import Labelled, is_cut, measure, outer_faces, pairs
 
 #: Distances smaller than this say nothing about side. Checked on the reference masks of
 #: the public TotalSegmentator small dataset v2.0.1 (102 CTs, up to 97 with the organs in
@@ -117,7 +117,7 @@ def _heart_tip(volume: Volume, found: dict[str, Labelled]) -> GateResult:
     distance = heart_tip_offset(heart.points(volume))
     # Cutting a heart turns its longest axis. In 84 reference masks cut on purpose, the tip
     # changed sides in none with the lower 75 % left, but in 7 with the lower 50 %.
-    cut = bool(outer_faces(volume, heart))
+    cut = is_cut(volume, heart)
     sizes_agree = _liver_spleen_size(volume, found).outcome == Outcome.WARN
     if distance >= HEART_MARGIN_MM:
         # A cut heart has a different longest axis, so it cannot confirm anything either.
@@ -296,24 +296,24 @@ def _vessel_sides(volume: Volume, found: dict[str, Labelled]) -> GateResult:
     )
 
 
-def check_orientation(label_map: Volume, table: StructureTable) -> list[GateResult]:
-    """Run gate 2. All results cover the whole study.
+def check_orientation(
+    label_map: Volume, table: StructureTable, image: Volume | None = None
+) -> list[GateResult]:
+    """Run gate 2. All results cover the whole study. With ``image``, a heart that ends at
+    padding counts as cut, like one that ends at the edge of the grid.
 
     A FAIL of a hard check must stop the pipeline (``GateResult.stops_pipeline``) until a
     person has looked. NOT_RUN means there was no evidence, and must not be shown as a pass.
     """
-    found = measure(label_map, table)
+    found = measure(label_map, table, image)
     checks = (_heart_tip, _liver_spleen_size, _organ_sides, _paired_sides, _vessel_sides)
     return [check(label_map, found) for check in checks]
 
 
-def mirrored_scan_was_checked(results: list[GateResult]) -> bool:
-    """Whether gate 2 had evidence able to expose a mirrored source scan.
+def heart_confirms_sides(results: list[GateResult]) -> bool:
+    """Whether a whole heart was present and its shape puts left on the left (decision 24).
 
-    When False, the report must say so, whatever the other checks of the gate returned.
+    When False, the report must say where left and right come from, whatever the other
+    checks of the gate returned.
     """
-    return any(
-        r.check == "heart_tip"
-        and r.outcome in (Outcome.PASS, Outcome.FAIL)
-        for r in results
-    )
+    return any(r.check == "heart_tip" and r.outcome is Outcome.PASS for r in results)

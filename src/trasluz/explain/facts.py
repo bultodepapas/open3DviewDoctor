@@ -17,14 +17,16 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from trasluz.core.gates import GateResult, Outcome, derive_state
 from trasluz.core.report import NOTICE_EN, NOTICE_ES, FidelityReport, StructureReport
-from trasluz.core.structures import Side, State, Tier
+from trasluz.core.structures import Side, State, StructureTable, Tier
 
 from .phrases import Audience, find_terms, load, sides_in, words
 
 # Above this voxel side a structure cannot be tier A (docs/accuracy-and-verification.md).
 THIN_SLICE_MM = 1.25
+#: Entry of ``limits`` that says millimetres in the file cannot be relied on.
+_NO_SCALE = "scale_unconfirmed"
 
-_NAME = re.compile(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 ,()'’-]{1,120}")
+_NAME = re.compile(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 .,()'’-]{1,120}")
 _MODALITIES = {"CT", "MR", "CBCT"}
 _SEVERITY = [Outcome.NOT_RUN, Outcome.PASS, Outcome.WARN, Outcome.FAIL]
 _EDGE_CHECK = "touches_scan_edge"
@@ -135,6 +137,31 @@ def _check_name(name: str, key_id: str) -> str:
     if find_terms(disease["en"] + disease["es"], words(name)):
         raise FactsError(f"structure {key_id}: a name matches the disease word list")
     return name
+
+
+def table_problem(table: StructureTable) -> str | None:
+    """Why this table may not be used for a run, or None. The offending text is not repeated.
+
+    Its names and keys reach the model, the report and the viewer, so they are held to the
+    same rules as text. The label number tells the operator which row to look at.
+    """
+    category = load("forbidden_terms.json")["categories"]["disease"]
+    excluded = category["en"] + category["es"]
+    for s in table.structures:
+        row = f"the row of label {s.label} in the structure table"
+        key = words(s.key.replace("_", " "))
+        for text in (s.clinical_name, s.name_en, s.name_es):
+            if not _NAME.fullmatch(text):
+                return f"{row} has a name that is empty, too long or has odd characters"
+        names = [words(s.clinical_name), words(s.name_en), words(s.name_es)]
+        other = words(" ".join(filter(None, (s.group, s.model, s.snomed_code))).replace("_", " "))
+        if any(find_terms(excluded, w) for w in (*names, key, other)):
+            return f"{row} uses a word that this program does not show"
+        if (sides := sides_in(key) - {"relative"}) and sides != {s.side}:
+            return f"{row} has a key that contradicts its side"
+        if any((sides := sides_in(w) - {"relative"}) and s.side not in sides for w in names):
+            return f"{row} has a name that contradicts its side"
+    return None
 
 
 def _check_side(s: StructureReport, key_id: str) -> None:
@@ -299,6 +326,8 @@ def build_facts(report: FidelityReport) -> Facts:
     quantities = _study_quantities(report)
     for key_id, s in zip(ids, report.structures, strict=True):
         quantities += _structure_quantities(s, key_id)
+    if _NO_SCALE in report.acquisition.limits:
+        quantities = [q for q in quantities if q.unit not in ("mm", "cm3")]
     return Facts(
         modality=modality if modality in _MODALITIES else "other",
         best_possible_tier=report.best_possible_tier,

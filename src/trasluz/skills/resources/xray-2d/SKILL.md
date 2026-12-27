@@ -18,7 +18,7 @@ An X-ray adds up everything along each ray into one flat picture. Many different
 
 ## What the tools do
 
-- `list_series` shows the series with the `modality` `other`, the role `rejected` and the reason `not_ct_or_mr`. The value `other` is not specific: it also covers ultrasound and more. Say "X-ray" only if the person said so, or if this skill was loaded for the study.
+- `list_series` shows the series with the `modality` `CR` or `DX`, the role `rejected` and the reason `not_ct_or_mr`. The `text` of `modality` is the name to use.
 - `chosen_stack_id` is absent when the study holds nothing else, and `next_step` says who must act.
 - `build_model` returns `refused`. You need not call it to know this. Never try it with a `task` to get around the reason.
 - There is no report, so there is nothing to describe, render or explain.

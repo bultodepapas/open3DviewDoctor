@@ -95,6 +95,10 @@
     "en": "(some checks not run)",
     "es": "(algunas comprobaciones sin ejecutar)"
   },
+  "study_checks_scope": {
+    "en": "(only the checks that cover the scan as a whole; each structure has its own)",
+    "es": "(solo las comprobaciones del estudio en conjunto; cada estructura tiene las suyas)"
+  },
   "no_checks": {
     "en": "no checks were run",
     "es": "no se ejecutó ninguna comprobación"
@@ -189,6 +193,18 @@
     "sides_unconfirmed": {
       "en": "the file does not come straight from a scanner, so left and right could not be confirmed",
       "es": "el archivo no viene directamente de un equipo, así que la izquierda y la derecha no se pudieron confirmar"
+    },
+    "acquisition_not_stated": {
+      "en": "the file does not say how the images were acquired, so the original slices may have been thicker",
+      "es": "el archivo no dice cómo se adquirieron las imágenes, así que los cortes originales pudieron ser más gruesos"
+    },
+    "scale_unconfirmed": {
+      "en": "the file does not confirm the scale of the images, so no sizes are given",
+      "es": "el archivo no confirma la escala de las imágenes, así que no se dan medidas"
+    },
+    "chosen_by_hand": {
+      "en": "these images were chosen by a person and not by the program's rules",
+      "es": "estas imágenes las eligió una persona y no las reglas del programa"
     },
     "in_report": {
       "en": "further limits are listed in the fidelity report",

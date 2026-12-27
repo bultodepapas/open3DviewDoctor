@@ -167,7 +167,7 @@ def expansions(facts: Facts, audience: Audience) -> dict[str, Bilingual]:
     out: dict[str, Bilingual] = {
         "modality": _MODALITY[facts.modality],
         "limits": _join([phrase("limit", code) for code in facts.limits]),
-        "study_checks": _gates(facts.study_gates),
+        "study_checks": _join([_gates(facts.study_gates), phrase("study_checks_scope")], " "),
         "review": phrase("review", str(facts.overlay_reviewed).lower()),
         "not_assessed": _not_assessed(facts, audience),
         "notice": {"en": facts.notice_en, "es": facts.notice_es},
@@ -206,9 +206,7 @@ def segment_specs(facts: Facts, audience: Audience) -> tuple[SegmentSpec, ...]:
     wording = expansions(facts, audience)
 
     def spec(section: str, required: list[str], optional: list[str], sid: str | None = None):
-        # Names are optional in the summary but do not extend its length.
-        counted = required + [p for p in optional if not p.startswith("name:")]
-        length = max(sum(len(wording[p][lang]) for p in counted) for lang in LANGUAGES)
+        length = max(sum(len(wording[p][lang]) for p in required + optional) for lang in LANGUAGES)
         verbatim = section in ("not_assessed", "notice")
         extra = 0 if verbatim else _PROSE_ALLOWANCE[section, audience]
         return SegmentSpec(
@@ -217,7 +215,6 @@ def segment_specs(facts: Facts, audience: Audience) -> tuple[SegmentSpec, ...]:
         )
 
     counts = [f"n:{q.id}" for q in facts.quantities if q.unit == "structures"]
-    names = [f"name:{s.id}" for s in facts.structures]
     acquisition, acquisition_optional = ["limits"], ["modality"]
     if audience == "clinician":
         sizes = [f"n:{q.id}" for q in facts.quantities if q.id in ("voxel_size", "slice_spacing")]
@@ -225,7 +222,8 @@ def segment_specs(facts: Facts, audience: Audience) -> tuple[SegmentSpec, ...]:
     elif any(g.outcome in (Outcome.WARN, Outcome.FAIL) for g in facts.study_gates):
         acquisition.append("study_checks")
     return (
-        spec("summary", [*counts, "review"], names),
+        # No names here: next to the counts, a text could give a structure a state it lacks.
+        spec("summary", [*counts, "review"], []),
         spec("acquisition", acquisition, acquisition_optional),
         *(spec("structure", *_structure_spec(facts, s, audience), s.id) for s in facts.structures),
         spec("not_assessed", ["not_assessed"], []),

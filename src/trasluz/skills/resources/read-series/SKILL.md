@@ -14,6 +14,7 @@ A study has a CT or MR volume and no model yet, or a model exists and its region
 
 | Field | Read it as |
 | --- | --- |
+| `modality` | The kind of image, with its name in `text`. `not_stated`: the file does not say it |
 | `chosen_stack_id` | The stack the rules picked. If it is absent, nothing can be built |
 | `role` | `primary` is used. `fusion` shares coordinates with it. `alternative` could be used alone. `rejected` cannot be used |
 | `best_tier` | The ceiling for every structure from that stack. A build never exceeds it |
@@ -60,7 +61,7 @@ Not supported yet, in either: forearm, hand, lower leg, kneecap and foot bones; 
 
 Tell the person in two or three sentences: which kind of scan was chosen, which tier it can reach and the reason, and that a build takes minutes and needs their approval. Name no body region unless they named it.
 
-## When nothing can be built
+## When nothing can be built, or a run was stopped
 
 `chosen_stack_id` is absent, or the build is `refused`. Give the `reasons` and `next_step`. What lies behind the common ones:
 
