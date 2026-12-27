@@ -1,0 +1,194 @@
+"""Runs the templates in Blender on the asymmetric phantom and measures the pictures.
+
+Every expected value comes from the phantom's definition (trasluz.phantoms.chiral_block): the
+block is 40 mm wide, ``marker_right`` lies on the patient's right and ``marker_anterior`` in
+front. Needs the lab container and Blender.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import numpy as np
+import pytest
+import validate_job
+
+from trasluz import phantoms
+from trasluz.run import run_study
+
+pytestmark = pytest.mark.lab
+
+STUDIO = Path(validate_job.__file__).parent
+BLUE, GREEN, ORANGE = "marker_right", "marker_anterior", "block"
+
+
+@pytest.fixture(scope="module")
+def model(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("studio")
+    phantoms.chiral_block().save(folder / "phantom")
+    result = run_study(
+        folder / "phantom" / "image.nii.gz",
+        folder / "run",
+        labels_path=folder / "phantom" / "labels.nii.gz",
+        table_path=folder / "phantom" / "structures.json",
+    )
+    return Path(result.glb_path)
+
+
+def render(model, folder, template, *, script=None, version=2, **fields):
+    if not shutil.which("blender"):
+        pytest.skip("Blender is not installed")
+    job = {
+        "template": template,
+        "version": version,
+        "model": str(model),
+        "out_dir": str(folder / "out"),
+        "width": 600,
+        "height": 600,
+        "samples": 16,
+        **({"model_sha256": validate_job.sha256(model)} if version == 2 else {}),
+        **fields,
+    }
+    folder.mkdir(exist_ok=True)
+    (folder / "job.json").write_text(json.dumps(job))
+    script = script or STUDIO / "templates" / f"{template}.py"
+    command = ["blender", "-b", "--offline-mode", "--factory-startup", "--disable-autoexec"]
+    command += ["--python-exit-code", "1", "-P", str(script), "--", str(folder / "job.json")]
+    queue = os.environ.get("TRASLUZ_GPU_RUN")
+    done = subprocess.run(
+        [queue, *command] if queue else command,
+        capture_output=True, text=True, check=False, timeout=600,
+    )  # fmt: skip
+    return done, folder / "out"
+
+
+def pixels(path):
+    from PIL import Image
+
+    return np.asarray(Image.open(path).convert("RGB")).astype(float)
+
+
+def columns_of(picture, key):
+    """Columns where the phantom's colour for this marker is seen, whatever its shading."""
+    r, g, b = np.moveaxis(picture, -1, 0)
+    seen = {
+        BLUE: (b > 1.1 * g) & (b > 100) & (b > 1.6 * r),
+        GREEN: (g > 3 * r) & (g > 1.2 * b),
+        ORANGE: (r > 3 * b) & (r > 1.3 * g) & (r > 100),
+    }[key]
+    return np.nonzero(seen)[1]
+
+
+def test_turntable(model, tmp_path):
+    done, out = render(model, tmp_path, "turntable", frames=16, fps=8)
+    assert done.returncode == 0, done.stdout[-2000:] + done.stderr[-2000:]
+    record = json.loads((out / "render.json").read_text())
+    assert (
+        record["geometry"]["unchanged"] and record["geometry"]["largest_offset_from_file_mm"] < 1e-3
+    )
+    assert (out / "turntable.mp4").stat().st_size > 0
+    assert len(record["pictures"]) == 16
+
+    compared = 0
+    for facts in record["pictures"]:
+        picture = pixels(out / facts["file"])
+        assert (picture[:, [0, -1]] > 200).all(), "the model or a mark touches the border"
+        letters = {i["letter"]: i["x"] for i in facts["letters"]}
+        assert letters
+        top = picture[: int(0.08 * 600)].min(axis=-1) < 100
+        for x in letters.values():  # each letter is really drawn where the record says
+            assert top[:, int(x * 600) - 12 : int(x * 600) + 12].any()
+        blue = columns_of(picture, BLUE)
+        if "R" in letters and len(letters) == 2 and len(blue) > 200:
+            # The marker on the patient's right is on the same side of the picture as "R".
+            assert (np.median(blue) - 300) * (letters["R"] - 0.5) > 0, facts["file"]
+            compared += 1
+    assert compared >= 8
+
+    # From the front: right marker on the left, and sizes read off the picture are true.
+    front = record["pictures"][0]
+    picture, scale = pixels(out / front["file"]), front["mm_per_pixel"]
+    assert np.median(columns_of(picture, BLUE)) < 200
+    block = columns_of(picture, ORANGE)
+    # The 40 mm block takes 41 voxels of 1 mm, because both its ends lie on voxel centres.
+    filled = phantoms.chiral_block().mask(ORANGE).data.any(axis=(1, 2)).sum()
+    assert filled == 41
+    assert (block.max() - block.min() + 1) * scale == pytest.approx(filled, abs=3 * scale)
+    dark = picture[int(0.87 * 600) : int(0.915 * 600)].max(axis=-1) < 90
+    bar = max(dark.sum(axis=1))
+    assert bar * scale == pytest.approx(front["scale_bar_mm"], abs=2 * scale)
+
+    # A quarter turn on, the camera is on the patient's left: the front is on the left.
+    side = record["pictures"][4]
+    assert [i["letter"] for i in side["letters"]] == ["L"]
+    assert np.median(columns_of(pixels(out / side["file"]), GREEN)) < 300
+
+
+def test_context_keeps_the_colour_of_a_chosen_structure(model, tmp_path):
+    done, out = render(
+        model, tmp_path, "context", focus=[ORANGE], views=["anterior", "posterior", "inferior"]
+    )
+    assert done.returncode == 0, done.stdout[-2000:] + done.stderr[-2000:]
+    stored = phantoms.chiral_block().table.by_key(ORANGE).colour
+    # The face towards the camera, seen through nothing that could tint it.
+    middle = pixels(out / "posterior.png")[330:350, 300:320].reshape(-1, 3)
+    assert np.abs(np.median(middle, axis=0) - stored).max() < 0.12 * 255
+    ratio = np.median(middle, axis=0) / max(stored)
+    assert (ratio <= np.array(stored) / max(stored) + 0.02).all()
+    record = json.loads((out / "render.json").read_text())
+    roles = {s["key"]: s["role"] for s in record["structures"]}
+    assert roles[ORANGE] == "focus" and roles[BLUE] == "context"
+    # From behind and from below, left and right swap or stay as the coordinates say.
+    sides = {p["view"]: {i["letter"]: i["x"] for i in p["letters"]} for p in record["pictures"]}
+    assert sides["anterior"]["R"] < 0.5 < sides["anterior"]["L"]
+    assert sides["posterior"]["L"] < 0.5 < sides["posterior"]["R"]
+    assert sides["inferior"]["R"] < 0.5 < sides["inferior"]["L"]
+
+
+def test_still_version_1_keeps_working_and_proves_its_geometry(model, tmp_path):
+    done, out = render(model, tmp_path, "still", version=1, views=["anterior", "left"])
+    assert done.returncode == 0, done.stdout[-2000:] + done.stderr[-2000:]
+    record = json.loads((out / "render.json").read_text())
+    assert record["geometry"]["unchanged"]
+    assert record["views"] == ["anterior.png", "left.png"]
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "obj.data.vertices[5].co.x += 1e-7",
+        "obj.modifiers.new('smooth', 'SMOOTH')",
+        "obj.scale.x = -1",
+    ],
+)
+def test_a_template_that_moves_a_vertex_fails(model, tmp_path, damage):
+    """The geometry lock is worth nothing unless it is seen to fail."""
+    copy = tmp_path / "studio"
+    shutil.copytree(STUDIO, copy / "studio", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(STUDIO.parent / "design", copy / "design")
+    script = copy / "studio" / "templates" / "turntable.py"
+    line = '    if job["fps"]:\n'
+    source = script.read_text(encoding="utf-8")
+    assert source.count(line) == 1
+    spoil = f"    obj = studio.objects['{ORANGE}']; {damage}; bpy.context.view_layer.update()\n"
+    script.write_text(source.replace(line, spoil + line), encoding="utf-8")
+    done, out = render(model, tmp_path / "job", "turntable", script=script, frames=4, samples=1)
+    assert done.returncode == 1
+    assert "the geometry changed inside Blender" in done.stderr
+    assert not (out / "render.json").exists()
+
+
+def test_refusals_inside_blender(model, tmp_path):
+    for number, (fields, reason) in enumerate(
+        [
+            ({"hide": ["liver"]}, "no structure called liver"),
+            ({"python": "import os"}, "unknown field"),
+            ({"model_sha256": "0" * 64}, "SHA-256 differs"),
+        ]
+    ):
+        done, out = render(model, tmp_path / str(number), "turntable", frames=4, **fields)
+        assert done.returncode == 1
+        assert reason in done.stderr
+        assert not (out / "render.json").exists()

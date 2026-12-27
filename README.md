@@ -30,7 +30,7 @@ A self-hosted tool that turns a medical imaging study into a 3D model of the pat
 
 ### Research behind them
 
-Each report was compiled on 2026-12-26 from primary sources and lists them. Figures are published ones; nothing was measured on the project's hardware.
+Each report is dated and lists its sources. Reports 01 to 05 cite published figures only. Later reports also hold figures measured in the lab; those say that they were measured, on what and with which version.
 
 | Report | Topic |
 | --- | --- |
@@ -41,6 +41,7 @@ Each report was compiled on 2026-12-26 from primary sources and lists them. Figu
 | [05](docs/research/05-llm-roles-verification-compliance.md) | What language models can do here, verification, datasets, privacy and regulation |
 | [06](docs/research/06-naming.md) | A new name for the project: shortlist and collision checks |
 | [07](docs/research/07-public-data.md) | Public exams for testing: what exists, licences, what was fetched |
+| [08](docs/research/08-blender-studio.md) | Blender as the studio: MCP servers, headless practice, what a template may and may not do |
 
 ## Medical images never enter this repository
 

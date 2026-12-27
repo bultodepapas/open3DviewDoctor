@@ -5,7 +5,8 @@ Run by Blender as a subprocess:
     blender -b --offline-mode --factory-startup --python-exit-code 1 -P still.py -- job.json
 
 The script reads one job description, checks it, and writes PNG files into the
-job's out_dir. It moves no vertex: the meshes are shown as imported.
+job's out_dir. It moves no vertex: the meshes are shown as imported, and the job fails if
+their hash after the last render differs from the one at import.
 
 Coordinates. The GLB uses glTF axes: +X patient's left, +Y head, +Z front. Blender's
 importer turns that into Blender axes: +X patient's left, +Z head, -Y front.
@@ -18,6 +19,10 @@ from pathlib import Path
 
 import bpy
 from mathutils import Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from kit.scene import GeometryLock
 
 VIEWS = {
     # name: (direction from the centre to the camera, up vector), in Blender axes
@@ -125,7 +130,7 @@ def use_gpu(scene):
                     d.use = d.type == kind
                 scene.cycles.device = "GPU"
                 return kind
-    except Exception as error:  # a render on the CPU is still a correct render
+    except Exception as error:  # noqa: BLE001 - a render on the CPU is still a correct render
         print(f"still.py: GPU not used ({error})")
     return "CPU"
 
@@ -139,6 +144,7 @@ def main():
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     if not meshes:
         fail("the model holds no mesh")
+    lock = GeometryLock(model)
     for obj in meshes:
         if obj.name in hide:
             obj.hide_render = True
@@ -224,6 +230,7 @@ def main():
         "device": device,
         "views": written,
         "structures_shown": sorted(o.name for o in shown),
+        "geometry": lock.check(),
         "note": "Orthographic. Side letters and scale bar computed from the model's coordinates.",
     }
     (out_dir / "render.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")

@@ -253,9 +253,9 @@ src/trasluz/        the pipeline (provisional package name, decision 20)
   verify/           gates 2, 3 and 5
   explain/          text from the fidelity report: templates, provider interface, output checker
 tests/              one folder per stage; G0 phantoms on every run, `lab` tests in the lab container
-studio/             (planned) Blender templates and job schema, GPL-3.0-or-later
+studio/             Blender templates, job validator and shared kit, GPL-3.0-or-later
 server/             (planned) API, job queue, storage, audit log
-web/                (planned) viewer
+web/                viewer: plain ES modules, vendored three.js and NiiVue (decision 22)
 models/             (planned) manifest of models: version, checksum, licence (no weights)
 deploy/             (planned) LXC notes, Docker Compose
 data/               ignored by git: public datasets and local studies

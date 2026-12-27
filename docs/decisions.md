@@ -29,6 +29,8 @@ Status: **accepted** (in force), **proposed** (recommended, awaiting the owner),
 | 21 | A structure cut off by the scan is shown as partial, not hidden | Accepted |
 | 22 | The first viewer has no build step | Accepted |
 | 23 | Voxels of an excluded class stay part of the organ they lie in | Accepted |
+| 24 | For scanner DICOM, left and right rest on the scanner's record | Accepted; a known residual risk |
+| 25 | No Blender MCP server in the product; the studio is driven by typed tools | Accepted |
 
 ---
 
@@ -241,3 +243,36 @@ This is the owner's choice. Nothing in the architecture depends on it.
 **Why this is still honest.** The model draws the organ's outline as the images show it. It makes no statement about what the tissue inside is, which is the position the product takes everywhere else.
 
 **Consequences.** The segmentation record lists which classes were folded, by the model's class name, in `classes_merged_into_their_organ`. That record is technical provenance and is not shown to a user. An organ's reported volume includes the folded voxels; volumes are not compared with reference ranges in anything a user sees.
+
+## 24. For scanner DICOM, left and right rest on the scanner's record
+
+**Decided on 2026-12-27**, after the mirror measurement recorded in [accuracy-and-verification.md](accuracy-and-verification.md) ("Gate 2 as built") and finding 2 of the [code audit](audits/2026-12-26-code-and-security.md).
+
+**What was found.** On a mirrored scan the segmentation model exchanges its left and right labels, so the checks that compare labels with positions pass. The shape of a whole heart is the only measured check that exposes a mirrored source. Most regional scans contain no whole heart.
+
+**Decision.**
+
+- For DICOM images that come straight from a scanner (image type `ORIGINAL`), left and right are taken from the scanner's own orientation record. Structure states are not lowered for this reason. The report carries the limit `sides_from_scanner_record`, and the limit travels with every export.
+- For anything else — a series marked `DERIVED`, a secondary capture, NIfTI and other formats without a scanner record — the sides are unconfirmed: the limit is `sides_unconfirmed` and every sided structure asks for care, unless a whole heart was present and its check passed.
+- Nothing is ever flipped automatically. People whose organs are mirrored exist.
+
+**Why.** Lowering every sided structure of every DICOM study would make the state useless: it would say "check with care" always, and so say nothing. The scanner's record is the same evidence a radiology viewer relies on.
+
+**Known residual risk.** A DICOM file whose orientation was changed before it arrived, by a faulty converter or anonymiser that left the image type untouched, cannot be told from scanner output. The product says where its left and right come from; it does not claim to have verified them.
+
+## 25. No Blender MCP server in the product; the studio is driven by typed tools
+
+**Decided on 2026-12-27**, from [research/08-blender-studio.md](research/08-blender-studio.md). Applies rule 5 of [CLAUDE.md](../CLAUDE.md) to the servers that let a language model drive Blender.
+
+**Decision.**
+
+- No MCP server that executes free-form Python in Blender runs in the product, or on any machine that holds a private study.
+- A language model reaches the studio only through typed tools in `src/trasluz/tools/` that fill in a job description. `studio/validate_job.py` checks the job before it is queued, and the template checks it again.
+- A developer may use the official Blender server as an aid when writing a template: in a sandbox without network, with phantoms or public data only. What comes out is an idea; the template is then written, reviewed and tested as ordinary code.
+- Every template proves after its last render that no vertex moved, and a job without that proof has no usable pictures.
+- Pictures use the "Standard" view transform, so that a colour in the picture is the colour in the design tokens.
+- GLB and print files are written by the pipeline, never re-exported from Blender.
+
+**Why.** `bpy` can move any vertex and write any file, so with free-form code no statement about a picture would hold; the same request would not give the same picture twice; and a reviewer can approve a template once, but nobody can approve code that is new each time. The measurements behind the last two points are in the report: Blender's GLB re-export changed the vertex count, its STL export merged structures, and the other view transforms shifted palette colours by up to 43 of 255.
+
+**Rejected.** A community server that runs any Python, downloads assets and reports usage by default.
