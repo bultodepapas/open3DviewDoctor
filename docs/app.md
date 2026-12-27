@@ -123,12 +123,10 @@ A conversation is kept in memory and ends with the service.
 2. **Two approvals.** A script that the agent wrote is shown whole, with the structures it works on, before a person lets it run. Handing in a version needs an approval too. The operations of the library need none.
 3. **The second agent.** Handing in starts it: a session of its own at the same provider, with `audit_get`, `audit_decide` and the skill `model-auditor`, and no word of the conversation. No text of it is shown; only its decisions count, and they can only take away. The page says that it is at work, then what the tool layer says of the outcome. An audit that decided nothing, left parts out after two reminders, or was stopped is called unfinished, and can be started again. No new version can be handed in while one is being checked.
 4. **The AI version.** The viewer offers it beside the measured model if a change was accepted. The measured model is always the one shown first. With the AI version stand its note and what became of its audit. A shape that counts as modelled is paler, has slanted lines, and says "Modelled by the AI" in the list and in its panel, with the reasons. An illustration beyond the scan is grey, has words drawn across the picture, and is off until someone turns it on in the list. A change that was not used is named in the panel of its structure. Sizes and sides stay those of the report.
-5. **Files.** The measured model and the AI version are separate downloads under names that say which is which.
+5. **Files.** The measured model and the AI version are separate downloads under names that say which is which. Illustrations are a third file, as [design.md](design.md) asks, and its name says that it is not the anatomy of the scanned person. The viewer loads it with the AI version.
 6. **Pictures** show the measured model only, and the page says so beside the AI version.
 
 An agent's script runs in the sandbox or not at all. Where the sandbox cannot be built, as on macOS, the page says so and the script is refused; the library works without it. The service removes `TRASLUZ_UNSAFE_SCRIPTS` from its environment.
-
-`docs/design.md` keeps illustrations out of files with patient structures. The AI version holds them in one file, marked as separate objects of tier D. The viewer applies the other rules of that tier.
 
 ## Security
 

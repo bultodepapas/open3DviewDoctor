@@ -303,6 +303,72 @@ def test_a_damaged_version_is_not_offered(ready):
     assert not [n for n in manifest["files"] if n.startswith("agent/")]
 
 
+def test_an_illustration_is_in_a_file_of_its_own_and_goes_when_the_auditor_rejects_it(ready):
+    page, study = ready
+    switch(page, study)
+    Model(
+        page.app.data / "standin",
+        *opening(),
+        [step(["s2"], REBUILD)],
+        [step(["s5"], [{"name": "ghost"}], part="ghost1", keep_modelled=True)],
+        [("model_submit", SPACE)],
+        "Handed in.",
+    )
+    page.ok("POST", f"studies/{study}/chat", ASK)
+    approve(page, study, events_after(page, study, 1))
+    events_after(page, study, 2)
+    name = "model-agent-illustrations.glb"
+
+    def served():
+        files = json.loads(page.raw("GET", f"/view/{study}/study/manifest.json")[2])["files"]
+        record = json.loads(page.raw("GET", f"/view/{study}/study/agent/agent-model.json")[2])
+        return files, record, page.study(study)
+
+    files, record, said = served()
+    (ghost,) = next(s for s in record["structures"] if s["key"] == "tube")["parts"]
+    assert ghost["file"] == name and ghost["node"] == "tube__ghost1"
+    main = page.raw("GET", f"/view/{study}/study/agent/model-agent.glb")[2]
+    drawn = page.raw("GET", f"/view/{study}/study/agent/{name}")[2]
+    assert b"tube__ghost1" in drawn and b"tube__ghost1" not in main
+    assert files[f"agent/{name}"] == said["downloads"][name] == len(drawn)
+    assert page.raw("GET", f"/api/studies/{study}/download/{name}")[2] == drawn
+
+    decided = decisions(("s2", "main", "no_objection"), ("s5", "ghost1", "reject", ["no_benefit"]))
+    Model(page.app.data / EXCHANGE_FOLDER, GET, decided, "Done.")
+    audited(page, study)
+    files, record, after = served()
+    assert record["illustrations"] is None and f"agent/{name}" not in files
+    assert name not in after["downloads"] and "model-agent.glb" in after["downloads"]
+    assert page.raw("GET", f"/view/{study}/study/agent/{name}")[0] == 404
+    # The page hears of it although the main file holds the same shapes.
+    assert after["modelling"]["version"]["id"] != said["modelling"]["version"]["id"]
+
+
+def test_a_missing_illustration_withholds_the_version(ready):
+    page, study = ready
+    switch(page, study)
+    Model(
+        page.app.data / "standin",
+        *opening(),
+        [step(["s5"], [{"name": "ghost"}], part="ghost1", keep_modelled=True)],
+        [("model_submit", SPACE)],
+        "Handed in.",
+    )
+    Model(
+        page.app.data / EXCHANGE_FOLDER,
+        GET,
+        decisions(("s5", "ghost1", "no_objection")),
+        "Done.",
+    )
+    page.ok("POST", f"studies/{study}/chat", ASK)
+    approve(page, study, events_after(page, study, 1))
+    assert audited(page, study)["version"]["changed"]
+    (folder,) = page.app.store.folder(study).glob("private/runs/*/out/agent")
+    (folder / "model-agent-illustrations.glb").unlink()
+    (folder / "agent-model.json").touch()
+    assert page.study(study)["modelling"]["version"] is None
+
+
 def test_the_viewer_says_your_scan_only_of_a_persons_own(ready):
     page, study = ready
     address = f"/view/{study}/study/explanation-patient.json"

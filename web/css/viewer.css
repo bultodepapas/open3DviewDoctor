@@ -178,6 +178,7 @@ progress { width: min(16rem, 80%); accent-color: var(--ui-accent); }
 .row[aria-selected='true'] .mark { color: inherit; }
 .mark.ai { color: var(--ui-text); font-weight: var(--weight-bold); }
 .eye {
+  position: relative; /* holds the tick, also while the list scrolls */
   display: grid; place-items: center; width: var(--control); height: var(--control);
   cursor: pointer; border-radius: var(--radius-sm);
 }

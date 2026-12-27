@@ -465,9 +465,9 @@ async function useVersion(wanted) {
     const theirs = wanted === 'agent';
     const structures = theirs ? withAgent(study.measured, agent.record, study.tokens) : study.measured;
     const next = theirs ? null : suitedLevel();
-    const buffers = await getFiles(theirs ? [agent.file] : next.files);
+    const buffers = await getFiles(theirs ? agent.files.map((f) => f.name) : next.files);
     const colourOf = (facts) => structures.find((s) => s.key === facts.key)?.colour;
-    if (theirs) await fits(buffers[0], agent.record);
+    if (theirs) await Promise.all(agent.files.map((f, n) => fits(buffers[n], f.sha256)));
     await scene.load(buffers, colourOf, { fresh: true });
     const before = new Set(study.structures.map((s) => s.key));
     level = next;
@@ -498,12 +498,12 @@ async function useVersion(wanted) {
   switching = false;
   render();
 }
-/** The model and its record were written together. While the second agent works they change. */
-async function fits(buffer, record) {
+/** The files and their record were written together. While the second agent works they change. */
+async function fits(buffer, sha256) {
   const digest = globalThis.crypto?.subtle && await crypto.subtle.digest('SHA-256', buffer);
   if (!digest) return; // only where the page is not from this machine and not over HTTPS
   const found = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  if (found !== record.model_sha256) throw new Error('the version changed while it was read');
+  if (found !== sha256) throw new Error('the version changed while it was read');
 }
 
 /** The application says that the agent's version is new, was changed by the audit, or is gone. */

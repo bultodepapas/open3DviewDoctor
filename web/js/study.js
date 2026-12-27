@@ -64,13 +64,20 @@ export async function openStudy() {
 }
 
 const AGENT_MODEL = 'agent/model-agent.glb';
+const AGENT_ILLUSTRATIONS = 'agent/model-agent-illustrations.glb';
 const AGENT_RECORD = 'agent/agent-model.json';
 
 /** The version an agent worked on, or null. The server offers it only if a change was accepted. */
 export async function readAgent(manifest) {
   if (!(AGENT_MODEL in manifest.files)) return null;
   const record = await getJson(`study/${AGENT_RECORD}`);
-  return record.changed ? { record, file: AGENT_MODEL, bytes: manifest.files[AGENT_MODEL] } : null;
+  if (!record.changed) return null;
+  // What lies past the edge of the scan has a file of its own.
+  const files = [{ name: AGENT_MODEL, sha256: record.model_sha256 }];
+  if (record.illustrations) {
+    files.push({ name: AGENT_ILLUSTRATIONS, sha256: record.illustrations.sha256 });
+  }
+  return { record, files };
 }
 
 /**

@@ -158,7 +158,8 @@ class AppServer(ThreadingHTTPServer):
             self.chats.on_hand_in = self.auditors.handed_in
             self.chats.auditing = self.auditors.running
             self.behind_https = behind_https
-            self.allowed_hosts = {h.lower() for h in allowed_hosts} | {"localhost"}
+            self.proxy_hosts = {h.lower() for h in allowed_hosts}
+            self.allowed_hosts = self.proxy_hosts | {"localhost"}
             self.compressed = viewer.Compressed()
             self.phrases = viewer.phrases()
             self.viewer_pages = viewer.static_files(viewer.WEB_DIR)
@@ -284,7 +285,19 @@ class _Handler(viewer.Answering):
         another program on this machine, at another port, counts as the same site."""
         origin = self.headers.get("Origin")
         host = self.headers.get("Host", "").lower()
-        if origin is not None and origin.lower() not in (f"http://{host}", f"https://{host}"):
+        ours = [f"http://{host}", f"https://{host}"]
+        # A reverse proxy may hand the request on under another name (Tailscale Serve sends
+        # "Host: localhost") and say in X-Forwarded-Host which name the browser used. That
+        # name counts only when the service was started behind such a proxy, and only if it
+        # is one of the names it was told it may be reached by.
+        forwarded = self.headers.get("X-Forwarded-Host", "").strip().lower()
+        if (
+            self.server.behind_https
+            and forwarded
+            and viewer.host_name(forwarded) in self.server.proxy_hosts
+        ):
+            ours.append(f"https://{forwarded}")
+        if origin is not None and origin.lower() not in ours:
             raise Refused(HTTPStatus.FORBIDDEN, "other_origin")
         if self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
             raise Refused(HTTPStatus.FORBIDDEN, "other_origin")

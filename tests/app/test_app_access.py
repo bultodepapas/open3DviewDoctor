@@ -220,3 +220,35 @@ def test_everything_in_the_data_directory_is_private(start):
         p for p in page.app.data.rglob("*") if not p.is_symlink() and p.stat().st_mode & 0o077
     ]
     assert open_to_others == []
+
+
+PROXIED = {"Host": "localhost", "X-Forwarded-Host": "model.home.arpa:10443"}
+
+
+def test_behind_a_proxy_the_name_the_browser_used_counts_as_ours(start):
+    """A proxy such as Tailscale Serve sends "Host: localhost" and the real name beside it."""
+    page = start(worker=False, allowed_hosts=["model.home.arpa"], behind_https=True)
+    ours = {"Origin": "https://model.home.arpa:10443"}
+    assert page.ask("POST", "studies/example", {}, PROXIED | ours)[0] == 200
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        # the browser was on another site, whatever the proxy says the name was
+        PROXIED | {"Origin": "https://elsewhere.example"},
+        # a name the service was not told about
+        {"Host": "localhost", "X-Forwarded-Host": "elsewhere.example", "Origin": "https://elsewhere.example"},
+        # the proxy ends HTTPS, so a plain page under that name is not ours
+        PROXIED | {"Origin": "http://model.home.arpa:10443"},
+    ],
+)
+def test_behind_a_proxy_other_origins_are_still_refused(start, headers):
+    page = start(worker=False, allowed_hosts=["model.home.arpa"], behind_https=True)
+    assert page.ask("POST", "studies/example", {}, headers)[0] == 403
+
+
+def test_without_a_proxy_a_forwarded_name_means_nothing(start):
+    page = start(worker=False, allowed_hosts=["model.home.arpa"])
+    forged = PROXIED | {"Origin": "https://model.home.arpa:10443"}
+    assert page.ask("POST", "studies/example", {}, forged)[0] == 403

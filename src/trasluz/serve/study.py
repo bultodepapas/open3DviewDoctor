@@ -32,6 +32,8 @@ VOLUME = "volume.nii.gz"
 #: A version of the model that an agent worked on, beside the measured one (decision 30).
 AGENT = "agent"
 AGENT_FILES = tuple(f"{AGENT}/{name}" for name in ("model-agent.glb", "agent-model.json"))
+#: What the agent drew past the edge of the scan. Only there if the record names it.
+AGENT_ILLUSTRATIONS = f"{AGENT}/model-agent-illustrations.glb"
 
 
 @dataclass
@@ -114,7 +116,7 @@ def add_agent_version(study: StudyFiles) -> None:
     served only if a change was accepted, and only if they were made from this very model."""
     study.agent = None
     study.withheld = [name for name in study.withheld if name != AGENT]
-    for name in AGENT_FILES:
+    for name in (*AGENT_FILES, AGENT_ILLUSTRATIONS):
         study.files.pop(name, None)
     folder = study.root / AGENT
     found = [study.root / name for name in AGENT_FILES]
@@ -124,10 +126,10 @@ def add_agent_version(study: StudyFiles) -> None:
     from trasluz.modeler.merge import AgentModel
 
     try:
-        parts = [*found, *(sidecar_path(p) for p in found)]
-        if any(inside(study.root, p) is None for p in parts):
-            raise HashMismatch(f"{AGENT} is not whole")
+        _whole(study.root, found)
         record = AgentModel.load(folder)
+        if record.illustrations is not None:
+            _whole(study.root, [study.root / AGENT_ILLUSTRATIONS])
         if record.measured_model_sha256 != sha256_file(study.files["model.glb"]):
             raise HashMismatch(f"{AGENT} belongs to another model")
     except (HashMismatch, OSError, ValueError):
@@ -136,6 +138,13 @@ def add_agent_version(study: StudyFiles) -> None:
     study.agent = record
     if record.changed:
         study.files |= dict(zip(AGENT_FILES, found, strict=True))
+        if record.illustrations is not None:
+            study.files[AGENT_ILLUSTRATIONS] = study.root / AGENT_ILLUSTRATIONS
+
+
+def _whole(root: Path, files: list[Path]) -> None:
+    if any(inside(root, p) is None for f in files for p in (f, sidecar_path(f))):
+        raise HashMismatch(f"{AGENT} is not whole")
 
 
 def _add_levels(study: StudyFiles) -> None:

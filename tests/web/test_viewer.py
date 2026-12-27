@@ -185,6 +185,15 @@ def test_the_list_has_the_roles_a_screen_reader_needs(open_page, chiral_url):
     assert unnamed == []
 
 
+def test_the_tick_scrolls_with_its_box(open_page, chiral_url):
+    """It is placed against the nearest positioned element, which has to be the box itself."""
+    page = open_page(chiral_url)
+    box = page.locator("[role=checkbox]").first
+    style = "(e, part) => getComputedStyle(e, part).position"
+    assert box.evaluate(style, "::after") == "absolute"
+    assert box.evaluate(style) == "relative"
+
+
 def test_search_hide_and_show_only_this(open_page, chiral_url):
     page = open_page(chiral_url)
     page.get_by_label("Search by name").fill("MARKER ant")

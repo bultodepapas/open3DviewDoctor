@@ -121,7 +121,8 @@ def address(server: ThreadingHTTPServer) -> str:
     return f"http://{host}:{port}/"
 
 
-def _host_name(header: str) -> str:
+def host_name(header: str) -> str:
+    """The name in a Host header, without the port."""
     host = header.strip().lower()
     if host.startswith("["):
         return host[1:].partition("]")[0]
@@ -147,7 +148,7 @@ class Answering(BaseHTTPRequestHandler):
         A web site can point its own name at 127.0.0.1 and have a visitor's browser read
         this server. Such a request carries the site's name; an address cannot be forged so.
         """
-        name = _host_name(self.headers.get("Host", ""))
+        name = host_name(self.headers.get("Host", ""))
         if name in self.server.allowed_hosts:
             return True
         try:

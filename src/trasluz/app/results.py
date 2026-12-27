@@ -7,6 +7,7 @@ has a sentence of its own.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import tempfile
 import threading
@@ -21,6 +22,7 @@ from trasluz.explain import build_facts
 from trasluz.run import REPORT_NAME
 from trasluz.serve.study import (
     AGENT_FILES,
+    AGENT_ILLUSTRATIONS,
     LEVEL_INDEX,
     StudyFiles,
     add_agent_version,
@@ -154,7 +156,9 @@ class Results:
         said = record.model_dump(
             mode="json", include={"changed", "audit", "audit_text", "note", "counts"}
         )
-        return said | {"id": f"{record.model_sha256[:16]}-{record.audit}"}
+        # Of the whole record: an illustration or a decision can change and the model stay the same.
+        whole = hashlib.sha256(record.model_dump_json().encode()).hexdigest()
+        return said | {"id": whole[:16]}
 
     def has_images(self, study: Study) -> bool:
         try:
@@ -293,6 +297,7 @@ class Results:
 _DOWNLOADS = {
     "model.glb": "model.glb",
     "model-agent.glb": AGENT_FILES[0],
+    "model-agent-illustrations.glb": AGENT_ILLUSTRATIONS,
     "agent-model.json": AGENT_FILES[1],
     "fidelity-report.json": "report.json",
 }

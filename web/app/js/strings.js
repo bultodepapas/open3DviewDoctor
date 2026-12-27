@@ -236,6 +236,10 @@ const STRINGS = {
     'AI version of the 3D model, with parts that may be modelled and not measured (GLB)',
     'Versión de la IA del modelo 3D, con partes que pueden ser modeladas y no medidas (GLB)',
   ],
+  'file_model-agent-illustrations.glb': [
+    'Illustrations by the AI beyond the edge of the scan. Not the anatomy of the scanned person (GLB)',
+    'Ilustraciones de la IA más allá del borde del estudio. No es la anatomía de la persona del estudio (GLB)',
+  ],
   'file_agent-model.json': [
     'What the AI changed in its version, and what the checks said (JSON)',
     'Qué cambió la IA en su versión y qué dijeron las comprobaciones (JSON)',
