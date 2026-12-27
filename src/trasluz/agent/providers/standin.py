@@ -1,0 +1,132 @@
+"""A provider played through files, to test the loop without a key.
+
+The request file holds the body that the Anthropic adapter would send. Whoever plays the model
+follows STANDIN.md.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import re
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+from ..config import ProviderConfig
+from ..messages import ProviderError, Reply, Request
+from .anthropic import message_body, read_content
+
+DEFAULT_TIMEOUT_S = 900.0
+MAX_RESPONSE_BYTES = 1_000_000
+#: An answer that is no valid JSON may still be being written. After this long it counts.
+SETTLE_S = 2.0
+POLL_S = 0.1
+_NUMBER = re.compile(r"(?:request|response)-(\d{4,})\b.*")
+
+
+def _write(path: Path, text: str) -> None:
+    """In one step, readable by its owner only: a reader never sees half a file."""
+    descriptor, name = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
+    with os.fdopen(descriptor, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(name, path)
+
+
+def _parse(data: bytes, request_id: str, number: int) -> Reply:
+    try:
+        answer = json.loads(data)
+    except (ValueError, RecursionError):
+        raise ProviderError("malformed_reply") from None
+    # The id is new for every request, so an answer to another one cannot be taken for this.
+    if not isinstance(answer, dict) or answer.get("request_id") != request_id:
+        raise ProviderError("malformed_reply")
+    content = answer.get("content")
+    if isinstance(content, list):
+        content = [
+            {**b, "id": b.get("id") or f"toolu_standin_{number:04d}_{n}"}
+            if isinstance(b, dict) and b.get("type") == "tool_use"
+            else b
+            for n, b in enumerate(content, start=1)
+        ]
+        if any(
+            not isinstance(b, dict) or b.get("type") not in ("text", "tool_use") for b in content
+        ):
+            raise ProviderError("malformed_reply")
+    text, calls = read_content(content)
+    return Reply("tools" if calls else "answer", text, calls, content, len(data))
+
+
+class StandIn:
+    tool_format = "anthropic"
+
+    def __init__(self, config: ProviderConfig):
+        assert config.exchange_dir is not None
+        self.folder = Path(config.exchange_dir)
+        self._model = config.model
+        self._timeout_s = config.timeout_s or DEFAULT_TIMEOUT_S
+
+    def encode(self, request: Request) -> bytes:
+        body = message_body(self._model, request)
+        return json.dumps(body, ensure_ascii=False, indent=1).encode()
+
+    def ready(self) -> None:
+        """Raises :class:`ProviderError` when the folder cannot be used."""
+        try:
+            self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+            with tempfile.TemporaryFile(dir=self.folder):
+                pass
+        except OSError:
+            raise ProviderError("exchange_failed") from None
+
+    def send(self, body: bytes) -> Reply:
+        self.ready()
+        try:
+            with open(self.folder / ".lock", "w", encoding="ascii") as lock:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    raise ProviderError("standin_busy") from None
+                return self._exchange(json.loads(body))
+        except OSError:
+            raise ProviderError("exchange_failed") from None
+
+    def _exchange(self, body: dict[str, Any]) -> Reply:
+        used = [int(m[1]) for p in self.folder.iterdir() if (m := _NUMBER.fullmatch(p.name))]
+        number = max(used, default=0) + 1
+        request_id = f"{number:04d}-{os.urandom(6).hex()}"
+        request_file = self.folder / f"request-{number:04d}.json"
+        response_file = self.folder / f"response-{number:04d}.json"
+        record = {"request_id": request_id, "answer_in": response_file.name, "request": body}
+        _write(request_file, json.dumps(record, ensure_ascii=False, indent=1) + "\n")
+        try:
+            return _parse(self._await(response_file), request_id, number)
+        except ProviderError as error:
+            if error.reason == "timeout":
+                # Out of the way, so that nobody answers a request that is no longer waited for.
+                os.replace(request_file, self.folder / f"request-{number:04d}.expired.json")
+            raise
+
+    def _await(self, path: Path) -> bytes:
+        deadline = time.monotonic() + self._timeout_s
+        seen: tuple[bytes, float] | None = None
+        while True:
+            now = time.monotonic()
+            if path.is_file():
+                with path.open("rb") as f:
+                    data = f.read(MAX_RESPONSE_BYTES + 1)
+                if len(data) > MAX_RESPONSE_BYTES:
+                    raise ProviderError("malformed_reply")
+                try:
+                    json.loads(data)
+                    return data
+                except (ValueError, RecursionError):
+                    if seen is None or seen[0] != data:
+                        seen = (data, now)
+                    elif now - seen[1] > SETTLE_S:
+                        return data
+            if now > deadline:
+                raise ProviderError("timeout")
+            time.sleep(POLL_S)

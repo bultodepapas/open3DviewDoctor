@@ -22,6 +22,7 @@ A self-hosted tool that turns a medical imaging study into a 3D model of the pat
 | [docs/architecture.md](docs/architecture.md) | The pipeline, the components and the chosen stack |
 | [docs/design.md](docs/design.md) | Colours, trust marks and the two views of the interface |
 | [docs/skills.md](docs/skills.md) | The instructions an AI agent loads for each kind of study, and how they are chosen |
+| [docs/agent.md](docs/agent.md) | The chat loop behind the user's API key: providers, what is sent to them, the stand-in for tests |
 | [docs/accuracy-and-verification.md](docs/accuracy-and-verification.md) | What each input can support, the fidelity tiers and the verification gates |
 | [docs/roadmap.md](docs/roadmap.md) | The phases, their exit criteria and what happens next |
 | [docs/decisions.md](docs/decisions.md) | Each direction-setting choice, its reason, and what is still open |

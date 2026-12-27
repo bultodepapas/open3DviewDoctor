@@ -1,0 +1,325 @@
+"""Whole conversations on phantoms, with a scripted model."""
+
+import json
+from itertools import pairwise
+
+import pytest
+from agent_helpers import (
+    CLAUDE,
+    KEY,
+    OPEN,
+    from_result,
+    kinds,
+    last_results,
+    only,
+    run,
+    session,
+    workspace,
+)
+
+from trasluz.agent import REASONS, ChatSession, ProviderConfig
+from trasluz.agent.events import is_retryable
+from trasluz.agent.messages import ProviderError, Reply, ToolCall
+from trasluz.tools import FileApprovals, Registry
+
+ASKING = OPEN.model_copy(update={"preapproved": ()})
+PROVIDER_REASONS = [
+    "auth",
+    "permission",
+    "billing",
+    "model_not_found",
+    "model_needs_other_api",
+    "rejected_request",
+    "context_too_long",
+    "refusal",
+    "rate_limit",
+    "overloaded",
+    "timeout",
+    "unreachable",
+    "provider_error",
+    "malformed_reply",
+]
+
+
+@pytest.fixture
+def ws(tmp_path):
+    return workspace(tmp_path / "ws")
+
+
+def build_first(body):
+    return [("build_model", {"study_id": from_result("study_id", "studies", 0)(body)})]
+
+
+def quote_summary(body):
+    (answer,) = last_results(body).values()
+    return answer["result"]["text"]["summary"]
+
+
+def test_list_build_report_explain(ws, tmp_path):
+    seen = {}
+
+    def report(body):
+        seen["report_id"] = from_result("report_id")(body)
+        return [("get_report", {"report_id": seen["report_id"]})]
+
+    def text(body):
+        assert last_results(body)["toolu_3"]["result"]["structures_in_report"] == 4
+        arguments = {"report_id": seen["report_id"], "language": "es", "audience": "patient"}
+        return [("get_report_text", arguments)]
+
+    chat, model = session(
+        ws,
+        [("list_studies", {})],
+        build_first,
+        report,
+        text,
+        quote_summary,
+        "Con gusto.",
+        audit_path=tmp_path / "audit.jsonl",
+    )
+    events = run(chat.send("Explíqueme mi estudio"))
+    assert kinds(events) == ["tool_call", "tool_result"] * 4 + ["assistant_text", "done"]
+    assert [e.data["name"] for e in events if e.kind == "tool_call"] == [
+        "list_studies",
+        "build_model",
+        "get_report",
+        "get_report_text",
+    ]
+    answer = only(events, "assistant_text")
+    assert "4 estructuras" in answer["text"] and answer["final"]
+    assert answer["checked"] == {"verdict": "clear", "problems": []}
+    assert events[-1].data == {"outcome": "answered", "requests": 5}
+
+    run(chat.send("Gracias"))
+    bodies = model.requests()
+    for earlier, later in pairwise(bodies):  # only ever added to
+        assert later["messages"][: len(earlier["messages"])] == earlier["messages"]
+        assert (later["system"], later["tools"]) == (earlier["system"], earlier["tools"])
+    assert [m["role"] for m in bodies[-1]["messages"]] == ["user", "assistant"] * 5 + ["user"]
+
+
+def test_rules_are_in_the_system_prompt(ws):
+    chat, model = session(ws, "Hola", audience="clinician", language="en")
+    run(chat.send("Hi"))
+    system = model.requests()[0]["system"]
+    assert '<skill name="core-rules">' in system and '<skill name="explain-clinician">' in system
+    assert "explain-patient" not in system.split("<skill")[0]
+    assert {t["name"] for t in model.requests()[0]["tools"]} == {
+        t.name for t in chat._registry.specs()
+    }
+
+
+def test_the_model_gets_no_tool_beyond_the_registry(ws):
+    chat, model = session(ws, [("run_shell", {"cmd": "ls"})], "No puedo.")
+    events = run(chat.send("hola"))
+    assert only(events, "tool_result")["error"]["code"] == "unknown_tool"
+    assert last_results(model.requests()[1])["toolu_1"]["ok"] is False
+
+
+@pytest.fixture
+def waiting(tmp_path):
+    ws = workspace(tmp_path / "ws", ASKING)
+    chat, model = session(ws, [("list_studies", {})], build_first, "Listo.", "Bien.")
+    events = run(chat.send("Construya el modelo"))
+    return ws, chat, model, events
+
+
+def test_an_approval_ends_the_turn_and_resume_runs_the_same_call(waiting):
+    ws, chat, model, events = waiting
+    assert kinds(events)[-2:] == ["approval_needed", "done"]
+    asked = only(events, "approval_needed")
+    assert asked["name"] == "build_model" and asked["error"]["code"] == "approval_required"
+    assert events[-1].data["outcome"] == "approval"
+    assert chat.pending_approvals == [asked]
+
+    # Nobody has granted it: resume() does not get past the approver and asks nothing of the model.
+    again = run(chat.resume())
+    assert kinds(again) == ["approval_needed", "done"] and len(model.bodies) == 2
+
+    FileApprovals(ws).grant(asked["approval_id"])
+    done = run(chat.resume())
+    assert kinds(done) == ["tool_result", "assistant_text", "done"]
+    assert only(done, "tool_result")["result"]["status"] == "complete"
+    result = last_results(model.requests()[2])
+    assert result["toolu_2"]["result"]["status"] == "complete"
+    assert b"approval_required" not in model.bodies[2].split(b'"messages"')[1]
+    assert chat.pending_approvals == []
+
+
+def test_a_message_after_the_grant_also_goes_on(waiting):
+    ws, chat, model, events = waiting
+    FileApprovals(ws).grant(only(events, "approval_needed")["approval_id"])
+    done = run(chat.send("Ya lo aprobé"))
+    assert kinds(done) == ["tool_result", "assistant_text", "done"]
+    content = model.requests()[2]["messages"][-1]["content"]
+    assert [b["type"] for b in content] == ["tool_result", "text"]
+
+
+def test_a_message_instead_of_a_decision(waiting):
+    _, chat, model, _ = waiting
+    assert kinds(run(chat.send("¿Qué hace eso?"))) == ["assistant_text", "done"]
+    assert last_results(model.requests()[2])["toolu_2"]["error"]["code"] == "approval_required"
+    assert chat.pending_approvals == []
+
+
+def test_a_person_can_decline(waiting):
+    ws, chat, model, _ = waiting
+    run(chat.resume(approved=False))
+    assert last_results(model.requests()[2])["toolu_2"]["error"]["code"] == "declined"
+    assert not list((ws.private / "runs").glob("*/run.json"))
+
+
+def test_parallel_calls_and_one_that_waits(tmp_path):
+    ws = workspace(tmp_path / "ws", ASKING)
+    chat, model = session(
+        ws,
+        [("list_studies", {})],
+        lambda body: [*build_first(body), ("get_skills", {}), ("list_studies", {})],
+        "Listo.",
+    )
+    events = run(chat.send("hola"))
+    assert kinds(events)[2:] == ["tool_call"] + ["tool_call", "tool_result"] * 2 + [
+        "approval_needed",
+        "done",
+    ]
+    FileApprovals(ws).grant(only(events, "approval_needed")["approval_id"])
+    run(chat.resume())
+    # One message holds every result, in the order of the calls.
+    assert list(last_results(model.requests()[2])) == ["toolu_2", "toolu_3", "toolu_4"]
+
+
+def test_the_step_limit(ws):
+    steps = [[("list_studies", {})]] * 3
+    chat, model = session(ws, *steps, "Aquí está.", max_tool_rounds=2)
+    events = run(chat.send("hola"))
+    assert kinds(events).count("tool_result") == 2
+    assert only(events, "error")["reason"] == "max_tool_rounds"
+    assert events[-1].data["outcome"] == "max_rounds"
+    assert kinds(run(chat.resume())) == ["assistant_text", "done"]
+    assert last_results(model.requests()[-1])["toolu_3"]["error"]["code"] == "step_limit"
+
+
+@pytest.mark.parametrize("reason", PROVIDER_REASONS)
+def test_every_provider_failure_becomes_an_event(ws, reason):
+    failure = ProviderError(reason, status=418, code="some_code")
+    chat, model = session(ws, [("list_studies", {})], failure, "Aquí está.")
+    events = run(chat.send("hola"))
+    error = only(events, "error")
+    assert error["reason"] == reason and error["text"] == REASONS[reason]
+    assert (error["status"], error["code"]) == (418, "some_code")
+    assert events[-1].data["outcome"] == "error"
+    if is_retryable(reason):
+        # Nothing is lost: the same request goes out again.
+        assert kinds(run(chat.resume())) == ["assistant_text", "done"]
+        assert model.bodies[2] == model.bodies[1]
+    else:
+        # The failed turn is taken back, so the next one does not repeat the failure.
+        assert only(run(chat.resume()), "error")["reason"] == "nothing_to_resume"
+        run(chat.send("otra cosa"))
+        assert [m["role"] for m in model.requests()[2]["messages"]] == ["user"]
+
+
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [
+        (Reply("answer", "", (), []), "empty_reply"),
+        (Reply("cut_off", "", (), []), "reply_cut_off"),
+        (Reply("cut_off", "x", (ToolCall("t", "list_studies", "{}"),), []), "reply_cut_off"),
+        (Reply("tools", "x", (), []), "malformed_reply"),
+        (Reply("answer", "x", (ToolCall("t", "list_studies", "{}"),), []), "malformed_reply"),
+    ],
+)
+def test_replies_that_are_not_used(ws, reply, reason):
+    chat, _ = session(ws, reply)
+    events = run(chat.send("hola"))
+    assert kinds(events) == ["error", "done"] and only(events, "error")["reason"] == reason
+
+
+def test_a_text_cut_off_is_shown_and_marked(ws):
+    chat, _ = session(ws, Reply("cut_off", "Este modelo", (), [{"type": "text", "text": "x"}]))
+    assert only(run(chat.send("hola")), "assistant_text")["cut_off"] is True
+
+
+def test_arguments_that_are_no_json_go_back_as_an_error(ws):
+    config = ProviderConfig("openai", "gpt-6-luna", api_key=KEY)
+    call = ToolCall("call_1", "list_series", '{"study_id": ')
+    native = {"role": "assistant", "content": None, "tool_calls": []}
+    chat, model = session(ws, Reply("tools", "", (call,), native), "Perdón.", config=config)
+    events = run(chat.send("hola"))
+    assert only(events, "tool_call")["arguments"] is None
+    assert only(events, "tool_result")["error"]["code"] == "invalid_arguments"
+    tool = model.requests()[1]["messages"][-1]
+    assert tool["role"] == "tool" and tool["tool_call_id"] == "call_1"
+
+
+def test_a_result_that_is_too_large_is_not_cut_silently(ws):
+    chat, model = session(
+        ws, [("get_skills", {})], "Lo intento de otra forma.", max_result_bytes=2_000
+    )
+    shown = only(run(chat.send("hola")), "tool_result")
+    assert shown["ok"] and shown["passed_on"] is False and shown["bytes"] > 2_000
+    error = last_results(model.requests()[1])["toolu_1"]["error"]
+    assert error["code"] == "too_large_for_chat" and "study_id" in error["message"]
+    assert error["details"] == {"bytes": shown["bytes"], "limit_bytes": 2_000}
+
+
+def test_every_hint_names_a_real_tool_and_argument():
+    from trasluz.agent.session import _NARROWER
+    from trasluz.tools import TOOLS
+
+    names = {t.name for t in TOOLS}
+    arguments = {a for t in TOOLS for a in t.input.model_fields}
+    for tool, hint in _NARROWER.items():
+        assert tool in names
+        for word in hint.replace("'", " ").replace(",", " ").replace(".", " ").split():
+            assert "_" not in word or word in names | arguments
+
+
+def test_a_conversation_that_is_too_long_is_not_sent(ws):
+    chat, model = session(ws, max_request_bytes=1_000)
+    assert only(run(chat.send("hola")), "error")["reason"] == "context_too_long"
+    assert model.bodies == []
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"), [("  ", "empty_message"), ("a" * 8_001, "message_too_long")]
+)
+def test_messages_that_are_not_sent(ws, text, reason):
+    chat, model = session(ws)
+    assert only(run(chat.send(text)), "error")["reason"] == reason and model.bodies == []
+
+
+def test_a_second_turn_at_the_same_time_is_refused(ws):
+    chat, _ = session(ws, [("list_studies", {})], "Hola.")
+    first = chat.send("hola")
+    next(first)
+    assert only(run(chat.send("¿?")), "error")["reason"] == "busy"
+    assert list(first)[-1].data["outcome"] == "answered"
+
+
+def test_a_turn_that_nobody_listens_to_can_be_taken_up(ws, tmp_path):
+    log = tmp_path / "audit.jsonl"
+    chat, _ = session(ws, [("list_studies", {})], "Hola.", "Otra.", audit_path=log)
+    events = chat.send("hola")
+    assert next(events).kind == "tool_call"
+    events.close()
+    assert json.loads(log.read_text())["outcome"] == "abandoned"
+    assert kinds(run(chat.resume())) == ["tool_call", "tool_result", "assistant_text", "done"]
+    events = chat.send("y")
+    events.close()  # never started
+    assert kinds(run(chat.send("más"))) == ["assistant_text", "done"]
+
+
+def test_an_error_of_the_program_does_not_end_the_session(ws):
+    chat, _ = session(ws, RuntimeError(f"boom {KEY}"), "Hola.")
+    assert only(run(chat.send("hola")), "error")["reason"] == "internal_error"
+    logged = (ws.private / "errors.jsonl").read_text()
+    assert "RuntimeError at agent_helpers.py" in logged and KEY not in logged
+    assert run(chat.resume())[-1].data["outcome"] == "answered"
+
+
+def test_wrong_settings_are_refused(ws):
+    registry = Registry(ws, caller="x")
+    for bad in ({"language": "fr"}, {"audience": "child"}, {"max_tool_rounds": 0}):
+        with pytest.raises(ValueError, match="must be"):
+            ChatSession(registry, CLAUDE, **bad)
