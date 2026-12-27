@@ -14,6 +14,14 @@ from ._http import DEFAULT_TIMEOUT_S, counts, dump, post_json
 API_VERSION = "2026-10-21"
 #: The documentation's advice for requests without streaming, so that no answer takes too long.
 MAX_TOKENS = 16_000
+#: Kept for five minutes after the last use, which is the default (docs/agent.md).
+_CACHE = {"type": "ephemeral"}
+_USAGE = {
+    "input": "input_tokens",  # without what came from or went into the cache
+    "cache_read": "cache_read_input_tokens",
+    "cache_written": "cache_creation_input_tokens",
+    "output": "output_tokens",
+}
 
 
 def message_body(model: str, request: Request) -> dict[str, Any]:
@@ -77,8 +85,11 @@ class AnthropicMessages:
 
     def encode(self, request: Request) -> bytes:
         body = message_body(self._model, request)
-        # Rules, tools and history repeat on every step; cached, they cost a fraction.
-        return dump({**body, "cache_control": {"type": "ephemeral"}})
+        # Two breakpoints. The one on the system prompt covers the tools and the prompt, which
+        # never change in a session, so another session finds them too. The one at the top level
+        # is placed by the API on the last block and moves on with the history.
+        system = [{"type": "text", "text": request.system, "cache_control": _CACHE}]
+        return dump({**body, "system": system, "cache_control": _CACHE})
 
     def send(self, body: bytes) -> Reply:
         answer, size = post_json(self._url, self._headers, body, self._timeout_s)
@@ -93,5 +104,5 @@ class AnthropicMessages:
         if stop is None:
             raise ProviderError("malformed_reply")
         text, calls = read_content(answer.get("content"))
-        tokens = counts(answer.get("usage"), {"input": "input_tokens", "output": "output_tokens"})
+        tokens = counts(answer.get("usage"), _USAGE)
         return Reply(stop, text, calls, answer["content"], size, tokens)

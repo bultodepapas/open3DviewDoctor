@@ -1,0 +1,473 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""What each operation of ``operations.json`` does. numpy only; Blender's two are in ``blender.py``.
+
+An operation takes the ``Piece`` it works on and returns new points and triangles. It reads the
+label map of the structure on the scan's own grid, slice axis last, and nothing else.
+"""
+
+from __future__ import annotations
+
+import heapq
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from . import meshes
+
+CATALOGUE = json.loads((Path(__file__).with_name("operations.json")).read_text("utf-8"))[
+    "operations"
+]
+FAR = 1e4
+
+
+class Refused(ValueError):
+    """The operation cannot be done on this structure. The text is shown to the agent."""
+
+
+@dataclass
+class Piece:
+    """One part of one structure, with the scan's evidence about it."""
+
+    points: np.ndarray
+    triangles: np.ndarray
+    measured_points: np.ndarray
+    measured_triangles: np.ndarray
+    mask: np.ndarray
+    outline: np.ndarray
+    """Signed distance to the outline on each slice, mm, positive inside; -1e4: no outline."""
+    affine: np.ndarray
+    """Index (row, column, slice) of the box to LPS mm."""
+    pixel_mm: float
+    scan_ends: tuple[int, int]
+
+    @property
+    def spacing(self):
+        return np.linalg.norm(self.affine[:3, :3], axis=0)
+
+    @property
+    def interval_mm(self):
+        return float(self.spacing[2])
+
+    def to_mm(self, index):
+        return index @ self.affine[:3, :3].T + self.affine[:3, 3]
+
+    def to_index(self, points):
+        back = np.linalg.inv(self.affine)
+        return points @ back[:3, :3].T + back[:3, 3]
+
+    def oriented(self, points, triangles):
+        return points, meshes.outward(points, triangles)
+
+
+def check_parameters(name, given):
+    """The parameters with defaults filled in. Raises ``Refused`` for anything out of range."""
+    if name not in CATALOGUE:
+        raise Refused(f"there is no operation {name!r}")
+    known = CATALOGUE[name]["parameters"]
+    for key in given:
+        if key not in known:
+            raise Refused(f"{name} has no parameter {key!r}")
+    out = {}
+    for key, rule in known.items():
+        value = given.get(key, rule["default"])
+        if rule["type"] == "choice":
+            ok = value in rule["of"]
+        else:
+            kinds = int if rule["type"] == "integer" else (int, float)
+            ok = isinstance(value, kinds) and not isinstance(value, bool)
+            ok = ok and rule["low"] <= value <= rule["high"]
+        if not ok:
+            raise Refused(f"{name}: {key} is out of range")
+        out[key] = value
+    return out
+
+
+# -- surface operations --------------------------------------------------------------
+
+
+def reset(piece):
+    return piece.measured_points.copy(), piece.measured_triangles.copy()
+
+
+def _taubin(piece, steps, limit):
+    """Bounded Taubin steps. ``limit`` is the most each point may move, in mm."""
+    start, end = meshes.edges(piece.triangles)
+    count = np.bincount(start, minlength=len(piece.points))
+    origin, points = piece.points, piece.points.copy()
+    limit = np.broadcast_to(limit, len(points))[:, None]
+    for _ in range(steps):
+        for weight in (0.5, -0.52):
+            points += weight * (meshes.neighbour_mean(points, start, end, count) - points)
+            move = points - origin
+            size = np.linalg.norm(move, axis=1, keepdims=True)
+            points = origin + move * np.minimum(1, limit / np.maximum(size, 1e-12))
+    return points, piece.triangles
+
+
+def smooth(piece, steps, limit_px):
+    return _taubin(piece, steps, limit_px * piece.pixel_mm)
+
+
+def _between(piece, points):
+    """0 on a slice of the scan, 1 halfway between two."""
+    z = piece.to_index(points)[:, 2]
+    return 2 * np.abs(z - np.rint(z))
+
+
+def fair(piece, steps, at_slice_px, between):
+    share = _between(piece, piece.points)
+    limit = (1 - share) * at_slice_px * piece.pixel_mm + share * between * piece.interval_mm
+    return _taubin(piece, steps, limit)
+
+
+def restore_volume(piece, limit_px):
+    voxel = abs(np.linalg.det(piece.affine[:3, :3]))
+    wanted = float(piece.mask.sum()) * voxel
+    normal, _ = meshes.normals(piece.points, piece.triangles)
+    low, high = -limit_px * piece.pixel_mm, limit_px * piece.pixel_mm
+    for _ in range(40):
+        middle = (low + high) / 2
+        if meshes.signed_volume(piece.points + middle * normal, piece.triangles) < wanted:
+            low = middle
+        else:
+            high = middle
+    return piece.points + (low + high) / 2 * normal, piece.triangles
+
+
+def drop_specks(piece, below_voxels):
+    voxel = abs(np.linalg.det(piece.affine[:3, :3]))
+    of = meshes.shells(piece.points, piece.triangles)
+    p = piece.points - piece.points.mean(axis=0)
+    a, b, c = (p[piece.triangles[:, n]] for n in range(3))
+    size = np.abs(np.bincount(of, np.einsum("ij,ij->i", a, np.cross(b, c)) / 6))
+    keep = size >= below_voxels * voxel
+    if not keep.any():
+        raise Refused("every piece is that small")
+    return meshes.compact(piece.points, piece.triangles[keep[of]])
+
+
+# -- a new surface from the outlines ---------------------------------------------------
+
+
+def blur(field, sigma, axes=(0, 1)):
+    """Gaussian blur along some axes. ``sigma`` in cells."""
+    if sigma <= 0:
+        return field
+    reach = max(int(np.ceil(3 * sigma)), 1)
+    x = np.arange(-reach, reach + 1)
+    w = np.exp(-(x**2) / (2 * sigma**2))
+    w /= w.sum()
+    for axis in axes:
+        n = field.shape[axis]
+        out = np.zeros_like(field)
+        for shift, weight in zip(x, w, strict=True):
+            out += weight * np.take(field, np.clip(np.arange(n) + shift, 0, n - 1), axis=axis)
+        field = out
+    return field
+
+
+def bilinear(image, rows, cols):
+    n, m = image.shape
+    r, c = np.clip(rows, 0, n - 1.001), np.clip(cols, 0, m - 1.001)
+    i, j = r.astype(int), c.astype(int)
+    u, v = r - i, c - j
+    return (1 - u) * ((1 - v) * image[i, j] + v * image[i, j + 1]) + u * (
+        (1 - v) * image[i + 1, j] + v * image[i + 1, j + 1]
+    )
+
+
+def displacement(a, b, pitch, limit, rounds=80):
+    """A smooth sideways motion that takes outline field ``a`` to ``b``, in cells, bounded in mm."""
+    grid = np.stack(np.meshgrid(*map(np.arange, a.shape), indexing="ij")).astype(float)
+    move = np.zeros((2, *a.shape))
+    scale = np.array(pitch).reshape(2, 1, 1)
+    for n in range(rounds):
+        sigma = max(6.0 * (1 - n / rounds), 2.0)
+        warped = bilinear(b, *(grid + move))
+        slope = np.stack(np.gradient(warped, *pitch))
+        error = warped - a
+        push = -error * slope / ((slope**2).sum(axis=0) + 0.25)
+        move = move + np.clip(push, -limit / 4, limit / 4) / scale
+        move = np.stack([blur(m, sigma) for m in move])
+        size = np.sqrt(((move * scale) ** 2).sum(axis=0))
+        move *= np.minimum(1, limit / np.maximum(size, 1e-9))
+    return move
+
+
+def rebuilt_field(piece, *, reach, curve, follow, outline_smooth_px, between_smooth_px, swell,
+                  step_mm):
+    """The interpolated distance field and the matrix from its index to that of the box."""
+    gap = piece.interval_mm
+    limit = reach * gap
+    pitch = piece.spacing[:2]
+    clipped = np.clip(piece.outline, -limit, limit).astype(np.float64)
+    shown = np.flatnonzero(piece.mask.any(axis=(0, 1)))
+    if not len(shown):
+        raise Refused("the label map holds no voxel of this structure")
+    if outline_smooth_px:
+        for k in shown:
+            clipped[:, :, k] = blur(clipped[:, :, k], outline_smooth_px)
+    count = max(int(np.ceil(gap / step_mm)), 1)
+    count += 1 - count % 2
+    first, last = piece.scan_ends
+    low, high = max(shown[0] - 1, first), min(shown[-1] + 1, last)
+    layers, places = [], []
+    grid = np.stack(np.meshgrid(*map(np.arange, clipped.shape[:2]), indexing="ij")).astype(float)
+    ways = {}
+    for number in range((high - low + 1) * count):
+        z = low + (number + 0.5) / count - 0.5
+        k = int(np.floor(z + 1e-9))
+        t = float(z - k)
+        a_at, b_at = np.clip([k, k + 1], low, high)
+        a, b = clipped[:, :, a_at], clipped[:, :, b_at]
+        straight = (1 - t) * a + t * b
+        value = straight
+        if curve and a_at != b_at:
+            before = clipped[:, :, max(k - 1, low)]
+            after = clipped[:, :, min(k + 2, high)]
+            bent = 0.5 * (
+                2 * a + (b - before) * t + (2 * before - 5 * a + 4 * b - after) * t**2
+                + (3 * a - before - 3 * b + after) * t**3
+            )
+            value = straight + curve * (bent - straight)
+        both = a_at != b_at and piece.mask[:, :, a_at].any() and piece.mask[:, :, b_at].any()
+        if follow and both and 0 < t < 1:
+            if k not in ways:
+                ways[k] = displacement(a, b, pitch, follow * gap)
+            move = ways[k]
+            along = (1 - t) * bilinear(a, *(grid - t * move)) + t * bilinear(
+                b, *(grid + (1 - t) * move)
+            )
+            value = along + (value - straight)
+        middle = 4 * t * (1 - t) if a_at != b_at else 0.0
+        if between_smooth_px:
+            value = blur(value, between_smooth_px * middle)
+        layers.append(value + swell * gap * middle)
+        places.append(z)
+    field = np.stack(layers, axis=2)
+    # One layer more at each end, so that the surface closes there: at the outer face of the scan
+    # when the scan ends, otherwise just past the last layer.
+    field = np.concatenate([-field[:, :, :1], field, -field[:, :, -1:]], axis=2)
+    field[:, :, 0] = np.minimum(field[:, :, 0], -1e-3)
+    field[:, :, -1] = np.minimum(field[:, :, -1], -1e-3)
+    to_box = np.eye(4)
+    to_box[2, 2] = 1 / count
+    to_box[2, 3] = places[0] - 1 / count
+    return field, to_box
+
+
+def rebuild(piece, **parameters):
+    field, to_box = rebuilt_field(piece, **parameters)
+    index, triangles = meshes.surface_of(field)
+    index = index @ to_box[:3, :3].T + to_box[:3, 3]
+    return piece.oriented(piece.to_mm(index), triangles)
+
+
+# -- parts built from measured features -----------------------------------------------
+
+
+def _pieces(mask):
+    """Connected pieces of a mask, largest first, as index arrays."""
+    left = {tuple(v) for v in np.argwhere(mask)}
+    steps = [
+        (i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1) if (i, j, k) != (0, 0, 0)
+    ]
+    out = []
+    while left:
+        front = [left.pop()]
+        found = list(front)
+        while front:
+            i, j, k = front.pop()
+            for a, b, c in steps:
+                v = (i + a, j + b, k + c)
+                if v in left:
+                    left.remove(v)
+                    front.append(v)
+                    found.append(v)
+        out.append(np.array(found))
+    return sorted(out, key=len, reverse=True)
+
+
+def _along(voxels, spacing, start):
+    """Path length in mm from ``start`` to every voxel, through the piece."""
+    number = {tuple(v): n for n, v in enumerate(voxels)}
+    far = np.full(len(voxels), np.inf)
+    far[start] = 0
+    heap = [(0.0, start)]
+    steps = [
+        ((i, j, k), float(np.linalg.norm(np.array([i, j, k]) * spacing)))
+        for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1) if (i, j, k) != (0, 0, 0)
+    ]  # fmt: skip
+    while heap:
+        d, n = heapq.heappop(heap)
+        if d > far[n]:
+            continue
+        i, j, k = voxels[n]
+        for (a, b, c), size in steps:
+            m = number.get((i + a, j + b, k + c))
+            if m is not None and d + size < far[m]:
+                far[m] = d + size
+                heapq.heappush(heap, (d + size, m))
+    return far
+
+
+def centre_line(piece, voxels):
+    """Points in mm along one piece, with the radius of a disc of the measured cross-section."""
+    spacing = piece.spacing
+    if len(voxels) > 60_000:
+        raise Refused("the structure is too large to be treated as a tube")
+    one = int(np.argmax(_along(voxels, spacing, 0)))
+    d = _along(voxels, spacing, one)
+    bins = max(int(d.max() / max(1.5 * spacing.max(), 2 * piece.pixel_mm)), 2)
+    at = np.minimum((d / (d.max() + 1e-9) * bins).astype(int), bins - 1)
+    used = [n for n in range(bins) if (at == n).any()]
+    placed = piece.to_mm(voxels.astype(float))
+    line = np.stack([placed[at == n].mean(axis=0) for n in used])
+    size = np.array([(at == n).sum() for n in used]) * abs(np.linalg.det(piece.affine[:3, :3]))
+    length = np.linalg.norm(np.diff(line, axis=0), axis=1)
+    cell = np.concatenate([[length[0]], (length[1:] + length[:-1]) / 2, [length[-1]]])
+    # Slices fall unevenly into the bins, so volume and length are each averaged over neighbours.
+    size, cell = (np.convolve(np.pad(v, 2, "edge"), np.ones(5) / 5, "valid") for v in (size, cell))
+    radius = np.sqrt(size / np.maximum(cell, 1e-6) / np.pi)
+    # Distances are counted from one corner of an end, so the first and the last bin are slanted.
+    # The ends follow from the bins next to them and from how far the voxels reach.
+    ends = placed[at == used[0]], placed[at == used[-1]]
+    if len(line) >= 5:
+        line, radius = line[1:-1], radius[1:-1]
+    out = [line, radius]
+    far = min(3, len(line) - 1)
+    for n, (end, inner) in enumerate(((0, far), (-1, -1 - far))):
+        way = line[end] - line[inner]
+        way = way / np.linalg.norm(way)
+        half = 0.5 * np.abs(way @ piece.affine[:3, :3]).max()  # a voxel reaches past its centre
+        reach = max(float(((ends[n] - line[end]) @ way).max()) + half, 1e-3)
+        out[0] = np.insert(out[0], 0 if n == 0 else len(out[0]), line[end] + reach * way, axis=0)
+        out[1] = np.insert(out[1], 0 if n == 0 else len(out[1]), radius[end])
+    return out[0], out[1]
+
+
+def tube_mesh(line, radius, sides):
+    """A closed tube through ``line`` with flat ends."""
+    direction = np.gradient(line, axis=0)
+    direction /= np.linalg.norm(direction, axis=1, keepdims=True)
+    side = np.eye(3)[np.argmin(np.abs(direction[0]))]
+    rings = []
+    turn = np.arange(sides) * 2 * np.pi / sides
+    for p, d, r in zip(line, direction, radius, strict=True):
+        side = side - (side @ d) * d  # carried along the line, so that the tube does not twist
+        side /= np.linalg.norm(side)
+        up = np.cross(d, side)
+        rings.append(p + r * (np.cos(turn)[:, None] * side + np.sin(turn)[:, None] * up))
+    points = np.concatenate([*rings, line[:1], line[-1:]])
+    n, triangles = len(line), []
+    j = np.arange(sides)
+    k = (j + 1) % sides
+    for i in range(n - 1):
+        a, b = i * sides, (i + 1) * sides
+        triangles += [np.column_stack([a + j, a + k, b + k]), np.column_stack([a + j, b + k, b + j])]
+    triangles.append(np.column_stack([np.full(sides, n * sides), k, j]))
+    last = (n - 1) * sides
+    triangles.append(np.column_stack([np.full(sides, n * sides + 1), last + j, last + k]))
+    return points, np.concatenate(triangles)
+
+
+def _resample(line, radius, step):
+    length = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+    at = np.linspace(0, length[-1], max(int(length[-1] / step), 3) + 1)
+    return (
+        np.stack([np.interp(at, length, line[:, c]) for c in range(3)], axis=1),
+        np.interp(at, length, radius),
+    )
+
+
+def tube(piece, smooth, sides):
+    parts = [centre_line(piece, v) for v in _pieces(piece.mask) if len(v) >= 8]
+    if not parts:
+        raise Refused("the structure is too small for a tube")
+    line, radius = parts.pop(0)
+    while parts:  # join the nearest free end
+        gaps = []
+        for n, (other, _) in enumerate(parts):
+            for mine in (0, -1):
+                for theirs in (0, -1):
+                    gaps.append((np.linalg.norm(line[mine] - other[theirs]), n, mine, theirs))
+        _, n, mine, theirs = min(gaps)
+        other, r = parts.pop(n)
+        other, r = (other, r) if theirs == 0 else (other[::-1], r[::-1])
+        if mine == 0:
+            line, radius = line[::-1], radius[::-1]
+        line, radius = np.concatenate([line, other]), np.concatenate([radius, r])
+    line, radius = _resample(line, radius, max(piece.pixel_mm, 0.5))
+    for _ in range(smooth * 4):
+        line[1:-1] += 0.5 * ((line[2:] + line[:-2]) / 2 - line[1:-1])
+        radius[1:-1] += 0.5 * ((radius[2:] + radius[:-2]) / 2 - radius[1:-1])
+    return piece.oriented(*tube_mesh(line, radius, sides))
+
+
+def bridge(piece, gap, sides):
+    parts = [v for v in _pieces(piece.mask) if len(v) >= 8]
+    if len(parts) < 2:
+        raise Refused("the structure is one piece: there is no gap to bridge")
+    placed = [piece.to_mm(v.astype(float)) for v in parts]
+    ways = []
+    for a in range(len(parts)):
+        for b in range(a + 1, len(parts)):
+            d = np.linalg.norm(placed[a][:, None] - placed[b][None], axis=2)
+            i, j = np.unravel_index(d.argmin(), d.shape)
+            ways.append((float(d[i, j]), a, b, int(i), int(j)))
+    chosen, group = [], list(range(len(parts)))
+    for way in sorted(ways):  # the shortest gaps that connect everything
+        a, b = group[way[1]], group[way[2]]
+        if a != b:
+            chosen.append(way)
+            group = [a if g == b else g for g in group]
+    if gap > len(chosen):
+        raise Refused(f"there are only {len(chosen)} gaps")
+    _, a, b, i, j = chosen[gap - 1]
+    ends, radii = [], []
+    for n, at in ((a, i), (b, j)):
+        near = np.linalg.norm(placed[n] - placed[n][at], axis=1) <= 1.5 * piece.interval_mm
+        k = parts[n][at][2]
+        same = near & (parts[n][:, 2] == k)
+        ends.append(placed[n][same].mean(axis=0))
+        depth = piece.outline[tuple(parts[n][same].T)].max() + piece.spacing[:2].min() / 2
+        radii.append(float(depth))
+    line = ends[0] + np.linspace(0, 1, 9)[:, None] * (ends[1] - ends[0])
+    # Slightly thinner than both ends, so that the join never bulges.
+    radius = 0.9 * np.linspace(radii[0], radii[1], 9)
+    return piece.oriented(*tube_mesh(line, radius, sides))
+
+
+def ghost(piece, end, length_mm, taper):
+    k = piece.scan_ends[0] if end == "first" else piece.scan_ends[1]
+    if not 0 <= k < piece.mask.shape[2] or not piece.mask[:, :, k].any():
+        raise Refused("the structure does not reach that end of the scan")
+    face = np.clip(piece.outline[:, :, k], -FAR, FAR) - 0.3 * piece.pixel_mm
+    if not (face > 0).any():
+        raise Refused("the cut face is too small")
+    layers = max(round(length_mm / max(piece.pixel_mm, 1.0)), 2)
+    deepest = face.max()
+    share = np.linspace(0, taper, layers)
+    field = np.stack([face - s * deepest for s in share], axis=2)
+    field = np.concatenate([-np.abs(field[:, :, :1]) - 1e-3, field, -np.abs(field[:, :, -1:]) - 1e-3], 2)
+    index, triangles = meshes.surface_of(field)
+    # Layer 1 is the first real one; the cut face lies half an interval past the last slice.
+    step = length_mm / layers / piece.interval_mm
+    beyond = np.maximum((index[:, 2] - 0.5) * step, 0) + 0.02 / piece.interval_mm
+    index[:, 2] = k - 0.5 - beyond if end == "first" else k + 0.5 + beyond
+    return piece.oriented(piece.to_mm(index), triangles)
+
+
+NUMPY_OPERATIONS = {
+    "reset": reset,
+    "rebuild": rebuild,
+    "smooth": smooth,
+    "fair": fair,
+    "restore_volume": restore_volume,
+    "drop_specks": drop_specks,
+    "tube": tube,
+    "bridge": bridge,
+    "ghost": ghost,
+}

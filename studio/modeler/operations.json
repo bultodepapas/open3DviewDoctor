@@ -1,0 +1,116 @@
+{
+  "_note": "The library of modelling operations: names, parameters, ranges and bounds. Read by operations.py (which runs them) and by trasluz.modeler (which checks a call before it runs). 'bound' says how far the operation can move a surface; {name} is a parameter.",
+  "operations": {
+    "reset": {
+      "does": "Start again from the measured surface of this part.",
+      "bound": "None: it is the measured surface.",
+      "makes": "surface",
+      "needs_blender": false,
+      "parameters": {}
+    },
+    "rebuild": {
+      "does": "Build the surface again from the outlines on the scan's slices, with another way of filling the gaps between them. The outlines themselves are kept.",
+      "bound": "On a slice: the outline, to a fraction of a pixel (plus outline_smooth_px). Between slices: free, but only where at least one neighbouring slice shows the structure.",
+      "makes": "surface",
+      "needs_blender": false,
+      "holdout": true,
+      "parameters": {
+        "reach": {"type": "number", "low": 0.25, "high": 3.0, "default": 0.5, "unit": "slice intervals", "does": "How far from an outline its distance still counts. Small: ends are blunt, volume is kept. Large: ends taper."},
+        "curve": {"type": "number", "low": 0.0, "high": 1.0, "default": 1.0, "does": "0: straight lines from slice to slice. 1: a smooth curve through four slices."},
+        "follow": {"type": "number", "low": 0.0, "high": 2.0, "default": 0.0, "unit": "slice intervals", "does": "Match parts that moved sideways from one slice to the next, up to this distance. 0: off."},
+        "outline_smooth_px": {"type": "number", "low": 0.0, "high": 1.5, "default": 0.5, "unit": "pixels", "does": "Smooths the pixel steps of each outline."},
+        "between_smooth_px": {"type": "number", "low": 0.0, "high": 4.0, "default": 0.0, "unit": "pixels", "does": "Extra smoothing that grows towards the middle between two slices and is zero on a slice."},
+        "swell": {"type": "number", "low": 0.0, "high": 0.2, "default": 0.0, "unit": "slice intervals", "does": "Moves the surface outwards halfway between slices by this much, to make up for lost volume. Zero on a slice."},
+        "step_mm": {"type": "number", "low": 0.3, "high": 2.0, "default": 0.8, "unit": "mm", "does": "Size of the steps between slices in the new surface."}
+      }
+    },
+    "smooth": {
+      "does": "Smooth the surface evenly, without shrinking it (Taubin steps).",
+      "bound": "No point moves more than {limit_px} pixels.",
+      "makes": "surface",
+      "needs_blender": false,
+      "parameters": {
+        "steps": {"type": "integer", "low": 1, "high": 200, "default": 20, "does": "Pairs of a smoothing and a restoring step."},
+        "limit_px": {"type": "number", "low": 0.05, "high": 1.0, "default": 0.5, "unit": "pixels", "does": "The most any point may move."}
+      }
+    },
+    "fair": {
+      "does": "Smooth mostly between the slices: points near a slice stay, points in the gap may move more. Removes terraces.",
+      "bound": "On a slice {at_slice_px} pixels, halfway between two slices {between} slice intervals.",
+      "makes": "surface",
+      "needs_blender": false,
+      "parameters": {
+        "steps": {"type": "integer", "low": 1, "high": 300, "default": 40, "does": "Pairs of a smoothing and a restoring step."},
+        "at_slice_px": {"type": "number", "low": 0.0, "high": 0.5, "default": 0.2, "unit": "pixels", "does": "The most a point on a slice may move."},
+        "between": {"type": "number", "low": 0.0, "high": 0.5, "default": 0.15, "unit": "slice intervals", "does": "The most a point halfway between two slices may move."}
+      }
+    },
+    "restore_volume": {
+      "does": "Move the whole surface outwards or inwards by one small distance, so that it encloses the volume of the labelled voxels.",
+      "bound": "No point moves more than {limit_px} pixels.",
+      "makes": "surface",
+      "needs_blender": false,
+      "parameters": {
+        "limit_px": {"type": "number", "low": 0.05, "high": 0.5, "default": 0.3, "unit": "pixels", "does": "The most any point may move."}
+      }
+    },
+    "drop_specks": {
+      "does": "Remove separate pieces of surface smaller than a few voxels. A real piece of the label map must not be removed: the checks refuse that.",
+      "bound": "Nothing else moves.",
+      "makes": "surface",
+      "needs_blender": false,
+      "parameters": {
+        "below_voxels": {"type": "integer", "low": 1, "high": 8, "default": 4, "does": "Pieces with less volume than this many voxels go."}
+      }
+    },
+    "decimate": {
+      "does": "Use fewer triangles (Blender's collapse decimation).",
+      "bound": "Not bounded by the operation. The checks measure what it did.",
+      "makes": "surface",
+      "needs_blender": true,
+      "parameters": {
+        "keep": {"type": "number", "low": 0.05, "high": 1.0, "default": 0.5, "does": "Share of the triangles to keep."}
+      }
+    },
+    "remesh": {
+      "does": "Replace the surface by an even net of triangles (Blender's voxel remesh). Closes small holes and removes places where the surface crosses itself.",
+      "bound": "About one {size_mm} mm voxel. Walls and gaps thinner than that vanish.",
+      "makes": "surface",
+      "needs_blender": true,
+      "parameters": {
+        "size_mm": {"type": "number", "low": 0.2, "high": 2.0, "default": 0.5, "unit": "mm", "does": "Size of the voxels."}
+      }
+    },
+    "tube": {
+      "does": "Rebuild a long, unbranched structure as a tube along its measured centre line, with its measured cross-section area. Joins pieces.",
+      "bound": "Not bounded. The result is an estimate and is marked as modelled, however close it is.",
+      "makes": "estimate",
+      "needs_blender": false,
+      "parameters": {
+        "smooth": {"type": "integer", "low": 0, "high": 50, "default": 5, "does": "Smoothing steps along the centre line and the radius."},
+        "sides": {"type": "integer", "low": 8, "high": 64, "default": 24, "does": "Points around the tube."}
+      }
+    },
+    "bridge": {
+      "does": "Add a separate part that joins two measured pieces of one structure across the shortest gap. The measured pieces stay as they are.",
+      "bound": "Stays within the radius of the thicker end around the straight line between the ends. Always marked as modelled.",
+      "makes": "bridge",
+      "needs_blender": false,
+      "parameters": {
+        "gap": {"type": "integer", "low": 1, "high": 20, "default": 1, "does": "Which gap, shortest first."},
+        "sides": {"type": "integer", "low": 8, "high": 64, "default": 24, "does": "Points around the bridge."}
+      }
+    },
+    "ghost": {
+      "does": "Add a separate plain part that continues a structure straight on past the edge of the scan, for orientation only.",
+      "bound": "Lies outside the scan, inside the outline of the cut face. Always an illustration, not this person's anatomy.",
+      "makes": "ghost",
+      "needs_blender": false,
+      "parameters": {
+        "end": {"type": "choice", "of": ["first", "last"], "default": "last", "does": "At the first or the last slice of the scan."},
+        "length_mm": {"type": "number", "low": 2.0, "high": 40.0, "default": 15.0, "unit": "mm", "does": "How far it goes on."},
+        "taper": {"type": "number", "low": 0.0, "high": 0.9, "default": 0.3, "does": "How much narrower it is at the far end."}
+      }
+    }
+  }
+}

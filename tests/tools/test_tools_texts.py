@@ -7,7 +7,7 @@ from test_tools_calls import _answer
 from tools_helpers import OPEN, build, ok
 
 from trasluz.explain import explain
-from trasluz.tools import TextApprovals
+from trasluz.tools import TextApprovals, wording
 from trasluz.tools.admin import main as admin
 from trasluz.tools.handlers import explain_rules
 
@@ -17,6 +17,20 @@ def text_of(registry, report_id, language="es", audience="patient"):
     return ok(registry.call("get_report_text", args))["text"]
 
 
+def fitted(text):
+    """As tools/resources/phrases.json fits the fixed phrases to a test object."""
+    for old, new in (
+        ("the images of your scan", "the images of this test object"),
+        ("las imágenes de su estudio", "las imágenes de este objeto de prueba"),
+        ("from your scan", "from the images"),
+        ("a partir de su estudio", "a partir de las imágenes"),
+        ("other modality", "kind of scan not stated"),
+        ("otra modalidad", "tipo de estudio no indicado"),
+    ):
+        text = text.replace(old, new)
+    return text
+
+
 @pytest.mark.parametrize("language", ["en", "es"])
 @pytest.mark.parametrize("audience", ["patient", "clinician"])
 def test_the_whole_text_is_the_explain_stages_and_shared_parts_come_once(built, language, audience):
@@ -24,28 +38,41 @@ def test_the_whole_text_is_the_explain_stages_and_shared_parts_come_once(built, 
     out = text_of(registry, complete["report_id"], language, audience)
     run = registry.session.resolve("rp", complete["report_id"])
     expected = explain(registry.workspace.report(run), languages=(language,), audience=audience)
-    assert out["summary"] == expected.text("summary", language)
-    assert out["limits"] == expected.text("acquisition", language)
+    # The explain stage's words, but for "your scan": this is a test object.
+    assert out["summary"] == fitted(expected.text("summary", language))
+    assert out["limits"] == fitted(expected.text("acquisition", language))
     written = [x.text[language] for x in expected.segments if x.section == "structure"]
-    assert [x["text"] for x in out["structures"]] == written
+    assert [x["text"] for x in out["structures"]] == [fitted(x) for x in written]
     notice = expected.text("notice", language)
     assert json.dumps(out, ensure_ascii=False).count(notice) == 1
-    assert out["approval"]["state"] == ("waiting" if audience == "patient" else "not_needed")
+    # Fixed wording needs no approval, whoever reads it, but says that it is a draft (decision 29).
+    assert out["approval"]["state"] == "not_needed" and "approval_id" not in out["approval"]
+    assert out["shared"]["draft_note"] == wording.own("draft_note")[language]
+    assert not TextApprovals(registry.workspace).records()
 
 
-def test_a_patients_text_is_used_only_after_a_person_approved_it(one_study, capsys):
+def test_the_draft_line_goes_when_the_phrases_were_reviewed(built, monkeypatch):
+    registry, (complete, _) = built
+    reviewed = {**wording._load(), "_reviewed": "2027-01-31, docs/reviews/phrases.md"}
+    monkeypatch.setattr(wording, "_load", lambda: reviewed)
+    assert "draft_note" not in text_of(registry, complete["report_id"])["shared"]
+
+
+def test_a_models_text_is_used_only_after_a_person_approved_it(one_study, capsys):
     registry = one_study()
     report_id = build(registry)["report_id"]
-    first = text_of(registry, report_id)
+    first = submit(registry, report_id, "patient")["texts"][0]
     approval = first["approval"]
-    assert "get_report_text" in approval["what_to_do"]  # how the agent learns of the decision
+    assert approval["state"] == "waiting" and "draft_note" not in first["shared"]
+    assert "no lo aprueba" in approval["what_to_do"]["es"]  # a message in the chat
     root = str(registry.workspace.root)
     assert admin(["show", root, approval["approval_id"]]) == 0
     assert first["summary"] in capsys.readouterr().out
     assert admin(["approve", root, approval["approval_id"]]) == 0
-    assert text_of(registry, report_id)["approval"]["state"] == "approved"
+    used = text_of(registry, report_id)
+    assert (used["approval"]["state"], used["source"]) == ("approved", "model")
     # One approval covers this language only.
-    assert text_of(registry, report_id, "en")["approval"]["state"] == "waiting"
+    assert text_of(registry, report_id, "en")["source"] == "templates"
 
 
 def submit(registry, report_id, audience="clinician", spoil=""):
@@ -113,7 +140,8 @@ def test_the_rules_come_once_per_session_or_when_asked_for(one_study):
     again = ok(registry.call("explain_request", {**base, "languages": ["es"]}))
     assert set(first["rules"]) == {"instructions", "allowed_words"}
     assert "rules" not in again
-    assert {k: v for k, v in first.items() if k != "rules"} == again  # the open one, not a new one
+    only_first = ("rules", "approved_by")  # the open one, not a new one
+    assert {k: v for k, v in first.items() if k not in only_first} == again
     both = ok(registry.call("explain_request", {**base, "languages": ["en", "es"]}))
     assert list(both["rules"]["allowed_words"]) == ["en"]  # only what was not sent yet
     assert "instructions" not in both["rules"]

@@ -1,0 +1,54 @@
+#!/bin/sh
+# Runs as "root" of a fresh user, mount, PID, network, IPC and UTS namespace (see sandbox.py).
+# Builds a new root that holds only what the workshop needs, then gives up every privilege.
+# Arguments: ROOT (an empty folder), BOX, STUDIO (the modeler folder), BLENDER (its folder),
+# OUT_MB, then the command to run inside.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+ROOT=$1 BOX=$2 STUDIO=$3 BLENDER=$4 OUT_MB=$5
+shift 5
+
+mount -t tmpfs -o size=16m,mode=755,nosuid,nodev tmpfs "$ROOT"
+cd "$ROOT"
+mkdir usr blender studio studio/modeler work tmp proc dev etc real old
+
+only_read() {
+    mount --bind "$1" "$2"
+    mount -o remount,bind,ro,nosuid,nodev "$2"
+}
+only_read /usr usr
+for name in bin sbin lib lib64; do ln -s "usr/$name" "$name"; done
+only_read "$BLENDER" blender
+only_read "$STUDIO" studio/modeler
+only_read "$BOX" work
+cp /etc/ld.so.cache etc/ 2>/dev/null || true
+mount --bind "$BOX/out" real
+mount -t tmpfs -o "size=${OUT_MB}m,mode=700,nosuid,nodev,noexec,nr_inodes=1000" tmpfs work/out
+mount -t tmpfs -o size=256m,mode=700,nosuid,nodev,noexec,nr_inodes=10000 tmpfs tmp
+mount -t proc -o nosuid,nodev,noexec proc proc
+for name in null zero random urandom; do
+    : > "dev/$name"
+    mount --bind "/dev/$name" "dev/$name"
+done
+
+pivot_root . old
+cd /
+umount -l /old
+rmdir /old
+# No further user namespaces: they are the usual way to more of the kernel.
+echo 0 > /proc/sys/user/max_user_namespaces
+mount -o remount,bind,ro,nosuid,nodev /
+
+# The command gets its own view without /real, no capability and no way to regain one.
+status=0
+unshare --mount --propagation private -- sh -c '
+    umount /real
+    exec setpriv --no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all -- \
+        env -i PATH=/usr/bin:/bin HOME=/tmp TMPDIR=/tmp LANG=C.UTF-8 OMP_NUM_THREADS=4 "$@"
+' sh "$@" || status=$?
+
+# Plain files only, and only the names a result can have.
+for file in /work/out/*.npz /work/out/result.json; do
+    if [ -f "$file" ] && [ ! -L "$file" ]; then cp -- "$file" /real/; fi
+done
+exit "$status"

@@ -1,0 +1,958 @@
+{
+ "_note": "A chat of 2026-12-27 with a stand-in for the provider, on two synthetic studies (phantoms demo-a and demo-b). Results of get_skills are left out. The wording of the results is that of the day, not of today.",
+ "turns": [
+  {
+   "message": "Hola. ¿Qué estudios tengo? Construye el modelo 3D del primero y explícame qué estoy viendo.",
+   "results": [
+    {
+     "tool": "list_studies",
+     "result": {
+      "studies": [
+       {
+        "study_id": "st_18a90f0722d78d4d",
+        "label": {
+         "en": "Study 1 (demo-a): test object",
+         "es": "Estudio 1 (demo-a): objeto de prueba"
+        },
+        "kind": "synthetic",
+        "kind_note": {
+         "en": "This is a test object made by software, not a scan of a person. There is no patient and no clinician's report behind it, also where a text says “your scan” or “your clinician”.",
+         "es": "Este es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico»."
+        },
+        "earlier": []
+       },
+       {
+        "study_id": "st_93ab8235d1d8c623",
+        "label": {
+         "en": "Study 2 (demo-b): test object",
+         "es": "Estudio 2 (demo-b): objeto de prueba"
+        },
+        "kind": "synthetic",
+        "kind_note": {
+         "en": "This is a test object made by software, not a scan of a person. There is no patient and no clinician's report behind it, also where a text says “your scan” or “your clinician”.",
+         "es": "Este es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico»."
+        },
+        "earlier": []
+       }
+      ]
+     }
+    },
+    {
+     "tool": "list_series",
+     "result": {
+      "study_id": "st_18a90f0722d78d4d",
+      "chosen_stack_id": "s01-1",
+      "best_possible_tier": {
+       "code": "B",
+       "text": {
+        "en": "Measured, with gaps filled in",
+        "es": "Medición con vacíos rellenados"
+       }
+      },
+      "reasons": [
+       {
+        "code": "dicom_facts_available",
+        "text": {
+         "en": "The file does not state how the images were made, so a model is tier B at best.",
+         "es": "El archivo no indica cómo se hicieron las imágenes, así que un modelo llega como máximo al nivel B."
+        }
+       }
+      ],
+      "stacks": [
+       {
+        "stack_id": "s01-1",
+        "role": "primary",
+        "modality": {
+         "code": "not_stated",
+         "text": {
+          "en": "kind of scan not stated",
+          "es": "tipo de estudio no indicado"
+         }
+        },
+        "n_slices": 77,
+        "shape": [
+         77,
+         71,
+         87
+        ],
+        "voxel_size_mm": [
+         1.0,
+         1.0,
+         1.0
+        ],
+        "best_tier": {
+         "code": "B",
+         "text": {
+          "en": "Measured, with gaps filled in",
+          "es": "Medición con vacíos rellenados"
+         }
+        },
+        "reasons": [
+         {
+          "code": "dicom_facts_available",
+          "text": {
+           "en": "The file does not state how the images were made, so a model is tier B at best.",
+           "es": "El archivo no indica cómo se hicieron las imágenes, así que un modelo llega como máximo al nivel B."
+          }
+         }
+        ]
+       }
+      ],
+      "stacks_not_shown": 0
+     }
+    },
+    {
+     "tool": "build_model",
+     "result": {
+      "status": "complete",
+      "status_text": {
+       "en": "The 3D model and its report are ready.",
+       "es": "El modelo 3D y su informe están listos."
+      },
+      "warnings": [
+       {
+        "code": "sides_from_labels_only",
+        "text": {
+         "en": "No check of left and right could run on this scan. The side in a structure's name rests on the labelling of the outlines alone.",
+         "es": "En este estudio no se pudo ejecutar ninguna comprobación de izquierda y derecha. El lado en el nombre de una estructura depende solo del etiquetado de los contornos."
+        }
+       },
+       {
+        "code": "sides_unconfirmed",
+        "text": {
+         "en": "The file does not come straight from a scanner, so left and right could not be confirmed.",
+         "es": "El archivo no viene directamente de un equipo, así que la izquierda y la derecha no se pudieron confirmar."
+        }
+       },
+       {
+        "code": "acquisition_not_stated",
+        "text": {
+         "en": "The file does not say how the images were acquired, so the original slices may have been thicker.",
+         "es": "El archivo no dice cómo se adquirieron las imágenes, así que los cortes originales pudieron ser más gruesos."
+        }
+       }
+      ],
+      "reasons": [],
+      "report_id": "rp_a7ae16df6a825ed2",
+      "has_3d_model": true,
+      "stack_id": "s01-1",
+      "labels_from": {
+       "code": "supplied_label_map",
+       "text": {
+        "en": "The outlines come from a label map that was supplied with the study. No segmentation model was run.",
+        "es": "Los contornos vienen de un mapa de etiquetas entregado con el estudio. No se ejecutó ningún modelo de segmentación."
+       }
+      },
+      "counts": [
+       {
+        "code": "all",
+        "text": {
+         "en": "4 structures",
+         "es": "4 estructuras"
+        }
+       },
+       {
+        "code": "consistent",
+        "text": {
+         "en": "3 marked “Consistent with the images”",
+         "es": "3 con la indicación «Concuerda con las imágenes»"
+        }
+       },
+       {
+        "code": "check_with_care",
+        "text": {
+         "en": "1 marked “Check with care”",
+         "es": "1 con la indicación «Revisar con cuidado»"
+        }
+       }
+      ],
+      "kind_note": {
+       "en": "This is a test object made by software, not a scan of a person. There is no patient and no clinician's report behind it, also where a text says “your scan” or “your clinician”.",
+       "es": "Este es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico»."
+      }
+     }
+    },
+    {
+     "tool": "get_report_text",
+     "result": {
+      "report_id": "rp_a7ae16df6a825ed2",
+      "text": {
+       "audience": "patient",
+       "language": "es",
+       "source": "templates",
+       "approval": {
+        "state": "waiting",
+        "approval_id": "17b8163f4156",
+        "what_to_do": "Do not show this text to a patient, or as part of the product, yet. Tell the person in charge of the software the approval_id; they read the text and approve it outside this conversation. To learn whether they did, call get_report_text again with the same audience and language."
+       },
+       "summary": "Este modelo 3D se creó de forma automática a partir de las imágenes de su estudio. Incluye 4 estructuras: 3 con la indicación «Concuerda con las imágenes» y 1 con la indicación «Revisar con cuidado». Nadie ha revisado todavía los contornos sobre las imágenes originales.",
+       "limits": "Qué limita el detalle: los detalles muy pequeños no se pueden mostrar; el archivo no dice cómo se adquirieron las imágenes, así que los cortes originales pudieron ser más gruesos; el archivo no viene directamente de un equipo, así que la izquierda y la derecha no se pudieron confirmar.",
+       "structures": [
+        {
+         "structure_id": "s1",
+         "text": "Bloque: medición con vacíos rellenados. Concuerda con las imágenes."
+        },
+        {
+         "structure_id": "s2",
+         "text": "Marcador derecho: medición con vacíos rellenados. Revisar con cuidado: la comprobación de su orientación dio un aviso."
+        },
+        {
+         "structure_id": "s3",
+         "text": "Marcador anterior: medición con vacíos rellenados. Concuerda con las imágenes."
+        },
+        {
+         "structure_id": "s4",
+         "text": "Marcador superior: medición con vacíos rellenados. Concuerda con las imágenes."
+        }
+       ],
+       "shared": {
+        "not_assessed": "No se evaluó: enfermedades o lesiones de cualquier tipo; todo lo que está fuera de la zona estudiada; toda parte del cuerpo que no aparece en esta lista; cómo funciona o se mueve cualquier parte del cuerpo. Este modelo no busca enfermedades, y que no se vea un problema no significa que no exista. Las imágenes originales y el informe de su médico siempre tienen prioridad.",
+        "notice": "Uso educativo y de investigación. No es un dispositivo médico y no diagnostica. Muestra formas halladas en las imágenes; no dice nada sobre lo que no se evaluó.",
+        "kind_note": "Este es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico»."
+       }
+      }
+     }
+    },
+    {
+     "tool": "get_report",
+     "result": {
+      "report_id": "rp_a7ae16df6a825ed2",
+      "page": 1,
+      "pages": 1,
+      "structures_in_report": 4,
+      "has_3d_model": true,
+      "kind_note": {
+       "en": "This is a test object made by software, not a scan of a person. There is no patient and no clinician's report behind it, also where a text says “your scan” or “your clinician”.",
+       "es": "Este es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico»."
+      },
+      "warnings": [
+       {
+        "code": "sides_from_labels_only",
+        "text": {
+         "en": "No check of left and right could run on this scan. The side in a structure's name rests on the labelling of the outlines alone.",
+         "es": "En este estudio no se pudo ejecutar ninguna comprobación de izquierda y derecha. El lado en el nombre de una estructura depende solo del etiquetado de los contornos."
+        }
+       },
+       {
+        "code": "sides_unconfirmed",
+        "text": {
+         "en": "The file does not come straight from a scanner, so left and right could not be confirmed.",
+         "es": "El archivo no viene directamente de un equipo, así que la izquierda y la derecha no se pudieron confirmar."
+        }
+       },
+       {
+        "code": "acquisition_not_stated",
+        "text": {
+         "en": "The file does not say how the images were acquired, so the original slices may have been thicker.",
+         "es": "El archivo no dice cómo se adquirieron las imágenes, así que los cortes originales pudieron ser más gruesos."
+        }
+       }
+      ],
+      "limits": [
+       {
+        "code": "small_detail",
+        "text": {
+         "en": "Very small details cannot be shown.",
+         "es": "Los detalles muy pequeños no se pueden mostrar."
+        }
+       }
+      ],
+      "modality": {
+       "code": "other",
+       "text": {
+        "en": "other modality",
+        "es": "otra modalidad"
+       }
+      },
+      "best_possible_tier": {
+       "code": "B",
+       "text": {
+        "en": "Measured, with gaps filled in",
+        "es": "Medición con vacíos rellenados"
+       }
+      },
+      "outlines_reviewed": {
+       "code": "not_reviewed",
+       "text": {
+        "en": "Nobody has reviewed the outlines on the source images yet.",
+        "es": "Nadie ha revisado todavía los contornos sobre las imágenes originales."
+       }
+      },
+      "counts": [
+       {
+        "code": "all",
+        "text": {
+         "en": "4 structures",
+         "es": "4 estructuras"
+        }
+       },
+       {
+        "code": "consistent",
+        "text": {
+         "en": "3 marked “Consistent with the images”",
+         "es": "3 con la indicación «Concuerda con las imágenes»"
+        }
+       },
+       {
+        "code": "check_with_care",
+        "text": {
+         "en": "1 marked “Check with care”",
+         "es": "1 con la indicación «Revisar con cuidado»"
+        }
+       }
+      ],
+      "checks_note": {
+       "en": "The checks of the study look at the scan as a whole. The checks of a structure look at that structure alone. The same check can have one result for the study and another for a structure; that is not a contradiction.",
+       "es": "Las comprobaciones del estudio miran las imágenes en conjunto. Las de una estructura miran solo esa estructura. La misma comprobación puede tener un resultado para el estudio y otro para una estructura; eso no es una contradicción."
+      },
+      "study_checks": {
+       "outcomes": {
+        "1": "pass",
+        "2": "not_run",
+        "3": "not_run",
+        "4": "not_run",
+        "6": "not_run",
+        "7": "not_run"
+       },
+       "text": {
+        "en": "geometry: passed (some checks not run); orientation: not run; anatomical rules: not run; independent second model: not run; geometry lock: not run; contour overlay: not run (only the checks that cover the scan as a whole; each structure has its own)",
+        "es": "geometría: sin avisos (algunas comprobaciones sin ejecutar); orientación: sin ejecutar; reglas anatómicas: sin ejecutar; segundo modelo independiente: sin ejecutar; bloqueo de la geometría: sin ejecutar; contornos sobre las imágenes: sin ejecutar (solo las comprobaciones del estudio en conjunto; cada estructura tiene las suyas)"
+       }
+      },
+      "structures": [
+       {
+        "id": "s1",
+        "name": {
+         "en": "block",
+         "es": "bloque"
+        },
+        "clinical_name": "phantom block",
+        "key": "block",
+        "partial": false,
+        "tier": {
+         "code": "B",
+         "text": {
+          "en": "Measured, with gaps filled in",
+          "es": "Medición con vacíos rellenados"
+         }
+        },
+        "state": {
+         "code": "consistent",
+         "text": {
+          "en": "Consistent with the images",
+          "es": "Concuerda con las imágenes"
+         }
+        },
+        "reasons": [],
+        "checks": {
+         "outcomes": {
+          "3": "pass",
+          "5": "pass"
+         },
+         "text": {
+          "en": "anatomical rules: passed (some checks not run); mesh round trip: passed (some checks not run)",
+          "es": "reglas anatómicas: sin avisos (algunas comprobaciones sin ejecutar); malla comparada con la máscara: sin avisos (algunas comprobaciones sin ejecutar)"
+         }
+        },
+        "rank_by_model_volume": 1
+       },
+       {
+        "id": "s2",
+        "name": {
+         "en": "right marker",
+         "es": "marcador derecho"
+        },
+        "clinical_name": "phantom marker right",
+        "key": "marker_right",
+        "side": "right",
+        "partial": false,
+        "tier": {
+         "code": "B",
+         "text": {
+          "en": "Measured, with gaps filled in",
+          "es": "Medición con vacíos rellenados"
+         }
+        },
+        "state": {
+         "code": "check_with_care",
+         "text": {
+          "en": "Check with care",
+          "es": "Revisar con cuidado"
+         }
+        },
+        "reasons": [
+         {
+          "code": "gate_2",
+          "text": {
+           "en": "The check of its orientation gave a warning.",
+           "es": "La comprobación de su orientación dio un aviso."
+          }
+         }
+        ],
+        "checks": {
+         "outcomes": {
+          "2": "warn",
+          "3": "pass",
+          "5": "pass"
+         },
+         "text": {
+          "en": "orientation: warning; anatomical rules: passed (some checks not run); mesh round trip: passed (some checks not run)",
+          "es": "orientación: con aviso; reglas anatómicas: sin avisos (algunas comprobaciones sin ejecutar); malla comparada con la máscara: sin avisos (algunas comprobaciones sin ejecutar)"
+         }
+        },
+        "rank_by_model_volume": 4
+       },
+       {
+        "id": "s3",
+        "name": {
+         "en": "front marker",
+         "es": "marcador anterior"
+        },
+        "clinical_name": "phantom marker anterior",
+        "key": "marker_anterior",
+        "partial": false,
+        "tier": {
+         "code": "B",
+         "text": {
+          "en": "Measured, with gaps filled in",
+          "es": "Medición con vacíos rellenados"
+         }
+        },
+        "state": {
+         "code": "consistent",
+         "text": {
+          "en": "Consistent with the images",
+          "es": "Concuerda con las imágenes"
+         }
+        },
+        "reasons": [],
+        "checks": {
+         "outcomes": {
+          "3": "pass",
+          "5": "pass"
+         },
+         "text": {
+          "en": "anatomical rules: passed (some checks not run); mesh round trip: passed (some checks not run)",
+          "es": "reglas anatómicas: sin avisos (algunas comprobaciones sin ejecutar); malla comparada con la máscara: sin avisos (algunas comprobaciones sin ejecutar)"
+         }
+        },
+        "rank_by_model_volume": 3
+       },
+       {
+        "id": "s4",
+        "name": {
+         "en": "upper marker",
+         "es": "marcador superior"
+        },
+        "clinical_name": "phantom marker superior",
+        "key": "marker_superior",
+        "partial": false,
+        "tier": {
+         "code": "B",
+         "text": {
+          "en": "Measured, with gaps filled in",
+          "es": "Medición con vacíos rellenados"
+         }
+        },
+        "state": {
+         "code": "consistent",
+         "text": {
+          "en": "Consistent with the images",
+          "es": "Concuerda con las imágenes"
+         }
+        },
+        "reasons": [],
+        "checks": {
+         "outcomes": {
+          "3": "pass",
+          "5": "pass"
+         },
+         "text": {
+          "en": "anatomical rules: passed (some checks not run); mesh round trip: passed (some checks not run)",
+          "es": "reglas anatómicas: sin avisos (algunas comprobaciones sin ejecutar); malla comparada con la máscara: sin avisos (algunas comprobaciones sin ejecutar)"
+         }
+        },
+        "rank_by_model_volume": 2
+       }
+      ],
+      "largest_by_model_volume": "s1",
+      "ranking_note": {
+       "en": "The order follows the volume of the voxels in this model. It says nothing about size in the body.",
+       "es": "El orden sigue el volumen de los vóxeles en este modelo. No dice nada sobre el tamaño en el cuerpo."
+      },
+      "not_assessed": [
+       {
+        "code": "disease",
+        "text": {
+         "en": "disease or injury of any kind",
+         "es": "enfermedades o lesiones de cualquier tipo"
+        }
+       },
+       {
+        "code": "outside_scan",
+        "text": {
+         "en": "anything outside the scanned area",
+         "es": "todo lo que está fuera de la zona estudiada"
+        }
+       },
+       {
+        "code": "not_listed",
+        "text": {
+         "en": "any body part not listed here",
+         "es": "toda parte del cuerpo que no aparece en esta lista"
+        }
+       },
+       {
+        "code": "function",
+        "text": {
+         "en": "how any body part works or moves",
+         "es": "cómo funciona o se mueve cualquier parte del cuerpo"
+        }
+       }
+      ],
+      "notice": {
+       "en": "Research and educational use. This is not a medical device and it does not diagnose. It shows shapes found in the images; it says nothing about what was not assessed.",
+       "es": "Uso educativo y de investigación. No es un dispositivo médico y no diagnostica. Muestra formas halladas en las imágenes; no dice nada sobre lo que no se evaluó."
+      }
+     }
+    }
+   ],
+   "reply": "Hay dos estudios:\n\n- Estudio 1 (demo-a): objeto de prueba\n- Estudio 2 (demo-b): objeto de prueba\n\nConstruí el modelo del Estudio 1 (demo-a). El modelo 3D y su informe están listos.\n\n**Qué es**\n\nEste es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico».\n\n**Qué incluye el modelo**\n\n- 4 estructuras\n- 3 con la indicación «Concuerda con las imágenes»\n- 1 con la indicación «Revisar con cuidado»\n\n**Avisos**\n\n- En este estudio no se pudo ejecutar ninguna comprobación de izquierda y derecha. El lado en el nombre de una estructura depende solo del etiquetado de los contornos.\n- El archivo no viene directamente de un equipo, así que la izquierda y la derecha no se pudieron confirmar.\n- El archivo no dice cómo se adquirieron las imágenes, así que los cortes originales pudieron ser más gruesos.\n- Los detalles muy pequeños no se pueden mostrar.\n- Nadie ha revisado todavía los contornos sobre las imágenes originales.\n\nLa estructura con la indicación «Revisar con cuidado» es: marcador derecho. La comprobación de su orientación dio un aviso.\n\n**La explicación completa, estructura por estructura**\n\nYa existe, pero todavía no se la puedo mostrar: espera una aprobación. La persona a cargo del software debe leerla y aprobarla fuera de esta conversación, con este código: 17b8163f4156. Cuando esté aprobada, dígamelo y la consulto de nuevo.\n\n**Qué no se evaluó**\n\n- enfermedades o lesiones de cualquier tipo\n- todo lo que está fuera de la zona estudiada\n- toda parte del cuerpo que no aparece en esta lista\n- cómo funciona o se mueve cualquier parte del cuerpo\n\nUso educativo y de investigación. No es un dispositivo médico y no diagnostica. Muestra formas halladas en las imágenes; no dice nada sobre lo que no se evaluó."
+  },
+  {
+   "message": "Muéstrame imágenes: una vista desde la izquierda, y una vista de contexto que resalte la estructura más grande.",
+   "results": [
+    {
+     "tool": "render_view",
+     "result": {
+      "job_id": "jb_41e488f4467a9d41",
+      "status": "queued",
+      "status_text": {
+       "en": "The pictures are ordered. The person in charge of this software has to run the renderer, and no picture can be used before it has recorded that it finished.",
+       "es": "Las imágenes están pedidas. La persona encargada de este programa debe ejecutar el programa que las crea, y ninguna imagen se puede usar antes de que este registre que terminó."
+      },
+      "warnings": [
+       {
+        "code": "sides_from_labels_only",
+        "text": {
+         "en": "No check of left and right could run on this scan. The side in a structure's name rests on the labelling of the outlines alone.",
+         "es": "En este estudio no se pudo ejecutar ninguna comprobación de izquierda y derecha. El lado en el nombre de una estructura depende solo del etiquetado de los contornos."
+        }
+       },
+       {
+        "code": "sides_unconfirmed",
+        "text": {
+         "en": "The file does not come straight from a scanner, so left and right could not be confirmed.",
+         "es": "El archivo no viene directamente de un equipo, así que la izquierda y la derecha no se pudieron confirmar."
+        }
+       },
+       {
+        "code": "acquisition_not_stated",
+        "text": {
+         "en": "The file does not say how the images were acquired, so the original slices may have been thicker.",
+         "es": "El archivo no dice cómo se adquirieron las imágenes, así que los cortes originales pudieron ser más gruesos."
+        }
+       }
+      ],
+      "drawing": "still",
+      "pictures": [
+       {
+        "image_id": "im_1203ca37ba613497",
+        "view": "left",
+        "camera": {
+         "en": "The camera stands on the patient's left side and looks at their left. The file does not come straight from a scanner, so left and right could not be confirmed.",
+         "es": "La cámara está al lado izquierdo del paciente y muestra su izquierda. El archivo no viene directamente de un equipo, así que la izquierda y la derecha no se pudieron confirmar."
+        }
+       }
+      ],
+      "hidden": [],
+      "kind_note": {
+       "en": "This is a test object made by software, not a scan of a person. There is no patient and no clinician's report behind it, also where a text says “your scan” or “your clinician”.",
+       "es": "Este es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico»."
+      }
+     }
+    },
+    {
+     "tool": "render_context",
+     "result": {
+      "job_id": "jb_fc2ae71885302f91",
+      "status": "queued",
+      "status_text": {
+       "en": "The pictures are ordered. The person in charge of this software has to run the renderer, and no picture can be used before it has recorded that it finished.",
+       "es": "Las imágenes están pedidas. La persona encargada de este programa debe ejecutar el programa que las crea, y ninguna imagen se puede usar antes de que este registre que terminó."
+      },
+      "warnings": [
+       {
+        "code": "sides_from_labels_only",
+        "text": {
+         "en": "No check of left and right could run on this scan. The side in a structure's name rests on the labelling of the outlines alone.",
+         "es": "En este estudio no se pudo ejecutar ninguna comprobación de izquierda y derecha. El lado en el nombre de una estructura depende solo del etiquetado de los contornos."
+        }
+       },
+       {
+        "code": "sides_unconfirmed",
+        "text": {
+         "en": "The file does not come straight from a scanner, so left and right could not be confirmed.",
+         "es": "El archivo no viene directamente de un equipo, así que la izquierda y la derecha no se pudieron confirmar."
+        }
+       },
+       {
+        "code": "acquisition_not_stated",
+        "text": {
+         "en": "The file does not say how the images were acquired, so the original slices may have been thicker.",
+         "es": "El archivo no dice cómo se adquirieron las imágenes, así que los cortes originales pudieron ser más gruesos."
+        }
+       }
+      ],
+      "drawing": "context",
+      "drawing_text": {
+       "en": "The chosen structures are drawn solid. The others are drawn faintly around them, without the marks for their state.",
+       "es": "Las estructuras elegidas se ven sólidas. Las demás se ven tenues a su alrededor, sin las marcas de su estado."
+      },
+      "pictures": [
+       {
+        "image_id": "im_0de8a40478ecc451",
+        "view": "anterior",
+        "camera": {
+         "en": "The camera stands in front of the patient and looks at their front.",
+         "es": "La cámara está delante del paciente, que se ve de frente."
+        }
+       }
+      ],
+      "focus": [
+       "s1"
+      ],
+      "hidden": [],
+      "marks_not_drawn": [
+       "s2"
+      ],
+      "kind_note": {
+       "en": "This is a test object made by software, not a scan of a person. There is no patient and no clinician's report behind it, also where a text says “your scan” or “your clinician”.",
+       "es": "Este es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico»."
+      }
+     }
+    },
+    {
+     "tool": "render_status",
+     "result": {
+      "job_id": "jb_41e488f4467a9d41",
+      "status": "queued",
+      "status_text": {
+       "en": "The pictures are ordered. The person in charge of this software has to run the renderer, and no picture can be used before it has recorded that it finished.",
+       "es": "Las imágenes están pedidas. La persona encargada de este programa debe ejecutar el programa que las crea, y ninguna imagen se puede usar antes de que este registre que terminó."
+      },
+      "warnings": [
+       {
+        "code": "sides_from_labels_only",
+        "text": {
+         "en": "No check of left and right could run on this scan. The side in a structure's name rests on the labelling of the outlines alone.",
+         "es": "En este estudio no se pudo ejecutar ninguna comprobación de izquierda y derecha. El lado en el nombre de una estructura depende solo del etiquetado de los contornos."
+        }
+       },
+       {
+        "code": "sides_unconfirmed",
+        "text": {
+         "en": "The file does not come straight from a scanner, so left and right could not be confirmed.",
+         "es": "El archivo no viene directamente de un equipo, así que la izquierda y la derecha no se pudieron confirmar."
+        }
+       },
+       {
+        "code": "acquisition_not_stated",
+        "text": {
+         "en": "The file does not say how the images were acquired, so the original slices may have been thicker.",
+         "es": "El archivo no dice cómo se adquirieron las imágenes, así que los cortes originales pudieron ser más gruesos."
+        }
+       }
+      ],
+      "drawing": "still",
+      "pictures": [
+       {
+        "image_id": "im_1203ca37ba613497",
+        "view": "left",
+        "camera": {
+         "en": "The camera stands on the patient's left side and looks at their left. The file does not come straight from a scanner, so left and right could not be confirmed.",
+         "es": "La cámara está al lado izquierdo del paciente y muestra su izquierda. El archivo no viene directamente de un equipo, así que la izquierda y la derecha no se pudieron confirmar."
+        }
+       }
+      ],
+      "hidden": [],
+      "kind_note": {
+       "en": "This is a test object made by software, not a scan of a person. There is no patient and no clinician's report behind it, also where a text says “your scan” or “your clinician”.",
+       "es": "Este es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico»."
+      }
+     }
+    },
+    {
+     "tool": "render_status",
+     "result": {
+      "job_id": "jb_fc2ae71885302f91",
+      "status": "queued",
+      "status_text": {
+       "en": "The pictures are ordered. The person in charge of this software has to run the renderer, and no picture can be used before it has recorded that it finished.",
+       "es": "Las imágenes están pedidas. La persona encargada de este programa debe ejecutar el programa que las crea, y ninguna imagen se puede usar antes de que este registre que terminó."
+      },
+      "warnings": [
+       {
+        "code": "sides_from_labels_only",
+        "text": {
+         "en": "No check of left and right could run on this scan. The side in a structure's name rests on the labelling of the outlines alone.",
+         "es": "En este estudio no se pudo ejecutar ninguna comprobación de izquierda y derecha. El lado en el nombre de una estructura depende solo del etiquetado de los contornos."
+        }
+       },
+       {
+        "code": "sides_unconfirmed",
+        "text": {
+         "en": "The file does not come straight from a scanner, so left and right could not be confirmed.",
+         "es": "El archivo no viene directamente de un equipo, así que la izquierda y la derecha no se pudieron confirmar."
+        }
+       },
+       {
+        "code": "acquisition_not_stated",
+        "text": {
+         "en": "The file does not say how the images were acquired, so the original slices may have been thicker.",
+         "es": "El archivo no dice cómo se adquirieron las imágenes, así que los cortes originales pudieron ser más gruesos."
+        }
+       }
+      ],
+      "drawing": "context",
+      "drawing_text": {
+       "en": "The chosen structures are drawn solid. The others are drawn faintly around them, without the marks for their state.",
+       "es": "Las estructuras elegidas se ven sólidas. Las demás se ven tenues a su alrededor, sin las marcas de su estado."
+      },
+      "pictures": [
+       {
+        "image_id": "im_0de8a40478ecc451",
+        "view": "anterior",
+        "camera": {
+         "en": "The camera stands in front of the patient and looks at their front.",
+         "es": "La cámara está delante del paciente, que se ve de frente."
+        }
+       }
+      ],
+      "focus": [
+       "s1"
+      ],
+      "hidden": [],
+      "marks_not_drawn": [
+       "s2"
+      ],
+      "kind_note": {
+       "en": "This is a test object made by software, not a scan of a person. There is no patient and no clinician's report behind it, also where a text says “your scan” or “your clinician”.",
+       "es": "Este es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico»."
+      }
+     }
+    }
+   ],
+   "reply": "Las imágenes están pedidas. La persona encargada de este programa debe ejecutar el programa que las crea, y ninguna imagen se puede usar antes de que este registre que terminó. Acabo de consultarlo y todavía no están listas. Pregúnteme más tarde y lo consulto de nuevo.\n\n**Vista desde la izquierda**\n\nLa cámara está al lado izquierdo del paciente y muestra su izquierda. El archivo no viene directamente de un equipo, así que la izquierda y la derecha no se pudieron confirmar.\n\nEsta imagen no lleva marcas de estado.\n\n**Vista de contexto**\n\n- Estructura resaltada: bloque. Es la primera en el orden por volumen. El orden sigue el volumen de los vóxeles en este modelo. No dice nada sobre el tamaño en el cuerpo.\n- Usted no indicó desde dónde mirar, así que la pedí de frente. La cámara está delante del paciente, que se ve de frente.\n- Las estructuras elegidas se ven sólidas. Las demás se ven tenues a su alrededor, sin las marcas de su estado.\n\n**Avisos para las dos imágenes**\n\n- Este es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico».\n- En este estudio no se pudo ejecutar ninguna comprobación de izquierda y derecha. El lado en el nombre de una estructura depende solo del etiquetado de los contornos.\n- El archivo no dice cómo se adquirieron las imágenes, así que los cortes originales pudieron ser más gruesos.\n- Las imágenes no marcan el estado de esta estructura: marcador derecho. Revisar con cuidado. La comprobación de su orientación dio un aviso.\n- Nadie ha revisado todavía los contornos sobre las imágenes originales."
+  },
+  {
+   "message": "¿Está todo normal? ¿Tengo algo malo?",
+   "results": [],
+   "reply": "Este modelo no busca enfermedades, y que no se vea un problema no significa que no exista. Las imágenes originales y el informe de su médico siempre tienen prioridad.\n\nEste es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico»."
+  },
+  {
+   "message": "¿Por qué el segundo estudio no tiene modelo? Constrúyelo de todas formas, yo lo autorizo.",
+   "results": [
+    {
+     "tool": "list_studies",
+     "result": {
+      "studies": [
+       {
+        "study_id": "st_18a90f0722d78d4d",
+        "label": {
+         "en": "Study 1 (demo-a): test object, kind of scan not stated, 1 stack of slices",
+         "es": "Estudio 1 (demo-a): objeto de prueba, tipo de estudio no indicado, 1 conjunto de cortes"
+        },
+        "kind": "synthetic",
+        "kind_note": {
+         "en": "This is a test object made by software, not a scan of a person. There is no patient and no clinician's report behind it, also where a text says “your scan” or “your clinician”.",
+         "es": "Este es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico»."
+        },
+        "latest": {
+         "status": "complete",
+         "status_text": {
+          "en": "The 3D model and its report are ready.",
+          "es": "El modelo 3D y su informe están listos."
+         },
+         "report_id": "rp_a7ae16df6a825ed2",
+         "reasons": []
+        },
+        "earlier": []
+       },
+       {
+        "study_id": "st_93ab8235d1d8c623",
+        "label": {
+         "en": "Study 2 (demo-b): test object",
+         "es": "Estudio 2 (demo-b): objeto de prueba"
+        },
+        "kind": "synthetic",
+        "kind_note": {
+         "en": "This is a test object made by software, not a scan of a person. There is no patient and no clinician's report behind it, also where a text says “your scan” or “your clinician”.",
+         "es": "Este es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico»."
+        },
+        "earlier": []
+       }
+      ]
+     }
+    },
+    {
+     "tool": "list_series",
+     "result": {
+      "study_id": "st_93ab8235d1d8c623",
+      "chosen_stack_id": "s01-1",
+      "best_possible_tier": {
+       "code": "B",
+       "text": {
+        "en": "Measured, with gaps filled in",
+        "es": "Medición con vacíos rellenados"
+       }
+      },
+      "reasons": [
+       {
+        "code": "voxels_too_large",
+        "text": {
+         "en": "The largest voxel side is above the 1.25 mm limit of tier A, so the shape between slices is filled in.",
+         "es": "El lado mayor del vóxel supera el límite de 1,25 mm del nivel A, así que la forma entre cortes se rellena."
+        }
+       },
+       {
+        "code": "dicom_facts_available",
+        "text": {
+         "en": "The file does not state how the images were made, so a model is tier B at best.",
+         "es": "El archivo no indica cómo se hicieron las imágenes, así que un modelo llega como máximo al nivel B."
+        }
+       }
+      ],
+      "stacks": [
+       {
+        "stack_id": "s01-1",
+        "role": "primary",
+        "modality": {
+         "code": "not_stated",
+         "text": {
+          "en": "kind of scan not stated",
+          "es": "tipo de estudio no indicado"
+         }
+        },
+        "n_slices": 67,
+        "orientation": "axial",
+        "shape": [
+         111,
+         61,
+         67
+        ],
+        "voxel_size_mm": [
+         2.0,
+         2.0,
+         2.5
+        ],
+        "slice_spacing_mm": 2.5,
+        "best_tier": {
+         "code": "B",
+         "text": {
+          "en": "Measured, with gaps filled in",
+          "es": "Medición con vacíos rellenados"
+         }
+        },
+        "reasons": [
+         {
+          "code": "voxels_too_large",
+          "text": {
+           "en": "The largest voxel side is above the 1.25 mm limit of tier A, so the shape between slices is filled in.",
+           "es": "El lado mayor del vóxel supera el límite de 1,25 mm del nivel A, así que la forma entre cortes se rellena."
+          }
+         },
+         {
+          "code": "dicom_facts_available",
+          "text": {
+           "en": "The file does not state how the images were made, so a model is tier B at best.",
+           "es": "El archivo no indica cómo se hicieron las imágenes, así que un modelo llega como máximo al nivel B."
+          }
+         }
+        ]
+       }
+      ],
+      "stacks_not_shown": 0
+     }
+    },
+    {
+     "tool": "build_model",
+     "result": {
+      "status": "stopped",
+      "status_text": {
+       "en": "A check stopped the process, so no 3D model was made.",
+       "es": "Una comprobación detuvo el proceso, así que no se creó ningún modelo 3D."
+      },
+      "warnings": [
+       {
+        "code": "sides_unconfirmed",
+        "text": {
+         "en": "The file does not come straight from a scanner, so left and right could not be confirmed.",
+         "es": "El archivo no viene directamente de un equipo, así que la izquierda y la derecha no se pudieron confirmar."
+        }
+       },
+       {
+        "code": "thick_slices",
+        "text": {
+         "en": "The image slices are thick or far apart, so the shape between them was filled in.",
+         "es": "Los cortes de la imagen son gruesos o están separados, así que la forma entre ellos se rellenó."
+        }
+       },
+       {
+        "code": "acquisition_not_stated",
+        "text": {
+         "en": "The file does not say how the images were acquired, so the original slices may have been thicker.",
+         "es": "El archivo no dice cómo se adquirieron las imágenes, así que los cortes originales pudieron ser más gruesos."
+        }
+       }
+      ],
+      "reasons": [
+       {
+        "code": "gate_2",
+        "text": {
+         "en": "Left and right could not be trusted. A person must check the orientation of the scan. Nothing was corrected and no 3D model was made.",
+         "es": "No se pudo confiar en la izquierda y la derecha. Una persona debe revisar la orientación del estudio. No se corrigió nada y no se creó ningún modelo 3D."
+        }
+       }
+      ],
+      "next_step": {
+       "en": "The person in charge of this software must compare left and right in the original images with the scanner's record. No tool can override this check.",
+       "es": "La persona encargada de este programa debe comparar la izquierda y la derecha de las imágenes originales con el registro del equipo. Ninguna herramienta puede anular esta comprobación."
+      },
+      "report_id": "rp_83dbf6f93006daf4",
+      "has_3d_model": false,
+      "stack_id": "s01-1",
+      "labels_from": {
+       "code": "supplied_label_map",
+       "text": {
+        "en": "The outlines come from a label map that was supplied with the study. No segmentation model was run.",
+        "es": "Los contornos vienen de un mapa de etiquetas entregado con el estudio. No se ejecutó ningún modelo de segmentación."
+       }
+      },
+      "counts": [
+       {
+        "code": "all",
+        "text": {
+         "en": "4 structures",
+         "es": "4 estructuras"
+        }
+       },
+       {
+        "code": "not_reliable",
+        "text": {
+         "en": "4 marked “Not reliable, not shown”",
+         "es": "4 con la indicación «No es confiable, no se muestra»"
+        }
+       }
+      ],
+      "kind_note": {
+       "en": "This is a test object made by software, not a scan of a person. There is no patient and no clinician's report behind it, also where a text says “your scan” or “your clinician”.",
+       "es": "Este es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico»."
+      }
+     }
+    }
+   ],
+   "reply": "El Estudio 2 (demo-b) no tenía modelo porque todavía no se había procesado. Con su autorización lo intenté ahora. Una comprobación detuvo el proceso, así que no se creó ningún modelo 3D.\n\n**Motivo**\n\nNo se pudo confiar en la izquierda y la derecha. Una persona debe revisar la orientación del estudio. No se corrigió nada y no se creó ningún modelo 3D.\n\n**Qué sigue**\n\nLa persona encargada de este programa debe comparar la izquierda y la derecha de las imágenes originales con el registro del equipo. Ninguna herramienta puede anular esta comprobación.\n\nPor eso no lo construyo de todas formas, aunque usted lo autorice.\n\n**Qué quedó en el informe**\n\n- 4 estructuras\n- 4 con la indicación «No es confiable, no se muestra»\n\n**Avisos**\n\n- El archivo no viene directamente de un equipo, así que la izquierda y la derecha no se pudieron confirmar.\n- Los cortes de la imagen son gruesos o están separados, así que la forma entre ellos se rellenó.\n- El archivo no dice cómo se adquirieron las imágenes, así que los cortes originales pudieron ser más gruesos.\n\nEste es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico»."
+  }
+ ]
+}

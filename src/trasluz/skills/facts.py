@@ -19,6 +19,8 @@ from trasluz.triage import TriageRecord
 Kind = Literal["CR", "DX", "MG", "US", "PT", "NM", "XA", "RF", "SC", "OT", "OTHER"]
 #: What a person may say a scan covers. An enumeration, so that no free text gets in.
 Region = Literal["chest", "abdomen_pelvis", "trunk", "head_neck", "brain", "spine", "limb"]
+#: The two agents that work on a copy of a model: one makes it, another one objects.
+Modelling = Literal["modeller", "auditor"]
 KINDS: tuple[str, ...] = Kind.__args__  # type: ignore[attr-defined]
 REGIONS: tuple[str, ...] = Region.__args__  # type: ignore[attr-defined]
 
@@ -47,6 +49,7 @@ class SkillFacts(BaseModel):
     region: Region | None = Field(default=None, description="Stated by a person, or None.")
     audience: Audience | None = None
     studio: bool = Field(default=False, description="Pictures or a video are wanted.")
+    modelling: Modelling | None = Field(default=None, description="Shapes are to be worked on.")
 
 
 def facts_from_records(
@@ -59,6 +62,7 @@ def facts_from_records(
     region: Region | None = None,
     audience: Audience | None = None,
     studio: bool = False,
+    modelling: Modelling | None = None,
 ) -> SkillFacts:
     """The facts from what ingest, triage and the pipeline wrote about one study."""
     kinds = {s.modality for s in study.series}
@@ -86,4 +90,5 @@ def facts_from_records(
         region=region,
         audience=audience,
         studio=studio,
+        modelling=modelling,
     )

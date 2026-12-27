@@ -16,6 +16,8 @@ from trasluz.core.gates import Outcome
 from trasluz.core.report import NOTICE_EN, NOTICE_ES
 from trasluz.explain.phrases import find_terms, load, phrase, words
 from trasluz.explain.render import PLACEHOLDER
+from trasluz.modeler import phrases as modelling_phrases
+from trasluz.modeler.workspace import operations
 from trasluz.segment.table import _resource
 from trasluz.skills import CORE, list_skills, load_skill, system_prompt
 from trasluz.skills.library import parse
@@ -76,7 +78,7 @@ def _keys(node) -> set[str]:
 
 def _known_words() -> set[str]:
     known = set(NAMES) | STRUCTURES | _keys(load("phrases.json")) | _keys(wording._load())
-    known |= set(errors.MESSAGES) | set(reasons._SAME)
+    known |= set(errors.MESSAGES) | set(reasons._SAME) | set(reasons._SHOWN.values())
     known |= {o.value for o in Outcome}
     for tool in TOOLS:
         known.add(tool.name)
@@ -85,6 +87,11 @@ def _known_words() -> set[str]:
     for (template, _), fields in STUDIO.SPECS.items():
         known |= {template, *fields}
     known |= {"template", "version", *STUDIO.VIEWS, *STUDIO.LANGUAGES, *STUDIO.THEMES}
+    # The modeller's skills: the codes of its own phrases and what an operation can be given.
+    known |= _keys(modelling_phrases._load())
+    known |= {p for o in operations().values() for p in o["parameters"]} | {
+        "mask", "outline", "main", "bridge1"
+    }  # fmt: skip
     return known | {".glb", ".nii.gz", ".."}  # what the validator demands of a path
 
 

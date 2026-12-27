@@ -15,7 +15,7 @@ The agent plans and explains. The software measures. The agent states only what 
 | Order pictures or a turntable: which structures, which views | Write or change a Blender script, or choose colours, light, camera angle or captions |
 | Write an explanation from placeholders, which a checker accepts or rejects | State a number, a side, a body part or a finding of its own in it |
 
-The checker covers text handed in with `explain_submit`. What an agent says in its own chat is outside the software's control: the rules are stated to it (`INSTRUCTIONS` in `handlers.py`), and nothing it says there enters the product.
+The checker covers text handed in with `explain_submit`. What an agent says in its own chat is outside the software's control: the rules are stated to it (`instructions()` in `handlers.py`; the version for the application's own chat differs from the one for other clients in who hands out the first skills and who asks for approvals), and nothing it says there enters the product.
 
 These limits hold for an agent that has only these tools. An agent that also has a shell on the same machine can read the workspace folder. Give it one or the other.
 
@@ -25,7 +25,7 @@ Run `python -m trasluz.tools.call --workspace DIR --list` for the rules, the ful
 
 | Tool | Arguments | Returns | Level | Approval |
 | --- | --- | --- | --- | --- |
-| `list_studies` | none | Id, neutral label, kind, how the latest run ended, earlier runs | L0 | no |
+| `list_studies` | none | Id, neutral label, kind, how the latest run ended or `never_run`, earlier runs | L0 | no |
 | `list_series` | `study_id` | Technical facts per stack, kind of scan, role, best tier, reasons | L1 | no |
 | `build_model` | `study_id`, `stack_id?`, `task?` (`total` or `total_mr`) | `complete`, `stopped`, `refused` or `running`; report id; warnings; counts by state; reasons; next step | L1 | **yes**, when a run would start |
 | `get_report` | `report_id`, `structures?`, `page?`, `include_measurements?` | Names, project key, side, `partial`, tier, state, reasons, checks, rank by volume; 25 structures per page | L1 | no |
@@ -37,7 +37,16 @@ Run `python -m trasluz.tools.call --workspace DIR --list` for the rules, the ful
 | `render_status` | `job_id` | `queued`, `rendered`, or `render_failed` with a fixed reason | L1 | no |
 | `explain_request` | `report_id`, `audience`, `languages?`, `resend_rules?` | Segments, placeholders and, once per session, the rules | L1 | **yes**, for a new request |
 | `explain_submit` | `report_id`, `exchange_id`, `response` | Accepted or not; the final text, filled in; which text is in use for whom | L1 | no; see [texts](#approval-of-texts) |
-| `get_skills` | `study_id?`, `report_id?`, `region?`, `audience?`, `studio?` | [Working instructions](../../../docs/skills.md). Without a study: the core rules | L0; with a study L1 | no |
+| `get_skills` | `study_id?`, `report_id?`, `region?`, `audience?`, `studio?`, `modelling?`, `resend?` | [Working instructions](../../../docs/skills.md) that this session was not sent yet, and the names of the others that apply. Without a study: the core rules | L0; with a study L1 | no |
+
+Ten more tools let one agent work on a copy of the model and another one audit it. They are described in [docs/modeller.md](../../../docs/modeller.md), all at level L1, and exist only where `studio/modeler/` does.
+
+| Tool | For whom | Approval |
+| --- | --- | --- |
+| `model_open`, `model_operations`, `model_apply`, `model_verify`, `model_undo`, `model_status` | the modeller | no |
+| `model_script` | the modeller, for a script of its own, in the sandbox | **yes** |
+| `model_submit` | the modeller, to hand in | **yes** |
+| `audit_get`, `audit_decide` | the auditor, in a session of its own | no; it can only take away |
 
 `get_skills` exists only where `trasluz.skills` does, and the render tools only where `studio/validate_job.py` does.
 
@@ -46,8 +55,12 @@ Every answer is `{"ok": true, "result": …}` or `{"ok": false, "error": {"code"
 ### Ready text
 
 - Every code comes as `{"code", "text": {"en", "es"}}`. The text is the explain stage's where that stage has one. The rest is in `resources/phrases.json` of this package and **awaits clinical, legal and translation review**.
-- `warnings` go with every result about a model: `build_model`, `get_report`, `describe_structure` and the render tools. Limits that hold for every model are in `limits`.
-- `sides_from_labels_only` is this layer's own warning: structures have a side, and no check of left and right could run, as in a scan of one joint.
+- `warnings` go with every result about a model: `build_model`, `get_report`, `get_report_text`, `describe_structure` and the render tools. Limits that hold for every model are in `limits`. A run that made no model gets neither `thick_slices` nor `small_detail`: both speak about the shape of a model.
+- `must_say` lists the entries of `warnings`, and `kind_note`, that this session was not asked to say yet about this run. Each comes once, so that a conversation does not repeat the same notices in every answer. An entry that a text or a `camera` sentence of the same result already holds is not listed and counts as said. The agent is told to say one again when the answer depends on it: those about sides before it names a side, all of them when the person asks about limits or somebody else reads. Nothing checks that it does.
+- `approved_by` says that a person approved this call, or that a standing approval covers it.
+- `sides_from_labels_only` is this layer's own warning: structures have a side, and the scan holds nothing to compare left and right with, as in a scan of one joint.
+- **Wording that fits the study.** The explain stage writes to the owner of a scan ("your scan", "your clinician") about a model. For a synthetic or public study, and for a run that made no model, `wording.fit` replaces the phrases listed under `fit` in `phrases.json`. A test fails if one of them no longer matches the explain stage.
+- A reason named after a check means that the check was not met. `no_dicom_facts` is the check `dicom_facts_available`, renamed because its name said the opposite.
 - A label of the low-resolution preview model has the reason `preview_model` instead of the general one of gate 3.
 - Numbers are left out unless `include_measurements` is set, and then they are rounded text. The technical facts of `list_series` (voxel size, spacing) are the exception.
 - `rank_by_model_volume` orders structures by voxel volume, so that the agent need not compare. Equal volumes share a rank. Without a confirmed scale there is no rank. `ranking_note` says that this is no statement about the body.
@@ -68,7 +81,8 @@ An order becomes `private/runs/<run>/jobs/<job_id>/job.json`, a job for one of t
 - **Quota.** `max_frames` per session. A still counts as one, a turntable as 24 (`short`) or 72 (`full`).
 - **Running it.** Nothing here starts Blender unless a renderer is passed to `Registry`. `python -m trasluz.tools.admin jobs DIR` prints the command for each open order.
 - **Status.** `rendered` needs a `render.json` that matches the order: template, model hash, structures, focus, every file, and the statement that no vertex moved. Otherwise `render_failed` with the reason `record_mismatch`. Without a `render.json` the status stays `queued`, also when the renderer was run by hand and failed: pictures without a record are not usable.
-- **Sides.** When left and right are not confirmed, that sentence is part of `camera` for views from the left or right and for turntables, not a separate field that could be dropped. We mark such pictures and do not ask the agent to acknowledge the limit: a model would acknowledge it by itself, with no person involved. The person sees the order when approving it. A job has no field for a warning, so the text is also kept in `order.json` beside it, for whoever runs the renderer.
+- **Sides.** When left and right are not confirmed, one sentence that says so is part of `camera` for every view and for turntables, not a separate field that could be dropped: every picture prints R and L. We mark such pictures and do not ask the agent to acknowledge the limit: a model would acknowledge it by itself, with no person involved. The person sees the order when approving it. A job has no field for a warning, so the text is also kept in `order.json` beside it, for whoever runs the renderer.
+- **What a picture does not mark.** `marks_not_drawn` names the structures whose state or cut edge the picture leaves unmarked, with name, state and reasons, and `drawing_text` says it in a sentence. For `render_view` that is every such structure. `hidden` holds names too.
 - Models with a structure of tier C or D get only plain stills: the other two templates have no reviewed look for them.
 
 ### Writing the explanation
@@ -125,13 +139,12 @@ A text is approved on its own, by the hash of what it says, for one audience and
 
 | Text | Needs a person |
 | --- | --- |
-| Fixed wording for a clinician | no |
-| Fixed wording for a patient | **yes** |
+| Fixed wording, for a patient or a clinician | no; it carries `shared.draft_note` until the phrase set was reviewed ([decision 29](../../../docs/decisions.md)) |
 | Written by a model, for anyone | **yes** |
 
-`get_report_text`, `describe_structure` and `explain_submit` say in `approval` whether the text is `not_needed`, `waiting` or `approved`, and what that obliges the agent to do. `admin pending` lists the waiting texts, `admin show DIR ID` prints one, `admin approve DIR ID` approves it. The agent learns of it by calling `get_report_text` again. A model's approved text then replaces the fixed wording for that audience and language. The approval of `explain_request` is something else: permission for a model to write, not a judgement of the text.
+`get_report_text`, `describe_structure` and `explain_submit` say in `approval` whether the text is `not_needed`, `waiting` or `approved`, and in `what_to_do`, in both languages, what that means. `admin pending` lists the waiting texts, `admin show DIR ID` prints one, `admin approve DIR ID` approves it. The agent learns of it by calling `get_report_text` again. A model's approved text then replaces the fixed wording for that audience and language. The approval of `explain_request` is something else: permission for a model to write, not a judgement of the text.
 
-These rules reach the agent as an instruction. An application that shows texts to patients must check the state itself.
+These rules reach the agent as an instruction. An application must check the state itself and must not show a text that is `waiting`, except to the person who approves it.
 
 ## Connecting an agent
 

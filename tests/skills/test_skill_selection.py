@@ -171,6 +171,7 @@ def test_every_skill_can_be_chosen_and_every_choice_exists():
     cases += [SkillFacts(modality=m, region=r) for m, r in rules._STATED]
     cases += [SkillFacts(other_kinds={k}) for k in ("DX", "US")]
     cases += [SkillFacts(audience=a, studio=True) for a in ("patient", "clinician")]
+    cases += [SkillFacts(modelling=m) for m in ("modeller", "auditor")]
     chosen = set().union(*map(select_skills, cases))
     assert chosen == {s.name for s in list_skills()}
 

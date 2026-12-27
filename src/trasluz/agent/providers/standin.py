@@ -24,6 +24,8 @@ MAX_RESPONSE_BYTES = 1_000_000
 #: An answer that is no valid JSON may still be being written. After this long it counts.
 SETTLE_S = 2.0
 POLL_S = 0.1
+#: Written when the session is closed: whoever plays the model can stop.
+FINISHED = "SESSION-FINISHED"
 _NUMBER = re.compile(r"(?:request|response)-(\d{4,})\b.*")
 
 
@@ -93,12 +95,22 @@ class StandIn:
         except OSError:
             raise ProviderError("exchange_failed") from None
 
+    def close(self) -> None:
+        """Write the end marker, unless another session is using the folder."""
+        try:
+            with open(self.folder / ".lock", "w", encoding="ascii") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                _write(self.folder / FINISHED, "The session is over. No more requests follow.\n")
+        except OSError:  # busy, or the folder is gone: then nobody waits for the marker
+            pass
+
     def _exchange(self, body: dict[str, Any]) -> Reply:
         used = [int(m[1]) for p in self.folder.iterdir() if (m := _NUMBER.fullmatch(p.name))]
         number = max(used, default=0) + 1
         request_id = f"{number:04d}-{os.urandom(6).hex()}"
         request_file = self.folder / f"request-{number:04d}.json"
         response_file = self.folder / f"response-{number:04d}.json"
+        (self.folder / FINISHED).unlink(missing_ok=True)  # of an earlier session in this folder
         record = {"request_id": request_id, "answer_in": response_file.name, "request": body}
         _write(request_file, json.dumps(record, ensure_ascii=False, indent=1) + "\n")
         try:

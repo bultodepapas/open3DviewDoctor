@@ -20,7 +20,6 @@ from trasluz.core.hashing import HashMismatch, verify_sidecar, write_sidecar
 from trasluz.core.report import FidelityReport, StructureReport
 from trasluz.explain import (
     ExplainRequest,
-    Facts,
     FactsError,
     build_facts,
     finish_exchange,
@@ -30,23 +29,24 @@ from trasluz.explain.exchange import REQUEST_FILE, RESPONSE_FILE
 from trasluz.explain.facts import StructureFact, structure_ids
 from trasluz.explain.phrases import LANGUAGES, format_number, load, phrase
 from trasluz.explain.provider import system_prompt
-from trasluz.explain.render import SegmentSpec, expansions
+from trasluz.explain.render import SegmentSpec
 from trasluz.ingest import IngestError, SeriesRecord, StudyRecord
 from trasluz.run import REPORT_NAME, RunResult
 from trasluz.segment.settings import SegmentationError
 from trasluz.triage.records import TriageRecord
 
+from . import modelling, skills, wording
 from . import schemas as s
-from . import skills, wording
 from .context import (
-    PREVIEW_CHECK,
     Context,
     RunRequest,
     has_model,
-    is_preview,
     kind_of,
     known,
     load_report,
+    must_say,
+    notes_of,
+    reasons_of,
     warnings_of,
 )
 from .errors import ToolError
@@ -80,6 +80,9 @@ _TASK_FOR = {"CT": "total", "MR": "total_mr"}
 
 
 def _build(ctx: Context, record: RunRecord) -> s.Build:
+    if record.state != "done":
+        said = "running" if record.alive else "failed"
+        return s.Build(status=said, status_text=wording.own("status", said))
     outcome = record.outcome or {}
     has_report = ctx.workspace.report_path(record.key).is_file()
     said = outcome["status"]
@@ -91,6 +94,15 @@ def _build(ctx: Context, record: RunRecord) -> s.Build:
         report_id=ctx.session.issue("rp", record.key) if has_report else None,
         reasons=[outcome_reason(r["code"]) for r in outcome.get("reasons", [])],
     )
+
+
+def _standing(ctx: Context, key: str) -> list[s.Build]:
+    """The latest run, whatever became of it, and the finished ones before it."""
+    runs = ctx.workspace.runs(key)
+    if not runs:
+        return [s.Build(status="never_run", status_text=wording.own("status", "never_run"))]
+    before = [r for r in runs[1:] if r.state == "done"]
+    return [_build(ctx, r) for r in [runs[0], *before[:MAX_EARLIER]]]
 
 
 def _scan(ctx: Context, key: str) -> tuple[str, int] | None:
@@ -109,8 +121,7 @@ def list_studies(ctx: Context, _: s.ListStudiesIn) -> s.ListStudiesOut:
     facts = ctx.policy.allows("list_studies", "L1")
     items = []
     for key, entry in ctx.workspace.studies().items():
-        runs = ctx.workspace.finished(key) if facts else []
-        builds = [_build(ctx, r) for r in runs[: MAX_EARLIER + 1]]
+        builds = _standing(ctx, key) if facts else []
         scan = _scan(ctx, key) if facts else None
         items.append(
             s.StudyItem(
@@ -273,6 +284,7 @@ def _finished(ctx: Context, record: RunRecord) -> s.BuildModelOut:
     """The result of a finished run, with the wording of today."""
     ws, outcome = ctx.workspace, record.outcome or {}
     build = _build(ctx, record)
+    kind = ws.study(record.study).data_class
     out = s.BuildModelOut(
         status=build.status,
         status_text=build.status_text,
@@ -281,19 +293,22 @@ def _finished(ctx: Context, record: RunRecord) -> s.BuildModelOut:
         report_id=build.report_id,
         has_3d_model=outcome["has_3d_model"],
         stack_id=outcome["stack_id"],
-        kind_note=wording.kind_note(ws.study(record.study).data_class),
+        kind_note=wording.kind_note(kind),
     )
     if build.report_id is not None:
         report = ws.report(record.key)
         facts = build_facts(report)
         out.warnings = warnings_of(record, report)
+        from_a_file = any(c in wording.FROM_A_FILE for c in facts.limits)
+        out.next_step = next_step(build.status, build.reasons, from_a_file=from_a_file)
         out.counts = wording.counts(facts)
         out.labels_from = wording.coded("labels_from", outcome["labels_from"])
     before = [r for r in ws.finished(record.study) if r.started < record.started]
     replaced = next((r for r in before if ws.report_path(r.key).is_file()), None)
     if replaced is not None:
         out.earlier_report_id = ctx.session.issue("rp", replaced.key)
-    return out
+    out.must_say = must_say(ctx, record, notes_of(ctx, record, out.warnings))
+    return wording.fit(out, kind, out.has_3d_model)
 
 
 def build_model(ctx: Context, args: s.BuildModelIn) -> s.BuildModelOut:
@@ -423,28 +438,6 @@ def _ranks(report: FidelityReport) -> dict[str, int]:
     return {i: 1 + sum(other > v for other in volumes) for i, v in shown.items()}
 
 
-def _reasons(report: FidelityReport, facts: Facts) -> dict[str, list[Coded]]:
-    """The reasons per structure id. The explain stage gives a label of the preview model the
-    code of the anatomical rules; here it has its own."""
-    found = {x.id: wording.structure_reasons(facts, x) for x in facts.structures}
-    if not is_preview(report):
-        return found
-    kept = [
-        x.model_copy(update={"gates": [g for g in x.gates if g.check != PREVIEW_CHECK]})
-        for x in report.structures
-    ]
-    without = build_facts(report.model_copy(update={"structures": kept}))
-    preview = wording.coded("note", "preview_model")
-    for x, original, plain in zip(
-        report.structures, facts.structures, without.structures, strict=True
-    ):
-        if any(g.check == PREVIEW_CHECK for g in x.gates):
-            codes = {r.code for r in original.reasons}
-            others = [r for r in wording.structure_reasons(without, plain) if r.code in codes]
-            found[plain.id] = [preview, *others]
-    return found
-
-
 def _partial(x: StructureReport, fact: StructureFact) -> bool | None:
     if any(r.code == "scan_edge" for r in fact.reasons):
         return True
@@ -460,7 +453,9 @@ def get_report(ctx: Context, args: s.GetReportIn) -> s.GetReportOut:
     if args.page > pages:
         raise ToolError("page_out_of_range", pages=pages)
     shown = set(wanted[(args.page - 1) * PAGE_SIZE : args.page * PAGE_SIZE])
-    ranks, reasons = _ranks(report), _reasons(report, facts)
+    ranks, reasons = _ranks(report), reasons_of(report, facts)
+    made, kind = has_model(ctx, record.key), kind_of(ctx, record)
+    warnings = warnings_of(record, report)
     originals = dict(zip(ids, report.structures, strict=True))
     first = [i for i, place in ranks.items() if place == 1]
     measured = None
@@ -472,17 +467,17 @@ def get_report(ctx: Context, args: s.GetReportIn) -> s.GetReportOut:
             if of[i] is None or of[i] in shown
         ]
     reviewed = str(facts.overlay_reviewed).lower()
-    study_wording = expansions(facts.model_copy(update={"structures": ()}), "clinician")
-    return s.GetReportOut(
+    out = s.GetReportOut(
         report_id=args.report_id,
         page=args.page,
         pages=pages,
         structures_in_report=len(ids),
-        has_3d_model=has_model(ctx, record.key),
-        kind_note=wording.kind_note(kind_of(ctx, record)),
-        warnings=warnings_of(record, report),
-        limits=[c for c in wording.limits(facts) if c not in wording.warnings(facts)],
-        modality=Coded(code=facts.modality, text=study_wording["modality"]),
+        has_3d_model=made,
+        kind_note=wording.kind_note(kind),
+        must_say=must_say(ctx, record, notes_of(ctx, record, warnings)),
+        warnings=warnings,
+        limits=[c for c in wording.limits(facts, made) if c not in wording.warnings(facts, made)],
+        modality=wording.modality(facts),
         best_possible_tier=wording.tier(facts.best_possible_tier),
         outlines_reviewed=Coded(
             code="reviewed" if facts.overlay_reviewed else "not_reviewed",
@@ -514,6 +509,7 @@ def get_report(ctx: Context, args: s.GetReportIn) -> s.GetReportOut:
         not_assessed=wording.not_assessed(facts),
         notice={"en": facts.notice_en, "es": facts.notice_es},
     )
+    return wording.fit(out, kind, made)
 
 
 def _text(ctx: Context, record: RunRecord, report: FidelityReport, args: Any) -> s.ReportText:
@@ -522,14 +518,31 @@ def _text(ctx: Context, record: RunRecord, report: FidelityReport, args: Any) ->
         record.key,
         report,
         kind_of(ctx, record),
+        has_model(ctx, record.key),
         args.audience,
         args.language,
     )
 
 
+def _with_text(
+    ctx: Context, record: RunRecord, report: FidelityReport
+) -> tuple[list[Coded], list[Coded]]:
+    """What to say beside a text of this report, which holds its limits and the kind of study,
+    and all warnings."""
+    warnings = warnings_of(record, report)
+    inside = ("kind_note", *build_facts(report).limits)
+    notes = notes_of(ctx, record, warnings)
+    return must_say(ctx, record, notes, said=inside), warnings
+
+
 def get_report_text(ctx: Context, args: s.GetReportTextIn) -> s.GetReportTextOut:
     record, report = load_report(ctx, args.report_id)
-    return s.GetReportTextOut(report_id=args.report_id, text=_text(ctx, record, report, args))
+    text = _text(ctx, record, report, args)
+    if text.approval.state == "waiting":
+        due, warnings = [], warnings_of(record, report)  # nothing is shown yet
+    else:
+        due, warnings = _with_text(ctx, record, report)
+    return s.GetReportTextOut(report_id=args.report_id, text=text, must_say=due, warnings=warnings)
 
 
 def describe_structure(ctx: Context, args: s.DescribeStructureIn) -> s.DescribeStructureOut:
@@ -537,6 +550,7 @@ def describe_structure(ctx: Context, args: s.DescribeStructureIn) -> s.DescribeS
     known(structure_ids(report), [args.structure_id])
     # A part of the whole text, so that one approval covers both.
     whole = _text(ctx, record, report, args)
+    warnings = warnings_of(record, report)
     return s.DescribeStructureOut(
         report_id=args.report_id,
         structure_id=args.structure_id,
@@ -544,7 +558,8 @@ def describe_structure(ctx: Context, args: s.DescribeStructureIn) -> s.DescribeS
         audience=args.audience,
         source=whole.source,
         approval=whole.approval,
-        warnings=warnings_of(record, report),
+        must_say=must_say(ctx, record, notes_of(ctx, record, warnings), said=("kind_note",)),
+        warnings=warnings,
         text=next(x.text for x in whole.structures if x.structure_id == args.structure_id),
         shared=whole.shared,
     )
@@ -679,13 +694,9 @@ def explain_submit(ctx: Context, args: s.ExplainSubmitIn) -> s.ExplainSubmitOut:
     )
     result.save(folder / "explanation.json")
     approvals, kind = TextApprovals(ctx.workspace), kind_of(ctx, record)
+    made = has_model(ctx, record.key)
     texts = [
-        with_approval(
-            approvals,
-            record.key,
-            report_text(result, report, lang, kind),
-            result.approval_required,
-        )
+        with_approval(approvals, record.key, report_text(result, report, lang, kind, made))
         for lang in result.languages
     ]
     in_use = [
@@ -711,10 +722,24 @@ def explain_submit(ctx: Context, args: s.ExplainSubmitIn) -> s.ExplainSubmitOut:
 # -- instructions for the kind of scan ---------------------------------------
 
 
+def _not_sent_yet(ctx: Context, found: list[tuple[str, str]], resend: bool) -> s.GetSkillsOut:
+    """Each text once per session: it stays in the conversation, and every call sends that whole."""
+    new = [
+        (name, text)
+        for name, text in found
+        if ctx.session.first_time(skills.sent_key(name, text)) or resend
+    ]
+    return s.GetSkillsOut(
+        skills=[s.SkillText(name=n, instructions=t) for n, t in new],
+        already_sent=[n for n, _ in found if n not in dict(new)],
+    )
+
+
 def get_skills(ctx: Context, args: s.GetSkillsIn) -> s.GetSkillsOut:
     if args.study_id is None:
-        found = skills.general(args.audience, args.studio)
-        return s.GetSkillsOut(skills=[s.SkillText(name=n, instructions=t) for n, t in found])
+        return _not_sent_yet(
+            ctx, skills.general(args.audience, args.studio, args.modelling), args.resend
+        )
     if not ctx.policy.allows("get_skills", "L1"):
         raise ToolError("not_permitted")  # which skills fit is a fact about the study
     key = ctx.session.resolve("st", args.study_id)
@@ -735,8 +760,9 @@ def get_skills(ctx: Context, args: s.GetSkillsIn) -> s.GetSkillsOut:
         region=args.region,
         audience=args.audience,
         studio=args.studio,
+        modelling=args.modelling,
     )
-    return s.GetSkillsOut(skills=[s.SkillText(name=n, instructions=t) for n, t in found])
+    return _not_sent_yet(ctx, found, args.resend)
 
 
 # -- the table of tools ----------------------------------------------------
@@ -762,11 +788,11 @@ class ToolSpec:
     max_result_bytes: int = 64_000
 
 
-INSTRUCTIONS = """\
+_INSTRUCTIONS = """\
 These tools operate a pipeline that turns a medical imaging study into a checked 3D model. The \
 software measures; you choose among the tools and pass on what they return.
 
-If get_skills is offered, call it first, without arguments. Usual order: list_studies, list_series, build_model, get_report_text. Then, if asked, \
+{skills} Usual order: list_studies, list_series, build_model, get_report_text. Then, if asked, \
 describe_structure for one structure, get_report for facts and checks, render_view, render_context \
 or render_turntable for pictures.
 
@@ -775,19 +801,46 @@ Rules:
 and Spanish (es): quote that text, do not translate or explain the code yourself.
 - Never add, estimate, compare or correct a number, a side (left or right), a body part or a \
 finding. For an order by size use the ranks that get_report gives.
-- Say 'warnings' whenever you speak about a model, a structure or a picture they came with. Say \
-'kind_note' when there is one.
+- Say every entry of 'must_say' in your next answer. Each is asked for once per run, so do not \
+repeat them in every answer. Say one again when the answer depends on it: those about left and \
+right before you name a side, and all 'warnings' when the person asks about limits or somebody \
+else reads.
 - Never say or hint that anything is normal, abnormal, healthy or diseased, and give no medical \
 advice. This is research and educational software, not a medical device.
 - 'stopped' and 'refused' are correct outcomes. Give the reasons and 'next_step', then stop. Other \
 arguments do not get past a check; only a person can.
 - Report a structure in state 'check_with_care' or 'not_reliable' with that state and its reasons.
-- Two different things need a person. A call that answers 'approval_required' did not run: ask the \
-person and wait. A text whose 'approval' has the state 'waiting' exists, but do what its \
-'what_to_do' says before a patient sees it. That holds for every text for a patient and every text \
-a model wrote. Fixed wording for a clinician needs no approval.
+- Two different things need a person. The first is a call: {approvals} The second is a text that a \
+model wrote: while its 'approval' has the state 'waiting', show, quote and sum up nothing of it, \
+and give its 'what_to_do'. Fixed wording has the state 'not_needed' and may be shown to any reader, \
+with everything in 'shared'.
 - Ids are random and valid in this session only. Never invent one, and do not show them as names: \
 a study has a 'label'. You get no paths and no names of patients; do not ask for them."""
+
+
+def instructions(*, chat: bool = False) -> str:
+    """How to use the tools. ``chat``: for the application's own conversation, which gives the
+    model its first skills and asks for approvals itself. Otherwise for a client that only has the
+    tools, over MCP or the shell."""
+    if chat:
+        skills_rule = (
+            "The core rules and the instructions for this reader are already below. get_skills "
+            "gives the others, for the kind of scan, once a study is chosen."
+        )
+        approvals = (
+            "the application asks the person and runs the call itself. Do not repeat it, and do "
+            "not name its approval_id."
+        )
+    else:
+        skills_rule = "If get_skills is offered, call it first, without arguments."
+        approvals = (
+            "one that answers 'approval_required' did not run. Give the person the approval_id and "
+            "wait; once they approved it, repeat exactly the same call."
+        )
+    return _INSTRUCTIONS.format(skills=skills_rule, approvals=approvals)
+
+
+INSTRUCTIONS = instructions()
 
 #: What holds for every tool that orders pictures.
 _ORDERED = (
@@ -804,7 +857,7 @@ TOOLS: tuple[ToolSpec, ...] = (
             "List the imaging studies you may work with. Call it first: the other tools need a "
             "study_id. Takes no arguments. Gives each study a neutral 'label' to call it by, its "
             "kind (synthetic, public or personal) and, in 'latest', how its latest run ended, with "
-            "the report_id if there is a report. 'earlier' lists the runs before that one."
+            "the report_id if there is a report, or 'never_run'. 'earlier' lists the runs before it."
         ),
         input=s.ListStudiesIn,
         output=s.ListStudiesOut,
@@ -867,7 +920,7 @@ TOOLS: tuple[ToolSpec, ...] = (
             "structure, what was not assessed and the notice. In English (en) or Spanish (es), for "
             "a patient or a clinician. Prefer it to writing your own. Quote the parts unchanged and "
             "always show 'shared' with them. 'source' says whether it is the fixed wording or a "
-            "model's text that a person approved. Before a patient sees it, follow 'approval'. The "
+            "model's text that a person approved. Say 'must_say' with it. The "
             "clinician text holds model figures; the patient text holds none."
         ),
         input=s.GetReportTextIn,
@@ -880,7 +933,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         description=(
             "Get the part of get_report_text about one structure. Use it when a person asks about "
             "that structure; for all of them call get_report_text once. Quote 'text' unchanged with "
-            "'warnings' and 'shared', and follow 'approval' before a patient sees it. It works for "
+            "'must_say' and 'shared'. While 'approval' is 'waiting', do not show it. It works for "
             "structures in any state."
         ),
         input=s.DescribeStructureIn,
@@ -891,7 +944,8 @@ TOOLS: tuple[ToolSpec, ...] = (
         name="render_view",
         description=(
             "Order plain pictures of the 3D model, every structure alike: one job from a 'preset' or "
-            "a list of 'views'. 'hide' leaves structures out of all of them. To point out a few "
+            "a list of 'views'. 'hide' leaves structures out of all of them. Say 'drawing_text' and "
+            "'marks_not_drawn' with them. To point out a few "
             "structures use render_context, for a video render_turntable." + _ORDERED
         ),
         input=s.RenderViewIn,
@@ -905,8 +959,8 @@ TOOLS: tuple[ToolSpec, ...] = (
         name="render_context",
         description=(
             "Order pictures in which the structures in 'focus' are solid and the others faint "
-            "around them, one picture per view. Say 'drawing_text' with them, and give the state of "
-            "the structures in 'marks_not_drawn'." + _ORDERED
+            "around them, one picture per view. Say 'drawing_text' with them, and the name, state "
+            "and reasons of the structures in 'marks_not_drawn'." + _ORDERED
         ),
         input=s.RenderContextIn,
         output=s.RenderOut,
@@ -982,10 +1036,11 @@ TOOLS: tuple[ToolSpec, ...] = (
         level="L0",
         description=(
             "Get working instructions. Without arguments: the core rules, which hold for every "
-            "study; read them first. With a study_id: also those for its kind of scan, chosen by "
-            "rules on technical facts. Call it after list_series, and again with the report_id "
-            "after build_model, because only then is the region known. Give 'region' only if a "
-            "person stated it. They add to the rules you already have and never replace them."
+            "study. With a study_id: also those for its kind of scan, chosen by rules on technical "
+            "facts. Call it after list_series, and again with the report_id after build_model, "
+            "because only then is the region known. Give 'region' only if a person stated it. Each "
+            "is sent once per session: 'already_sent' names those that apply and that you have. "
+            "They add to the rules you already have and never replace them."
         ),
         input=s.GetSkillsIn,
         output=s.GetSkillsOut,
@@ -993,6 +1048,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         available=skills.available,
         max_result_bytes=200_000,
     ),
+    *modelling.specs(ToolSpec),
 )
 
 #: Exceptions of the pipeline that have their own code.
@@ -1003,4 +1059,12 @@ KNOWN_ERRORS: tuple[tuple[type[Exception], str], ...] = (
     (IngestError, "study_unreadable"),
 )
 
-__all__ = ["INSTRUCTIONS", "KNOWN_ERRORS", "TOOLS", "Context", "RunRequest", "ToolSpec"]
+__all__ = [
+    "INSTRUCTIONS",
+    "KNOWN_ERRORS",
+    "TOOLS",
+    "Context",
+    "RunRequest",
+    "ToolSpec",
+    "instructions",
+]

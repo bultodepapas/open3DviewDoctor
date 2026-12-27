@@ -37,6 +37,12 @@ MESSAGES: dict[str, str] = {
     "frame_budget_exhausted": (
         "This order has more pictures than the session has left. 'left' says how many it has."
     ),
+    "step_refused": "This modelling step did not run or gave nothing. 'reason' and 'detail' say why.",
+    "step_budget_exhausted": "The steps of this modelling workspace are used up. Hand in what there is.",
+    "nothing_submitted": "No agent's version of this model was handed in, so there is nothing to audit.",
+    "own_work": "This session made the version. Another session, with another agent, has to audit it.",
+    "unknown_part": "The version that was handed in has no such part. Use the parts from audit_get.",
+    "last_audit_round": "The rounds of correction are used up. Decide 'no_objection', 'care' or 'reject'.",
     "exchange_closed": "An answer was already given for this request. Start a new explain_request.",
     "study_unreadable": "The study could not be read as medical images. A person must look at it.",
     "segmentation_unavailable": "No segmentation model is available on this machine. A person must set it up.",

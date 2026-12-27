@@ -1,5 +1,7 @@
 {
   "_review": "awaiting review: clinical and legal, and by a native medical translator",
+  "_reviewed": null,
+  "_reviewed_note": "Null until the fixed wording of this file and of trasluz/explain/resources has had its clinical review; then the date and the place of the record. While it is null, every text built from it carries 'draft_note' (decision 29).",
   "_note": "Sentences of the tool layer that have no counterpart in trasluz/explain/resources/phrases.json. Everything that has one is taken from there. {limit}, {n} and the like are filled in by code.",
   "status": {
     "complete": {
@@ -21,6 +23,14 @@
     "running": {
       "en": "The model is still being made.",
       "es": "El modelo todavía se está creando."
+    },
+    "never_run": {
+      "en": "No model has been made from this study yet.",
+      "es": "Todavía no se ha creado ningún modelo a partir de este estudio."
+    },
+    "failed": {
+      "en": "The last run ended with an error and left no result.",
+      "es": "El último intento terminó con un error y no dejó ningún resultado."
     }
   },
   "note": {
@@ -29,8 +39,8 @@
       "es": "Los contornos los trazó el modelo de vista previa, de baja resolución."
     },
     "sides_from_labels_only": {
-      "en": "No check of left and right could run on this scan. The side in a structure's name rests on the labelling of the outlines alone.",
-      "es": "En este estudio no se pudo ejecutar ninguna comprobación de izquierda y derecha. El lado en el nombre de una estructura depende solo del etiquetado de los contornos."
+      "en": "This scan holds nothing to compare left and right with. The side in a structure's name rests on the labelling of the outlines alone.",
+      "es": "En este estudio no hay nada con qué comparar la izquierda y la derecha. El lado en el nombre de una estructura depende solo del etiquetado de los contornos."
     },
     "already_stopped": {
       "en": "An earlier run of this study was stopped. This call started nothing and returns that result. Only a person can approve a new run.",
@@ -50,6 +60,10 @@
     }
   },
   "next_step": {
+    "gate_2_file": {
+      "en": "The person in charge of this software must find out how this file was made and whether left and right changed on the way. There is no scanner's record in it to compare with. No tool can override this check.",
+      "es": "La persona encargada de este programa debe averiguar cómo se hizo este archivo y si la izquierda y la derecha cambiaron en el camino. El archivo no trae un registro del equipo con qué comparar. Ninguna herramienta puede anular esta comprobación."
+    },
     "gate_1": {
       "en": "The person in charge of this software must look at the original images and at how they were exported. No tool can override this check.",
       "es": "La persona encargada de este programa debe revisar las imágenes originales y la forma en que se exportaron. Ninguna herramienta puede anular esta comprobación."
@@ -105,12 +119,12 @@
   },
   "kind_note": {
     "synthetic": {
-      "en": "This is a test object made by software, not a scan of a person. There is no patient and no clinician's report behind it, also where a text says “your scan” or “your clinician”.",
-      "es": "Este es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás, aunque un texto diga «su estudio» o «su médico»."
+      "en": "This is a test object made by software, not a scan of a person. There is no patient and no clinician's report behind it.",
+      "es": "Este es un objeto de prueba creado por software, no el estudio de una persona. No hay paciente ni informe médico detrás."
     },
     "public": {
-      "en": "This is an example study from a public collection, not a scan of the reader, also where a text says “your scan” or “your clinician”.",
-      "es": "Este es un estudio de ejemplo de una colección pública, no el estudio de quien lee, aunque un texto diga «su estudio» o «su médico»."
+      "en": "This is an example study from a public collection, not a scan of the reader.",
+      "es": "Este es un estudio de ejemplo de una colección pública, no el estudio de quien lee."
     }
   },
   "checks_scope": {
@@ -249,7 +263,81 @@
       "es": "La cámara está por debajo de los pies del paciente y mira hacia la cabeza."
     }
   },
+  "view": {
+    "anterior": {
+      "en": "View from the front",
+      "es": "Vista de frente"
+    },
+    "posterior": {
+      "en": "View from behind",
+      "es": "Vista de espaldas"
+    },
+    "left": {
+      "en": "View from the left",
+      "es": "Vista desde la izquierda"
+    },
+    "right": {
+      "en": "View from the right",
+      "es": "Vista desde la derecha"
+    },
+    "superior": {
+      "en": "View from above",
+      "es": "Vista desde arriba"
+    },
+    "inferior": {
+      "en": "View from below",
+      "es": "Vista desde abajo"
+    }
+  },
+  "camera_object": {
+    "anterior": {
+      "en": "The camera stands in front of the test object.",
+      "es": "La cámara está delante del objeto de prueba."
+    },
+    "posterior": {
+      "en": "The camera stands behind the test object.",
+      "es": "La cámara está detrás del objeto de prueba."
+    },
+    "left": {
+      "en": "The camera stands on the left side of the test object.",
+      "es": "La cámara está al lado izquierdo del objeto de prueba."
+    },
+    "right": {
+      "en": "The camera stands on the right side of the test object.",
+      "es": "La cámara está al lado derecho del objeto de prueba."
+    },
+    "superior": {
+      "en": "The camera is above the test object and looks down.",
+      "es": "La cámara está por encima del objeto de prueba y mira hacia abajo."
+    },
+    "inferior": {
+      "en": "The camera is below the test object and looks up.",
+      "es": "La cámara está por debajo del objeto de prueba y mira hacia arriba."
+    }
+  },
+  "camera_turn_object": {
+    "anterior": {
+      "en": "The camera starts in front of the test object and goes around it once: it passes its left side, then its back and then its right side.",
+      "es": "La cámara empieza delante del objeto de prueba y da una vuelta completa: pasa por su lado izquierdo, luego por detrás y después por su lado derecho."
+    },
+    "left": {
+      "en": "The camera starts on the left side of the test object and goes around it once: it passes its back, then its right side and then its front.",
+      "es": "La cámara empieza al lado izquierdo del objeto de prueba y da una vuelta completa: pasa por detrás, luego por su lado derecho y después por delante."
+    },
+    "posterior": {
+      "en": "The camera starts behind the test object and goes around it once: it passes its right side, then its front and then its left side.",
+      "es": "La cámara empieza detrás del objeto de prueba y da una vuelta completa: pasa por su lado derecho, luego por delante y después por su lado izquierdo."
+    },
+    "right": {
+      "en": "The camera starts on the right side of the test object and goes around it once: it passes its front, then its left side and then its back.",
+      "es": "La cámara empieza al lado derecho del objeto de prueba y da una vuelta completa: pasa por delante, luego por su lado izquierdo y después por detrás."
+    }
+  },
   "picture": {
+    "still": {
+      "en": "These pictures do not mark the state of any structure, nor where the images end.",
+      "es": "Estas imágenes no marcan el estado de ninguna estructura ni dónde terminan las imágenes del estudio."
+    },
     "queued": {
       "en": "The pictures are ordered. The person in charge of this software has to run the renderer, and no picture can be used before it has recorded that it finished.",
       "es": "Las imágenes están pedidas. La persona encargada de este programa debe ejecutar el programa que las crea, y ninguna imagen se puede usar antes de que este registre que terminó."
@@ -335,16 +423,16 @@
       "es": "La matriz de posición del archivo no se puede usar."
     },
     "position_present": {
-      "en": "The position of the volume in the patient is missing or contradictory.",
-      "es": "La posición del volumen en el paciente falta o es contradictoria."
+      "en": "The position of the volume is missing or contradictory.",
+      "es": "La posición del volumen falta o es contradictoria."
     },
     "values_finite": {
       "en": "Some voxels hold no number.",
       "es": "Algunos vóxeles no contienen un número."
     },
     "image_position_present": {
-      "en": "The images do not state their position in the patient.",
-      "es": "Las imágenes no indican su posición en el paciente."
+      "en": "The images do not state their position.",
+      "es": "Las imágenes no indican su posición."
     },
     "scale_present": {
       "en": "The size of the images in millimetres is unknown.",
@@ -430,6 +518,38 @@
       "en": "Gaps or thick slices limit the detail along the slice axis.",
       "es": "Los espacios entre cortes o los cortes gruesos limitan el detalle en esa dirección."
     },
+    "header_agrees_with_itself": {
+      "en": "Some images state their position, pixel size or value scale in two places with different values, and nothing says which is right. A person must look at the files.",
+      "es": "Algunas imágenes indican su posición, el tamaño de los píxeles o la escala de sus valores en dos lugares con datos distintos, y nada dice cuál es el correcto. Una persona debe revisar los archivos."
+    },
+    "not_computed_images": {
+      "en": "The images are marked as computed from other images, such as a projection, a reformat or a map. The original slices are needed, and a person must look for them.",
+      "es": "Las imágenes están marcadas como calculadas a partir de otras, por ejemplo una proyección, una reconstrucción en otro plano o un mapa. Hacen falta los cortes originales, y una persona debe buscarlos."
+    },
+    "not_fluoroscopy": {
+      "en": "The images are marked as fluoroscopy: repeated pictures of a few slices, not a volume. A person must look at the files.",
+      "es": "Las imágenes están marcadas como fluoroscopia: tomas repetidas de unos pocos cortes, no un volumen. Una persona debe revisar los archivos."
+    },
+    "not_a_mosaic": {
+      "en": "Each image is a mosaic: a whole volume laid out as tiles in one picture. This form is not read. A person must export the study again, as single slices or as a multi-frame file.",
+      "es": "Cada imagen es un mosaico: un volumen completo repartido en cuadros dentro de una sola imagen. Esta forma no se lee. Una persona debe exportar el estudio de nuevo, en cortes separados o en un archivo de varios cuadros."
+    },
+    "one_volume_per_stack": {
+      "en": "The slices belong to several volumes that were recorded in different ways, and they could not be separated. A person must look at the files.",
+      "es": "Los cortes pertenecen a varios volúmenes registrados de formas distintas, y no se pudieron separar. Una persona debe revisar los archivos."
+    },
+    "intensity_direction": {
+      "en": "Some or all of the images ask to be displayed with inverted brightness, so bright and dark may be exchanged. A person must look at the files.",
+      "es": "Algunas o todas las imágenes piden mostrarse con el brillo invertido, así que lo claro y lo oscuro pueden estar intercambiados. Una persona debe revisar los archivos."
+    },
+    "second_reader_ran": {
+      "en": "No second reader program confirmed what was read from these images. A person must look at the files.",
+      "es": "Ningún segundo programa de lectura confirmó lo que se leyó de estas imágenes. Una persona debe revisar los archivos."
+    },
+    "possibly_computed": {
+      "en": "The series may have been computed from other images, so its values may not be those of the original slices. A person must look at the files.",
+      "es": "La serie puede estar calculada a partir de otras imágenes, así que sus valores pueden no ser los de los cortes originales. Una persona debe revisar los archivos."
+    },
     "dicom_facts_available": {
       "en": "The file does not state how the images were made, so a model is tier B at best.",
       "es": "El archivo no indica cómo se hicieron las imágenes, así que un modelo llega como máximo al nivel B."
@@ -451,6 +571,173 @@
     "right": {
       "en": "The camera starts on the patient's right side and goes around them once: it passes their front, then their left side and then their back.",
       "es": "La cámara empieza al lado derecho del paciente y da una vuelta completa: pasa por delante, luego por su lado izquierdo y después por su espalda."
+    }
+  },
+  "approved_by": {
+    "person": {
+      "en": "A person approved this request.",
+      "es": "Una persona aprobó esta solicitud."
+    },
+    "standing": {
+      "en": "The person in charge of this software approved this kind of request in advance.",
+      "es": "La persona encargada de este programa aprobó de antemano este tipo de solicitud."
+    }
+  },
+  "text_approval": {
+    "not_needed": {
+      "en": "This text is fixed wording and needs no approval.",
+      "es": "Este texto es de redacción fija y no necesita aprobación."
+    },
+    "waiting": {
+      "en": "An AI model wrote this text. The person in charge of this software must read and approve it before a patient sees it. In the web application that is done with the button beside the text. A message in the chat does not approve it.",
+      "es": "Este texto lo escribió un modelo de IA. La persona encargada de este programa debe leerlo y aprobarlo antes de que lo vea un paciente. En la aplicación web se hace con el botón que está junto al texto. Un mensaje en el chat no lo aprueba."
+    },
+    "approved": {
+      "en": "A person approved this text.",
+      "es": "Una persona aprobó este texto."
+    }
+  },
+  "draft_note": {
+    "en": "The wording of this text is a draft that awaits clinical review.",
+    "es": "La redacción de este texto es un borrador que espera revisión clínica."
+  },
+  "fit": {
+    "_note": "Fixed phrases that do not hold for every study, and what replaces them, in this order. 'no_model': the run ended without a 3D model. The rest by the kind of study.",
+    "no_model": {
+      "patient_lead": {
+        "from": {
+          "en": "This 3D model was built by computer from the images of your scan.",
+          "es": "Este modelo 3D se creó de forma automática a partir de las imágenes de su estudio."
+        },
+        "to": {
+          "en": "This report was made by computer from the images of your scan. No 3D model was made.",
+          "es": "Este informe se creó de forma automática a partir de las imágenes de su estudio. No se creó ningún modelo 3D."
+        }
+      },
+      "clinician_lead": {
+        "from": {
+          "en": "3D model for discussion, teaching and research, built automatically from the scan.",
+          "es": "Modelo 3D para conversación, docencia e investigación, creado de forma automática."
+        },
+        "to": {
+          "en": "Report for discussion, teaching and research, made automatically from the scan. No 3D model was made.",
+          "es": "Informe para conversación, docencia e investigación, creado de forma automática. No se creó ningún modelo 3D."
+        }
+      },
+      "thick_slices": {
+        "from": {
+          "en": "image slices are thick or far apart, so the shape between them was filled in",
+          "es": "cortes de la imagen son gruesos o están separados, así que la forma entre ellos se rellenó"
+        },
+        "to": {
+          "en": "image slices are thick or far apart",
+          "es": "cortes de la imagen son gruesos o están separados"
+        }
+      }
+    },
+    "synthetic": {
+      "images": {
+        "from": {
+          "en": "the images of your scan",
+          "es": "las imágenes de su estudio"
+        },
+        "to": {
+          "en": "the images of this test object",
+          "es": "las imágenes de este objeto de prueba"
+        }
+      },
+      "source": {
+        "from": {
+          "en": "from your scan",
+          "es": "a partir de su estudio"
+        },
+        "to": {
+          "en": "from the images",
+          "es": "a partir de las imágenes"
+        }
+      },
+      "illustration": {
+        "from": {
+          "en": "not your anatomy",
+          "es": "no es su anatomía"
+        },
+        "to": {
+          "en": "not the shape of the test object",
+          "es": "no es la forma del objeto de prueba"
+        }
+      },
+      "priority_patient": {
+        "from": {
+          "en": "The original images and your clinician's report always take priority.",
+          "es": "Las imágenes originales y el informe de su médico siempre tienen prioridad."
+        },
+        "to": {
+          "en": "The original images always take priority.",
+          "es": "Las imágenes originales siempre tienen prioridad."
+        }
+      },
+      "priority_clinician": {
+        "from": {
+          "en": "The original images and the clinician's report always take priority.",
+          "es": "Las imágenes originales y el informe médico siempre tienen prioridad."
+        },
+        "to": {
+          "en": "The original images always take priority.",
+          "es": "Las imágenes originales siempre tienen prioridad."
+        }
+      }
+    },
+    "public": {
+      "images": {
+        "from": {
+          "en": "the images of your scan",
+          "es": "las imágenes de su estudio"
+        },
+        "to": {
+          "en": "the images of this example study",
+          "es": "las imágenes de este estudio de ejemplo"
+        }
+      },
+      "source": {
+        "from": {
+          "en": "from your scan",
+          "es": "a partir de su estudio"
+        },
+        "to": {
+          "en": "from the images",
+          "es": "a partir de las imágenes"
+        }
+      },
+      "illustration": {
+        "from": {
+          "en": "not your anatomy",
+          "es": "no es su anatomía"
+        },
+        "to": {
+          "en": "not the anatomy of the scanned person",
+          "es": "no es la anatomía de la persona del estudio"
+        }
+      },
+      "priority_patient": {
+        "from": {
+          "en": "The original images and your clinician's report always take priority.",
+          "es": "Las imágenes originales y el informe de su médico siempre tienen prioridad."
+        },
+        "to": {
+          "en": "The original images and the clinician's report always take priority.",
+          "es": "Las imágenes originales y el informe médico siempre tienen prioridad."
+        }
+      },
+      "person": {
+        "from": {
+          "en": "the patient",
+          "es": "del paciente"
+        },
+        "to": {
+          "en": "the scanned person",
+          "es": "de la persona del estudio"
+        }
+      }
     }
   },
   "render_reason": {

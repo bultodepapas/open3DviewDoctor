@@ -117,6 +117,12 @@ def test_a_conversation_in_the_messages_format(server, tmp_path):
     assert headers["x-api-key"] == KEY and headers["anthropic-version"] == "2026-10-21"
     assert "Authorization" not in headers
     assert set(first) == {"model", "max_tokens", "system", "tools", "messages", "cache_control"}
+    # Automatic caching, and one breakpoint of our own behind the tools and the system prompt.
+    assert first["cache_control"] == {"type": "ephemeral"}
+    (system,) = first["system"]
+    assert set(system) == {"type", "text", "cache_control"} and system["type"] == "text"
+    assert system["cache_control"] == {"type": "ephemeral"}
+    assert not any("cache_control" in t for t in first["tools"])
     # Parameters that this API version or the current models refuse.
     assert not {"temperature", "top_p", "top_k", "tool_choice", "thinking"} & set(first)
     assert set(first["tools"][0]) == {"name", "description", "input_schema"}
@@ -129,6 +135,18 @@ def test_a_conversation_in_the_messages_format(server, tmp_path):
     (result,) = second[2]["content"]
     assert set(result) == {"type", "tool_use_id", "content", "is_error"}
     assert result["tool_use_id"] == "toolu_01A" and json.loads(result["content"])["ok"]
+
+
+def test_what_came_from_the_cache_is_counted(server):
+    usage = {
+        "input_tokens": 12,
+        "output_tokens": 6,
+        "cache_read_input_tokens": 9_000,
+        "cache_creation_input_tokens": 700,
+    }
+    server.answers = [(200, claude([{"type": "text", "text": "Hola"}], usage=usage))]
+    reply = make_provider(config(server)).send(b"{}")
+    assert reply.tokens == {"input": 12, "output": 6, "cache_read": 9_000, "cache_written": 700}
 
 
 @pytest.mark.parametrize(

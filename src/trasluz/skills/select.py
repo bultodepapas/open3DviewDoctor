@@ -36,6 +36,8 @@ _STATED = {
     ("MR", "limb"): "mr-joint",
 }
 
+_MODELLING = {"modeller": "blender-modeller", "auditor": "model-auditor"}
+
 _KIDNEYS_BLADDER = frozenset({"kidney_left", "kidney_right", "urinary_bladder"})
 _UPPER_LOBES = frozenset({"lung_upper_lobe_left", "lung_upper_lobe_right"})
 _LONG_BONES = frozenset({"femur_left", "femur_right", "humerus_left", "humerus_right"})
@@ -52,6 +54,8 @@ def select_skills(facts: SkillFacts) -> list[str]:
         names.append(f"explain-{facts.audience}")
     if facts.studio:
         names.append("studio-blender")
+    if facts.modelling is not None:
+        names.append(_MODELLING[facts.modelling])
     return list(dict.fromkeys(names))
 
 

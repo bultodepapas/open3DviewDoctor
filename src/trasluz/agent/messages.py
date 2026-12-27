@@ -60,7 +60,8 @@ class Reply:
 
 class Provider(Protocol):
     """One provider. ``encode`` is separate so that the loop can inspect the very bytes that
-    will leave before ``send`` lets them."""
+    will leave before ``send`` lets them. A provider may also have ``close()``, called once the
+    session is over."""
 
     tool_format: Literal["anthropic", "openai"]
 

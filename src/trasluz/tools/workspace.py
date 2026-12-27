@@ -40,7 +40,7 @@ CONFIG = "workspace.json"
 AUDIT = "audit.jsonl"
 SESSION_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 
-IdKind = Literal["st", "rp", "ex", "jb", "im"]
+IdKind = Literal["st", "rp", "ex", "jb", "im", "mw"]
 
 
 class StudyEntry(BaseModel):
@@ -203,6 +203,17 @@ class Session:
                 return False
             sent.append(what)
             return True
+
+    @property
+    def sent(self) -> list[str]:
+        """What ``first_time`` has noted. Set it back when a result never reached its reader."""
+        with self._open() as state:
+            return list(state.get("sent", []))
+
+    @sent.setter
+    def sent(self, what: list[str]) -> None:
+        with self._open() as state:
+            state["sent"] = list(what)
 
     def resolve(self, kind: IdKind, token: str) -> str:
         with self._open() as state:

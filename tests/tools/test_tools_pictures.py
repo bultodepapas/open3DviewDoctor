@@ -99,7 +99,7 @@ def test_a_turntable_has_a_preset_and_a_start(built, preset, frames):
     out = order(registry, complete["report_id"], **args)
     job = job_of(registry, complete["report_id"], out)
     assert (job["frames"], job["start"], job["fps"]) == (frames, "posterior", 12)
-    assert "starts behind the patient" in out["pictures"][0]["camera"]["en"]
+    assert "starts behind the test object" in out["pictures"][0]["camera"]["en"]
 
 
 # -- approval and quota ------------------------------------------------------
@@ -225,15 +225,52 @@ def test_what_is_not_confirmed_about_sides_is_part_of_the_camera_sentence(built)
     out = order(registry, complete["report_id"], **args)
     caveat = next(w["text"] for w in out["warnings"] if w["code"] == "sides_unconfirmed")
     left, front = out["pictures"]
-    for language in ("en", "es"):
-        assert left["camera"][language].endswith(caveat[language])
-        assert caveat[language] not in front["camera"][language]
+    # Every picture prints R and L, the one from the front too.
+    for picture in (left, front):
+        for language in ("en", "es"):
+            assert picture["camera"][language].endswith(caveat[language])
+    assert left["view_text"]["es"] == "Vista desde la izquierda"
     turn = order(registry, complete["report_id"], tool="render_turntable")["pictures"][0]
     assert "view" not in turn and turn["camera"]["en"].endswith(caveat["en"])
     # Whoever runs the renderer finds it beside the job, which has no field for it.
     folder = folder_of(registry, complete["report_id"], out["job_id"])
     kept = json.loads((folder / ORDER_FILE).read_text())
     assert (kept["pictures"], kept["warnings"]) == (out["pictures"], out["warnings"])
+
+
+def test_only_the_labels_give_the_side(one_study):
+    """Images from a scanner in which nothing can be compared: the caveat is there all the same."""
+
+    def scanner(report):
+        report.acquisition.limits = []
+
+    registry = one_study(runner=edited(scanner))
+    out = order(registry, build(registry)["report_id"], views=["anterior"])
+    assert codes(out["warnings"])[0] in ("sides_from_labels_only", "sides_from_scanner_record")
+    caveat = next(w for w in out["warnings"] if w["code"].startswith("sides_"))
+    assert out["pictures"][0]["camera"]["es"].endswith(caveat["text"]["es"])
+
+
+def test_a_plain_picture_says_what_it_does_not_mark_and_names_what_it_leaves_out(built):
+    registry, (complete, _) = built
+    out = order(registry, complete["report_id"], views=["left"], hide=["s1"])
+    assert "do not mark the state" in out["drawing_text"]["en"]
+    (hidden,) = out["hidden"]
+    assert (hidden["id"], hidden["name"]["es"]) == ("s1", "bloque")
+    (unmarked,) = out["marks_not_drawn"]
+    assert (unmarked["id"], unmarked["name"]["en"]) == ("s2", "right marker")
+    assert unmarked["state"]["code"] == "check_with_care" and unmarked["reasons"]
+
+
+def test_an_order_from_before_the_names_can_be_read(built):
+    registry, (complete, _) = built
+    out = order(registry, complete["report_id"], views=["left"], hide=["s1"])
+    path = folder_of(registry, complete["report_id"], out["job_id"]) / ORDER_FILE
+    old = json.loads(path.read_text())
+    old |= {"hidden": ["s1"], "marks_not_drawn": ["s2"]}
+    path.write_text(json.dumps(old))
+    status = ok(registry.call("render_status", {"job_id": out["job_id"]}))
+    assert [x["id"] for x in status["hidden"]] == ["s1"]
 
 
 def test_the_drawing_with_context_says_what_it_does_not_mark(built):
@@ -244,7 +281,7 @@ def test_the_drawing_with_context_says_what_it_does_not_mark(built):
     # The other two markers are sided or not as the phantom defines them; the report has the state.
     report = ok(registry.call("get_report", {"report_id": complete["report_id"]}))
     doubtful = {s["id"] for s in report["structures"] if s["state"]["code"] != "consistent"}
-    assert set(out["marks_not_drawn"]) == doubtful - {"s1", "s2"}
+    assert {x["id"] for x in out["marks_not_drawn"]} == doubtful - {"s1", "s2"}
 
 
 def test_a_structure_outside_the_model_cannot_be_in_focus(one_study):

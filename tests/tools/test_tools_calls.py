@@ -54,7 +54,7 @@ def test_list_series_gives_the_choice_and_its_reason(built):
     # 1 mm voxels, then 2.5 mm slices. Both are NIfTI files, which never reach tier A.
     for study, reasons in zip(
         ok(registry.call("list_studies"))["studies"],
-        (["dicom_facts_available"], ["voxels_too_large", "dicom_facts_available"]),
+        (["no_dicom_facts"], ["voxels_too_large", "no_dicom_facts"]),
         strict=True,
     ):
         out = ok(registry.call("list_series", {"study_id": study["study_id"]}))
@@ -129,9 +129,11 @@ def test_describe_structure_is_the_pipelines_own_text(built, language, audience)
         expected["text"][language] = approved + text[text.index(":") :]
     args = {"structure_id": "s2", "language": language, "audience": audience}
     out = ok(registry.call("describe_structure", {"report_id": complete["report_id"], **args}))
-    assert out["text"] == expected["text"][language]
+    # A test object is not "your scan".
+    fitted = expected["text"][language].replace("from your scan", "from the images")
+    assert out["text"] == fitted.replace("a partir de su estudio", "a partir de las imágenes")
     assert out["shared"]["notice"] and out["shared"]["not_assessed"]
-    assert out["approval"]["state"] == ("waiting" if audience == "patient" else "not_needed")
+    assert out["approval"]["state"] == "not_needed"
 
 
 def test_render_view_writes_a_job_that_the_template_accepts(built):
@@ -224,7 +226,11 @@ def test_a_finished_build_is_returned_and_not_run_again(one_study):
     registry = one_study(runner=runner)
     args = {"study_id": first_study(registry)}
     results = [ok(registry.call("build_model", args)) for _ in range(2)]
-    assert results[0] == results[1]
+    # The second call needed nobody's approval, and does not ask for the same notices again.
+    first, again = results
+    assert first.pop("approved_by")["code"] == "standing" and "approved_by" not in again
+    assert first.pop("must_say") and again.pop("must_say") == []
+    assert first == again
     assert len(runs) == 1
     assert (runs[0].task, runs[0].stack_id) == (None, None)
     # A new session gets a new id for the same report.
@@ -703,4 +709,6 @@ def test_every_check_of_ingest_that_can_stop_or_cap_has_wording():
             if is_check and isinstance(node.args[0], ast.Constant):
                 names.add(node.args[0].value)
     assert len(names) > 15
+    # Two that the search does not see: one has its name in a constant, one only caps the tier.
+    names |= {"second_reader_ran", "possibly_computed"}
     assert [n for n in names if not check_has_wording(n)] == []

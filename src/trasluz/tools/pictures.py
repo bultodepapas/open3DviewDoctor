@@ -20,12 +20,23 @@ from typing import Any
 from trasluz.core.hashing import sha256_file, verify_sidecar
 from trasluz.core.report import FidelityReport
 from trasluz.core.structures import State, Tier
+from trasluz.explain import build_facts
 from trasluz.explain.facts import structure_ids
 from trasluz.run import GLB_NAME
 
 from . import schemas as s
 from . import wording
-from .context import Context, has_model, kind_of, known, load_report, warnings_of
+from .context import (
+    Context,
+    has_model,
+    kind_of,
+    known,
+    load_report,
+    must_say,
+    notes_of,
+    reasons_of,
+    warnings_of,
+)
 from .errors import ToolError
 from .wording import Coded
 from .workspace import RunRecord
@@ -44,9 +55,15 @@ def studio_present() -> bool:
     return VALIDATOR.is_file()
 
 
-def _caveat(text: wording.Text, warnings: list[Coded]) -> wording.Text:
+#: Warnings about sides. The first one there is goes with every picture: each prints R and L or
+#: shows a side.
+_CAVEATS = (*wording.SIDE_LIMITS, "sides_from_labels_only")
+
+
+def _caveat(warnings: list[Coded]) -> Coded | None:
     """What is not confirmed about sides, as part of the statement about where the camera stands."""
-    return wording.join(text, *(w.text for w in warnings if w.code in wording.SIDE_LIMITS))
+    by_code = {w.code: w for w in warnings}
+    return next((by_code[c] for c in _CAVEATS if c in by_code), None)
 
 
 @dataclass
@@ -104,7 +121,14 @@ def _files(ctx: Context, order: _Order) -> dict[str, Any]:
 def render_view(ctx: Context, args: s.RenderViewIn) -> s.RenderOut:
     order = _checked(ctx, args)
     views = list(dict.fromkeys(args.views or s.PRESETS[args.preset]))
-    return _place(ctx, order, s.StillJob, {"views": views})
+    return _place(
+        ctx,
+        order,
+        s.StillJob,
+        {"views": views},
+        drawing_text=wording.own("picture", "still"),
+        marks_not_drawn=_unmarked(order, []),
+    )
 
 
 def render_context(ctx: Context, args: s.RenderContextIn) -> s.RenderOut:
@@ -138,10 +162,25 @@ def render_turntable(ctx: Context, args: s.RenderTurntableIn) -> s.RenderOut:
     return _place(ctx, order, s.TurntableJob, fields)
 
 
-def _unmarked(order: _Order, focus: list[str]) -> list[str]:
-    """The faint structures whose state, or edge of the scan, the picture does not mark."""
-    ids = structure_ids(order.report)
+def _named(order: _Order, wanted: list[str]) -> list[s.NamedStructure]:
+    facts = build_facts(order.report)
+    reasons = reasons_of(order.report, facts)
     return [
+        s.NamedStructure(
+            id=x.id,
+            name=wording.structure_name(facts, x),
+            state=wording.state(x.state),
+            reasons=reasons[x.id],
+        )
+        for x in facts.structures
+        if x.id in wanted
+    ]
+
+
+def _unmarked(order: _Order, focus: list[str]) -> list[s.NamedStructure]:
+    """The structures drawn without a mark for their state or for the edge of the scan."""
+    ids = structure_ids(order.report)
+    wanted = [
         i
         for i, x in zip(ids, order.report.structures, strict=True)
         if i in order.in_model
@@ -149,6 +188,7 @@ def _unmarked(order: _Order, focus: list[str]) -> list[str]:
         and i not in order.hidden
         and (x.state != State.CONSISTENT or x.touches_scan_edge)
     ]
+    return _named(order, wanted)
 
 
 def _place(
@@ -173,21 +213,21 @@ def _place(
         shutil.rmtree(folder)
         raise
     warnings = warnings_of(order.record, order.report)
+    caveat, kind = _caveat(warnings), kind_of(ctx, order.record)
+    around = "_object" if kind == "synthetic" else ""  # a test object is not a patient
 
     def picture(name: str, view: s.View | None, camera: wording.Text) -> s.Picture:
         return s.Picture(
-            image_id=ctx.session.issue("im", f"{job_id}/{name}"), view=view, camera=camera
+            image_id=ctx.session.issue("im", f"{job_id}/{name}"),
+            view=view,
+            view_text=wording.own("view", view) if view else None,
+            camera=wording.join(camera, caveat.text) if caveat else camera,
         )
 
     if isinstance(job, s.TurntableJob):
-        camera = _caveat(wording.own("camera_turn", job.start), warnings)
-        made = [picture("turntable", None, camera)]
+        made = [picture("turntable", None, wording.own(f"camera_turn{around}", job.start))]
     else:
-        made = []
-        for view in job.views:
-            camera = wording.own("camera", view)
-            sided = view in ("left", "right")
-            made.append(picture(view, view, _caveat(camera, warnings) if sided else camera))
+        made = [picture(v, v, wording.own(f"camera{around}", v)) for v in job.views]
     out = s.RenderOut(
         job_id=job_id,
         status="queued",
@@ -195,10 +235,11 @@ def _place(
         warnings=warnings,
         drawing=job.template,
         pictures=made,
-        hidden=order.hidden,
-        kind_note=wording.kind_note(kind_of(ctx, order.record)),
+        hidden=_named(order, order.hidden),
+        kind_note=wording.kind_note(kind),
         **said,
     )
+    out = wording.fit(out, kind, True)
     # A job has no field for a warning and its template refuses unknown ones, so the caveats and
     # the ids are kept beside it, for whoever runs the renderer and for render_status.
     text = out.model_dump_json(indent=2, exclude_none=True)
@@ -210,7 +251,15 @@ def _place(
             ctx.workspace.log_error("render", error)
             (folder / _FAILED).touch()
     recorded = _recorded(folder, structure_ids(order.report), out)
+    out.must_say = _due(ctx, order.record, out)
     return _with_status(out, recorded)
+
+
+def _due(ctx: Context, record: RunRecord, out: s.RenderOut) -> list[Coded]:
+    """The notes to say, without the caveat that is part of every 'camera' of this result."""
+    caveat = _caveat(out.warnings)
+    notes = notes_of(ctx, record, out.warnings)
+    return must_say(ctx, record, notes, said=(caveat.code,) if caveat else ())
 
 
 def _accept(path: Path) -> None:
@@ -238,7 +287,9 @@ def render_status(ctx: Context, args: s.RenderStatusIn) -> s.RenderStatusOut:
     ctx.workspace.study(record.study)
     order = s.RenderOut.model_validate_json((folder / ORDER_FILE).read_text(encoding="utf-8"))
     recorded = _recorded(folder, structure_ids(ctx.workspace.report(run_key)), order)
-    return _with_status(s.RenderStatusOut(**order.model_dump()), recorded)
+    out = s.RenderStatusOut(**order.model_dump())
+    out.must_say = _due(ctx, record, order)
+    return _with_status(out, recorded)
 
 
 def _with_status(out: s.RenderOut, recorded: dict[str, Any]) -> Any:
@@ -308,6 +359,6 @@ def _drawn(
     # A key that this report does not have raises KeyError: then the record is not trusted.
     by_key = {key: i for i, key in ids.items()}
     shown = [by_key[key] for key in keys]
-    if set(shown) & set(order.hidden) or not shown:
+    if set(shown) & {x.id for x in order.hidden} or not shown:
         raise ValueError("other structures were drawn")
     return shown

@@ -34,6 +34,8 @@ TURNS = {"short": 24, "full": 72}
 Region = Literal["chest", "abdomen_pelvis", "trunk", "head_neck", "brain", "spine", "limb"]
 Kind = Literal["synthetic", "public", "personal"]
 Status = Literal["complete", "stopped", "refused", "running"]
+#: How the latest run of a study stands, for a study that may have none.
+Standing = Literal["complete", "stopped", "refused", "running", "failed", "never_run"]
 PictureStatus = Literal["queued", "rendered", "render_failed"]
 #: The template of studio/templates that makes the pictures.
 Drawing = Literal["still", "context", "turntable"]
@@ -194,6 +196,13 @@ class GetSkillsIn(_Model):
     )
     audience: Audience | None = Field(default=None, description="Who reads the explanation.")
     studio: bool = Field(default=False, description="true when pictures or a video are wanted.")
+    modelling: Literal["modeller", "auditor"] | None = Field(
+        default=None,
+        description="'modeller' to work on the shapes, 'auditor' to check another agent's version.",
+    )
+    resend: bool = Field(
+        default=False, description="true if you no longer have the instructions sent earlier."
+    )
 
     @model_validator(mode="after")
     def _about_a_study(self) -> GetSkillsIn:
@@ -206,7 +215,7 @@ class GetSkillsIn(_Model):
 
 
 class Build(_Model):
-    status: Status
+    status: Standing
     status_text: Text
     report_id: str | None = Field(default=None, description="Absent when there is no report.")
     reasons: list[Coded] = Field(default_factory=list, description="Why it stopped or was refused.")
@@ -217,9 +226,12 @@ class StudyItem(_Model):
     label: Text = Field(description="Use it to tell studies apart when you talk to a person.")
     kind: Kind
     kind_note: Text | None = Field(default=None, description="Say it when you explain this study.")
-    latest: Build | None = Field(default=None, description="The latest run. Absent: none yet.")
+    latest: Build | None = Field(
+        default=None,
+        description="The latest run, or the status 'never_run'. Absent: you may not know.",
+    )
     earlier: list[Build] = Field(
-        default_factory=list, description="Up to 5 runs before it, newest first."
+        default_factory=list, description="Up to 5 finished runs before it, newest first."
     )
 
 
@@ -257,15 +269,30 @@ class ListSeriesOut(_Model):
     stacks_not_shown: int = 0
 
 
+MustSay = Annotated[
+    list[Coded],
+    Field(
+        default_factory=list,
+        description="Say these in your next answer. Each is asked for once per run and session.",
+    ),
+]
+Warnings = Annotated[
+    list[Coded], Field(description="All that hold for this result, for when you need them again.")
+]
+ApprovedBy = Annotated[
+    Coded | None, Field(default=None, description="Set when this call needed approval and got it.")
+]
+
+
 class BuildModelOut(_Model):
     status: Status
     status_text: Text
     note: Coded | None = Field(
         default=None, description="How this result came about, if not by a run of this call."
     )
-    warnings: list[Coded] = Field(
-        default_factory=list, description="Say them whenever you speak about this model."
-    )
+    approved_by: ApprovedBy
+    must_say: MustSay
+    warnings: Warnings = Field(default_factory=list)
     reasons: list[Coded] = Field(default_factory=list, description="Why it stopped or was refused.")
     next_step: Text | None = Field(default=None, description="Who must do what now. Not you.")
     new_run_approval_id: str | None = Field(
@@ -315,7 +342,8 @@ class GetReportOut(_Model):
     structures_in_report: int
     has_3d_model: bool
     kind_note: Text | None = None
-    warnings: list[Coded] = Field(description="Say them whenever you speak about this model.")
+    must_say: MustSay
+    warnings: Warnings
     limits: list[Coded] = Field(description="Limits that hold for every model.")
     modality: Coded
     best_possible_tier: Coded
@@ -340,7 +368,7 @@ class Approval(_Model):
 
     state: Literal["not_needed", "waiting", "approved"]
     approval_id: str | None = None
-    what_to_do: str
+    what_to_do: Text = Field(description="May be said to the person as it is.")
 
 
 class Shared(_Model):
@@ -349,6 +377,9 @@ class Shared(_Model):
     not_assessed: str
     notice: str
     kind_note: str | None = None
+    draft_note: str | None = Field(
+        default=None, description="Set while the fixed wording awaits its clinical review."
+    )
     ai_label: str | None = Field(default=None, description="Set when a model wrote the text.")
 
 
@@ -375,6 +406,8 @@ class ReportText(_Model):
 class GetReportTextOut(_Model):
     report_id: str
     text: ReportText = Field(description="Quote it unchanged.")
+    must_say: MustSay
+    warnings: Warnings
 
 
 class DescribeStructureOut(_Model):
@@ -384,14 +417,31 @@ class DescribeStructureOut(_Model):
     audience: Audience
     source: Literal["templates", "model"]
     approval: Approval
-    warnings: list[Coded] = Field(description="Say them with the text.")
+    must_say: MustSay
+    warnings: Warnings
     text: str = Field(description="Checked text. Quote it unchanged.")
     shared: Shared = Field(description="Show it with the text, once per conversation turn.")
+
+
+class NamedStructure(_Model):
+    """A structure that a picture leaves out or draws without its marks."""
+
+    id: str
+    name: Text | None = None
+    state: Coded | None = None
+    reasons: list[Coded] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_an_id(cls, value: Any) -> Any:
+        # Orders written before the names were added hold the id alone.
+        return {"id": value} if isinstance(value, str) else value
 
 
 class Picture(_Model):
     image_id: str = Field(description="Names the picture for the person. You cannot open it.")
     view: View | None = Field(default=None, description="Absent for a video.")
+    view_text: Text | None = Field(default=None, description="The name of the view.")
     camera: Text = Field(description="Where the camera stands, with what is not confirmed.")
 
 
@@ -400,16 +450,18 @@ class RenderOut(_Model):
     status: PictureStatus
     status_text: Text
     reason: Coded | None = Field(default=None, description="Set when the status is render_failed.")
-    warnings: list[Coded] = Field(description="Say them whenever you speak about the pictures.")
+    approved_by: ApprovedBy
+    must_say: MustSay
+    warnings: Warnings
     drawing: Drawing
     drawing_text: Text | None = Field(default=None, description="Say it with the pictures.")
     pictures: list[Picture]
     focus: list[str] | None = Field(default=None, description="Ids of the structures drawn solid.")
-    hidden: list[str] = Field(description="Ids of the structures left out.")
-    marks_not_drawn: list[str] | None = Field(
+    hidden: list[NamedStructure] = Field(description="The structures left out.")
+    marks_not_drawn: list[NamedStructure] | None = Field(
         default=None,
-        description="Ids of the faint structures that have a state or an edge of the scan which "
-        "the picture does not mark. Give their state from get_report.",
+        description="The structures drawn without a mark for their state or for the edge of the "
+        "scan. Say their state and reasons.",
     )
     kind_note: Text | None = None
 
@@ -442,6 +494,7 @@ class Segment(_Model):
 
 class ExplainRequestOut(_Model):
     report_id: str
+    approved_by: ApprovedBy
     exchange_id: str
     request_id: str = Field(description="Copy it into response.request_id.")
     rules_id: str = Field(description="Names the rules that hold for this request.")
@@ -483,7 +536,10 @@ class SkillText(_Model):
 
 
 class GetSkillsOut(_Model):
-    skills: list[SkillText]
+    skills: list[SkillText] = Field(description="Those this session was not given yet.")
+    already_sent: list[str] = Field(
+        default_factory=list, description="These apply too. You have them; follow them."
+    )
 
 
 # -- the render job --------------------------------------------------------

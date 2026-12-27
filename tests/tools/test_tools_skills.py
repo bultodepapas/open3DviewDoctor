@@ -24,6 +24,7 @@ def test_the_core_rules_need_no_study_and_no_consent(tmp_path):
     answer = registry.call("get_skills")
     assert names(answer) == [package.CORE]
     assert ok(answer)["skills"][0]["instructions"] == package.load_skill(package.CORE)
+    assert "already_sent" in ok(answer)
     assert "studio-blender" in names(registry.call("get_skills", {"studio": True}))
     assert "explain-patient" in names(registry.call("get_skills", {"audience": "patient"}))
     study = ok(registry.call("list_studies"))["studies"][0]["study_id"]
@@ -42,6 +43,33 @@ def test_a_study_adds_to_the_core_rules(built):
     assert code(registry.call("get_skills", wrong)) == "unknown_id"
     assert code(registry.call("get_skills", {"region": "chest"})) == "invalid_arguments"
     assert code(registry.call("get_skills", {**args, "region": "left leg"})) == "invalid_arguments"
+
+
+def test_a_skill_is_sent_once(built):
+    registry = Registry(built[0].workspace)
+    study = ok(registry.call("list_studies"))["studies"][0]["study_id"]
+    args = {"study_id": study, "audience": "patient"}
+    first = registry.call("get_skills", args)
+    more = registry.call("get_skills", {**args, "studio": True})
+    assert names(more) == ["studio-blender"]
+    assert ok(more)["already_sent"] == names(first)
+    again = registry.call("get_skills", {**args, "studio": True, "resend": True})
+    assert set(names(again)) == {*names(first), "studio-blender"}
+    assert ok(again)["already_sent"] == []
+
+
+def test_the_job_file_is_only_for_those_without_the_render_tools(built, monkeypatch):
+    registry = Registry(built[0].workspace)
+    args = {"studio": True, "resend": True}
+    heading = "## Without the render tools"
+
+    def text():
+        found = ok(registry.call("get_skills", args))["skills"]
+        return next(s["instructions"] for s in found if s["name"] == "studio-blender")
+
+    assert heading not in text() and "## Never say" in text()
+    monkeypatch.setattr(skills, "studio_present", lambda: False)
+    assert heading in text() and "## Never say" in text()
 
 
 def test_the_stack_and_task_are_those_of_the_run(one_study, monkeypatch):

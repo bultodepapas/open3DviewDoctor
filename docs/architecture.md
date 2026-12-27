@@ -200,7 +200,7 @@ Each provider has an entry in an allow-list recording its contract, retention, r
 - A few coarse tools with typed inputs: list series, segment, run checks, render a view, describe a structure. Existing servers are reused where they fit: TotalSegmentator ships an MCP server, and the nnInteractive agent shows a working correction loop.
 - Every model output is validated against a schema. Nothing a model writes is executed.
 - The model receives opaque identifiers, never file paths or names. Text inside DICOM files is treated as untrusted input that may contain instructions.
-- A person approves: any cloud call, any override of a warning, any text shown to a patient.
+- A person approves: any cloud call, any override of a warning, and any text a language model wrote for a patient. Text built only from the fixed phrase set is reviewed once as a set, not per study ([decision 29](decisions.md)).
 - Every call is logged with provider, exact model, prompt version, the payload sent, and the response. That log is the record of what left the server.
 - Cost caps per study.
 

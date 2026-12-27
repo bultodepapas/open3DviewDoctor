@@ -159,6 +159,28 @@ def test_two_sessions_do_not_share_a_folder(tmp_path):
     first.join()
 
 
+def test_the_end_of_a_session_is_written(tmp_path):
+    folder = tmp_path / "exchange"
+    chat = ChatSession(Registry(workspace(tmp_path / "ws"), caller="t"), make(folder))
+    thread = play(folder, [{"type": "text", "text": "Hola."}])
+    turn = chat.send("hola")
+    next(turn)
+    assert chat.close() is False and not (folder / standin.FINISHED).exists()  # a turn is running
+    list(turn)
+    thread.join(5)
+    assert chat.close() is True
+    assert (folder / standin.FINISHED).is_file()
+    # The next session in the same folder takes the marker away before anyone waits.
+    with pytest.raises(ProviderError, match="timeout"):
+        make_provider(make(folder, 0.05)).send(b"{}")
+    assert not (folder / standin.FINISHED).exists()
+
+
+def test_a_provider_without_an_end_can_be_closed(tmp_path):
+    config = ProviderConfig("anthropic", "claude-opus-5-6", api_key="sk-x-0123456789")
+    assert ChatSession(Registry(workspace(tmp_path / "ws"), caller="t"), config).close() is True
+
+
 def test_a_folder_that_cannot_be_used(tmp_path):
     (tmp_path / "file").write_text("x")
     assert agent.test_provider(make(tmp_path / "file"))["reason"] == "exchange_failed"

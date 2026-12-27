@@ -1,0 +1,371 @@
+{
+  "_review": "Draft wording of 2026-12-27, awaiting review: clinical, legal and translation.",
+  "decision": {
+    "measured": {
+      "en": "The scripts found this surface within the measured tolerance. It keeps its accuracy tier.",
+      "es": "Los programas de control encontraron esta superficie dentro de la tolerancia medida. Conserva su nivel de precisión."
+    },
+    "modelled": {
+      "en": "Modelled by the AI: this shape is an estimate that no slice of the scan contradicts. It is not a measurement.",
+      "es": "Modelado por la IA: esta forma es una estimación que ningún corte de la exploración contradice. No es una medición."
+    },
+    "illustration": {
+      "en": "Illustration added by the AI beyond the edge of the scan. It is not this person's anatomy.",
+      "es": "Ilustración añadida por la IA más allá del borde de la exploración. No es la anatomía de esta persona."
+    },
+    "rejected": {
+      "en": "The scripts rejected this change. The measured surface is shown instead.",
+      "es": "Los programas de control rechazaron este cambio. Se muestra la superficie medida en su lugar."
+    }
+  },
+  "reason": {
+    "not_closed": {
+      "en": "The surface has holes or edges that do not fit together.",
+      "es": "La superficie tiene huecos o bordes que no encajan."
+    },
+    "inside_out": {
+      "en": "The surface is turned inside out or encloses nothing.",
+      "es": "La superficie está vuelta del revés o no encierra nada."
+    },
+    "crosses_itself": {
+      "en": "The surface passes through itself.",
+      "es": "La superficie se atraviesa a sí misma."
+    },
+    "another_structure": {
+      "en": "The surface lies on another structure than its own.",
+      "es": "La superficie está sobre otra estructura y no sobre la suya."
+    },
+    "mirrored": {
+      "en": "The surface fits the mirror image of the structure better than the structure.",
+      "es": "La superficie encaja mejor con la imagen en espejo de la estructura que con la estructura."
+    },
+    "added": {
+      "en": "Part of the surface lies outside what the slices of the scan show.",
+      "es": "Una parte de la superficie queda fuera de lo que muestran los cortes de la exploración."
+    },
+    "removed": {
+      "en": "Part of what the slices of the scan show is missing from the surface.",
+      "es": "A la superficie le falta una parte de lo que muestran los cortes de la exploración."
+    },
+    "piece_lost": {
+      "en": "A separate piece found in the scan is gone.",
+      "es": "Falta una pieza separada hallada en la exploración."
+    },
+    "piece_added": {
+      "en": "There is a separate piece that the scan does not show.",
+      "es": "Hay una pieza separada que la exploración no muestra."
+    },
+    "volume": {
+      "en": "The enclosed volume differs from the labelled voxels by more than the limit.",
+      "es": "El volumen encerrado difiere de los vóxeles etiquetados más de lo permitido."
+    },
+    "label_distance": {
+      "en": "The surface is further from the labelled voxels than the limit.",
+      "es": "La superficie está más lejos de los vóxeles etiquetados de lo permitido."
+    },
+    "outline": {
+      "en": "On the slices of the scan, the outline differs from the measured one by more than the limit.",
+      "es": "En los cortes de la exploración, el contorno difiere del medido más de lo permitido."
+    },
+    "shifted": {
+      "en": "The structure as a whole has moved by more than the limit.",
+      "es": "La estructura en su conjunto se ha movido más de lo permitido."
+    },
+    "far_from_measured_model": {
+      "en": "The surface departs from the measured model by more than the limit, in places that no slice shows.",
+      "es": "La superficie se aparta del modelo medido más de lo permitido, en lugares que ningún corte muestra."
+    },
+    "local_change": {
+      "en": "One place was changed much more than its surroundings, and no slice supports that.",
+      "es": "Un lugar se cambió mucho más que su entorno, y ningún corte lo respalda."
+    },
+    "estimate": {
+      "en": "The structure was rebuilt from measured features, not taken from the outlines themselves.",
+      "es": "La estructura se reconstruyó a partir de características medidas, no de los propios contornos."
+    },
+    "bridge": {
+      "en": "This piece joins two measured pieces across a gap.",
+      "es": "Esta pieza une dos piezas medidas a través de un hueco."
+    },
+    "ghost": {
+      "en": "This piece continues the structure past the edge of the scan.",
+      "es": "Esta pieza continúa la estructura más allá del borde de la exploración."
+    },
+    "no_gap": {
+      "en": "The structure is in one piece, so there is nothing to join.",
+      "es": "La estructura es de una sola pieza, así que no hay nada que unir."
+    },
+    "outside_the_gap": {
+      "en": "The added piece reaches outside the gap it should join.",
+      "es": "La pieza añadida sale del hueco que debería unir."
+    },
+    "gap_too_long": {
+      "en": "The gap is too long to be joined.",
+      "es": "El hueco es demasiado largo para unirlo."
+    },
+    "does_not_reach": {
+      "en": "The added piece does not touch both ends of the gap.",
+      "es": "La pieza añadida no toca los dos extremos del hueco."
+    },
+    "not_cut_by_scan": {
+      "en": "The structure does not reach that edge of the scan, so it is not continued there.",
+      "es": "La estructura no llega a ese borde de la exploración, así que no se continúa ahí."
+    },
+    "inside_the_scan": {
+      "en": "The added piece reaches into the scan, where only measured surfaces are shown.",
+      "es": "La pieza añadida entra en la exploración, donde solo se muestran superficies medidas."
+    },
+    "wider_than_the_cut": {
+      "en": "The added piece is wider than the cut face it continues.",
+      "es": "La pieza añadida es más ancha que la cara cortada que continúa."
+    },
+    "too_long": {
+      "en": "The added piece goes on further than the limit.",
+      "es": "La pieza añadida se prolonga más de lo permitido."
+    },
+    "auditor_rejected": {
+      "en": "The second agent, which checks the work, rejected this change.",
+      "es": "El segundo agente, que revisa el trabajo, rechazó este cambio."
+    },
+    "auditor_asks_correction": {
+      "en": "The second agent asked for a correction that has not been made, so the change is not used.",
+      "es": "El segundo agente pidió una corrección que no se ha hecho, por lo que el cambio no se usa."
+    }
+  },
+  "caution": {
+    "weaker_image_edge": {
+      "en": "The images show a weaker edge at this surface than at the measured one.",
+      "es": "Las imágenes muestran un borde menos marcado en esta superficie que en la medida."
+    },
+    "auditor_doubts": {
+      "en": "The second agent, which checks the work, asked for care with this surface.",
+      "es": "El segundo agente, que revisa el trabajo, pidió cautela con esta superficie."
+    }
+  },
+  "step": {
+    "unknown_operation": {
+      "en": "There is no such operation. model_operations lists them.",
+      "es": "No existe esa operación. model_operations las enumera."
+    },
+    "bad_parameter": {
+      "en": "A parameter is unknown or out of its range.",
+      "es": "Un parámetro es desconocido o está fuera de su rango."
+    },
+    "unknown_structure": {
+      "en": "This workspace has no such structure.",
+      "es": "Este espacio de trabajo no tiene esa estructura."
+    },
+    "unknown_part": {
+      "en": "This structure has no such part.",
+      "es": "Esta estructura no tiene esa parte."
+    },
+    "needs_own_part": {
+      "en": "A bridge or a ghost is a part of its own, made in one step. The part 'main' is the structure itself.",
+      "es": "Un puente o una prolongación es una parte propia, hecha en un solo paso. La parte 'main' es la estructura misma."
+    },
+    "operation_refused": {
+      "en": "The operation cannot be done on this structure.",
+      "es": "La operación no se puede hacer en esta estructura."
+    },
+    "script_error": {
+      "en": "The script stopped with an error.",
+      "es": "El script se detuvo con un error."
+    },
+    "script_refused": {
+      "en": "The script was not run: it asks for something that is not available.",
+      "es": "El script no se ejecutó: pide algo que no está disponible."
+    },
+    "nothing_saved": {
+      "en": "The script saved no part.",
+      "es": "El script no guardó ninguna parte."
+    },
+    "workshop_failed": {
+      "en": "The workshop gave no usable result.",
+      "es": "El taller no dio un resultado utilizable."
+    },
+    "time_limit": {
+      "en": "The step was stopped at its time limit.",
+      "es": "El paso se detuvo al llegar a su límite de tiempo."
+    },
+    "killed": {
+      "en": "The step was stopped at its memory or processor limit.",
+      "es": "El paso se detuvo al llegar a su límite de memoria o de procesador."
+    },
+    "no_sandbox": {
+      "en": "This cannot run on this machine: Blender or a closed place to run a script is missing.",
+      "es": "Esto no se puede ejecutar en esta máquina: falta Blender o un lugar cerrado para ejecutar un script."
+    },
+    "start_with_rebuild": {
+      "en": "A hold-out test starts from the outlines, so the first operation must be 'rebuild' or 'tube'.",
+      "es": "Una prueba con cortes ocultos parte de los contornos, por lo que la primera operación debe ser 'rebuild' o 'tube'."
+    },
+    "too_few_slices": {
+      "en": "Too few slices show this structure for a hold-out test.",
+      "es": "Muy pocos cortes muestran esta estructura para una prueba con cortes ocultos."
+    },
+    "model_changed": {
+      "en": "The measured model changed after this workspace was opened. Open a new one.",
+      "es": "El modelo medido cambió después de abrir este espacio de trabajo. Abra uno nuevo."
+    }
+  },
+  "audit": {
+    "not_audited": {
+      "en": "No second agent has checked this version.",
+      "es": "Ningún segundo agente ha revisado esta versión."
+    },
+    "no_objection": {
+      "en": "A second agent checked this version and had no objection. That is not a confirmation: only the scripts accept a surface.",
+      "es": "Un segundo agente revisó esta versión y no tuvo objeciones. Eso no es una confirmación: solo los programas de control aceptan una superficie."
+    },
+    "lowered": {
+      "en": "A second agent checked this version. It rejected some changes or asked for care with them.",
+      "es": "Un segundo agente revisó esta versión. Rechazó algunos cambios o pidió cautela con ellos."
+    },
+    "correction_wanted": {
+      "en": "A second agent asked for corrections. Those changes are not used until they are made.",
+      "es": "Un segundo agente pidió correcciones. Esos cambios no se usan hasta que se hagan."
+    }
+  },
+  "note": {
+    "agent_version": {
+      "en": "This is a version of the model that an AI worked on. The measured model is kept beside it, and every size and side in the report comes from the scan, not from this version.",
+      "es": "Esta es una versión del modelo en la que trabajó una IA. El modelo medido se conserva junto a ella, y todos los tamaños y lados del informe provienen de la exploración, no de esta versión."
+    },
+    "nothing_accepted": {
+      "en": "No change was accepted, so the agent's version equals the measured model.",
+      "es": "No se aceptó ningún cambio, por lo que la versión del agente es igual al modelo medido."
+    },
+    "not_kept": {
+      "en": "The step was judged but not kept. The part is as it was before.",
+      "es": "El paso se evaluó pero no se conservó. La parte está como antes."
+    },
+    "kept": {
+      "en": "The step was kept.",
+      "es": "El paso se conservó."
+    },
+    "holdout": {
+      "en": "This compares two ways of filling the gaps between slices. It is not the accuracy of the model.",
+      "es": "Esto compara dos maneras de rellenar los huecos entre cortes. No es la precisión del modelo."
+    },
+    "undone": {
+      "en": "The part is the measured one again, or was removed if it was an added part.",
+      "es": "La parte vuelve a ser la medida, o se eliminó si era una parte añadida."
+    }
+  },
+  "number": {
+    "added_max_px": {
+      "en": "Furthest point outside what any neighbouring slice shows, in pixels.",
+      "es": "Punto más alejado fuera de lo que muestra algún corte vecino, en píxeles."
+    },
+    "added_beyond_gaps_px": {
+      "en": "Furthest point outside the slices and outside the gaps between pieces, in pixels.",
+      "es": "Punto más alejado fuera de los cortes y de los huecos entre piezas, en píxeles."
+    },
+    "removed_max_px": {
+      "en": "Deepest point inside what both neighbouring slices show, in pixels.",
+      "es": "Punto más profundo dentro de lo que muestran los dos cortes vecinos, en píxeles."
+    },
+    "voxel_depth_max_px": {
+      "en": "Deepest voxel of a slice that changed sides, in pixels.",
+      "es": "Vóxel más profundo de un corte que cambió de lado, en píxeles."
+    },
+    "volume_change_pct": {
+      "en": "Enclosed volume against the labelled voxels, in percent.",
+      "es": "Volumen encerrado respecto a los vóxeles etiquetados, en porcentaje."
+    },
+    "voxel_change_pct": {
+      "en": "Number of voxels inside the surface against the labelled ones, in percent.",
+      "es": "Número de vóxeles dentro de la superficie respecto a los etiquetados, en porcentaje."
+    },
+    "shift_in_slice_px": {
+      "en": "Movement of the whole structure within the slice, in pixels.",
+      "es": "Movimiento de toda la estructura dentro del corte, en píxeles."
+    },
+    "shift_across_mm": {
+      "en": "Movement of the whole structure from slice to slice, in millimetres.",
+      "es": "Movimiento de toda la estructura de corte a corte, en milímetros."
+    },
+    "label_p95_voxels": {
+      "en": "Distance to the labelled voxels that 95 % of the surface stays within, in voxels.",
+      "es": "Distancia a los vóxeles etiquetados que no supera el 95 % de la superficie, en vóxeles."
+    },
+    "label_max_voxels": {
+      "en": "Largest distance to the labelled voxels, in voxels.",
+      "es": "Mayor distancia a los vóxeles etiquetados, en vóxeles."
+    },
+    "outline_p95_px": {
+      "en": "On the slices, the distance to the outline that 95 % of the surface stays within, in pixels.",
+      "es": "En los cortes, la distancia al contorno que no supera el 95 % de la superficie, en píxeles."
+    },
+    "change_max_mm": {
+      "en": "Largest distance to the measured surface, in millimetres.",
+      "es": "Mayor distancia a la superficie medida, en milímetros."
+    },
+    "added_new_px": {
+      "en": "Largest addition that no slice supports and the measured surface does not have, in pixels.",
+      "es": "Mayor añadido que ningún corte respalda y que la superficie medida no tiene, en píxeles."
+    },
+    "removed_new_px": {
+      "en": "Largest loss that the slices contradict and the measured surface does not have, in pixels.",
+      "es": "Mayor pérdida que los cortes contradicen y que la superficie medida no tiene, en píxeles."
+    },
+    "outline_new_px": {
+      "en": "On the slices, the largest new departure from the outline, in pixels.",
+      "es": "En los cortes, la mayor desviación nueva respecto al contorno, en píxeles."
+    },
+    "stray_max_px": {
+      "en": "Furthest point of the bridge outside the gap, in pixels.",
+      "es": "Punto del puente más alejado fuera del hueco, en píxeles."
+    },
+    "gap_mm": {
+      "en": "Length of the gap, in millimetres.",
+      "es": "Longitud del hueco, en milímetros."
+    },
+    "reach_mm": {
+      "en": "Distance from the bridge to the end it should touch, in millimetres.",
+      "es": "Distancia del puente al extremo que debería tocar, en milímetros."
+    },
+    "inside_scan_mm": {
+      "en": "How far the piece reaches into the scan, in millimetres.",
+      "es": "Cuánto entra la pieza en la exploración, en milímetros."
+    },
+    "outside_face_px": {
+      "en": "How far the piece is wider than the cut face, in pixels.",
+      "es": "Cuánto sobresale la pieza de la cara cortada, en píxeles."
+    },
+    "length_mm": {
+      "en": "How far the piece goes on past the scan, in millimetres.",
+      "es": "Cuánto se prolonga la pieza más allá de la exploración, en milímetros."
+    },
+    "change_alone_px": {
+      "en": "Largest change at one place that the surface around it does not share, in pixels.",
+      "es": "Mayor cambio en un solo lugar que la superficie de alrededor no comparte, en píxeles."
+    }
+  },
+  "audit_reason": {
+    "close_to_limit": {
+      "en": "A number is close to its limit.",
+      "es": "Un número está cerca de su límite."
+    },
+    "no_benefit": {
+      "en": "The change makes nothing better that a number shows.",
+      "es": "El cambio no mejora nada que muestre un número."
+    },
+    "looks_like_local_change": {
+      "en": "One place changed much more than the rest.",
+      "es": "Un lugar cambió mucho más que el resto."
+    },
+    "too_much_modelled": {
+      "en": "Too much of the model would be modelled instead of measured.",
+      "es": "Demasiada parte del modelo sería modelada en lugar de medida."
+    },
+    "pair_treated_differently": {
+      "en": "The left and right parts of a pair were worked on in different ways.",
+      "es": "Las partes izquierda y derecha de un par se trabajaron de maneras distintas."
+    },
+    "numbers_missing": {
+      "en": "A number that is needed to judge this is missing.",
+      "es": "Falta un número necesario para juzgar esto."
+    }
+  }
+}

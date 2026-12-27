@@ -14,7 +14,7 @@ from trasluz.ingest import SeriesRecord, StackRecord, StudyRecord
 from trasluz.triage.records import Candidate, TriageRecord
 from trasluz.triage.rules import TIER_A_VOXEL_MM
 
-from .wording import Coded, Text, coded, has_own, join, own
+from .wording import Coded, Text, has_own, join, own
 
 
 def _limit(language: str) -> str:
@@ -25,6 +25,9 @@ def _limit(language: str) -> str:
 _LIMIT = {lang: _limit(lang) for lang in LANGUAGES}
 #: Checks of ingest that are said with the wording of a reason.
 _SAME = {"one_person": "several_people", "scale_unit_stated": "scale_not_confirmed"}
+
+#: A check is named after what it looks for, so its name reads as the opposite of a reason.
+_SHOWN = {"dicom_facts_available": "no_dicom_facts"}
 
 
 def reason(code: str) -> Coded:
@@ -38,7 +41,9 @@ def check_has_wording(check: str) -> bool:
 def _of_check(check: str) -> Coded:
     if check in _SAME:
         return Coded(code=check, text=reason(_SAME[check]).text)
-    return coded("check", check) if check_has_wording(check) else reason("other_check")
+    if not check_has_wording(check):
+        return reason("other_check")
+    return Coded(code=_SHOWN.get(check, check), text=own("check", check))
 
 
 def _of_checks(gates: list[GateResult]) -> list[Coded]:
@@ -94,10 +99,13 @@ def outcome_reason(code: str) -> Coded:
 _OWN_STEP = ("several_people", "gate_1", "gate_2", "no_task")
 
 
-def next_step(status: str, reasons: list[Coded]) -> Text | None:
-    """Who must look at what, after a stop or a refusal."""
+def next_step(status: str, reasons: list[Coded], *, from_a_file: bool = False) -> Text | None:
+    """Who must look at what, after a stop or a refusal. ``from_a_file``: the images did not come
+    straight from a scanner, so there is no record of one to compare with."""
     if status not in ("stopped", "refused"):
         return None
     aliases = {_SAME.get(r.code, r.code) for r in reasons}
     code = next((c for c in _OWN_STEP if c in aliases), status)
+    if code == "gate_2" and from_a_file:
+        code = "gate_2_file"
     return own("next_step", code)

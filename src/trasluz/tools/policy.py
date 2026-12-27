@@ -22,6 +22,16 @@ ToolName = Literal[
     "explain_request",
     "explain_submit",
     "get_skills",
+    "model_open",
+    "model_operations",
+    "model_apply",
+    "model_script",
+    "model_verify",
+    "model_undo",
+    "model_submit",
+    "model_status",
+    "audit_get",
+    "audit_decide",
 ]
 DataLevel = Literal["L0", "L1"]
 DataClass = Literal["synthetic", "public", "personal"]

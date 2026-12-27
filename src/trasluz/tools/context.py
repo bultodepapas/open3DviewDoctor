@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 from trasluz.core.gates import Outcome
 from trasluz.core.report import FidelityReport
-from trasluz.explain import build_facts
+from trasluz.explain import Facts, build_facts
 from trasluz.run import GLB_NAME, RunResult, run_study
 
 from . import wording
@@ -102,7 +102,8 @@ def _sides_from_labels_only(report: FidelityReport) -> bool:
 
 def warnings_of(record: RunRecord, report: FidelityReport) -> list[Coded]:
     """What goes with everything said about this build: how it came about, then sides, then the
-    other limits."""
+    other limits. A run without a 3D model gets none of the warnings about a model's shape."""
+    made = bool((record.outcome or {}).get("has_3d_model"))
     found = []
     if record.after_stop:
         found.append(wording.coded("note", "approved_after_stop"))
@@ -110,4 +111,46 @@ def warnings_of(record: RunRecord, report: FidelityReport) -> list[Coded]:
         found.append(wording.coded("note", "preview_model"))
     if _sides_from_labels_only(report):
         found.append(wording.coded("note", "sides_from_labels_only"))
-    return found + wording.warnings(build_facts(report))
+    return found + wording.warnings(build_facts(report), made)
+
+
+def must_say(
+    ctx: Context, record: RunRecord, notes: list[Coded], *, said: Iterable[str] = ()
+) -> list[Coded]:
+    """The notes that this session was not yet told to say about this run.
+
+    Each is asked for once, so that a conversation does not repeat the same notices in every
+    answer. ``said`` are the codes that a text of the same result already holds: they count as
+    asked for.
+    """
+    inside = set(said)
+    new = [n for n in notes if ctx.session.first_time(f"said/{record.key}/{n.code}")]
+    return [n for n in new if n.code not in inside]
+
+
+def notes_of(ctx: Context, record: RunRecord, warnings: list[Coded]) -> list[Coded]:
+    """What kind of study it is, then the warnings."""
+    kind = wording.kind_note(kind_of(ctx, record))
+    return [*([Coded(code="kind_note", text=kind)] if kind else []), *warnings]
+
+
+def reasons_of(report: FidelityReport, facts: Facts) -> dict[str, list[Coded]]:
+    """The reasons per structure id. The explain stage gives a label of the preview model the
+    code of the anatomical rules; here it has its own."""
+    found = {x.id: wording.structure_reasons(facts, x) for x in facts.structures}
+    if not is_preview(report):
+        return found
+    kept = [
+        x.model_copy(update={"gates": [g for g in x.gates if g.check != PREVIEW_CHECK]})
+        for x in report.structures
+    ]
+    without = build_facts(report.model_copy(update={"structures": kept}))
+    preview = wording.coded("note", "preview_model")
+    for x, original, plain in zip(
+        report.structures, facts.structures, without.structures, strict=True
+    ):
+        if any(g.check == PREVIEW_CHECK for g in x.gates):
+            codes = {r.code for r in original.reasons}
+            others = [r for r in wording.structure_reasons(without, plain) if r.code in codes]
+            found[plain.id] = [preview, *others]
+    return found

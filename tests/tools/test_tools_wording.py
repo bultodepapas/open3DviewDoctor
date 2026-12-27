@@ -13,13 +13,14 @@ from tools_helpers import OPEN, build, code, codes, edited, make_workspace, ok
 from trasluz.core.gates import GateResult
 from trasluz.core.structures import State
 from trasluz.explain import build_facts
-from trasluz.explain.phrases import find_terms, load, words
+from trasluz.explain.phrases import LANGUAGES, find_terms, load, words
 from trasluz.ingest import SeriesRecord
 from trasluz.phantoms import chiral_block
 from trasluz.tools import Policy, Registry, StudyEntry, wording
 from trasluz.tools import handlers as tools_handlers
 from trasluz.tools.admin import add_phantom, check_alias
 from trasluz.tools.names import approved_key
+from trasluz.tools.reasons import next_step
 
 INGEST_HELPERS = Path(__file__).parents[1] / "ingest" / "synthetic_dicom.py"
 
@@ -279,6 +280,134 @@ def test_a_stop_gives_a_next_step_and_a_success_none(built):
     _, (complete, stopped) = built
     assert "No tool can override" in stopped["next_step"]["en"]
     assert "next_step" not in complete
+
+
+def test_the_next_step_fits_where_the_images_came_from(built):
+    _, (_, stopped) = built
+    assert "no scanner's record" in stopped["next_step"]["en"]  # a file, not a scanner's
+    reasons = [wording.Coded(code="gate_2", text={"en": "x", "es": "x"})]
+    assert "with the scanner's record" in next_step("stopped", reasons)["en"]
+
+
+# -- what fits the study and the run -----------------------------------------
+
+
+def test_a_stopped_run_says_nothing_about_the_shape_of_a_model(built):
+    registry, (_, stopped) = built
+    base = {"report_id": stopped["report_id"]}
+    report = ok(registry.call("get_report", base))
+    for out in (stopped, report):
+        assert "thick_slices" not in codes(out["warnings"])
+        assert "sides_unconfirmed" in codes(out["warnings"])
+    assert "small_detail" not in codes(report["limits"])
+    for audience in ("patient", "clinician"):
+        args = {**base, "language": "es", "audience": audience}
+        text = ok(registry.call("get_report_text", args))["text"]
+        assert "No se creó ningún modelo 3D." in text["summary"]
+        assert "se rellenó" not in text["limits"] and "gruesos o están separados" in text["limits"]
+
+
+def test_a_test_object_is_nobodys_scan(built):
+    registry, (complete, stopped) = built
+    for report_id in (complete["report_id"], stopped["report_id"]):
+        for audience in ("patient", "clinician"):
+            args = {"report_id": report_id, "audience": audience}
+            said = [
+                ok(registry.call("get_report_text", {**args, "language": x})) for x in LANGUAGES
+            ]
+            text = json.dumps([x["text"] for x in said], ensure_ascii=False)
+            for wrong in ("your scan", "your clinician", "su estudio", "su médico", "your anatomy"):
+                assert wrong not in text
+    picture = {"report_id": complete["report_id"], "preset": "all"}
+    cameras = [p["camera"] for p in ok(registry.call("render_view", picture))["pictures"]]
+    assert "patient" not in json.dumps(cameras) and "paciente" not in json.dumps(cameras)
+
+
+def test_every_replacement_finds_its_phrase():
+    """A phrase that changed in the explain stage would leave its replacement without effect."""
+    fit = wording._load()["fit"]
+    sources = [load("phrases.json"), load("sentences.json"), wording._load()["camera"]]
+    sources = json.dumps(sources, ensure_ascii=False)
+    for name, group in fit.items():
+        if name.startswith("_"):
+            continue
+        for pair in group.values():
+            for language in LANGUAGES:
+                assert pair["from"][language] in sources
+
+
+def test_a_persons_own_study_keeps_its_words():
+    out = wording.Coded(code="x", text={"en": "from your scan", "es": "a partir de su estudio"})
+    assert wording.fit(out, "personal", True) is out
+    assert wording.fit(out, "public", True).text["en"] == "from the images"
+
+
+def test_one_study_has_one_kind_of_scan(built):
+    registry, (complete, _) = built
+    study = ok(registry.call("list_studies"))["studies"][0]["study_id"]
+    listed = ok(registry.call("list_series", {"study_id": study}))["stacks"][0]["modality"]
+    assert report_of(built)["modality"] == listed
+    args = {"report_id": complete["report_id"], "language": "es", "audience": "clinician"}
+    limits = ok(registry.call("get_report_text", args))["text"]["limits"]
+    assert "otra modalidad" not in limits and "tipo de estudio no indicado" in limits
+
+
+def test_the_sides_of_the_phantom_are_told_in_one_way(built):
+    """No check of the scan as a whole ran, and nothing says that one did."""
+    out = report_of(built)
+    assert out["study_checks"]["outcomes"]["2"] == "not_run"
+    note = next(w["text"] for w in out["warnings"] if w["code"] == "sides_from_labels_only")
+    assert "nothing to compare" in note["en"] and "check" not in note["en"]
+    marker = next(x for x in out["structures"] if x["id"] == "s2")
+    (reason,) = marker["reasons"]
+    assert reason["text"]["en"] == "The attempt to confirm the sides in this scan gave a warning."
+
+
+# -- what has to be said -----------------------------------------------------
+
+
+def test_each_notice_is_asked_for_once_per_run(one_study):
+    registry = one_study()
+    first = build(registry)
+    assert codes(first["must_say"]) == ["kind_note", *codes(first["warnings"])]
+    base = {"report_id": first["report_id"]}
+    report = ok(registry.call("get_report", base))
+    assert report["must_say"] == [] and codes(report["warnings"]) == codes(first["warnings"])
+    other = Registry(registry.workspace)  # another conversation
+    assert codes(build(other)["must_say"]) == codes(first["must_say"])
+
+
+def test_a_text_holds_its_limits_and_asks_for_the_rest(one_study):
+    registry = one_study()
+    build(registry)
+    other = Registry(registry.workspace)
+    study = ok(other.call("list_studies"))["studies"][0]
+    args = {"report_id": study["latest"]["report_id"], "language": "es", "audience": "patient"}
+    out = ok(other.call("get_report_text", args))
+    assert codes(out["must_say"]) == ["sides_from_labels_only"]
+    assert {"sides_unconfirmed", "sides_from_labels_only"} <= set(codes(out["warnings"]))
+
+
+def test_a_study_without_a_run_says_so(one_study):
+    registry = one_study()
+    latest = ok(registry.call("list_studies"))["studies"][0]["latest"]
+    assert latest["status"] == "never_run" and "Todavía no" in latest["status_text"]["es"]
+
+
+def test_a_failed_run_is_not_passed_over(one_study):
+    def broken(request):
+        raise RuntimeError("no")
+
+    registry = one_study(runner=broken)
+    study = ok(registry.call("list_studies"))["studies"][0]["study_id"]
+    assert code(registry.call("build_model", {"study_id": study})) == "build_failed"
+    latest = ok(registry.call("list_studies"))["studies"][0]["latest"]
+    assert latest["status"] == "failed" and "report_id" not in latest
+
+
+def test_who_approved_is_said(one_study):
+    registry = one_study(OPEN.model_copy(update={"preapproved": ()}), approver=lambda _: True)
+    assert build(registry)["approved_by"]["code"] == "person"
 
 
 def test_a_refusal_gives_a_next_step(tmp_path):

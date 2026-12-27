@@ -1,0 +1,252 @@
+"""Write the agent's version of the model beside the measured one.
+
+    OUT_DIR/model-agent.glb    every structure of model.glb: the accepted parts of the candidate,
+                               and the measured surface wherever nothing was accepted
+    OUT_DIR/agent-model.json   what each part counts as, why, and in which words
+
+The candidate is judged again here, from its files. The measured model is not touched. An audit can
+only take away: a part it rejects falls back to the measured surface.
+"""
+
+from __future__ import annotations
+
+import json
+import struct
+import tempfile
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from trasluz.core.hashing import HashMismatch, sha256_file, verify_sidecar, write_sidecar
+from trasluz.core.structures import State, Structure, Tier
+from trasluz.export import GlbStructure, write_glb
+from trasluz.run import GLB_NAME, REPORT_NAME
+
+from . import phrases, rules
+from .records import MAIN, CandidateManifest, Decision, PartVerdict, Role, Step, read_mesh
+from .rundir import RunFolder
+from .verify import verify
+
+AGENT_GLB = "model-agent.glb"
+AGENT_RECORD = "agent-model.json"
+
+AuditDecision = Literal["no_objection", "care", "correct", "reject"]
+AuditState = Literal["not_audited", "no_objection", "lowered", "correction_wanted"]
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Said(_Model):
+    code: str
+    text: dict[str, str]
+
+
+class PartRecord(_Model):
+    """One part. ``node`` is its name in model-agent.glb; None: not in the file."""
+
+    node: str | None
+    part: str
+    role: Role
+    decision: Decision
+    tier: Tier | None
+    state: State | None
+    modelled_by_ai: bool
+    text: dict[str, str]
+    reasons: list[Said]
+    cautions: list[Said]
+    history: list[Step]
+    numbers: dict[str, float | int | bool | str | None]
+
+
+class StructureRecord(_Model):
+    key: str
+    shown: Literal["measured", "agent"] = Field(
+        description="Where the structure's own surface in model-agent.glb comes from."
+    )
+    parts: list[PartRecord] = Field(default_factory=list, description="What the agent handed in.")
+
+
+class AgentModel(_Model):
+    schema_version: str = "0.1"
+    rules_version: str
+    made_by: str
+    measured_model: str = GLB_NAME
+    measured_model_sha256: str | None
+    model: str = AGENT_GLB
+    model_sha256: str
+    changed: bool = Field(description="False: nothing was accepted, the shapes are the measured ones.")
+    audit: AuditState
+    note: dict[str, str]
+    audit_text: dict[str, str]
+    counts: dict[Decision, int]
+    structures: list[StructureRecord]
+
+    @classmethod
+    def load(cls, folder: str | Path) -> AgentModel:
+        """Read and check both files of an agent's version."""
+        folder = Path(folder)
+        verify_sidecar(folder / AGENT_RECORD)
+        found = cls.model_validate_json((folder / AGENT_RECORD).read_text(encoding="utf-8"))
+        if sha256_file(folder / AGENT_GLB) != found.model_sha256:
+            raise HashMismatch(f"{AGENT_GLB} is not the file its record names")
+        return found
+
+
+def _said(section: str, codes: list[str]) -> list[Said]:
+    return [Said(code=c, text=phrases.say(section, c)) for c in codes]
+
+
+def _audited(v: PartVerdict, decision: AuditDecision | None) -> PartVerdict:
+    """An audit lowers. Nothing in here can raise a decision, a tier or a state."""
+    if v.decision == "rejected" or decision in (None, "no_objection"):
+        return v
+    if decision == "care":
+        lowered = State.CARE if v.state is State.CONSISTENT else v.state
+        return v.model_copy(update={"state": lowered, "cautions": [*v.cautions, "auditor_doubts"]})
+    why = "auditor_rejected" if decision == "reject" else "auditor_asks_correction"
+    return v.model_copy(
+        update={
+            "decision": "rejected", "tier": None, "state": None, "modelled_by_ai": False,
+            "reasons": [*v.reasons, why],
+        }
+    )  # fmt: skip
+
+
+def audit_state(
+    audit: dict[tuple[str, str], AuditDecision] | None, parts: list[tuple[str, str]]
+) -> AuditState:
+    """What may be said about the audit as a whole. ``parts``: everything that was handed in."""
+    said = [(audit or {}).get(p) for p in parts]
+    if "correct" in said:
+        return "correction_wanted"
+    if None in said or not said:
+        return "not_audited"
+    return "no_objection" if set(said) == {"no_objection"} else "lowered"
+
+
+def merge(
+    run: RunFolder,
+    candidate: str | Path,
+    out_dir: str | Path,
+    *,
+    audit: dict[tuple[str, str], AuditDecision] | None = None,
+) -> AgentModel:
+    """Judge the candidate, apply the audit and write both files."""
+    verify_sidecar(run.path / GLB_NAME)
+    verdict = verify(run, candidate)
+    manifest = CandidateManifest.load(candidate)
+    items: list[GlbStructure] = []
+    marks: dict[str, dict] = {}
+    records = []
+    counts: dict[Decision, int] = dict.fromkeys(
+        ("measured", "modelled", "illustration", "rejected"), 0
+    )
+    for key in run.shown():
+        structure, said = run.structure(key), run.said(key)
+        own = StructureRecord(key=key, shown="measured")
+        for given in (p for p in manifest.parts if p.key == key):
+            v = _audited(verdict.part(key, given.part), (audit or {}).get((key, given.part)))
+            counts[v.decision] += 1
+            node = None
+            if v.decision != "rejected":
+                node = key if v.part == MAIN else f"{key}__{v.part}"
+                items.append(
+                    GlbStructure(
+                        _named(structure, node),
+                        read_mesh(Path(candidate) / given.file, given.sha256),
+                        v.tier,
+                        v.state,
+                        partial=bool(said.touches_scan_edge) and v.part == MAIN,
+                    )
+                )
+                marks[node] = {
+                    "source": "agent", "part": v.part, "part_of": key, "role": v.role,
+                    "decision": v.decision, "modelled_by_ai": v.modelled_by_ai,
+                }  # fmt: skip
+                if v.part == MAIN:
+                    own.shown = "agent"
+            own.parts.append(
+                PartRecord(
+                    node=node, part=v.part, role=v.role, decision=v.decision, tier=v.tier,
+                    state=v.state, modelled_by_ai=v.modelled_by_ai,
+                    text=phrases.say("decision", v.decision), reasons=_said("reason", v.reasons),
+                    cautions=_said("caution", v.cautions), history=given.history, numbers=v.numbers,
+                )
+            )  # fmt: skip
+        if own.shown == "measured":
+            items.append(
+                GlbStructure(
+                    structure, run.measured(key), said.tier, said.state,
+                    partial=bool(said.touches_scan_edge),
+                )
+            )  # fmt: skip
+            marks[key] = {
+                "source": "measured", "part": MAIN, "part_of": key, "role": "surface",
+                "decision": "measured", "modelled_by_ai": False,
+            }  # fmt: skip
+        records.append(own)
+
+    final = Path(out_dir)
+    final.mkdir(parents=True, exist_ok=True)
+    out = Path(tempfile.mkdtemp(dir=final.parent, prefix=".agent-"))
+    audited = audit_state(audit, [(p.key, p.part) for p in manifest.parts])
+    changed = any(p.node is not None for r in records for p in r.parts)
+    extras = {
+        "agent_version": True,
+        "measured_model_sha256": run.model_sha256,
+        "fidelity_report_sha256": sha256_file(run.path / REPORT_NAME),
+        "rules_version": rules.VERSION,
+        "audit": audited,
+        "limits": list(run.report.acquisition.limits),
+        "best_possible_tier": run.report.best_possible_tier.value,
+        "agent_note_en": phrases.say("note", "agent_version")["en"],
+        "agent_note_es": phrases.say("note", "agent_version")["es"],
+    }
+    write_glb(items, out / AGENT_GLB, asset_extras=extras)
+    add_node_extras(out / AGENT_GLB, marks)
+    write_sidecar(out / AGENT_GLB)
+    record = AgentModel(
+        rules_version=rules.VERSION,
+        made_by=manifest.made_by,
+        measured_model_sha256=run.model_sha256,
+        model_sha256=sha256_file(out / AGENT_GLB),
+        changed=changed,
+        audit=audited,
+        note=phrases.say("note", "agent_version" if changed else "nothing_accepted"),
+        audit_text=phrases.say("audit", audited),
+        counts=counts,
+        structures=records,
+    )
+    path = out / AGENT_RECORD
+    path.write_text(record.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    write_sidecar(path)
+    # The record names the hash of the model, so a reader between two moves sees a mismatch.
+    for f in sorted(out.iterdir()):
+        f.replace(final / f.name)
+    out.rmdir()
+    return record
+
+
+def _named(structure: Structure, node: str) -> Structure:
+    """An added part is a node of its own and keeps the names of the structure it belongs to."""
+    return structure if node == structure.key else structure.model_copy(update={"key": node})
+
+
+def add_node_extras(path: Path, extras: dict[str, dict]) -> None:
+    """Add fields to ``extras`` of named nodes in a GLB. The binary chunk is copied unchanged."""
+    raw = path.read_bytes()
+    size = struct.unpack_from("<I", raw, 12)[0]
+    doc = json.loads(raw[20 : 20 + size])
+    for node in doc["nodes"]:
+        node.setdefault("extras", {}).update(extras.get(node["name"], {}))
+    text = json.dumps(doc, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+    text += b" " * (-len(text) % 4)
+    rest = raw[20 + size :]
+    head = struct.pack("<4sII", raw[:4], 2, 20 + len(text) + len(rest))
+    path.write_bytes(head + struct.pack("<I", len(text)) + raw[16:20] + text + rest)
+
+
+__all__ = ["AGENT_GLB", "AGENT_RECORD", "AgentModel", "merge"]

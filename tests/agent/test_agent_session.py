@@ -20,7 +20,7 @@ from agent_helpers import (
 from trasluz.agent import REASONS, ChatSession, ProviderConfig
 from trasluz.agent.events import is_retryable
 from trasluz.agent.messages import ProviderError, Reply, ToolCall
-from trasluz.tools import FileApprovals, Registry
+from trasluz.tools import INSTRUCTIONS, FileApprovals, Registry
 
 ASKING = OPEN.model_copy(update={"preapproved": ()})
 PROVIDER_REASONS = [
@@ -101,12 +101,89 @@ def test_list_build_report_explain(ws, tmp_path):
 def test_rules_are_in_the_system_prompt(ws):
     chat, model = session(ws, "Hola", audience="clinician", language="en")
     run(chat.send("Hi"))
-    system = model.requests()[0]["system"]
+    (block,) = model.requests()[0]["system"]
+    system = block["text"]
     assert '<skill name="core-rules">' in system and '<skill name="explain-clinician">' in system
     assert "explain-patient" not in system.split("<skill")[0]
     assert {t["name"] for t in model.requests()[0]["tools"]} == {
         t.name for t in chat._registry.specs()
     }
+
+
+def test_the_skills_of_the_prompt_are_not_sent_again(ws):
+    chat, model = session(
+        ws,
+        [("list_studies", {})],
+        lambda body: [
+            ("get_skills", {"study_id": from_result("study_id", "studies", 0)(body)}),
+        ],
+        "Listo.",
+    )
+    run(chat.send("hola"))
+    (answer,) = last_results(model.requests()[2]).values()
+    assert "core-rules" in answer["result"]["already_sent"]
+    assert "core-rules" not in [s["name"] for s in answer["result"]["skills"]]
+    # A new conversation on the same registry starts with nothing but its own prompt.
+    again, model = session(ws, [("get_skills", {"studio": True})], "x", registry=chat._registry)
+    run(again.send("hola"))
+    (answer,) = last_results(model.requests()[1]).values()
+    assert [s["name"] for s in answer["result"]["skills"]] == ["studio-blender"]
+
+
+def test_the_prompt_gives_one_rule_for_skills_and_approvals(ws):
+    chat, model = session(ws, "Hola")
+    run(chat.send("hola"))
+    system = model.requests()[0]["system"]
+    system = system if isinstance(system, str) else system[0]["text"]
+    assert "call it first" not in system and "do not call get_skills" not in system
+    assert "Give the person the approval_id" not in system
+    assert "the application asks the person and runs the call itself" in system
+    assert "call it first" in INSTRUCTIONS and "Give the person the approval_id" in INSTRUCTIONS
+
+
+FALSE = "Está del lado derecho."
+
+
+def test_the_model_is_told_what_the_check_found(ws):
+    chat, model = session(ws, FALSE, "Es más grande.", "Hola.", "Hola.")
+    texts = []
+    for message in ("¿Qué lado es?", "¿Y el tamaño?", "Gracias", "Adiós"):
+        run(chat.send(message))
+        texts.append([b["text"] for b in model.requests()[-1]["messages"][-1]["content"]])
+    assert texts[0] == ["¿Qué lado es?"] and texts[3] == ["Adiós"]  # nothing to say about "clear"
+    note, message = texts[1]
+    assert message == "¿Y el tamaño?" and note.startswith("[application] Not from the person.")
+    assert "has not read it" in note and "side: states 'right'" in note
+    assert "shown with a mark" in texts[2][0] and "forbidden_comparison" in texts[2][0]
+
+
+def test_what_the_check_found_survives_a_failure(ws):
+    chat, model = session(ws, FALSE, ProviderError("overloaded"), "Hola.", "Hola.")
+    run(chat.send("a"))
+    run(chat.send("b"))
+    run(chat.resume())
+    assert model.bodies[2] == model.bodies[1] and b"[application]" in model.bodies[2]
+    chat, model = session(ws, FALSE, ProviderError("auth"), "Hola.")
+    run(chat.send("a"))
+    run(chat.send("b"))
+    run(chat.send("c"))
+    assert len(model.requests()[2]["messages"][-1]["content"]) == 2
+
+
+def test_a_text_beside_a_call_comes_before_the_question(tmp_path):
+    ws = workspace(tmp_path / "ws", ASKING)
+
+    def announced(body):
+        study = from_result("study_id", "studies", 0)(body)
+        call = ToolCall("t2", "build_model", json.dumps({"study_id": study}))
+        block = {"type": "tool_use", "id": "t2", "name": call.name, "input": {"study_id": study}}
+        native = [{"type": "text", "text": "Voy a construirlo."}, block]
+        return Reply("tools", "Voy a construirlo.", (call,), native)
+
+    chat, _ = session(ws, [("list_studies", {})], announced)
+    events = run(chat.send("hola"))
+    assert kinds(events)[2:] == ["assistant_text", "tool_call", "approval_needed", "done"]
+    assert only(events, "assistant_text")["final"] is False
 
 
 def test_the_model_gets_no_tool_beyond_the_registry(ws):
@@ -158,7 +235,9 @@ def test_a_message_after_the_grant_also_goes_on(waiting):
 def test_a_message_instead_of_a_decision(waiting):
     _, chat, model, _ = waiting
     assert kinds(run(chat.send("¿Qué hace eso?"))) == ["assistant_text", "done"]
-    assert last_results(model.requests()[2])["toolu_2"]["error"]["code"] == "approval_required"
+    error = last_results(model.requests()[2])["toolu_2"]["error"]
+    assert error["code"] == "approval_required" and "a message approves nothing" in error["message"]
+    assert "details" not in error  # no approval_id to pass on
     assert chat.pending_approvals == []
 
 
@@ -254,9 +333,15 @@ def test_arguments_that_are_no_json_go_back_as_an_error(ws):
 
 def test_a_result_that_is_too_large_is_not_cut_silently(ws):
     chat, model = session(
-        ws, [("get_skills", {})], "Lo intento de otra forma.", max_result_bytes=2_000
+        ws,
+        [("get_skills", {"studio": True})],
+        [("get_skills", {"studio": True})],
+        "Lo intento de otra forma.",
+        max_result_bytes=2_000,
     )
-    shown = only(run(chat.send("hola")), "tool_result")
+    shown, again = [e.data for e in run(chat.send("hola")) if e.kind == "tool_result"]
+    # The model never got it, so it does not count as sent.
+    assert again["result"] == shown["result"]
     assert shown["ok"] and shown["passed_on"] is False and shown["bytes"] > 2_000
     error = last_results(model.requests()[1])["toolu_1"]["error"]
     assert error["code"] == "too_large_for_chat" and "study_id" in error["message"]

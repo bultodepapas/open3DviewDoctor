@@ -1,9 +1,16 @@
 """What a model says in its own words, looked at before a person reads it.
 
-The rules and word lists are the explain stage's: this module asks its public checker. That
-checker was made for short texts built from placeholders. So first everything that a tool returned
-word for word is set aside, and only the rest, the model's own words, is judged. The structural
-rules of an explanation (required placeholders, reviewed sentences) do not apply to a chat.
+A chat answer is mostly quotation. So first everything that a tool returned in this session is set
+aside, and only the rest, the model's own words, is judged:
+
+- **Terms** (a name, a label, a count, the name of a view) may stand inside a sentence.
+- **Sentences** (a warning, where the camera stands, the next step) count as quoted only from
+  beginning to end: "It is not true that …" in front of one makes it the model's own words.
+- **Items of "not assessed"** name diseases. They count only in a list that says so.
+
+A sentence that is nearly a tool's, but not quite, is reported as altered. The word lists and the
+rules for the rest are the explain stage's: this module asks its public checker, and leaves out
+what is plain connecting language in a conversation.
 
 It is a word check. docs/agent.md says what it cannot see.
 """
@@ -13,7 +20,12 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
+from collections import Counter
 from collections.abc import Iterator
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+from functools import cache
+from itertools import pairwise
 from typing import Any
 
 from trasluz.explain import (
@@ -23,7 +35,9 @@ from trasluz.explain import (
     build_request,
     check,
 )
-from trasluz.explain.phrases import Audience, Language, find_terms, fold, load, sides_in
+from trasluz.explain.phrases import LANGUAGES, Audience, Language, find_terms, fold, load, sides_in
+from trasluz.tools import wording
+from trasluz.tools.schemas import PRESETS
 
 #: Results that hold instructions for the agent. Their words are no statement about a study.
 _INSTRUCTIONS = frozenset({"get_skills", "explain_request"})
@@ -39,9 +53,11 @@ _SPOKEN = frozenset(
         "not_assessed",
         "notice",
         "kind_note",
+        "draft_note",
         "ai_label",
     }
 )
+_RANKS = frozenset({"rank_by_model_volume", "largest_by_model_volume"})
 _ID_KEYS = re.compile(r"id|.*_id")
 
 #: Rules of the explain checker that make sense for free text. The first group is what
@@ -51,7 +67,6 @@ _WITHHOLD = frozenset(
 )
 _MARK = frozenset(
     {
-        "number",
         "unknown_structure",
         "negated_fact",
         "forbidden_comparison",
@@ -61,10 +76,80 @@ _MARK = frozenset(
         "forbidden_identity_or_date",
     }
 )
-_GIVEN = " {{given}} "
+#: Entries of those lists that a conversation needs: who must do what, and approvals.
+_PLAIN = [
+    *("debe", "deben", "debes", "deberia*", "debera*", "tiene que", "tienen que", "hay que"),
+    *("necesit*", "es necesario", "conviene", "consult*", "pregunt*", "pida", "pedir"),
+    *("solicit*", "por favor", "asegur*", "evitar", "aprob*", "ya puede"),
+    *("should*", "must", "need", "needs", "needed", "have to", "has to", "ask", "please"),
+    *("make sure", "you may", "you can now", "approv*"),
+]
+#: Of the largest structure, once a tool gave an order by size.
+_LARGEST = ["largest", "biggest", "mas grande*"]
+#: Number words that are no whole number: always only marked.
+_PARTS = [
+    *("half", "halves", "third", "thirds", "quarter*", "percent*", "per cent", "double*"),
+    *("triple*", "medio", "media", "medios", "medias", "mitad*", "tercio*", "doble*"),
+    *("por ciento", "porcentaje*"),
+]
+_CARDINALS = {
+    "en": "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+    "fifteen sixteen seventeen eighteen nineteen twenty",
+    "es": "cero uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce "
+    "quince dieciseis diecisiete dieciocho diecinueve veinte",
+}
+_ORDINALS = {
+    "en": "first second third fourth fifth sixth seventh eighth ninth tenth",
+    "es": "primer segund tercer cuart quint sext septim octav noven decim",
+}
+_TWO = ("both", "couple", "twice", "pair", "ambos", "ambas", "par")
+_BIG = [
+    *("thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety", "hundred*"),
+    *("thousand*", "million*", "dozen*", "veinti*", "treinta", "cuarenta", "cincuenta"),
+    *("sesenta", "setenta", "ochenta", "noventa", "cien", "ciento", "cientos", "*cientos"),
+    *("*cientas", "quinient*", "mil", "miles", "millon*", "docena*", "decena*", "centena*"),
+]
+_STRUCTURES = ("structure", "structures", "estructura", "estructuras")
+
+_TERM = " {{given}} "
+#: The explain checker does not mind a negation beside a name: "the femur is not in focus".
+_NAME = " {{name:given}} "
+_QUOTED = " . "
+
 _WORD = re.compile(r"\d+(?:[.,]\d+)*(?![^\W_])|[^\W_]+(?:['’][^\W_]+)*")
-_SENTENCE = re.compile(r"(?<=[.!?:;])\s+")
-_LIST_MARK = re.compile(r"^[ \t]*(?:[-*+•]|\d{1,2}[.)])[ \t]+", re.MULTILINE)
+_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+_CLAUSE = re.compile(r"(?<=[:;])\s+|, (?:so|así que) ")
+#: Between two words: here a sentence, a list item or a clause may begin or end.
+_BREAK = re.compile(r"[\n|()–—]|[.!?:;…][\"”»’')]*\s")
+_LIST_MARK = re.compile(r"^[ \t]*(?:>[ \t]*)?(?:[-*+•]|\d{1,2}[.)])[ \t]+", re.MULTILINE)
+#: What may stand before a quoted sentence without changing it.
+_LEADS = frozenset(
+    {
+        *(("y",), ("tambien",), ("ademas",), ("recuerde", "que"), ("tenga", "en", "cuenta", "que")),
+        *(("and",), ("also",), ("note", "that"), ("please", "note", "that"), ("remember", "that")),
+    }
+)
+#: Says that what follows was not looked at.
+_NOT_ASSESSED = (
+    *(("no", "se", "evaluo"), ("no", "se", "evaluaron"), ("sin", "evaluar")),
+    *(("not", "assessed"), ("did", "not", "assess")),
+)
+#: So many of the model's own words may stand between that and the items.
+_LEAD_REACH = 6
+#: From this likeness on (0 to 1, by words in the same order) a sentence is taken for a tool's with a
+#: change. In the recorded chat (tests/agent/recorded) the model's own sentences reach at most 0.56,
+#: and the altered copies in the tests start at 0.70.
+ALTERED_FROM = 0.65
+_ALTERED_WORDS = 5
+#: Words that turn a statement round.
+_POLAR = frozenset(
+    {
+        *("no", "not", "nor", "never", "none", "nothing", "nobody", "without", "cannot"),
+        *("isn't", "aren't", "wasn't", "didn't", "don't", "can't"),
+        *("ni", "nunca", "nada", "nadie", "ningun", "ninguno", "ninguna", "sin", "tampoco"),
+    }
+)
+
 #: Wording that a skill tells the agent to use word for word.
 _APPROVED = re.compile(r"^> (?:EN|ES): (.+)$", re.MULTILINE)
 _NOTHING = Facts(
@@ -81,13 +166,31 @@ _NOTHING = Facts(
 Words = tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class _Token:
+    word: str
+    start: int
+    end: int
+    opens: bool  #: something may begin here
+    closes: bool  #: something may end here
+
+
 def _number(text: str) -> str:
     return text.replace(",", ".")
 
 
-def _words(text: str) -> list[tuple[str, int, int]]:
-    """Folded words and figures, with their places in the text."""
-    return [(_number(fold(m[0])), m.start(), m.end()) for m in _WORD.finditer(text)]
+def _tokens(text: str) -> list[_Token]:
+    """Folded words and figures, with their places and whether a sentence may begin or end there."""
+    found = list(_WORD.finditer(text))
+    gaps = [bool(_BREAK.search(text, a.end(), b.start())) for a, b in pairwise(found)]
+    return [
+        _Token(_number(fold(m[0])), m.start(), m.end(), opens, closes)
+        for m, opens, closes in zip(found, [True, *gaps], [*gaps, True], strict=False)
+    ]
+
+
+def _words(text: str) -> Words:
+    return tuple(_number(fold(m[0])) for m in _WORD.finditer(text))
 
 
 def _leaves(value: Any, key: str = "") -> Iterator[tuple[str, Any]]:
@@ -95,10 +198,58 @@ def _leaves(value: Any, key: str = "") -> Iterator[tuple[str, Any]]:
         for k, v in value.items():
             yield from _leaves(v, k)
     elif isinstance(value, list):
+        if len(value) > 1:
+            yield "", len(value)  # "two studies" restates a list of two
         for v in value:
             yield from _leaves(v, key)
     else:
         yield key, value
+
+
+@cache
+def _values(language: Language) -> dict[str, int]:
+    """Number words to their value. "once" is a number in Spanish only, "ten" in English only."""
+    other: Language = "es" if language == "en" else "en"
+    own_only = load("forbidden_terms.json")["only_own_language"]
+    found = dict.fromkeys(_TWO, 2)
+    for lang in (other, language):
+        for value, word in enumerate(_CARDINALS[lang].split()):
+            if lang == language or word not in own_only:
+                found[word] = value
+        for value, stem in enumerate(_ORDINALS[lang].split(), start=1):
+            endings = ("", "o", "a", "os", "as") if lang == "es" else ("",)
+            found |= {f"{stem}{e}": value for e in endings}
+    return found
+
+
+def _names_health(words: Words) -> bool:
+    """Whether it holds a word that a reader could take for a finding or a judgement."""
+    categories = load("forbidden_terms.json")["categories"]
+    lists = [categories[c] for c in ("disease", "normality", "reassurance_or_alarm")]
+    return any(find_terms(x[lang], list(words)) for x in lists for lang in LANGUAGES)
+
+
+class _Phrases:
+    """Word sequences, found by their first word."""
+
+    def __init__(self) -> None:
+        self._by_first: dict[str, set[Words]] = {}
+
+    def add(self, words: Words) -> None:
+        self._by_first.setdefault(words[0], set()).add(words)
+
+    def __iter__(self) -> Iterator[Words]:
+        for found in self._by_first.values():
+            yield from found
+
+    def lengths(self, tokens: list[_Token], i: int) -> list[int]:
+        """Lengths of the phrases that begin at ``i``, longest first."""
+        fits = [
+            len(p)
+            for p in self._by_first.get(tokens[i].word, ())
+            if tuple(t.word for t in tokens[i : i + len(p)]) == p
+        ]
+        return sorted(fits, reverse=True)
 
 
 class OutputCheck:
@@ -107,20 +258,44 @@ class OutputCheck:
     def __init__(self, language: Language, audience: Audience):
         self._language = language
         self._request = build_request(_NOTHING, languages=(language,), audience=audience)
-        self._given: dict[str, set[Words]] = {}  # by first word
+        self._terms, self._labels = _Phrases(), _Phrases()
+        self._sentences, self._items = _Phrases(), _Phrases()
         self._numbers: set[str] = set()
+        self._counts: set[str] = set()  # of structures
         self._ids: set[str] = set()
+        self._ranked = False
+        # The name of a view says where the camera stands, also when the model offers one.
+        for view in PRESETS["all"]:
+            for text in wording.own("view", view).values():
+                self._terms.add(_words(text))
 
-    def _add(self, text: str) -> None:
-        for part in {text, *_SENTENCE.split(text)}:
-            words = tuple(w for w, _, _ in _words(part))
-            if part != text and len(words) < 2:
-                continue  # a fragment, which could stand anywhere
-            # A field that says only "left" gives no sentence the right to say it of anything.
-            if not words or (len(words) == 1 and sides_in(list(words))):
-                continue
-            self._given.setdefault(words[0], set()).add(words)
-            self._numbers |= {w for w in words if w[0].isdigit()}
+    # -- what the tools said --------------------------------------------------
+
+    def _add(self, text: str, *, label: bool = False) -> None:
+        text = text.strip()
+        words = _words(text)
+        # A field that says only "left" gives no sentence the right to say it of anything.
+        if not words or (len(words) == 1 and sides_in(list(words))):
+            return
+        self._numbers |= {w for w in words if w[0].isdigit()}
+        if len(words) == 2 and words[0].isdigit() and words[1] in _STRUCTURES:
+            self._counts.add(words[0])
+        if text[-1] in ".!?":
+            self._sentences.add(words)
+        elif _names_health(words):
+            self._items.add(words)
+        elif len(words) > 12 or _CLAUSE.search(text):
+            self._sentences.add(words)
+        else:
+            (self._labels if label else self._terms).add(words)
+        for sentence in _SENTENCE.split(text):
+            whole = _words(sentence)
+            if len(whole) > 1 and sentence[-1] in ".!?":
+                self._sentences.add(whole)
+            for clause in _CLAUSE.split(sentence):
+                part = _words(clause)
+                if len(part) > 1 and part != whole:
+                    (self._items if _names_health(part) else self._sentences).add(part)
 
     def add_instructions(self, text: str) -> None:
         for sentence in _APPROVED.findall(text):
@@ -129,47 +304,141 @@ class OutputCheck:
     def add_result(self, tool: str, result_json: str) -> None:
         answer = json.loads(result_json)
         instructions = tool in _INSTRUCTIONS
+        labels = set() if instructions else _labels(answer)
         for key, value in _leaves(answer):
             if isinstance(value, str):
+                self._ranked |= key in _RANKS
                 if _ID_KEYS.fullmatch(key):
                     self._ids.add(fold(value))
                 elif key == "instructions":
                     self.add_instructions(value)
                 elif key in _SPOKEN and not instructions:
-                    self._add(value)
+                    self._add(value, label=value in labels)
             elif (
                 isinstance(value, (int, float)) and not isinstance(value, bool) and not instructions
             ):
+                self._ranked |= key in _RANKS
                 self._numbers |= {str(value), f"{value:g}"}
 
-    def _set_aside(self, text: str) -> tuple[str, list[str]]:
-        """The model's own words, and the figures among them that no tool returned."""
-        found = _words(text)
+    # -- what the model says --------------------------------------------------
+
+    def _match(self, tokens: list[_Token], i: int, lead_open: bool) -> tuple[int, str]:
+        """How many words from ``i`` on are a tool's, and what stands for them."""
+
+        def whole(length: int) -> bool:
+            if not tokens[i + length - 1].closes:
+                return False
+            begin = i
+            while begin > 0 and not tokens[begin].opens and i - begin < 4:
+                begin -= 1
+            return begin == i or (
+                tokens[begin].opens and tuple(t.word for t in tokens[begin:i]) in _LEADS
+            )
+
+        found = [(n, _QUOTED) for n in self._sentences.lengths(tokens, i) if whole(n)]
+        if lead_open:
+            found += [(n, _QUOTED) for n in self._items.lengths(tokens, i) if whole(n)]
+        found += [(n, _TERM) for n in self._labels.lengths(tokens, i)]
+        found += [(n, _NAME) for n in self._terms.lengths(tokens, i)]
+        return max(found, key=lambda x: x[0], default=(0, ""))
+
+    def _set_aside(self, text: str) -> tuple[str, list[Words], list[tuple[str, str, str]]]:
+        """The model's own words, its own sentences for the comparison with the tools', and the
+        problems with numbers."""
+        tokens = _tokens(text)
         units = load("number_words.json")["units"]
-        out, unknown, end, i = [], [], 0, 0
-        while i < len(found):
-            word, start, stop = found[i]
-            length = 0
-            for words in self._given.get(word, ()):
-                if (
-                    len(words) > length
-                    and tuple(w for w, _, _ in found[i : i + len(words)]) == words
-                ):
-                    length = len(words)
-            replacement = _GIVEN
-            if not length and any(c.isdigit() for c in word) and word not in ("2d", "3d"):
-                length = 1
-                if word in self._numbers:
-                    following = found[i + 1][0] if i + 1 < len(found) else ""
+        out: list[str] = []
+        problems: list[tuple[str, str, str]] = []
+        sentences: list[list[str]] = [[]]
+        quoted_only = [True]
+        end, i, since_lead = 0, 0, _LEAD_REACH + 1
+        while i < len(tokens):
+            t = tokens[i]
+            if t.opens and sentences[-1]:
+                sentences.append([])
+                quoted_only.append(True)
+            if any(tuple(x.word for x in tokens[i : i + len(p)]) == p for p in _NOT_ASSESSED):
+                since_lead = -3
+            length, stands_for = self._match(tokens, i, since_lead <= _LEAD_REACH)
+            following = tokens[i + 1].word if i + 1 < len(tokens) else ""
+            if not length and any(c.isdigit() for c in t.word) and t.word not in ("2d", "3d"):
+                length, stands_for = 1, _NAME
+                if self._given(t.word, following):
                     length += bool(find_terms(units, [following]))
                 else:
-                    unknown.append(text[start:stop])
-                    replacement = " "
+                    problems.append(("number_not_given", f"'{text[t.start : t.end]}'", "withhold"))
+            elif not length:
+                problems += self._number_word(t.word, following)
+            span = max(length, 1)
+            if stands_for != _QUOTED:
+                sentences[-1] += [x.word for x in tokens[i : i + span]]
             if length:
-                out += [text[end:start], replacement]
-                end = found[i + length - 1][2]
-            i += length or 1
-        return "".join([*out, text[end:]]), unknown
+                out += [text[end : t.start], stands_for]
+                end = tokens[i + length - 1].end
+            else:
+                since_lead += 1
+                quoted_only[-1] = False
+            i += span
+        own = [tuple(s) for s, quoted in zip(sentences, quoted_only, strict=True) if not quoted]
+        return "".join([*out, text[end:]]), own, problems
+
+    def _given(self, number: str, following: str) -> bool:
+        if following in _STRUCTURES and self._counts:
+            return number in self._counts
+        return number in self._numbers
+
+    def _number_word(self, word: str, following: str) -> list[tuple[str, str, str]]:
+        value = _values(self._language).get(word)
+        if value == 1 or (value is not None and self._given(str(value), following)):
+            return []
+        if value is not None and value > 2:
+            return [("number_not_given", f"'{word}'", "withhold")]
+        if value is None and find_terms(_BIG, [word]):
+            return [("number_not_given", f"'{word}'", "withhold")]
+        if value is not None or find_terms(_PARTS, [word]):
+            return [("number", f"'{word}'", "mark")]
+        return []
+
+    def _altered(self, own: list[Words]) -> list[tuple[str, str, str]]:
+        """Sentences that are a tool's with something changed."""
+        problems = []
+        given = [p for p in self._sentences if len(p) >= _ALTERED_WORDS]
+        for sentence in own:
+            if len(sentence) < _ALTERED_WORDS:
+                continue
+            best, source = 0.0, ()
+            matcher = SequenceMatcher(autojunk=False)
+            matcher.set_seq2(sentence)
+            for candidate in given:
+                matcher.set_seq1(candidate)
+                if matcher.real_quick_ratio() > best and matcher.quick_ratio() > best:
+                    ratio = matcher.ratio()
+                    if ratio > best:
+                        best, source = ratio, candidate
+            if best < ALTERED_FROM or sentence == source:
+                continue
+            a, b = Counter(source), Counter(sentence)
+            changed = [*(a - b), *(b - a)]
+            turned = (
+                bool(sides_in(changed))
+                or not _POLAR.isdisjoint(changed)
+                or any(w[0].isdigit() or w in _values(self._language) for w in changed)
+            )
+            if not turned and not b - a:
+                continue  # a shortened quotation that leaves out nothing that turns it round
+            shown = f"'{' '.join(sentence)[:80]}': changed {', '.join(changed[:6]) or 'the order'}"
+            problems.append(("altered_quote", shown, "withhold" if turned else "mark"))
+        return problems
+
+    def _is_plain(self, rule: str, detail: str, own: str) -> bool:
+        hit = detail.strip("'")
+        if rule in ("forbidden_advice", "forbidden_claim"):
+            return bool(find_terms(_PLAIN, hit.split()))
+        if rule != "forbidden_comparison" or not self._ranked:
+            return False
+        # "the largest structure" restates a rank; "larger than …" compares with something.
+        compares = re.search(rf"\b{re.escape(hit)}\W+(?:que|de lo|than)\b", fold(own))
+        return bool(find_terms(_LARGEST, hit.split())) and not compares
 
     def check(self, text: str) -> dict[str, Any]:
         """``verdict``: "clear", "mark" or "withhold", with one entry per problem."""
@@ -178,10 +447,11 @@ class OutputCheck:
         for identity in sorted(self._ids, key=len, reverse=True):
             whole = rf"(?<![^\W_]){re.escape(identity)}(?![^\W_])"
             text = re.sub(whole, " ", text, flags=re.IGNORECASE)
-        text = re.sub(r"[*`#{}]", " ", _LIST_MARK.sub("", text))
+        text = re.sub(r"[*`#{}]", "", _LIST_MARK.sub("", text))
         text = re.sub(r"(?<=\d)(?=(?:mm|cm|ml)\b)|(?<=\d)[x×](?=\d)", " ", text)
-        own, unknown = self._set_aside(text)
-        problems = [("number_not_given", f"'{n}'", "withhold") for n in dict.fromkeys(unknown)]
+        own, sentences, problems = self._set_aside(text)
+        problems += self._altered(sentences)
+        own = re.sub(r"\s*[\n|]\s*", " . ", own)
         response = ExplainResponse(
             request_id=self._request.request_id,
             model="chat",
@@ -192,10 +462,28 @@ class OutputCheck:
         for v in check(response, self._request).violations:
             if v.section != "summary" or v.rule not in _WITHHOLD | _MARK:
                 continue
-            problems.append((v.rule, v.detail, "withhold" if v.rule in _WITHHOLD else "mark"))
+            if not self._is_plain(v.rule, v.detail, own):
+                detail = v.detail.replace(_TERM.strip(), "a quoted label")
+                problems.append((v.rule, detail, "withhold" if v.rule in _WITHHOLD else "mark"))
+        problems = list(dict.fromkeys(problems))
         levels = {level for _, _, level in problems}
         verdict = next((x for x in ("withhold", "mark") if x in levels), "clear")
         return {
             "verdict": verdict,
             "problems": [{"rule": r, "detail": d, "level": x} for r, d, x in problems],
         }
+
+
+def _labels(value: Any) -> set[str]:
+    """The texts of states, tiers and counts: a negation beside one of them turns a fact round."""
+    found: set[str] = set()
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if k in ("state", "tier", "best_possible_tier", "best_tier", "counts"):
+                found |= {t for _, t in _leaves(v) if isinstance(t, str)}
+            else:
+                found |= _labels(v)
+    elif isinstance(value, list):
+        for v in value:
+            found |= _labels(v)
+    return found

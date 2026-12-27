@@ -34,6 +34,7 @@ Status: **accepted** (in force), **proposed** (recommended, awaiting the owner),
 | 26 | Which study-level warnings lower a structure's state | Accepted |
 | 27 | One self-hosted service: web page, automatic pipeline and Blender in the same environment | Accepted (owner) |
 | 28 | The AI agent may model in Blender; scripts decide what counts as measured | Accepted (owner); supersedes parts of 1, 5 and 25 |
+| 29 | The fixed wording is reviewed once, not per study; a text written by a language model still needs a person | Accepted; the review itself is open |
 
 ---
 
@@ -326,3 +327,20 @@ This is the owner's choice. Nothing in the architecture depends on it.
 **Why this shape.** A language model that models freely will produce anatomy that looks right and is not the person's. A model that looks more detailed than the scan is the main way this product could mislead. The owner's direction is met by letting the agent model, and the product's claim is kept by never letting the agent be the judge of its own work.
 
 **What is to be measured before it is switched on by default.** On public scans with a thin-slice reference: whether the agent's version is closer to the truth than the pipeline's, structure by structure, and how often the checks catch a candidate that is worse.
+
+## 29. The fixed wording is reviewed once, not per study; a text written by a language model still needs a person
+
+**Decided on 2026-12-27**, after a trial chat in which the main use of the product, "explain what I am seeing", could not be answered: the fixed text for a patient waited for an approval, while the agent could put nearly the same content together from the report without one. Supersedes the rule, stated in `src/trasluz/tools/README.md` and `docs/architecture.md`, that a person approves every text shown to a patient.
+
+**Decision.**
+
+- **Text built only from the fixed phrase set needs no approval per study**, for a patient or a clinician. The same report always gives the same text, so what needs review is the phrase set, once, and again when it changes.
+- **Until that review has happened, every such text carries one fixed line** saying that its wording is a draft that awaits clinical review. The line is switched off by one entry in the phrase file (`_reviewed` in `src/trasluz/tools/resources/phrases.json`), which names the date and the record of the review. It is not a setting of the application.
+- **Text written by a language model for the explanation still needs a person's approval**, for one report, one audience and one language. Until then it is not shown to a reader, quoted or summed up.
+- **In an installation with one user, the person who is logged in is the person in charge.** They approve in the page, beside the text. A message in the chat approves nothing, because the language model reads the chat and could be led to report an approval that nobody gave.
+
+**Why.** An approval that is asked for on every study, of a text whose wording never changes, is clicked without reading. It protects nobody and hides the approval that matters. The draft line is honest about what is missing and does not depend on somebody remembering.
+
+**What this does not settle.** The review of the phrase set by a clinician, a lawyer and a native medical translator is still to be done, in both languages. The chat itself is a language model's writing too: it is limited by the comparison with the tool results described in [agent.md](agent.md#the-check-on-the-models-words), not by an approval.
+
+**Rejected.** Keeping the approval per study (the state before). Dropping the notice as well: then nothing would tell a reader that no clinician has read the wording.

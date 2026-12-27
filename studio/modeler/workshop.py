@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""What a modelling script may use: load a part, change it, save it.
+
+    import workshop
+    piece = workshop.load("s3")                       # points, triangles, mask, outline, affine …
+    points, triangles = workshop.run(piece, "rebuild", reach=1.0)
+    workshop.save("s3", points, triangles)            # role="surface" unless said otherwise
+
+Everything is in patient LPS millimetres. ``workshop.case`` says which slices are given: "full", or
+"hold0"/"hold1", where every second slice was taken away so that the result can be compared with
+the slices the script did not see. A script that always starts from ``load`` works in every case.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+
+from . import meshes, operations
+from .operations import Piece, Refused
+
+BOX = Path("/work")
+case = "full"
+_made = {}
+_KINDS = ("surface", "estimate", "bridge", "ghost")
+_LOWEST = {"surface": 0, "estimate": 1, "bridge": 1, "ghost": 2}
+
+
+def structures():
+    """The ids that can be loaded, with what the host says about each."""
+    return json.loads((BOX / "in" / "scene.json").read_text("utf-8"))["structures"]
+
+
+def load(name, part="main"):
+    """A part as it is now; the measured surface when nothing was changed yet."""
+    with np.load(BOX / "in" / f"{name}.npz", allow_pickle=False) as d:
+        data = {k: d[k] for k in d.files}
+    now = BOX / "now" / f"{name}.{part}.npz"
+    points, triangles = data["points"], data["triangles"].astype(np.int64)
+    if case == "full" and now.is_file():
+        with np.load(now, allow_pickle=False) as d:
+            points, triangles = d["points"], d["triangles"].astype(np.int64)
+    piece = Piece(
+        points=points,
+        triangles=triangles,
+        measured_points=data["points"],
+        measured_triangles=data["triangles"].astype(np.int64),
+        mask=data["mask"].astype(bool),
+        outline=data["outline"].astype(np.float64),
+        affine=data["affine"],
+        pixel_mm=float(data["pixel_mm"]),
+        scan_ends=tuple(int(v) for v in data["scan_ends"]),
+    )
+    return piece if case == "full" else _held_out(piece, int(case[-1]))
+
+
+def _held_out(piece, phase):
+    """The same structure as if only every second slice had been taken."""
+    affine = piece.affine.copy()
+    affine[:3, 3] = piece.to_mm(np.array([0.0, 0.0, phase]))
+    affine[:3, 2] *= 2
+    first, last = piece.scan_ends
+    nothing = np.zeros((0, 3))
+    return Piece(
+        points=nothing,
+        triangles=nothing.astype(np.int64),
+        measured_points=nothing,
+        measured_triangles=nothing.astype(np.int64),
+        mask=piece.mask[:, :, phase::2],
+        outline=piece.outline[:, :, phase::2],
+        affine=affine,
+        pixel_mm=piece.pixel_mm,
+        scan_ends=(int(np.ceil((first - phase) / 2)), int(np.floor((last - phase) / 2))),
+    )
+
+
+def run(piece, name, **parameters):
+    """One library operation. Returns points and triangles, and leaves ``piece`` as it was."""
+    parameters = operations.check_parameters(name, parameters)
+    if not len(piece.triangles) and name not in ("rebuild", "tube", "bridge", "ghost"):
+        raise Refused(f"{name} needs a surface; start with rebuild")
+    if name in operations.NUMPY_OPERATIONS:
+        points, triangles = operations.NUMPY_OPERATIONS[name](piece, **parameters)
+    else:
+        try:
+            from . import blender
+        except ImportError:
+            raise Refused(f"{name} needs Blender, which is not here") from None
+        points, triangles = blender.BLENDER_OPERATIONS[name](piece, **parameters)
+    return meshes.compact(points, triangles)
+
+
+def save(name, points, triangles, part="main", role="surface"):
+    """Hand in a part. The host's checks decide what it counts as."""
+    points = np.asarray(points, dtype=np.float64)
+    triangles = np.asarray(triangles, dtype=np.int64)
+    if role not in _KINDS:
+        raise Refused(f"role is one of {', '.join(_KINDS)}")
+    if points.ndim != 2 or points.shape[1] != 3 or triangles.ndim != 2 or triangles.shape[1] != 3:
+        raise Refused("points and triangles must have three columns")
+    if not len(triangles) or not np.isfinite(points).all():
+        raise Refused("the surface is empty or has a point that is not a number")
+    suffix = "" if case == "full" else f".{case}"
+    file = f"{name}.{part}{suffix}.npz"
+    np.savez(BOX / "out" / file, points=points, triangles=triangles.astype(np.int32))
+    _made[file] = {"structure": name, "part": part, "role": role, "case": case, "file": file}
+
+
+def lowest(*roles):
+    return max(roles, key=_LOWEST.__getitem__)
+
+
+def finish(extra=None):
+    text = json.dumps({"made": list(_made.values()), **(extra or {})}, indent=1)
+    (BOX / "out" / "result.json").write_text(text + "\n", encoding="utf-8")

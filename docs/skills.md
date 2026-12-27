@@ -68,7 +68,7 @@ prompt = system_prompt(names)   # plain text for a provider without skills
 
 `list_skills()` gives names and descriptions, `load_skill(name)` the instructions without the header.
 
-Agents that use the typed tools get the same texts from `get_skills`, which calls these functions. Without arguments it gives the core rules, also at data level L0. With a study it applies the rules above to the stack and the task that the run used; `region` takes what a person stated, `audience` the reader, and `studio` a wish for pictures.
+Agents that use the typed tools get the same texts from `get_skills`, which calls these functions. Without arguments it gives the core rules, also at data level L0. With a study it applies the rules above to the stack and the task that the run used; `region` takes what a person stated, `audience` the reader, and `studio` a wish for pictures. Each skill is sent once per session: `skills` holds the new ones, `already_sent` names the others that apply, and `resend` asks for them again. Where the render tools exist, `studio-blender` comes without its section on job files. The application's own chat puts `core-rules` and the reader's skill into its system prompt, and they count as sent.
 
 `skills/` is the only source. The installed package needs the texts too, so `python skills/build.py` copies them into `src/trasluz/skills/resources/`. A test fails when the copy is out of date. Never edit the copy.
 

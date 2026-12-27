@@ -16,14 +16,16 @@ for event in chat.send("¿Qué incluye mi modelo?"):
     ...
 ```
 
-1. The system prompt is put together once: the rules of the tool layer, the rules of the chat, and two [skills](skills.md), `core-rules` and `explain-patient` or `explain-clinician`. The model fetches the regional skills itself with `get_skills` when it knows the study.
+1. The system prompt is put together once: the rules of the tool layer in their version for this chat, the rules of the chat, and two [skills](skills.md), `core-rules` and `explain-patient` or `explain-clinician`. The model fetches the regional skills itself with `get_skills` when it knows the study. The two in the prompt count as sent, so `get_skills` does not send them again, nor any other twice.
 2. The model answers with text, with tool calls, or with both.
 3. Each call goes through `Registry.dispatch`, one after the other, also when the model asks for several at once. All results go back in one message.
 4. This repeats until the model answers without a call, a call needs a person, or `max_tool_rounds` is used up.
 
 The history is only added to, and the rules and the tool list never change within a session. Current Claude models sign their reasoning together with everything before it and refuse a conversation that was edited. The one exception is cutting the end off after a failure, which leaves everything before it as it was.
 
-A session lives in memory. It is lost when the process ends.
+A session lives in memory. It is lost when the process ends. `close()` tells the provider that no more requests follow; only a [stand-in](#the-stand-in) does something with it.
+
+A text beside a tool call (`final` false) reaches the application before the call runs, and so before the person is asked to approve it. The model is told to say there what the call will do.
 
 ### Events
 
@@ -46,11 +48,11 @@ A call that answers `approval_required` ends the turn. The model does not hear o
 
 - `resume()` runs the same call again. The registry's approver decides, not this argument: without a grant, `approval_needed` comes again.
 - `resume(approved=False)` tells the model that a person declined.
-- `send(text)` tries the call once more. Without a grant, the model gets the registry's error and the message.
+- `send(text)` tries the call once more. Without a grant, the model gets the message and an `approval_required` that says that a message approves nothing and that the application asks again if the call is made again.
 
 `pending_approvals` lists what is waiting. A build that needs approval because an earlier run was *stopped* is not an error in the tool layer: it arrives as a normal `tool_result` with `new_run_approval_id`.
 
-Approval of a *text* is separate. `get_report_text` says in `approval` whether a person has approved the text for this reader. The model is told to respect it; an application that shows texts to patients must check it itself.
+Approval of a *text* is separate, and only a text that a model wrote needs it ([decision 29](decisions.md)). `explain_submit` and `get_report_text` say in `approval` whether a person has approved it. The model is told to respect that; an application must check it itself. Fixed wording has the state `not_needed` for every reader and carries `shared.draft_note` until its clinical review has happened.
 
 ### Limits
 
@@ -102,25 +104,40 @@ What the model writes in the chat did not go through the [explanation checker](a
 {"verdict": "withhold", "problems": [{"rule": "forbidden_normality", "detail": "'normal'", "level": "withhold"}]}
 ```
 
-Everything that a tool returned in this session, word for word, is set aside first, as are the sentences that the skills give for literal use. The rest is judged.
+A chat answer is mostly quotation. What a tool returned in this session is set aside first, as are the sentences that the skills give for literal use. Case, accents, spaces, quotation marks, list marks and emphasis do not count.
+
+- **Names, labels, counts and names of views** may stand inside a sentence of the model's own.
+- **Sentences** (warnings, `camera`, `next_step`, notices) count as quoted only from beginning to end. "It is not true that …" in front of one makes it the model's own.
+- **What was not assessed** names diseases, so it counts only in a list that begins with "not assessed".
+- **Nearly a quotation.** A sentence that shares most of its words with a tool's, in the same order, is reported as `altered_quote`: withheld if the difference is a negation, a side or a number, otherwise marked. The threshold (0.65 of 1) comes from one recorded chat, where the model's own sentences reached at most 0.56.
+
+The rest is judged.
 
 | Verdict | Rules |
 | --- | --- |
-| `withhold` | A word for disease, normality, reassurance or alarm; a side outside a name that a tool gave; a figure that no tool returned |
-| `mark` | A body part that no tool named; a number word or unit; comparison; advice; claims of certainty; kind of scan; dates; a negation next to quoted text |
+| `withhold` | A word for disease, normality, reassurance or alarm; a side outside a name that a tool gave; a figure or number word that no tool returned; a tool's sentence turned round |
+| `mark` | A body part that no tool named; "two" or a fraction that no tool gave; comparison; medical advice; claims of certainty; kind of scan; dates; a negation next to a quoted label; a tool's sentence with another change |
 | `clear` | None of these |
 
+Words that a conversation needs are not flagged: "must", "ask", "please", "approve", a count that restates a list, "first", and "the largest" once a tool gave an order.
+
 The loop does not change or hold back anything. The application decides: we recommend showing a fixed sentence in place of a text with the verdict `withhold`.
+
+**The model is told.** After a verdict other than `clear`, the next request to any provider begins its user turn with a text that starts with `[application] Not from the person.` It names the problems. After `withhold` it says that the model must assume that the person has not read the text; after `mark`, that they read it with a mark. Nothing is added after `clear`. The model is told that such a text never approves anything.
+
+**Tested on** the four answers of a chat recorded on 2026-12-27 with a stand-in, on synthetic studies (`tests/agent/recorded/`). All four are `clear`; before, one was withheld and two were marked. The same answers with one side, one number, one reassurance or one changed word in a tool's sentence are withheld in all the cases tested. Four answers are a small sample, and the threshold was set on them.
 
 **It is a word check, and `clear` does not mean correct.** It does not see:
 
 - a hint without a listed word ("the surface looks sunken");
-- a true figure or name used for the wrong thing: a figure counts as given if any tool returned it in this session;
-- a quoted sentence attached to the wrong structure, or in a context that turns its meaning;
+- a true figure or name used for the wrong thing: a figure counts as given if any tool returned it in this session. Only "N structures" is compared with the counts of structures;
+- a quoted sentence or label attached to the wrong structure, or after a colon that turns its meaning ("This is wrong: …");
+- the wrong name of a view over a picture: view names are always accepted, because the model needs them to offer one;
+- a paraphrase of a tool's sentence below the threshold that turns its meaning without a listed word;
 - something left out, such as a warning that should have been said;
 - languages other than English and Spanish.
 
-**It also stops harmless text.** "I cannot say whether this is normal" is withheld because of one word, and "there are two studies" is marked. The system prompt tells the model to use the approved wording instead. How often a real model runs into this has not been measured.
+**It also stops harmless text.** "I cannot say whether this is normal" is withheld because of one word, and so is "all right, I will order it" in some wordings ("bien", "ok"). The system prompt tells the model to use the approved wording instead. How often a real model runs into this has not been measured.
 
 The word lists await clinical and legal review, as those of the explain stage do.
 
@@ -136,7 +153,8 @@ The word lists await clinical and legal review, as those of the explain stage do
 
 No streaming in this version: a text appears when it is complete.
 
-- **Anthropic.** `claude-opus-5-6` and `claude-fable-5-2` need an account with 30-day data retention; under zero retention use one of the other two. The current version of the API refuses `temperature`, `top_p` and `top_k`, so none is sent. Thinking blocks go back unchanged. Prompt caching is on.
+- **Anthropic.** `claude-opus-5-6` and `claude-fable-5-2` need an account with 30-day data retention; under zero retention use one of the other two. The current version of the API refuses `temperature`, `top_p` and `top_k`, so none is sent. Thinking blocks go back unchanged.
+- **Prompt caching (Anthropic).** Two breakpoints of the type `ephemeral`, which last five minutes. One is on the system prompt, sent as a list with one text block: it covers the tools too, because the cache follows the order tools, system, messages. The other is `cache_control` at the top level, which the API places on the last block by itself, so the history is read from the cache on the next step. The audit log counts `cache_read` and `cache_written` beside `input`, which leaves both out. Whether the cache is hit has not been seen: no request was sent.
 - **OpenAI.** Chat Completions takes tools only with `reasoning_effort` set to `none`. By OpenAI's pages, `gpt-6.1-terra` calls tools only through the Responses API, `gpt-6.2-sol` refuses `none`, and `gpt-6.3-astra` does not list it. They are refused here with `model_needs_other_api`, without a request. Using them needs an adapter for the Responses API, which does not exist yet. `store` is set to `false`.
 - **DeepSeek.** `reasoning_content` goes back with every later request; the service answers 400 otherwise. For the limit on personal studies see [above](#what-may-be-sent).
 - **Compatible servers.** The server must support function calling. A key is optional. Plain HTTP is allowed only to a host in the local network.
@@ -147,7 +165,7 @@ Read on 2026-12-27.
 
 | Provider | Pages |
 | --- | --- |
-| Anthropic | [versions](https://platform.claude.com/docs/en/api/versioning), [migration to 2026-10-21](https://platform.claude.com/docs/en/api/migration-2026-10-21), [errors](https://platform.claude.com/docs/en/api/errors), [stop reasons](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons), [models](https://platform.claude.com/docs/en/about-claude/models/overview) |
+| Anthropic | [versions](https://platform.claude.com/docs/en/api/versioning), [migration to 2026-10-21](https://platform.claude.com/docs/en/api/migration-2026-10-21), [errors](https://platform.claude.com/docs/en/api/errors), [stop reasons](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons), [models](https://platform.claude.com/docs/en/about-claude/models/overview), [prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) |
 | OpenAI | [create a chat completion](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), [function calling](https://developers.openai.com/api/docs/guides/function-calling), [migration to Responses](https://developers.openai.com/api/docs/guides/migrate-to-responses), [errors](https://developers.openai.com/api/docs/guides/error-codes), [models](https://developers.openai.com/api/docs/models) and the page of each model named above |
 | DeepSeek | [create a chat completion](https://api-docs.deepseek.com/api/create-chat-completion), [thinking mode](https://api-docs.deepseek.com/guides/thinking_mode), [tool calls](https://api-docs.deepseek.com/guides/tool_calls), [errors](https://api-docs.deepseek.com/quick_start/error_codes), [models](https://api-docs.deepseek.com/quick_start/pricing) |
 
@@ -157,6 +175,7 @@ Write one module in `src/trasluz/agent/providers/` with a class that has:
 
 - `tool_format`: `"anthropic"` or `"openai"`, for the tool definitions;
 - `encode(request) -> bytes`: the exact body, from a `messages.Request`. It must not contact anything;
+- optionally `close()`, called when the session is over;
 - `send(body) -> Reply`: posts it with `_http.post_json` and reads the answer. It raises `ProviderError` with a reason from `events.REASONS`, and nothing else.
 
 Then add the kind to `config.py` and a branch to `providers/__init__.py`. Keep in `Reply.native` whatever the provider wants back. The loop stays as it is.
@@ -165,13 +184,28 @@ Then add the kind to `config.py` and a branch to `providers/__init__.py`. Keep i
 
 `kind="standin"` replaces the network with a folder, so that a sub-agent, or a person, can play the model without a key. Its instructions are in [STANDIN.md](../src/trasluz/agent/STANDIN.md).
 
-- The loop writes `request-0001.json`: `request_id`, `answer_in`, and in `request` the body that the Anthropic adapter would send, without the caching field.
+- The loop writes `request-0001.json`: `request_id`, `answer_in`, and in `request` the body that the Anthropic adapter would send, without the caching fields.
 - It waits for `response-0001.json` with the same `request_id` and a list `content` of text and tool calls.
 - Numbers go up and never repeat in a folder. The id is new for each request, so an old answer cannot be taken for a new one. Files are written under another name and renamed.
-- A lock keeps a second session out while a request is open.
+- A lock (`.lock`) keeps a second session out while a request is open.
+- `ChatSession.close()` writes `SESSION-FINISHED`. The next request in the same folder removes it.
 - After the time limit the request is renamed to `request-0001.expired.json`, and the turn ends with `timeout`.
 
 The folder then holds the conversation and the tool results. Treat it like the workspace. A stand-in that can read other files on the machine is not a test of the privacy boundary; the request files are.
+
+## Size of a conversation
+
+Every request carries the whole history. The same four questions, with the model's side replayed from the recorded chat, in bytes of all requests of a turn (stand-in body, measured on 2026-12-27; the first column equals the log of the live session):
+
+| Turn | Requests | Before | Now |
+| --- | --- | --- | --- |
+| 1. Build and explain | 5 | 261,159 | 233,980 |
+| 2. Two pictures | 4 | 458,537 | 301,175 |
+| 3. A question about health | 1 | 129,406 | 87,211 |
+| 4. The stopped study | 3 | 419,798 | 276,465 |
+| All | 13 | 1,268,900 | 898,831 |
+
+The difference is `get_skills`, which had sent the same skills four times. About 33 kB of every request are the system prompt and the tools. A model that sees the new results would choose and write differently, so a new chat gives other numbers.
 
 ## Known weaknesses
 

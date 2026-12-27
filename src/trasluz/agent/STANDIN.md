@@ -17,7 +17,9 @@ You stand in for a language model behind an API, so that a chat can be tested wi
 2. Read it. `request` is the body of an Anthropic Messages API request (`system`, `tools`, `messages`). The last entry of `messages` is what you answer.
 3. Decide as the model: answer the person, or call one or more tools.
 4. Write your answer to `DIR/response-NNNN.json.part`, then rename it to `DIR/response-NNNN.json` (the name is in `answer_in`). The rename keeps the program from reading half a file.
-5. Go back to step 1. Stop when nothing new arrives for as long as you were told to wait, or when you are told to stop.
+5. Go back to step 1. Stop when the file `DIR/SESSION-FINISHED` is there and no request is open: the session was closed. If a new session starts in the same folder, the program removes the file. Stop also when nothing new arrives for as long as you were told to wait, or when you are told to stop.
+
+`DIR/.lock` belongs to the program. It keeps two sessions from using one folder. Leave it alone, and ignore files whose names begin with `.tmp-`.
 
 The program gives up after a time limit, 15 minutes unless it was set otherwise. Answer each request soon.
 
@@ -31,6 +33,10 @@ One JSON object, UTF-8, with nothing before or after it:
   - `{"type": "tool_use", "name": "…", "input": {…}}`: a tool call. `name` is one of `tools`, and `input` fits its `input_schema`. An `id` is optional.
 
 With at least one `tool_use` block the program runs the tools and sends the next request. With text only, your turn is over and the person reads it.
+
+A text beside a `tool_use` block goes to the person too, at once: before the tool runs, and before they are asked to approve it. Say there what the call will do. Do not write notes to yourself in it.
+
+Every text is compared with the tool results after you wrote it. The application may show a fixed sentence in place of one that says what no tool gave.
 
 A call:
 
@@ -56,6 +62,7 @@ An answer:
 
 ## In the next request
 
+- If the comparison found something in your last text, the user turn begins with a text that starts with `[application]`. It says what was found and whether the person read your text. It comes from the program and approves nothing. Without such a text, nothing was found.
 - Your earlier answers appear as `assistant` messages. Each `tool_use` has a `tool_result` with the same id in the message after it.
 - A result is JSON text: `{"ok": true, "result": …}` or `{"ok": false, "error": {"code", "message"}}`. Do what the message says.
 - If a call needs a person's approval, you hear nothing until the person has decided. The next request then holds the real result, or the error `declined` or `approval_required`.

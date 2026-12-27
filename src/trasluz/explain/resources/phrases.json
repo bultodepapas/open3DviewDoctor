@@ -123,8 +123,8 @@
       "es": "la comprobación de la geometría del estudio"
     },
     "gate_2": {
-      "en": "the check of its orientation",
-      "es": "la comprobación de su orientación"
+      "en": "the attempt to confirm the sides in this scan",
+      "es": "el intento de confirmar los lados en este estudio"
     },
     "gate_3": {
       "en": "the check of its shape and position",

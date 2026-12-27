@@ -1,0 +1,196 @@
+"""The library's operations and the workspace, without Blender: numpy operations run anywhere."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from trasluz.core.structures import Tier
+from trasluz.modeler import sandbox
+from trasluz.modeler.verify import verify
+from trasluz.modeler.workspace import Modelling, StepRefused, _printed
+
+
+@pytest.fixture
+def space(run, tmp_path):
+    ids = {f"s{n}": k for n, k in enumerate(run.shown(), start=1)}
+    return Modelling.create(tmp_path / "ws", run, ids, made_by="agent", opened_by="one")
+
+
+BLOCK, LEFT, RIGHT, ROD, TUBE = "s1", "s2", "s3", "s4", "s5"
+
+
+def step(name, **parameters):
+    return [{"name": name, "parameters": parameters}]
+
+
+#: Thin round structures lose more volume to a smooth surface than gate 5 allows, so it is put back.
+REBUILD = step("rebuild") + step("restore_volume")
+
+
+@pytest.mark.parametrize("structure", [BLOCK, LEFT, ROD, TUBE])
+@pytest.mark.parametrize("steps", [REBUILD, step("fair"), REBUILD + step("fair")])
+def test_library_steps_within_their_bounds_keep_the_tier(space, structure, steps):
+    v, kept = space.apply(structure, steps)
+    assert (v.decision, v.tier, kept) == ("measured", Tier.B, True), v.reasons
+    assert not v.modelled_by_ai and v.numbers["change_max_mm"] > 0
+    (part,) = verify(space.run, space.candidate()).parts
+    assert (part.decision, part.numbers) == (v.decision, v.numbers)
+
+
+def test_a_rebuilt_ball_comes_closer_to_the_true_ball(space):
+    """The way the hold-out test prefers is also the one that is closer to the known shape."""
+    from trasluz.modeler.records import read_mesh
+
+    def off(mesh):
+        return np.abs(np.linalg.norm(mesh.points - [28, 0, 0], axis=1) - 11).mean()
+
+    ours, pipeline = space.hold_out(LEFT, REBUILD)
+    assert ours.error_mm < pipeline.error_mm
+    space.apply(LEFT, REBUILD)
+    kept = space.state.parts[LEFT]["main"]
+    mesh = read_mesh(space.folder / kept.file, kept.sha256)
+    assert off(mesh) < off(space.run.measured("ball_left"))
+
+
+def test_a_tube_is_an_estimate_with_its_distances_stated(space):
+    v, kept = space.apply(ROD, step("tube"))
+    assert v.decision == "modelled" and not kept  # an estimate is kept only when asked for
+    v, kept = space.apply(ROD, step("tube"), keep_modelled=True)
+    assert (v.tier, v.modelled_by_ai, kept) == (Tier.C, True, True) and "estimate" in v.reasons
+    assert v.numbers["change_max_mm"] > 0 and v.numbers["added_max_mm"] > 1  # it crosses the gap
+    assert v.numbers["added_beyond_gaps_px"] < 2
+
+
+def test_a_bridge_joins_the_pieces_and_leaves_them_alone(space):
+    v, kept = space.apply(ROD, step("bridge"), part="bridge1")
+    assert (v.decision, v.tier, kept) == ("modelled", Tier.C, True), v.reasons
+    assert v.numbers["gap_mm"] == pytest.approx(8)  # 6 mm, seen on slices 4 mm apart
+    assert "main" not in space.state.parts[ROD]
+    with pytest.raises(StepRefused) as error:
+        space.apply(BLOCK, step("bridge"), part="bridge1")
+    assert error.value.code == "operation_refused"
+
+
+def test_a_ghost_lies_outside_the_scan(space):
+    v, _ = space.apply(TUBE, step("ghost", end="first", length_mm=12), part="ghost1")
+    assert (v.decision, v.tier, v.modelled_by_ai) == ("illustration", Tier.D, True), v.reasons
+    assert v.numbers["length_mm"] == pytest.approx(12, abs=1.5)
+    assert v.numbers["inside_scan_mm"] <= 0.05
+    with pytest.raises(StepRefused):
+        space.apply(BLOCK, step("ghost"), part="ghost1")  # it does not reach the edge
+
+
+def test_wrong_calls_are_refused_before_anything_runs(space):
+    for call, code in [
+        (lambda: space.apply("s9", step("fair")), "unknown_structure"),
+        (lambda: space.apply(BLOCK, step("fair"), part="other"), "unknown_part"),
+        (lambda: space.apply(ROD, step("bridge")), "needs_own_part"),
+        (lambda: space.apply(ROD, step("fair") + step("bridge"), part="b"), "needs_own_part"),
+        (lambda: space.hold_out(BLOCK, step("fair")), "start_with_rebuild"),
+    ]:
+        with pytest.raises(StepRefused) as error:
+            call()
+        assert error.value.code == code
+    assert not space.state.steps
+
+
+def test_undo_goes_back_to_the_measured_surface(space):
+    space.apply(BLOCK, step("fair"))
+    assert space.drop(BLOCK) and not space.drop(BLOCK)
+    assert not verify(space.run, space.candidate()).parts
+    assert [s.kind for s in space.state.steps] == ["operations", "undo"]
+
+
+def test_a_workspace_survives_and_notices_another_model(space):
+    space.apply(BLOCK, step("fair"))
+    again = Modelling(space.folder, space.run)
+    assert again.state == space.state
+    again.state.model_sha256 = "0" * 64
+    again.save()
+    with pytest.raises(StepRefused) as error:
+        Modelling(space.folder, space.run)
+    assert error.value.code == "model_changed"
+
+
+# -- scripts, where they cannot be contained -----------------------------------
+
+SAVE = "import workshop\np = workshop.load('s1')\nprint('points', len(p.points) > 0)\n"
+
+
+def test_a_script_is_refused_where_it_cannot_be_contained(space, monkeypatch):
+    monkeypatch.setattr(sandbox, "contained", lambda: False)
+    monkeypatch.delenv(sandbox.UNSAFE, raising=False)
+    with pytest.raises(sandbox.NoSandbox):
+        space.script(SAVE, [BLOCK])
+    assert not space.state.steps
+
+
+@pytest.fixture
+def development(monkeypatch):
+    """The flag for development with phantoms. The scripts of these tests are harmless."""
+    monkeypatch.setattr(sandbox, "contained", lambda: False)
+    monkeypatch.setenv(sandbox.UNSAFE, "1")
+
+
+def test_a_script_goes_through_the_same_checks(space, development):
+    good = SAVE + "workshop.save('s1', *workshop.run(p, 'fair'))"
+    ((name, v, kept),), printed = space.script(good, [BLOCK])
+    assert (name, v.decision, kept, printed) == (BLOCK, "measured", True, "points True")
+    lie = SAVE + "workshop.save('s1', p.points + [3, 0, 0], p.triangles)"
+    ((_, v, kept),), _ = space.script(lie, [BLOCK])
+    assert v.decision == "rejected" and not kept
+    assert (space.folder / "steps/002/script.py").read_text() == lie
+
+
+def test_a_script_cannot_relabel_what_it_made(space, development):
+    """A role is a claim. An honest claim lowers the part, a false one is caught by the numbers."""
+    code = SAVE + "workshop.save('s1', *workshop.run(p, 'fair'), role='estimate')"
+    ((_, v, kept),), _ = space.script(code, [BLOCK])
+    assert v.decision == "modelled" and v.tier is Tier.C and not kept
+    for part, role in (("main", "bridge"), ("extra", "surface")):
+        code = SAVE + f"workshop.save('s1', p.points, p.triangles, part='{part}', role='{role}')"
+        with pytest.raises(StepRefused) as error:
+            space.script(code, [BLOCK])
+        assert error.value.code == "needs_own_part"
+
+
+def test_a_script_that_fails_says_where(space, development):
+    for code, wanted, detail in [
+        (SAVE + "x = 1 / 0", "script_error", "ZeroDivisionError in line 4"),
+        (SAVE, "nothing_saved", ""),
+        ("import workshop\nworkshop.load('s2')", "script_error", ""),  # it was not given s2
+    ]:
+        with pytest.raises(StepRefused) as error:
+            space.script(code, [BLOCK])
+        assert error.value.code == wanted and detail in error.value.detail
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "import os", "from subprocess import run", "import socket", "import urllib.request",
+        "eval('1')", "open('/etc/passwd')", "().__class__", "__import__('os')", "from . import x",
+        "def broken(:", "x = 1\n" * 10_000,
+    ],
+)  # fmt: skip
+def test_the_first_look_at_a_script(code):
+    with pytest.raises(sandbox.ScriptRefused):
+        sandbox.screen(code)
+
+
+def test_the_operator_is_told_why_there_is_no_sandbox(monkeypatch):
+    assert sandbox.JAIL.is_file() and sandbox.JAIL.suffix == ".txt", "package data holds no .sh"
+    monkeypatch.setattr(sandbox, "blender", lambda: None)
+    sandbox.obstacle.cache_clear()
+    assert sandbox.obstacle() and not sandbox.contained()
+    sandbox.obstacle.cache_clear()
+
+
+def test_the_first_look_lets_a_modelling_script_pass():
+    sandbox.screen("import numpy as np, bpy, bmesh, workshop\nfrom math import pi\n")
+
+
+def test_what_blender_says_itself_is_not_passed_on():
+    said = "Blender 5.2\n00:00.070  system.path      | WARNING Could not list\n1:02 is mine\n"
+    assert _printed(said) == "1:02 is mine"

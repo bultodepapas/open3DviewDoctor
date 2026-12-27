@@ -10,7 +10,7 @@ The reader has a few minutes, often with a patient beside them. Their first ques
 
 ## Choose the way
 
-- `get_report_text` with `audience` `clinician` for the complete written text. Quote it unchanged, with what is in `shared`. `get_report_text` does not carry the `warnings` `sides_from_labels_only`, `preview_model` and `approved_after_stop`: take them from `build_model` or `get_report` and say them with it.
+- `get_report_text` with `audience` `clinician` for the complete written text. Quote it unchanged, with what is in `shared`. Say `must_say` with it: the text itself does not hold the `warnings` `sides_from_labels_only`, `preview_model` and `approved_after_stop`. This fixed wording needs no approval; a text that a model wrote does.
 - `describe_structure` with the same `audience` for one structure.
 - `get_report` for a compact overview that you assemble from its fields. Sizes appear only if you set `include_measurements`; do that when the reader asks for them. The written text for a clinician holds them already.
 - `explain_request` and `explain_submit` only when a person asks you to write the text yourself. The `rules` come with the request. Words may be typed only as the reviewed sentences listed there, and facts enter as placeholders such as `{{tier:s1}}`. One mistake rejects the whole answer.

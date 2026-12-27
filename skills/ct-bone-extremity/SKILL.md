@@ -44,7 +44,7 @@ Views: `anterior`, then `posterior` for a shoulder blade, then the side of the l
 
 ## Traps
 
-- **The side of a single limb.** When only one side is in the scan, there is no partner to compare with and no heart to check. The side in the name comes from the segmentation model alone. The warning `sides_from_labels_only` says so when no check of the sides could run. Give it before you use the side, and say that a person must confirm the side on the images.
+- **The side of a single limb.** When only one side is in the scan, there is no partner to compare with and no heart to check. The side in the name comes from the segmentation model alone. The warning `sides_from_labels_only` says so when the scan holds nothing to compare the sides with. Give it before you use the side, and say that a person must confirm the side on the images.
 - **Position.** Arms can be raised and legs turned in the scanner. The model shows them as they lay.
 - **Metal.** Screws, plates and artificial joints are not detected and not labelled, and they spoil the surfaces around them. If the person mentions metal, say so.
 - **Pieces.** The reason `pieces` means that the label is in several parts. It says nothing about the bone. This is the easiest sentence to misread in this region, so always add that it describes the label.

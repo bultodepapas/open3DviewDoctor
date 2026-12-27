@@ -20,7 +20,7 @@ Structures are given as ids from `get_report`, such as `s3`. Colours, light, siz
 
 ## Ordering
 
-1. Settle views, focus and what to hide with the person first. Every order needs their approval, and another choice is another order. So order once, not to try things out.
+1. If the wish names what to show, order it, and say beside the call which views, focus and hidden structures you chose. Ask first only if you cannot tell which structures the person means. Another choice is another order, so do not order to try things out. An order that needs approval waits by itself until a person agreed.
 2. Each frame counts against the session's limit: a still as one, a video as 24 (`short`) or 72 (`full`). Use `short` unless the person asks for a smoother one. On `frame_budget_exhausted`, say what is `left`; do not split the order to get around it.
 3. The answer is `queued`. A person still has to run the renderer. Give the `status_text`, and ask `render_status` later, not again and again.
 4. `rendered`: every picture exists. Until then, never speak of a picture as if it did.
@@ -38,10 +38,9 @@ Errors with a clear next step: `no_model` and `nothing_to_show` mean that there 
 ## What goes with a picture
 
 - The sentence in `camera`, whole. It includes what is not confirmed about left and right.
-- `warnings`, `kind_note` and, if it is there, `drawing_text`.
-- The names of the structures in `hidden`.
-- For each id in `marks_not_drawn`, its name, `state` and `reasons` from `get_report`: the picture does not mark them.
-- Pictures from `render_view` carry no marks for state, tier or a cut edge at all. Give them in words for every structure that is not `consistent` or is `partial`.
+- `must_say` and, if it is there, `drawing_text`.
+- The `name` of each structure in `hidden`.
+- For each structure in `marks_not_drawn`, its `name`, `state` and `reasons`: the picture does not mark them.
 - `outlines_reviewed` from the report.
 
 If the skull or a head is in the picture, say that it must stay on this machine. The template prints its own notice; do not crop it, and do not promise a picture without it.

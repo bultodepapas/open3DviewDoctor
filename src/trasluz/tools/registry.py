@@ -16,6 +16,7 @@ from .context import Context, Renderer, Runner, pipeline_runner
 from .errors import ToolError
 from .handlers import KNOWN_ERRORS, TOOLS, ToolSpec
 from .policy import ApprovalRequest, Approver, Policy, deny
+from .wording import coded
 from .workspace import Session, Workspace, append_line, now
 
 _CALLER = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._:/@-]{0,79}")
@@ -24,6 +25,8 @@ _CALLER = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._:/@-]{0,79}")
 _LOGGED_ARGUMENT_BYTES = 4_000
 _LOCAL_PATH = re.compile(r"(?<![\w/])/(?:Users|home|root|srv|private|tmp|var|mnt|opt|Volumes)/")
 _SPECS = {t.name: t for t in TOOLS}
+#: What was decided about a call, to the code of the sentence that says who decided.
+_APPROVED_BY = {"granted": "person", "standing": "standing"}
 
 
 def _dump(value: Any) -> str:
@@ -90,7 +93,7 @@ class Registry:
         try:
             spec, args = self._admit(name, arguments)
             approval, context = self._approve(spec, args)
-            envelope = {"ok": True, "result": self._run(spec, args, context)}
+            envelope = {"ok": True, "result": self._run(spec, args, context, approval)}
         except ToolError as error:
             if error.code == "approval_required":
                 approval = "denied"
@@ -184,16 +187,25 @@ class Registry:
         if hasattr(args, "study_id"):
             key = self.session.resolve("st", args.study_id)
         else:
-            run = self.workspace.run(self.session.resolve("rp", args.report_id))
+            if hasattr(args, "workspace_id"):
+                run_key = self.session.resolve("mw", args.workspace_id).split("/")[0]
+            else:
+                run_key = self.session.resolve("rp", args.report_id)
+            run = self.workspace.run(run_key)
             if run is None:
-                raise ToolError("unknown_id", id=args.report_id)
+                raise ToolError("unknown_id")
             key = run.study
         return self.workspace.study(key).source
 
-    def _run(self, spec: ToolSpec, args: BaseModel, context: Context) -> dict[str, Any]:
+    def _run(
+        self, spec: ToolSpec, args: BaseModel, context: Context, approval: str
+    ) -> dict[str, Any]:
         def action() -> dict[str, Any]:
+            out = spec.handler(context, args)
+            if approval in _APPROVED_BY and "approved_by" in type(out).model_fields:
+                out.approved_by = coded("approved_by", _APPROVED_BY[approval])
             # Without the empty fields: a bare null says nothing and invites a guess.
-            text = spec.handler(context, args).model_dump_json(exclude_none=True)
+            text = out.model_dump_json(exclude_none=True)
             if len(text.encode()) > spec.max_result_bytes:
                 raise ToolError("result_too_large", limit_bytes=spec.max_result_bytes)
             spec.output.model_validate_json(text)
