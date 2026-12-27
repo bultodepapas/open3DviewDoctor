@@ -478,7 +478,7 @@ def test_a_person_switches_it_on_approves_and_sees_what_is_modelled(ready, chrom
     bridge.wait_for(state="detached")
     viewer.get_by_role("row", name="Rod", exact=False).click()
     panel.get_by_text("A change by the AI that is not used").wait_for()
-    assert window.get_by_text("A second agent is checking").count() == 0
+    window.get_by_text("A second agent is checking").wait_for(state="hidden")
     window.get_by_text("The pictures and the video show the measured model").first.wait_for()
 
     window.locator("label[lang=es]").click()
