@@ -11,7 +11,22 @@ import { titleOf } from './studies.js';
 
 const SORTS = ['distance', 'volume', 'name'];
 
-export function comparePage(id, wanted) {
+/** A value of the record: a hash as its beginning, the rest as it was written. */
+export function valueWords(v) {
+  if (v === null || v === undefined) return '—';
+  if (typeof v === 'boolean') return t(v ? 'yes' : 'no');
+  if (Array.isArray(v)) return v.map(valueWords).join(', ');
+  if (typeof v === 'number') return v.toLocaleString(document.documentElement.lang, { maximumSignificantDigits: 6 });
+  return /^[0-9a-f]{40,64}$/.test(v) ? v.slice(0, 12) : v;
+}
+
+export const fieldName = (field) => {
+  const key = `field_${field.replaceAll('.', '_')}`;
+  return has(key) ? t(key) : el('code', {}, field);
+};
+
+/** beside: the two models are opened at once, as soon as the two were measured. */
+export function comparePage(id, wanted, beside = false) {
   const node = el('div', { class: 'compare' }, el('p', { class: 'note' }, t('loading')));
   const result = el('div', { class: 'compared' });
   const message = el('p', { class: 'problem', role: 'alert' });
@@ -51,7 +66,7 @@ export function comparePage(id, wanted) {
   async function measure() {
     const turn = ++asked;
     found = null;
-    side = false;
+    side = beside && turn === 1;
     message.textContent = '';
     history.replaceState(null, '', `#/compare/${id}/${chosen.join('/')}`);
     result.setAttribute('aria-busy', 'true');
@@ -109,27 +124,13 @@ export function comparePage(id, wanted) {
     ].filter(Boolean));
   }
 
-  /** A value of the record: a hash as its beginning, the rest as it was written. */
-  function value(v) {
-    if (v === null || v === undefined) return '—';
-    if (typeof v === 'boolean') return t(v ? 'yes' : 'no');
-    if (Array.isArray(v)) return v.map(value).join(', ');
-    if (typeof v === 'number') return v.toLocaleString(document.documentElement.lang, { maximumSignificantDigits: 6 });
-    return /^[0-9a-f]{40,64}$/.test(v) ? v.slice(0, 12) : v;
-  }
-
-  const fieldName = (field) => {
-    const key = `field_${field.replaceAll('.', '_')}`;
-    return has(key) ? t(key) : el('code', {}, field);
-  };
-
   function howMade() {
     const { how_made: how, runs: { a, b } } = found;
     // What a person can tell from the words comes first, the rest is for whoever knows the program.
     const plain = how.differences.filter((d) => has(`field_${d.field.replaceAll('.', '_')}`));
     const rest = how.differences.filter((d) => !plain.includes(d));
-    const rows = (all) => all.map((d) => [fieldName(d.field), d.present_in === 'b' ? t('not_recorded') : value(d.a),
-      d.present_in === 'a' ? t('not_recorded') : value(d.b)]);
+    const rows = (all) => all.map((d) => [fieldName(d.field), d.present_in === 'b' ? t('not_recorded') : valueWords(d.a),
+      d.present_in === 'a' ? t('not_recorded') : valueWords(d.b)]);
     const total = (r) => { const all = Object.values(r.seconds).reduce((x, y) => x + y, 0); return all ? timeWords(all) : '—'; };
     const facts = [[t('time_taken'), total(a), total(b)],
       [t('machine'), a.machine ? machineWords(a.machine) : t('not_recorded'), b.machine ? machineWords(b.machine) : t('not_recorded')]];

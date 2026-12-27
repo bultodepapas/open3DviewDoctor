@@ -33,7 +33,8 @@ def test_the_sign_in_is_kept_like_a_key(start, openai):
     first = page.ok("PUT", "settings/chatgpt", {"account": record})
     said = page.ok("PUT", "settings", PLAN)
     assert first["chatgpt"] == said["chatgpt"]
-    assert set(said["chatgpt"]) == {"signed_in", "ended", "email", "ends", "usage_page"}
+    account = {"signed_in", "ended", "email", "ends", "usage_page"}
+    assert set(said["chatgpt"]) == account | {"known", "browser_is_here", "attempt"}
     assert said["chatgpt"]["email"] == EMAIL and said["chatgpt"]["signed_in"]
     assert said["provider"]["recipient"] == "openai_chatgpt_plan (api.openai.com)"
     assert not said["provider"]["key_set"] and not said["provider"]["only_public_data"]
@@ -161,6 +162,7 @@ def test_the_page_from_the_sign_in_to_the_limit(ready, openai, window):  # noqa:
     page.ok("PUT", "mode", {"mode": "patient"})
     w = window(page, "#/settings")
     w.locator("#provider-kind").select_option("openai_chatgpt_plan")
+    w.get_by_text("Another way: with a command").click()
     w.get_by_text(f"trasluz chatgpt-signin --send-to {page.app.url.rstrip('/')}").wait_for()
     assert w.get_by_role("button", name="Save", exact=True).is_hidden()
     assert w.get_by_label("API key").is_hidden() and w.get_by_label("Model name").is_hidden()

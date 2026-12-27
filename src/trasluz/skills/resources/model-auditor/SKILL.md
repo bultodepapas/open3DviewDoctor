@@ -33,7 +33,7 @@ Everything except `no_objection` needs at least one of the `reasons`. `signs` li
 | `looks_like_local_change` | `change_alone_px` is 0.4 or more and `changed_area_pct` 0.3 or less: one spot moved and almost nothing else | `correct`; in the last round `reject` |
 | `no_benefit` | `gains` of a changed surface is empty. Never listed for a `bridge` or a `ghost` | `reject` |
 | `numbers_missing` | A reading has no value | `reject` |
-| `too_much_modelled` | The part counts as `modelled`, and the measured surface was in one piece | `reject` |
+| `too_much_modelled` | The part counts as `modelled`, and the measured surface was in one piece | `reject`; `care` if `kept_on_request` and no other sign |
 | `pair_treated_differently` | `made_with` differs from that of `pair` | `correct`, unless a reading explains it, such as a limit that the other side would have passed |
 | `close_to_limit` | A reading is at 0.9 of its limit or more, before rounding. The limit is `limit_measured` for a part that counts as measured, `limit_shown` for any other | One: `care`. Several in one part: `correct`; in the last round `care` |
 | `doubtful_join` | A bridge crosses slices that show nothing of the structure (`gap_empty_slices`) | `care`, or `reject` as below |

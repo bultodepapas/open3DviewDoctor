@@ -12,7 +12,7 @@ import fcntl
 import json
 import shutil
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
@@ -126,12 +126,16 @@ def run_study(
     stack_id: str | None = None,
     second_reader: bool = True,
     allow_preview: bool = True,
+    earlier_runs: Sequence[str | Path] = (),
 ) -> RunResult:
     """Run every stage on ``source`` (a folder, a ZIP or a NIfTI file).
 
     ``labels_path`` and ``table_path`` supply a label map on the grid of the chosen
     stack, and its structure table, instead of running a segmentation model. A hard
     gate that fails stops the run: nothing is corrected automatically.
+
+    ``earlier_runs``: run folders of the same study. What they segmented of the other series is
+    used again when nothing that shapes it has changed.
 
     However the run ends, ``run.json`` in the output folder says how: complete, stopped
     or refused, with the reason, the stack that was chosen and how the run was made.
@@ -158,6 +162,7 @@ def run_study(
                 stack_id=stack_id,
                 second_reader=second_reader,
                 allow_preview=allow_preview,
+                earlier_runs=[Path(p) for p in earlier_runs],
             )
         except BaseException as error:
             # The reason is the kind of error only: its text may quote a path or a header value.
@@ -276,6 +281,7 @@ def _run_study(
     stack_id: str | None,
     second_reader: bool,
     allow_preview: bool,
+    earlier_runs: Sequence[Path],
 ) -> RunResult:
     clock = notes.clock
 
@@ -399,16 +405,15 @@ def _run_study(
         kept = out / "segment" / "labels-model.nii.gz"
         shutil.copyfile(labels_path, kept)
         write_sidecar(kept)
-        refined = refine_files(
-            volume_path, labels_path, out / "refine", model_mm, keep=left_as_drawn(table)
-        )
+        unmoved = left_as_drawn(table)
+        refined = refine_files(volume_path, labels_path, out / "refine", model_mm, keep=unmoved)
         shutil.copyfile(out / "refine" / "labels.nii.gz", labels_path)
         write_sidecar(labels_path)
         label_map = load_nifti(labels_path)
         outline_path = out / "refine" / "outline.nii.gz"
         judge = judge_of(study, choice, chosen, label_map, out / "ingest")
         edges = check_image_edges(
-            image, given_map, label_map, load_nifti(outline_path), table, step_mm, judge
+            image, given_map, label_map, load_nifti(outline_path), table, step_mm, judge, unmoved
         )
         model_mm = None
         clock.lap("refine")
@@ -460,6 +465,8 @@ def _run_study(
             spacing_mm=FILL_TO_MM,
             model_mm=step_mm,
             allow_preview=allow_preview,
+            made=said,
+            earlier_runs=earlier_runs,
         )
         if fused is not None:
             agreement = check_agreement(fused, table)

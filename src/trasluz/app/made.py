@@ -10,11 +10,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from trasluz.core.hashing import HashMismatch
 from trasluz.core.making import MAKING_KEY, RUN_NAME, Making
 from trasluz.ingest import RECORD_NAME, StudyRecord
 from trasluz.modeler.merge import AGENT_RECORD, AgentModel
 from trasluz.modeler.records import Worker
-from trasluz.modeler.versions import AGENT_FOLDER, versions
+from trasluz.modeler.versions import AGENT_FOLDER, HANDED_IN, versions
 from trasluz.run import REPORT_NAME
 
 from .files import read_json
@@ -110,25 +111,74 @@ def version_folders(out: Path) -> dict[int, Path]:
     return kept
 
 
-def agent_versions(out: Path) -> list[dict[str, Any]]:
-    """The newest first; that one is what the viewer shows beside the measured model."""
+def as_handed_in(folder: Path) -> Path | None:
+    """The version of this folder before the second agent decided on it, if an audit has changed
+    its files."""
+    first = folder / HANDED_IN
+    return first if (first / AGENT_RECORD).is_file() else None
+
+
+def agent_versions(out: Path, *, whole: bool = False) -> list[dict[str, Any]]:
+    """The newest first; that one is what the viewer shows beside the measured model. ``whole``:
+    with everything known of who worked on it, and what each part counts as and why."""
     found = []
     for number, folder in version_folders(out).items():
         try:
             record = AgentModel.load(folder)
-        except (OSError, ValueError):  # damaged: it is not offered
+        except (HashMismatch, OSError, ValueError):  # damaged: it is not offered
             continue
         fields = {"audit", "audit_text", "counts", "changed", "steps", "steps_kept"}
+        more = _whole(record) if whole else {}
         found.append(
             {
                 "version": number,
                 "modellers": _names(record.modellers),
                 "auditors": _names(record.auditors),
                 "written": int((folder / AGENT_RECORD).stat().st_mtime),
+                "handed_in": _handed_in(folder, record),
                 **record.model_dump(mode="json", include={*fields, "submission", "audit_rounds"}),
+                **more,
             }
         )
     return found[::-1]
+
+
+def _handed_in(folder: Path, record: AgentModel) -> dict[str, Any] | None:
+    """What the version was before its audit: when, and how many parts the audit took away."""
+    first = as_handed_in(folder)
+    if first is None:
+        return None
+    try:
+        before = AgentModel.load(first)
+    except (HashMismatch, OSError, ValueError):
+        return None
+    return {
+        "written": int((first / AGENT_RECORD).stat().st_mtime),
+        "counts": before.model_dump(mode="json")["counts"],
+        "changed": before.changed,
+        "taken_away": max(0, record.counts["rejected"] - before.counts["rejected"]),
+    }
+
+
+def _whole(record: AgentModel) -> dict[str, Any]:
+    said = record.model_dump(mode="json", include={"rules_version", "schema_version"})
+    return said | {
+        "modelled_with": [w.model_dump(mode="json") for w in record.modellers],
+        "audited_with": [w.model_dump(mode="json") for w in record.auditors],
+        "parts": [
+            {
+                "structure": s.key,
+                **p.model_dump(
+                    mode="json", include={"part", "role", "decision", "tier", "state", "numbers"}
+                ),
+                "reasons": [r.code for r in p.reasons],
+                "cautions": [c.code for c in p.cautions],
+                "steps": [h.model_dump(mode="json") for h in p.history],
+            }
+            for s in record.structures
+            for p in s.parts
+        ],
+    }
 
 
 def _names(workers: list[Worker]) -> list[dict[str, str | None]]:
@@ -137,4 +187,4 @@ def _names(workers: list[Worker]) -> list[dict[str, str | None]]:
     return [w for n, w in enumerate(said) if w not in said[:n]]
 
 
-__all__ = ["agent_versions", "how_made", "version_folders"]
+__all__ = ["agent_versions", "as_handed_in", "how_made", "version_folders"]

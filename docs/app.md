@@ -87,7 +87,7 @@ A job that was running when the service ended is `failed` with `interrupted`. It
 Every study can be processed again once its last run has ended, however it ended ([decision 31](decisions.md)). A new run is made from the same uploaded files with the program as it is now. It has a folder of its own, so the model, the report, the pictures, the AI versions and the approvals of the earlier ones stay as they were. After a run that a check stopped or refused the page asks first; the new run makes every check again. That question takes the place of the tool layer's own approval for a run after a stop, which does not come up because each run has its own workspace.
 
 - **Which run is shown.** The newest complete one, unless a person chose another. The choice holds until the study is processed again. The page of a study stays with the run it was opened on and says when another one is ready.
-- **Deleting.** One run can be deleted, but not the last one and not one that is being worked on. The uploaded files stay. A number is not used again.
+- **Deleting.** One run can be deleted, but not the last one and not one that is being worked on. The uploaded files stay. A number is not used again. A run that has remarks is asked about twice, and the question says that the remarks go too.
 - **Disk.** Each run says what it takes. Nothing is deleted to make room; a new run is refused when less than 5 GiB are free.
 - **Consent, name, note and patient** belong to the study. The switch for the agent's work, the conversation and the audit belong to one run.
 
@@ -97,6 +97,32 @@ Every study can be processed again once its last run has ended, however it ended
 
 **Several language models.** The settings keep every provider and model that was set up, with an API key or, for OpenAI, with a [ChatGPT plan](agent.md#a-chatgpt-plan-in-place-of-a-key); one is in use. Another can be put in use in the settings or at the top of the chat, which ends the conversations. So one run can be given to one model after the other, and every version says who made it. The second agent uses the same model as the chat.
 
+## The history of a study, and remarks
+
+**History** (`#/history/<id>`, from the study's page and from its list of runs) is one line of time with every run and every AI version, the newest first. A version stands where it was handed in, so it can stand above a run that was started before it. Each entry says:
+
+- for a run: its state, how many structures are in which state, how it was made, and what was made differently than in the run before, whatever became of the two;
+- for an AI version: who modelled and who checked it, the steps, what the scripts counted, how many parts the second agent took away, and whether the AI had the same instructions as for the version before;
+- by how much it differs from its neighbour, if that was measured before. For a run that is the last run before it with a report, for an AI version the version before it, for the first one the measured model. Nothing is measured by opening the page. "Show beside" measures it and opens the two models next to each other; the figures are in the history from then on;
+- the remarks.
+
+**Remarks** are dated texts about a run or about one AI version of it, up to 4,000 characters, as many as wanted, each with an optional label of up to 60 characters. Each says who wrote it: `person`, on the page, or `developer`, who posts observations through the address below. That field is what the writer said, not a check: whoever is logged in can post as either. They can be changed (the date of the change is kept) and deleted. Like the name and the note they are somebody's own words: shown as text, kept in `remarks.json` and nowhere else, not in the audit log, not in the workspace of an assistant, not sent to a provider.
+
+**Save the history** gives all of it as one JSON file, with the whole record of each run, what each part of an AI version counts as and why, the whole comparisons and the remarks. It holds a person's own words and facts about the study. The audit log says that a history was saved, and for which study.
+
+### What can remove a run or a version
+
+Only a person who deletes a run, a study, or a patient with the studies. Otherwise:
+
+- A new run has a folder of its own, and does not take the number of a folder with a result that the record does not name.
+- A version that is handed in gets a new number. An audit changes the version it is about and can take shapes away, so the version is also kept as it was handed in (`agent-versions/N/as-handed-in/`, [runs.md](runs.md)) and can be opened from the history.
+- After a start, only folders of runs that a person deleted are cleaned up, and folders without a result. If `study.json` was put back from an older copy, the runs it does not know stay on the disk. The history names them and the audit log has `run_folder_unlisted`. The page cannot take them in again.
+- A run that waits and has a result already is not built again: the record says once more how its job had ended (`job_not_repeated`). If that was not written down, the run is `failed` and its files stay.
+- A job that was cut short after its model was ready is complete without its pictures, not `failed`.
+- An AI version that cannot be read, because it is damaged or from a later version of the program, is named in the history and not left out.
+
+What an agent did and never handed in is no version. It stays in the run's private folder; the page does not show it.
+
 ## The data directory
 
 ```text
@@ -105,6 +131,7 @@ DIR/
   settings.json      the way of using it; the providers with their keys, one of them in use
   chatgpt-account.json   a sign-in with ChatGPT, if there is one: its tokens and the address of the account
   chatgpt-host-id    the random name of this machine for OpenAI
+  chatgpt-account-known.json   which account signed in on the page last, and its client ID; no token
   sessions.json      digests of the session tokens, with their times
   patients.json      the patients: a random id and a label each
   audit.jsonl        what was done, one line each
@@ -122,11 +149,12 @@ DIR/
     job/               what the job says of itself, and its log
     runs/<n>/        the same four for each later run, from 2 on
     comparisons/     what was measured between two of them; can be deleted at any time
+    remarks.json     what people wrote about the runs and the AI versions
 ```
 
 A data directory from before there were several runs is read as it is: each of its studies has one run, which stays where it lies. The record is written in the new form when it next changes. An older version of the program cannot read that form.
 
-Folders have mode 0700 and files 0600. Deleting a study removes its folder. The audit log keeps the lines about it, which hold its random id and nothing from the study. Of a changed name or note it says only which of the two was changed.
+Folders have mode 0700 and files 0600. Deleting a study removes its folder. The audit log keeps the lines about it, which hold its random id and nothing from the study. Of a changed name or note it says only which of the two was changed, and of a remark its random id, its run and who wrote it.
 
 ## Addresses
 
@@ -139,6 +167,8 @@ All under `/api/`, JSON in and out, and all but the first three need a session.
 | `GET installation` | Whether segmentation, Blender and the agent are there; free space; limits |
 | `GET`, `PUT`, `DELETE settings`; `POST settings/test` | The providers. `PUT` adds one and puts it in use; `DELETE` removes all. A key is never in an answer |
 | `PUT`, `DELETE settings/chatgpt`; `GET settings/chatgpt/models` | The sign-in with ChatGPT ([agent.md](agent.md#a-chatgpt-plan-in-place-of-a-key)): take one that was made on the person's computer, sign out, the models of the account. A token is never in an answer |
+| `POST`, `GET settings/chatgpt/start` | Begin a sign-in on the page: the answer is the address of OpenAI's page. `{"new_account": true}` forgets the account of last time. `GET` says how the attempt stands: `none`, `waiting`, `done` or `failed` with the reason |
+| `POST settings/chatgpt/finish` | `{"address": …}`: the address to which OpenAI sent the browser, where it runs on another computer. It holds a code and is never repeated |
 | `POST settings/<id>/use`, `DELETE settings/<id>` | Put another one in use; remove one |
 | `PUT mode` | `{"mode": "patient"}` or `"professional"`; `GET session` answers it |
 | `GET`, `POST patients`; `PUT`, `DELETE patients/<id>` | List, create, rename, delete. A patient with studies needs `?studies=keep` or `?studies=delete`; without it the answer is 409 with their number |
@@ -146,7 +176,10 @@ All under `/api/`, JSON in and out, and all but the first three need a session.
 | `GET`, `PUT`, `DELETE studies/<id>` | `PUT` changes any of `name`, `note` and `patient`; `null` removes one. `shown` is the number of the run to show, `null` for the newest complete one |
 | `PUT studies/<id>/files/<n>`, `POST studies/<id>/finish` | One file as the raw body; then the number of files |
 | `POST studies/<id>/cancel`, `POST studies/<id>/again` | `again` adds a run and answers with it. After a stop it needs `{"after_stop": true}` |
-| `GET studies/<id>/runs`, `DELETE studies/<id>/runs/<n>` | Every run with how it was made, its AI versions and what it takes on the disk; delete one |
+| `GET studies/<id>/runs`, `DELETE studies/<id>/runs/<n>` | Every run with how it was made, its AI versions and what it takes on the disk; delete one. A run with remarks needs `?remarks=delete`; without it the answer is 409 with their number |
+| `GET studies/<id>/history` | Every run and AI version on one line of time, the newest first, with the remarks. `?save=1`: as a file, with the whole records |
+| `GET studies/<id>/remarks`; `POST studies/<id>/runs/<n>/remarks` | List, oldest first; add one: `{"text": …}` and maybe `"version"` (number of an AI version of that run), `"by"` (`person`, or `developer`) and `"label"`. Answers with the remark and its `id` |
+| `PUT`, `DELETE studies/<id>/remarks/<remark>` | Change `text`, `label` or both (a label of `null` removes it); delete |
 | `GET studies/<id>/making` | How a run was made, with the whole record |
 | `GET studies/<id>/comparison?a=1&b=2` | Two runs; `2.1` is version 1 of an agent's in run 2 |
 | `GET studies/<id>/report`, `…/pictures`, `…/pictures/<job>/<file>`, `…/download/<file>` | |
@@ -155,9 +188,9 @@ All under `/api/`, JSON in and out, and all but the first three need a session.
 | `GET …/chat/preview`, `POST …/chat/consent` | What is sent first, and the person's consent |
 | `POST …/chat/approvals/<id>`, `POST …/chat/texts/<id>`, `POST …/chat/retry` | A person's decision on an order or a text |
 
-An address about a result or a job can name a run: `studies/<id>/runs/<n>/report`, and in the same way for `cancel`, `making`, `pictures`, `download`, `modelling`, `audit`, `chat` and the study itself. Without a number it is the run that is shown.
+An address about a result or a job can name a run: `studies/<id>/runs/<n>/report`, and in the same way for `cancel`, `making`, `remarks`, `pictures`, `download`, `modelling`, `audit`, `chat` and the study itself. Without a number it is the run that is shown.
 
-`/view/<id>/<n>/` is the viewer on one run, and `/view/<id>/<n>.<k>/` on it with version `k` of an agent's in place of the newest. `/view/<id>/` is the [viewer](../web/) of `trasluz serve` on that study, shown in a frame. Its texts are fitted to the kind of study on the way out, by the function that fits the report: only a person's own scan is "your scan". `trasluz serve` on a run folder cannot do this, because the folder does not say whose study it is.
+`/view/<id>/<n>/` is the viewer on one run, and `/view/<id>/<n>.<k>/` on it with version `k` of an agent's in place of the newest. `/view/<id>/<n>.<k>h/` is that version as it was handed in, where an audit has changed it. `/view/<id>/` is the [viewer](../web/) of `trasluz serve` on that study, shown in a frame. Its texts are fitted to the kind of study on the way out, by the function that fits the report: only a person's own scan is "your scan". `trasluz serve` on a run folder cannot do this, because the folder does not say whose study it is.
 
 ## The chat
 
@@ -209,8 +242,33 @@ Made for one person on their own server.
 
 Stop the service, move the folder with the times of its files (`mv`, `cp -a`, `rsync -a`) and start the service on the new path. Reports, pictures and approvals are found again. A picture that was ordered and not finished before the move has to be ordered again. A study without the file `private/paths.json`, which older versions did not write, has to be opened once at the old path first ([why](../src/trasluz/tools/README.md)).
 
+### Posting remarks from a script
+
+A script logs in like the page. Every change needs the token that the login answers with, in the header `X-CSRF-Token`; for the login itself any value will do. Take the password from the environment, never from the command line.
+
+```python
+import json, os, urllib.request
+
+BASE, cookie, token = "http://127.0.0.1:8080/api/", "", "none"
+
+def ask(method, path, body=None):
+    global cookie
+    request = urllib.request.Request(BASE + path, json.dumps(body).encode() if body else None, method=method,
+        headers={"Content-Type": "application/json", "X-CSRF-Token": token, "Cookie": cookie})
+    with urllib.request.urlopen(request) as answer:
+        cookie = (answer.headers["Set-Cookie"] or cookie).partition(";")[0]
+        return json.load(answer)
+
+token = ask("POST", "login", {"password": os.environ["APP_PASSWORD"]})["csrf"]
+study = ask("GET", "studies")["studies"][0]["id"]
+ask("POST", f"studies/{study}/runs/2/remarks",
+    {"text": "Smoother than run 1.", "by": "developer", "label": "Fill between slices"})
+ask("POST", "logout", {"end": True})
+```
+
 ## Not built
 
+- A search or a filter in the history, and taking a run in again that is on the disk and not in the record.
 - De-identification, more than one user, TLS, resuming a broken upload.
 - Choosing another series, or a structure table, on the page: the pipeline's own choice is used.
 - An answer that appears word by word; conversations that survive a restart.

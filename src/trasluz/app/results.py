@@ -18,7 +18,7 @@ from typing import IO, Any
 
 from pydantic import RootModel
 
-from trasluz.core.hashing import sha256_file
+from trasluz.core.hashing import HashMismatch, sha256_file
 from trasluz.core.report import NOTICE_EN, NOTICE_ES
 from trasluz.explain import build_facts
 from trasluz.modeler.merge import AGENT_RECORD, AgentModel
@@ -133,6 +133,13 @@ class Results:
             return {"record": None, "agent_versions": []}
         return made.how_made(out) | {"agent_versions": made.agent_versions(out)}
 
+    def agent_versions(self, study: Study) -> list[dict[str, Any]]:
+        """Every version that agents handed in for this run, with all that is known of each."""
+        return made.agent_versions(self.out(study), whole=True)
+
+    def version_numbers(self, study: Study) -> list[int]:
+        return list(made.version_folders(self.out(study)))
+
     # -- the viewer --------------------------------------------------------------------
 
     def _run(self, study: Study) -> Path:
@@ -140,12 +147,15 @@ class Results:
             raise NoResult
         return self._store.run_folder(*study.key) / "private" / "runs" / study.run
 
-    def viewer_files(self, study: Study, version: int | None = None) -> StudyFiles:
+    def viewer_files(
+        self, study: Study, version: int | None = None, handed_in: bool = False
+    ) -> StudyFiles:
         """The files the viewer may read. Their hashes are checked once, on first use.
 
-        ``version``: one that an agent handed in, in the place of the current one."""
+        ``version``: one that an agent handed in, in the place of the current one; with
+        ``handed_in`` as it was before its audit."""
         if version is not None:
-            return self._version_files(study, version)
+            return self._version_files(study, version, handed_in)
         images = self._store.run_folder(*study.key) / "images"
         root = images if study.run is None else self._run(study) / "out"
         if not root.is_dir() or study.result is None:
@@ -161,10 +171,12 @@ class Results:
             self._agent_seen[root] = latest if files.agent is not None else None
             return files
 
-    def _version_files(self, study: Study, version: int) -> StudyFiles:
+    def _version_files(self, study: Study, version: int, handed_in: bool) -> StudyFiles:
         """The run's own files with another version of the agent's, under the same names."""
         now = self.viewer_files(study)
         folder = made.version_folders(now.root).get(version)
+        if folder is not None and handed_in:
+            folder = made.as_handed_in(folder)
         if folder is None or "model.glb" not in now.files:
             raise NoResult
         seen = (_written(folder / AGENT_RECORD), _written(now.files["model.glb"]))
@@ -174,7 +186,7 @@ class Results:
             return kept[1]
         try:
             record = AgentModel.load(folder)
-        except (OSError, ValueError):
+        except (HashMismatch, OSError, ValueError):
             raise NoResult from None
         if record.measured_model_sha256 != sha256_file(now.files["model.glb"]):
             raise NoResult

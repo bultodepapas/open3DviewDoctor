@@ -58,6 +58,9 @@ class SeriesFuse(BaseModel):
     )
     shift_mm: float
     turn_deg: float
+    labels_from_before: bool = Field(
+        default=False, description="True: an earlier run had segmented it in the same way."
+    )
 
 
 class StructureFuse(BaseModel):

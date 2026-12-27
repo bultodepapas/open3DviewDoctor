@@ -20,8 +20,9 @@ const ACTIVE = ['queued', 'running', 'uploading'];
 let left = { id: null, tab: null };
 
 /** Without a run: the one that is shown, and the page stays with it when a newer one is ready.
- * version: a version of an agent's in the viewer, other than the newest. */
-export function studyPage(id, run = null, version = null) {
+ * version: a version of an agent's in the viewer, other than the newest. handedIn: as it was before
+ * the second agent took parts away. */
+export function studyPage(id, run = null, version = null, handedIn = false) {
   const title = el('div', {});
   const actions = el('div', { class: 'actions' });
   const status = el('div', { class: 'status' });
@@ -48,7 +49,7 @@ export function studyPage(id, run = null, version = null) {
   let arrives = false; // a newer run was under way while this page was open
   let announced = null; // the state of the newest run when it was last looked at
   const path = () => (run ? `studies/${id}/runs/${run}` : `studies/${id}`);
-  const view = () => `view/${id}/${run}${version ? `.${version}` : ''}/`;
+  const view = () => `view/${id}/${run}${version ? `.${version}${handedIn ? 'h' : ''}` : ''}/`;
   const unfolded = new Set(); // stays open when the next picture arrives
 
   async function look() {
@@ -121,6 +122,7 @@ export function studyPage(id, run = null, version = null) {
       ...[runSelect(study)].filter(Boolean));
     actions.replaceChildren(...[
       el('button', { type: 'button', class: 'quiet', id: 'edit', onclick: edit }, t(study.name ? 'edit_title' : 'name_it')),
+      el('a', { class: 'button quiet', id: 'history', href: `#/history/${id}` }, t('history')),
       // With the files if there are any, so that the head stays short.
       !files && !study.runs.some(isBusy) && deleteButton(),
       hasReport && chatSide.hidden
@@ -169,7 +171,7 @@ export function studyPage(id, run = null, version = null) {
         `${runName(last.run)}: ${runState(last)}${last.stage ? ` (${t(`stage_${last.stage}`)})` : ''}. `,
         link('run_open', addressOf(id, last.run))),
       last.run === run && isBusy(last) && study.runs.length > 1 && el('p', { class: 'whose' }, t('runs_before_stay')),
-      version && own && el('p', { class: 'whose', id: 'other-version' }, t('version_in_viewer', { n: version }), ' ',
+      version && own && el('p', { class: 'whose', id: 'other-version' }, t(handedIn ? 'version_handed_in' : 'version_in_viewer', { n: version }), ' ',
         el('a', { href: addressOf(id, run) }, t('version_newest'))),
     ];
   }
@@ -263,7 +265,7 @@ export function studyPage(id, run = null, version = null) {
 
   function theRuns(box) {
     runsPanel(box, study, {
-      at: { run, version }, again: study.state === 'complete' ? processItAgain : null,
+      at: { run, version, handedIn }, again: study.state === 'complete' ? processItAgain : null,
       wanted: () => ['runs', 'details'].includes(tab) && !closed && box.isConnected,
       onChange: (now, gone) => {
         // The address may name the run that is gone.
@@ -421,7 +423,9 @@ export function studyPage(id, run = null, version = null) {
   };
 
   async function deleteStudy() {
-    if (!await confirmed(t(study.runs.length > 1 ? 'study_delete_all_ask' : 'study_delete_ask', { n: study.runs.length }), t('yes_delete'))) return;
+    const ask = [t(study.runs.length > 1 ? 'study_delete_all_ask' : 'study_delete_ask', { n: study.runs.length }),
+      study.remarks > 0 && t('study_delete_remarks', { n: study.remarks })].filter(Boolean).join(' ');
+    if (!await confirmed(ask, t('yes_delete'))) return;
     try {
       await remove(`studies/${id}`);
       location.hash = '#/';

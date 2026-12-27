@@ -4,8 +4,8 @@ A comparison says by how much two runs differ. Neither run is the truth, so it n
 one is right. See docs/runs.md.
 """
 
-from .compare import NotComparable, compare_runs
+from .compare import NotComparable, compare_runs, how_made
 from .records import Comparison
 from .table import as_table
 
-__all__ = ["Comparison", "NotComparable", "as_table", "compare_runs"]
+__all__ = ["Comparison", "NotComparable", "as_table", "compare_runs", "how_made"]

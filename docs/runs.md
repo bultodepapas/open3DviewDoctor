@@ -45,7 +45,7 @@ The distance is measured by the code of gate 5 (`src/trasluz/mesh/distance.py`),
 
 ### Two agents on the same run
 
-`agent/` in the run folder is the version that a person sees now. Each version handed in is also kept under `agent-versions/1/`, `2/` and so on, with the same files (`src/trasluz/modeler/versions.py`). An audit belongs to its version and changes that copy; handing in again makes a new number. To compare two of them:
+`agent/` in the run folder is the version that a person sees now. Each version handed in is also kept under `agent-versions/1/`, `2/` and so on, with the same files (`src/trasluz/modeler/versions.py`). An audit belongs to its version and changes that copy; handing in again makes a new number. What the version was before the first decision of its audit stays beside it, in `agent-versions/N/as-handed-in/`, because an audit can take shapes away. A version that was audited before this was kept has it only if it is audited once more, and then as it was at that time. To compare two of them:
 
 ```bash
 trasluz compare RUN --agent-versions 1 2

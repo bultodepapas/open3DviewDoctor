@@ -223,15 +223,34 @@ def _images_differ(a: Images, b: Images) -> str | None:
 # -- how they were made ----------------------------------------------------------
 
 
+def how_made(folder_a: str | Path, folder_b: str | Path) -> HowMade | None:
+    """Only what was made differently, for two runs that need not have a model or even have ended
+    well. Reads no surface. None: one of them left neither a record nor a report."""
+    folders = [Path(folder_a), Path(folder_b)]
+    a, b = (Making.of_run(f) if (f / RUN_NAME).is_file() else None for f in folders)
+    if a and b:
+        return _from_records(a, b)
+    if not all((f / REPORT_NAME).is_file() for f in folders):
+        return None
+    return _from_reports(*(FidelityReport.load(_checked(f / REPORT_NAME)) for f in folders))
+
+
 def _how_made(a: _Run, b: _Run) -> HowMade:
     if a.making and b.making:
-        said = [dict(_fields(m, other)) for m, other in ((a.making, b.making), (b.making, a.making))]
-        return HowMade(
-            taken_from="making",
-            same_recipe=a.making.recipe_sha256 == b.making.recipe_sha256,
-            differences=_differences(*said),
-        )
-    said = [dict(_from_report(r.report)) for r in (a, b)]
+        return _from_records(a.making, b.making)
+    return _from_reports(a.report, b.report)
+
+
+def _from_records(a: Making, b: Making) -> HowMade:
+    return HowMade(
+        taken_from="making",
+        same_recipe=a.recipe_sha256 == b.recipe_sha256,
+        differences=_differences(dict(_fields(a, b)), dict(_fields(b, a))),
+    )
+
+
+def _from_reports(a: FidelityReport, b: FidelityReport) -> HowMade:
+    said = [dict(_from_report(r)) for r in (a, b)]
     return HowMade(taken_from="report", same_recipe=None, differences=_differences(*said))
 
 

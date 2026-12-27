@@ -16,7 +16,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import threading
@@ -33,7 +32,7 @@ from trasluz.run import REPORT_NAME
 from .files import private_folder, read_json, write_private
 from .made import version_folders
 from .results import NoResult, Results
-from .store import Store
+from .store import Store, UnknownStudy
 
 FOLDER = "comparisons"
 #: The same as ``python -m``, which would load this module twice.
@@ -41,7 +40,7 @@ _PROGRAM = "import sys; from trasluz.app.comparing import main; sys.exit(main())
 _LONGEST_S = 300
 #: Exit code for two results that cannot be compared, whatever the reason.
 _NOT_COMPARABLE = 3
-_PICK = re.compile(r"(\d{1,6})(?:\.(\d{1,6}))?")
+_PICK = re.compile(r"(\d{1,6})(?:\.(\d{1,6})(h)?)?")
 
 
 class ComparisonRefused(RuntimeError):
@@ -57,18 +56,21 @@ class Pick(NamedTuple):
 
     run: int
     version: int | None
+    #: The version as it was handed in, before the second agent took parts away. To look at only.
+    handed_in: bool = False
 
     @classmethod
     def read(cls, text: str) -> Pick:
-        """Written ``2`` or ``2.1``, also in the address of the viewer."""
+        """Written ``2`` or ``2.1``, also in the address of the viewer; there ``2.1h`` too."""
         found = _PICK.fullmatch(text)
         if found is None:
             raise ComparisonRefused("malformed")
-        run, version = found.groups()
-        return cls(int(run), int(version) if version else None)
+        run, version, handed_in = found.groups()
+        return cls(int(run), int(version) if version else None, bool(handed_in))
 
     def __str__(self) -> str:
-        return f"{self.run}" if self.version is None else f"{self.run}.{self.version}"
+        version = "" if self.version is None else f".{self.version}{'h' * self.handed_in}"
+        return f"{self.run}{version}"
 
 
 class Comparisons:
@@ -82,6 +84,8 @@ class Comparisons:
         self._closing = False
 
     def get(self, study_id: str, a: Pick, b: Pick) -> dict[str, Any]:
+        if a.handed_in or b.handed_in:
+            raise ComparisonRefused("malformed")
         if a == b:
             raise ComparisonRefused("same_twice")
         if (a.version is None) != (b.version is None) and a.run != b.run:
@@ -102,6 +106,22 @@ class Comparisons:
                     private_folder(folder)  # another run may have been deleted meanwhile
                     write_private(path, json.dumps(kept) + "\n")
         return {"a": _side(a), "b": _side(b), **kept["found"]}
+
+    def kept(self, study_id: str, a: Pick, b: Pick) -> dict[str, Any] | None:
+        """What was measured before, in this order or the other, if it still holds. Measures
+        nothing."""
+        for pair in ((a, b), (b, a)):
+            path = self._store.folder(study_id) / FOLDER / f"{pair[0]}-{pair[1]}.json"
+            kept = read_json(path)
+            if kept is None:
+                continue
+            try:
+                outs = [self._out(study_id, pick) for pick in pair]
+            except (NoResult, UnknownStudy):
+                return None
+            if kept.get("key") == _key(outs, pair):
+                return {"a": _side(pair[0]), "b": _side(pair[1]), **kept["found"]}
+        return None
 
     def _out(self, study_id: str, pick: Pick) -> Path:
         out = self._results.out(self._store.get(study_id, pick.run))
@@ -146,14 +166,27 @@ class Comparisons:
             )
         return found
 
-    def forget(self, study_id: str) -> None:
-        """After a run was deleted: what was measured on it goes too."""
-        shutil.rmtree(self._store.folder(study_id) / FOLDER, ignore_errors=True)
+    def forget(self, study_id: str, run: int) -> None:
+        """After a run was deleted: what was measured on it goes too. The others stay."""
+        folder = self._store.folder(study_id) / FOLDER
+        for path in folder.glob("*.json"):
+            if _of_run(path.stem, run):
+                path.unlink(missing_ok=True)
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
 
     def close(self) -> None:
         self._closing = True
         if process := self._process:
             process.kill()
+
+
+def _of_run(name: str, run: int) -> bool:
+    """Whether a kept comparison, named ``2-2.1``, is about this run."""
+    try:
+        return run in (Pick.read(side).run for side in name.split("-"))
+    except ComparisonRefused:
+        return True
 
 
 def _side(pick: Pick) -> dict[str, int | None]:

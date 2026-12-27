@@ -4,12 +4,14 @@ import numpy as np
 import pytest
 
 from trasluz.core.gates import Outcome
+from trasluz.core.structures import Structure, StructureTable
 from trasluz.core.volume import Volume
 from trasluz.prepare import refine_labels
 from trasluz.verify.image_edges import (
     _profiles,
     blur,
     check_edges,
+    check_image_edges,
     edge_agreement,
     outline_points,
 )
@@ -102,3 +104,20 @@ def test_a_second_series_can_only_lower_trust():
     worse = check_edges("x", bad, good, good, bad)
     assert worse.outcome is Outcome.WARN
     assert worse.values["shown_outline_second_series_on_edge"] < 0.1
+
+
+def test_an_outline_that_was_not_moved_is_measured_and_not_compared():
+    """The second map is 2 mm too large. Only an outline that was moved is held against the first."""
+    solid, small = (
+        Volume((np.repeat(around(e)[:, :, None], 6, 2) > 0).astype(np.uint8), AFFINE) for e in (2.0, 0.0)
+    )
+    image, near = disc(5.0), solid.with_data(np.full(solid.shape, PIXEL / 2, np.float32))
+    names = {n: "disc" for n in ("clinical_name", "name_en", "name_es")}
+    table = StructureTable(structures=[Structure(label=1, key="disc", model="phantom", **names)])
+    judge = (disc(5.0, seed=1), np.eye(4))
+    (moved,) = check_image_edges(image, small, solid, near, table, 1.5, judge)
+    (kept,) = check_image_edges(image, small, solid, near, table, 1.5, judge, keep={1})
+    assert (moved.outcome, kept.outcome) == (Outcome.WARN, Outcome.PASS)
+    assert "model_outline_on_edge" not in kept.values
+    assert kept.values["shown_outline_on_edge"] == moved.values["shown_outline_on_edge"]
+    assert "shown_outline_second_series_on_edge" in kept.values

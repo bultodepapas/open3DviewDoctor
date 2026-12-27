@@ -1,11 +1,15 @@
-"""``trasluz chatgpt-signin``: the person signs in with ChatGPT on their own computer, and the result
-goes to the application.
+"""Signing in with ChatGPT: one attempt (:class:`Attempt`), and the two ways to make it.
 
-The browser comes back to 127.0.0.1, which is the computer it runs on. So this runs there, and the
-credential is then handed to the server, as OpenAI describes it for an application on another machine
-(https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms, read 2026-12-27).
+The browser comes back to 127.0.0.1, which is the computer it runs on.
 
-This computer keeps no token. It keeps its own identifier and the client ID that OpenAI gave this
+- The page of the application (``trasluz.app.signin``) makes the attempt on the server. If the
+  browser runs on another computer, the person carries the address it came back to over by hand.
+- ``trasluz chatgpt-signin`` makes it on the person's own computer and hands the credential to the
+  server, as OpenAI describes it for an application on another machine
+  (https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms, read 2026-12-27).
+  That computer keeps no token.
+
+Whoever makes the attempt keeps their own identifier and the client ID that OpenAI gave this
 application for the account, because a later sign-in has to use the same ones.
 """
 
@@ -38,6 +42,9 @@ FOLDER = Path.home() / ".config" / "trasluz"
 #: OpenAI's example. If it is taken, any free one: "only the port may vary".
 _PORT = 1455
 _CALLBACK = "/auth/callback"
+#: Where the browser comes back to if nothing listens there and the person copies the address.
+UNHEARD = f"http://127.0.0.1:{_PORT}{_CALLBACK}"
+_LONGEST_ADDRESS = 10_000
 _PATIENCE_S = 600.0
 
 _WORDS = {
@@ -60,13 +67,22 @@ _WORDS = {
 }
 
 
-class _Listener(HTTPServer):
-    """Waits for one browser to come back with the answer to one attempt."""
+def _answer(query: str) -> dict[str, str]:
+    """What the browser brings back. A name that is there twice says nothing."""
+    try:
+        return {k: v[0] for k, v in parse_qs(query, max_num_fields=30).items() if len(v) == 1}
+    except ValueError:
+        return {}
+
+
+class Listener(HTTPServer):
+    """Waits on this computer for one browser to come back with the answer to one attempt."""
 
     allow_reuse_address = False
 
-    def __init__(self, state: str):
-        self.state = state
+    def __init__(self, state: str, goodbye: str):
+        """``goodbye`` is what the person reads in the browser then."""
+        self.state, self.goodbye = state, goodbye
         self.answer: dict[str, str] | None = None
         try:
             super().__init__(("127.0.0.1", _PORT), _Callback)
@@ -78,22 +94,24 @@ class _Listener(HTTPServer):
     def redirect_uri(self) -> str:
         return f"http://127.0.0.1:{self.server_address[1]}{_CALLBACK}"
 
-    def wait(self, patience_s: float) -> dict[str, str]:
+    def wait(
+        self, patience_s: float, given_up: Callable[[], bool] = lambda: False
+    ) -> dict[str, str]:
         end = time.monotonic() + patience_s
         while self.answer is None:
-            if time.monotonic() > end:
+            if time.monotonic() > end or given_up():
                 raise SignInRefused("no_callback")
             self.handle_request()
         return self.answer
 
 
 class _Callback(BaseHTTPRequestHandler):
-    server: _Listener
+    server: Listener
     timeout = 3  # a browser may open a connection and say nothing
 
     def do_GET(self) -> None:
         parts = urlsplit(self.path)
-        given = {k: v[0] for k, v in parse_qs(parts.query).items() if len(v) == 1}
+        given = _answer(parts.query)
         if parts.path != _CALLBACK:
             return self._say(404, "Not found.")
         # Another page or program can call this address too. It does not know the state, and it
@@ -101,7 +119,7 @@ class _Callback(BaseHTTPRequestHandler):
         if not hmac.compare_digest(given.get("state", "").encode(), self.server.state.encode()):
             return self._say(400, "This is not the answer to the sign-in that is waiting.")
         self.server.answer = given
-        self._say(200, "You can close this page and go back to the terminal.")
+        self._say(200, self.server.goodbye)
 
     def _say(self, status: int, text: str) -> None:
         data = f"<!doctype html><meta charset=utf-8><title>{APP_NAME}</title><p>{text}".encode()
@@ -117,21 +135,92 @@ class _Callback(BaseHTTPRequestHandler):
         """The address holds the code."""
 
 
-def _known(folder: Path) -> dict[str, Any]:
-    """What this computer remembers: ``host_id``, and ``client_id``, ``subject``, ``email`` and
-    ``declined`` of the account."""
+def remembered(path: Path) -> dict[str, Any]:
+    """What this computer knows of earlier sign-ins: ``host_id``, and ``client_id``, ``subject``,
+    ``email`` and ``declined`` of the account. Empty if there was none."""
     try:
-        known = json.loads((folder / "chatgpt.json").read_text(encoding="utf-8"))
+        known = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        known = {}
-    if not isinstance(known, dict) or not isinstance(known.get("host_id"), str):
-        known = {"host_id": account.new_host_id()}
-        _remember(folder, known)  # before the first sign-in, as the page asks
-    return known
+        return {}
+    return known if isinstance(known, dict) and isinstance(known.get("host_id"), str) else {}
 
 
-def _remember(folder: Path, known: dict[str, Any]) -> None:
-    account.write_private(folder / "chatgpt.json", json.dumps(known, indent=1) + "\n")
+class Attempt:
+    """One sign-in, from the address that the browser opens to the account that comes of it. Its
+    secrets are in this object only. ``memory`` is the file of :func:`remembered`."""
+
+    def __init__(self, memory: Path, *, host_id: str | None = None, new_account: bool = False):
+        known = remembered(memory)
+        if not known or (host_id and known["host_id"] != host_id):
+            # A registration belongs to the computer it was made for.
+            known = {"host_id": host_id or account.new_host_id()}
+            _remember(memory, known)  # before the first sign-in, as the page asks
+        self._memory = memory
+        self._known = {"host_id": known["host_id"]} if new_account else known
+        self.state, self._nonce, self._verifier = (secrets.token_urlsafe(48) for _ in range(3))
+        self._uri = ""
+
+    def address(self, redirect_uri: str) -> str:
+        """Where the person signs in. It holds no secret: only the hash of the verifier."""
+        self._uri = redirect_uri
+        proof = base64.urlsafe_b64encode(hashlib.sha256(self._verifier.encode()).digest())
+        proof = proof.decode().rstrip("=")
+        return _authorize_url(self._known, redirect_uri, self.state, self._nonce, proof)
+
+    def answer_in(self, address: str) -> dict[str, str]:
+        """The answer in an address that a person copied out of the browser. Refused unless it is
+        the whole answer to this very attempt."""
+        refused = SignInRefused("callback_not_valid")
+        address = address.strip()
+        if len(address) > _LONGEST_ADDRESS:
+            raise refused
+        # Some browsers leave the scheme out where they show an address.
+        base, _, query = address.partition("?")
+        if base not in (self._uri, self._uri.removeprefix("http://")):
+            raise refused
+        given = _answer(query.partition("#")[0])
+        right = hmac.compare_digest(given.get("state", "").encode(), self.state.encode())
+        if not right or not ("code" in given or "error" in given):
+            raise refused
+        return given
+
+    def finish(self, answer: dict[str, str]) -> Account:
+        """The account behind an answer whose ``state`` was found to be the one of this attempt.
+        Raises :class:`SignInRefused` or :class:`ProviderError`. To be called once."""
+        known = self._known
+        if answer.get("iss", account.ISSUER) != account.ISSUER:
+            raise SignInRefused("callback_not_valid")
+        if "error" in answer:
+            if answer["error"] != "access_denied":
+                raise SignInRefused("failed")
+            _remember(self._memory, {**known, "declined": True})
+            raise SignInRefused("declined")
+        issued = answer.get("client_id")
+        if known.get("client_id"):
+            if issued not in (None, known["client_id"]):
+                raise SignInRefused("other_client")
+            issued = known["client_id"]
+        if not answer.get("code") or not issued or issued == account.NEW_CLIENT:
+            raise SignInRefused("callback_not_valid")
+
+        found = account.exchange_code(
+            answer["code"], self._verifier, issued, self._uri, self._nonce, known["host_id"]
+        )
+        if known.get("subject") not in (None, found.subject):
+            account.revoke(found)
+            raise SignInRefused("other_account")
+        kept = {"host_id": known["host_id"], "client_id": issued}
+        kept |= {"subject": found.subject, "email": found.email}
+        if not found.may_use_plan:
+            _remember(self._memory, {**kept, "declined": True})
+            account.revoke(found)
+            raise SignInRefused("declined")
+        _remember(self._memory, kept)
+        return found
+
+
+def _remember(path: Path, known: dict[str, Any]) -> None:
+    account.write_private(path, json.dumps(known, indent=1) + "\n")
 
 
 def _authorize_url(known: dict[str, Any], uri: str, state: str, nonce: str, proof: str) -> str:
@@ -152,9 +241,12 @@ def _authorize_url(known: dict[str, Any], uri: str, state: str, nonce: str, proo
         asked["agent_name_hint"] = APP_NAME
     elif known.get("email"):
         asked["login_hint"] = known["email"]
-    if known.get("declined"):  # only after a refusal: the person ran the command again
+    if known.get("declined"):  # only after a refusal: the person asked for it again
         asked["prompt"] = "consent"
     return f"{account.ISSUER}/api/accounts/authorize?{urlencode(asked)}"
+
+
+# -- the command -----------------------------------------------------------------------------------
 
 
 def sign_in(
@@ -165,46 +257,16 @@ def sign_in(
     say: Callable[[str], Any] = print,
     patience_s: float = _PATIENCE_S,
 ) -> Account:
-    """The whole sign-in. Raises :class:`SignInRefused` or :class:`ProviderError`."""
-    known = _known(folder)
-    if new_account:
-        known = {"host_id": known["host_id"]}
-    state, nonce, verifier = (secrets.token_urlsafe(48) for _ in range(3))
-    proof = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode()
-    with _Listener(state) as listener:
-        uri = listener.redirect_uri
-        url = _authorize_url(known, uri, state, nonce, proof.rstrip("="))
+    """The whole sign-in on this computer. Raises :class:`SignInRefused` or
+    :class:`ProviderError`."""
+    attempt = Attempt(folder / "chatgpt.json", new_account=new_account)
+    goodbye = "You can close this page and go back to the terminal."
+    with Listener(attempt.state, goodbye) as listener:
+        url = attempt.address(listener.redirect_uri)
         say(f"Continue with ChatGPT in the browser. If it did not open, go to:\n\n{url}\n")
         open_browser(url)
         answer = listener.wait(patience_s)
-
-    if answer.get("iss", account.ISSUER) != account.ISSUER:
-        raise SignInRefused("callback_not_valid")
-    if "error" in answer:
-        if answer["error"] != "access_denied":
-            raise SignInRefused("failed")
-        _remember(folder, {**known, "declined": True})
-        raise SignInRefused("declined")
-    issued = answer.get("client_id")
-    if known.get("client_id"):
-        if issued not in (None, known["client_id"]):
-            raise SignInRefused("other_client")
-        issued = known["client_id"]
-    if not answer.get("code") or not issued or issued == account.NEW_CLIENT:
-        raise SignInRefused("callback_not_valid")
-
-    found = account.exchange_code(answer["code"], verifier, issued, uri, nonce, known["host_id"])
-    if known.get("subject") not in (None, found.subject):
-        account.revoke(found)
-        raise SignInRefused("other_account")
-    kept = {"host_id": known["host_id"], "client_id": issued}
-    kept |= {"subject": found.subject, "email": found.email}
-    if not found.may_use_plan:
-        _remember(folder, {**kept, "declined": True})
-        account.revoke(found)
-        raise SignInRefused("declined")
-    _remember(folder, kept)
-    return found
+    return attempt.finish(answer)
 
 
 # -- handing it over --------------------------------------------------------------------------------

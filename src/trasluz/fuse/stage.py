@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,7 @@ from trasluz.ingest.records import StudyRecord
 from trasluz.prepare import SideView, left_as_drawn
 from trasluz.triage import TriageRecord
 
+from .again import labels_made_before, note_code
 from .companions import Companion, FuseRecord, choose_companions, choose_judge, side_views
 from .register import register
 
@@ -35,23 +37,39 @@ def fuse_study(
     spacing_mm: float,
     model_mm: float | None,
     allow_preview: bool = True,
+    made: dict | None = None,
+    earlier_runs: Sequence[Path] = (),
 ) -> tuple[list[SideView], FuseRecord | None]:
-    """``out``: the run folder. Each other series is segmented there by the same ``task``."""
+    """``out``: the run folder. Each other series is segmented there by the same ``task``.
+
+    ``made``: the provenance of ``labels``. With it, labels that a run in ``out`` or in
+    ``earlier_runs`` made in the same way are used again. Without it every series is segmented.
+    """
     names = choose_companions(study, choice, chosen)
     if not names:
         return [], None
     from trasluz.segment import segment  # imported late: needs the lab's settings
 
-    companions = []
+    companions, reused = [], set()
     for name in names:
         volume = read_stack(study, name, out / "ingest")
         path = out / "ingest" / study.stack(name)[1].volume_file
-        done = segment(path, out / "fuse" / name, task, allow_preview=allow_preview)
-        if not np.any(done.label_map.data):
+        folder = out / "fuse" / name
+        before = labels_made_before(path, folder, made, earlier_runs)
+        if before is not None:
+            drawn, table = before
+            reused.add(name)
+        else:
+            done = segment(path, folder, task, allow_preview=allow_preview)
+            drawn, table = done.label_map, done.table
+            note_code(folder)
+        if not np.any(drawn.data):
             continue
-        companions.append(Companion(name, volume, done.label_map, left_as_drawn(done.table)))
+        companions.append(Companion(name, volume, drawn, left_as_drawn(table)))
     image = read_stack(study, chosen, out / "ingest")
     views, record = side_views(image, labels, companions, spacing_mm, model_mm)
+    series = [s.model_copy(update={"labels_from_before": s.stack_id in reused}) for s in record.series]
+    record = record.model_copy(update={"series": series})
     path = out / "fuse" / "fuse.json"
     path.write_text(record.model_dump_json(indent=2) + "\n", encoding="utf-8")
     write_sidecar(path)
