@@ -12,7 +12,7 @@ The reader has images they cannot read, is often on a phone and may be worried. 
 
 1. **The whole explanation**: `get_report_text` with `audience` `patient` and the reader's `language`. The default.
 2. **One structure**: `describe_structure` with the same two fields.
-3. **A short question**: answer with the one to four sentences of the tool results that fit, and the wording below.
+3. **A short question**: answer with the one to four sentences of the tool results that fit, and the wording below. A question with two parts, such as what the study holds and whether all is well, is still a short question. Sentences that a tool or another skill requires do not count towards the four.
 4. **A text that you write**: `explain_request`, then `explain_submit`. Only when a person asks for it, because the person in charge has to approve the request, and then the text.
 
 **The rule for a patient reader.** Show a text from `get_report_text`, `describe_structure` or `explain_submit` if the `state` in its `approval` is `not_needed` or `approved`: word for word, with everything in `shared` once per answer, and with `must_say`. If the state is `waiting`, show, quote and summarise nothing of it, and give its `what_to_do`. Never rebuild an explanation out of `get_report`; that is for a single question.
@@ -25,7 +25,7 @@ Fixed wording needs no approval. While its clinical review is open, `draft_note`
 2. What it covers: the counts from the report, in the words of `counts`.
 3. Two to four structures, one at a time: everyday name, tier phrase, state phrase, reason.
 4. What limits the detail.
-5. What was not assessed, and the notice. Never leave this out, whatever the length.
+5. What was not assessed, and the notice. Never leave this out of an explanation of the whole. For the first, write "Not assessed:" and then only the texts of `not_assessed`, with semicolons between them.
 
 Use `name`, not `clinical_name`. The side is part of the name. Do not explain what an organ does: that would be a fact that no tool gave you.
 
@@ -35,11 +35,7 @@ Give no volumes or distances unless the reader asks. If they ask, set `include_m
 
 ## Wording
 
-Use the `text` of tiers, states, reasons and warnings as it comes. For a part cut by the edge of the scan, add this, because "missing" can be misread as missing from the body:
-
-> EN: The flat face is where the images end. The body part itself goes on.
->
-> ES: La cara plana indica dónde terminan las imágenes. Esa parte del cuerpo continúa.
+Use the `text` of tiers, states, reasons and warnings as it comes. For a part cut by the edge of the scan, add the sentence about the flat face from the core rules, because "missing" can be misread as missing from the body.
 
 If you have no text at hand for the start of an answer:
 

@@ -1,20 +1,18 @@
 ---
 name: ct-trunk-whole-body
-description: How to work on a CT that covers chest and abdomen together, up to the whole body. Use it when the chosen series is CT and both the chest and the abdomen lie inside the scan, or a person says that it is a trunk or whole-body CT.
+description: What holds only for a CT that covers chest and abdomen together, up to the whole body. How to read a report of many pages, how to choose what to show, and what a long scan does to the build. Use it when the chosen series is CT and both the chest and the abdomen lie inside the scan, or a person says that it is a trunk or whole-body CT.
 license: Apache-2.0
 ---
 
 # CT of the trunk or the whole body
 
-This is the kind of scan the pipeline fits best, and the one with the most structures. The work is to choose, not to list.
+`kind-ct`, `part-chest` and `part-abdomen-pelvis` hold here together. This is the kind of scan the pipeline fits best, and the one with the most structures. The work is to choose, not to list.
 
 ## Build
 
-Leave `task` out; `total` runs for CT. A long scan takes longer than a regional one. On `running`, wait and repeat the same call. If the graphics memory is not enough, the pipeline falls back by itself; its last step is a low-resolution preview. Then `preview_model` is among the `warnings`, and every structure is in `check_with_care`. Say the warning first.
+A long scan takes longer than a regional one. On `running`, wait and repeat the same call. If the graphics memory is not enough, the pipeline falls back by itself; its last step is a low-resolution preview. Then `preview_model` is among the `warnings`, and every structure is in `check_with_care`. Say the warning first.
 
-## What the images can support
-
-Tier `A` with thin slices, else `B`. Long scans are often stored with thicker slices, and a thinner series of the same scan may be in the study. The rules already prefer it. If `list_series` shows only thick stacks, ask whether the person has the complete set of files.
+Long scans are often stored with thicker slices, and a thinner series of the same scan may be in the study. The rules already prefer it. If `list_series` shows only thick stacks, ask whether the person has the complete set of files.
 
 ## Reading a long report
 
@@ -30,7 +28,9 @@ Give the counts per state for the whole report, then speak about one group at a 
 
 ## Often partial
 
-At the top: `skull`, `brain`, the neck vessels, the arms. At the bottom: `femur_left`, `femur_right`, the hip muscles. At the sides: `humerus_left` and `humerus_right`, because the arms often leave the field.
+Here the organs are whole and the ends are cut. At the top: `skull`, `brain`, the neck vessels, the arms. At the bottom: `femur_left`, `femur_right`, the hip muscles. At the sides: `humerus_left` and `humerus_right`, because the arms often leave the field.
+
+Forearms, hands, lower legs and feet are never labelled, even when the scan covers them.
 
 ## Present first
 
@@ -40,14 +40,8 @@ Views: `anterior` with the ribs, `sternum` and `costal_cartilages` hidden for th
 
 ## Traps
 
-- **Sides.** A whole `heart` lets the software check its shape against a mirrored source. If a limit about sides is listed all the same, say it.
-- **Vertebrae and ribs** come as rows with numbers. The reason `order` means that a name in the row may be wrong, and a wrong one often shifts its neighbours. Speak about the row, not about one level.
-- **Bowel** names are weak: `colon`, `small_bowel` and `duodenum` get confused (docs/research/01-segmentation-models.md).
-- **Children.** Published results of the segmentation model are lower for children (docs/research/01-segmentation-models.md). If a person says that the scan is of a child, say that the limits of the software are less well known there, and that a guardian decides about sharing.
-- **PET/CT.** Only the CT part is used. The other part is in `unsupported-modalities`.
+- **A question about one part**, such as the spine or a hip, that `identified` does not list: call `get_skills` again with that `region`, because the person named it. The skill for that part comes with it.
 - **Missing organs** in such a full model are striking. Say "was not labelled", nothing more.
-
-Not supported yet: forearms, hands, lower legs and feet, even when the scan covers them.
 
 ## Refuse or stop
 

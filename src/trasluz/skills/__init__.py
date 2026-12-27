@@ -5,18 +5,24 @@ holds a generated copy, the rules that pick among them, and the text for provide
 notion of a skill. See docs/skills.md.
 """
 
-from .facts import KINDS, REGIONS, Region, SkillFacts, facts_from_records
-from .library import CORE, Skill, list_skills, load_skill, system_prompt
-from .select import select_skills
+from .facts import KINDS, PARTS, REGIONS, Part, Region, SkillFacts, facts_from_records
+from .library import ALWAYS, CORE, Skill, list_skills, load_skill, system_prompt
+from .select import LAYERS, Identified, identify, select_skills
 
 __all__ = [
+    "ALWAYS",
     "CORE",
     "KINDS",
+    "LAYERS",
+    "PARTS",
     "REGIONS",
+    "Identified",
+    "Part",
     "Region",
     "Skill",
     "SkillFacts",
     "facts_from_records",
+    "identify",
     "list_skills",
     "load_skill",
     "select_skills",

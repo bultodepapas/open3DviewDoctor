@@ -348,6 +348,7 @@ def _series_record(
         repetition_time_ms=first.timing.repetition_time_ms if mr else None,
         inversion_time_ms=first.timing.inversion_time_ms if mr else None,
         spine=first.spine,
+        body_part=first.body_part,
         localizer=any(i.localizer or i.localizer_hint for i in images),
         reformat=any(i.reformat for i in images)
         or all(f.computed for i in images for f in i.frames),

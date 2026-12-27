@@ -19,8 +19,8 @@ from trasluz.explain.render import PLACEHOLDER
 from trasluz.modeler import phrases as modelling_phrases
 from trasluz.modeler.workspace import operations
 from trasluz.segment.table import _resource
-from trasluz.skills import CORE, list_skills, load_skill, system_prompt
-from trasluz.skills.library import parse
+from trasluz.skills import CORE, LAYERS, list_skills, load_skill, system_prompt
+from trasluz.skills.library import ALWAYS, parse
 from trasluz.tools import errors, reasons, wording
 from trasluz.tools.handlers import TOOLS
 from trasluz.tools.schemas import json_schema
@@ -43,6 +43,8 @@ MR_CLASSES = {
 }
 # fmt: on
 ONLY_MR = {"vertebrae", "intervertebral_discs", "lung_left", "lung_right"}
+#: What the spine model adds on MR (``trasluz.segment.spine``): single vertebrae, single discs, canal.
+SPINE_KEY = re.compile(r"vertebrae_[CTL]\d+|intervertebral_disc_\w+|spinal_canal")
 STRUCTURES = set(_resource()["names"])
 
 
@@ -92,6 +94,7 @@ def _known_words() -> set[str]:
     known |= {p for o in operations().values() for p in o["parameters"]} | {
         "mask", "outline", "main", "bridge1"
     }  # fmt: skip
+    known |= set(LAYERS)
     return known | {".glb", ".nii.gz", ".."}  # what the validator demands of a path
 
 
@@ -211,6 +214,8 @@ def test_a_regional_skill_names_only_classes_of_its_task(name):
     named = set(_code_words(SOURCES[name])) & STRUCTURES
     if name.startswith("mr-"):
         wrong = {k for k in named if re.sub(r"_(left|right)$", "", k) not in MR_CLASSES}
+        if name == "mr-spine":
+            wrong = {k for k in wrong if not SPINE_KEY.fullmatch(k)}
     else:
         wrong = named & ONLY_MR
     # The spine skill for CT says that this class exists for MR only.
@@ -269,6 +274,29 @@ def test_suggested_sentences_come_in_pairs_and_stay_neutral(name):
         for category in ("disease", "normality", "comparison", "reassurance_or_alarm"):
             assert find_terms(categories[category][language.lower()], rest) == [], sentence
         assert not re.search(r"\d", re.sub(r"\b[23]D\b", "", sentence)), sentence
+
+
+# -- each statement in one layer ---------------------------------------------
+
+
+def _layer(name: str) -> str:
+    """Siblings of one layer may say the same thing: a reader gets the one for its study."""
+    if name in ALWAYS:
+        return "always"
+    prefix = name.split("-")[0]
+    return "pair" if prefix in ("ct", "mr") else prefix
+
+
+def test_no_statement_stands_in_two_layers():
+    # What is left is a pointer or a turn of phrase, and shorter than this.
+    seen: dict[str, set[str]] = {}
+    for name in NAMES:
+        for sentence in re.split(r"(?<=[.:!?])\s+|\n+|\|", _instructions(name)):
+            found = re.findall(r"[\w'-]+", sentence.lower())
+            if len(found) >= 8:
+                seen.setdefault(" ".join(found), set()).add(name)
+    twice = {s: sorted(n) for s, n in seen.items() if len({_layer(x) for x in n}) > 1}
+    assert not twice
 
 
 # -- text for a provider without skills -------------------------------------

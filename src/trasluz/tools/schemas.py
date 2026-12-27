@@ -31,7 +31,11 @@ Start = Literal["anterior", "posterior", "left", "right"]
 #: Preset of a turntable to its number of frames. All run at the same speed.
 TURNS = {"short": 24, "full": 72}
 #: The regions of trasluz.skills (a test keeps the two equal).
-Region = Literal["chest", "abdomen_pelvis", "trunk", "head_neck", "brain", "spine", "limb"]
+Region = Literal[
+    "chest", "abdomen_pelvis", "trunk", "head_neck", "brain", "spine", "limb", "upper_limb", "lower_limb"
+]  # fmt: skip
+#: The parts of trasluz.skills that have instructions of their own (a test keeps the two equal).
+Part = Literal["brain", "head_neck", "chest", "abdomen_pelvis", "spine", "upper_limb", "lower_limb"]
 Kind = Literal["synthetic", "public", "personal"]
 Status = Literal["complete", "stopped", "refused", "running"]
 #: How the latest run of a study stands, for a study that may have none.
@@ -192,7 +196,16 @@ class GetSkillsIn(_Model):
         default=None, description="Of a build of this study: only then is the region known."
     )
     region: Region | None = Field(
-        default=None, description="Only if a person stated it. Never a guess of yours."
+        default=None,
+        description="The part of the body a person named: 'my elbow' is upper_limb, 'my back' is "
+        "spine. Never a guess of yours.",
+    )
+    part_seen: Part | None = Field(
+        default=None,
+        description="Only when 'identified' said part_unknown, the person did not name the part "
+        "(then give 'region'), and a structure's name or a picture from a tool shows it. The "
+        "number, direction and size of the slices do not. It chooses instructions and nothing "
+        "else, counts only while no other source names a part, and is never told as a fact.",
     )
     audience: Audience | None = Field(default=None, description="Who reads the explanation.")
     studio: bool = Field(default=False, description="true when pictures or a video are wanted.")
@@ -206,8 +219,8 @@ class GetSkillsIn(_Model):
 
     @model_validator(mode="after")
     def _about_a_study(self) -> GetSkillsIn:
-        if self.study_id is None and (self.report_id or self.region):
-            raise ValueError("'report_id' and 'region' need a 'study_id'")
+        if self.study_id is None and (self.report_id or self.region or self.part_seen):
+            raise ValueError("'report_id', 'region' and 'part_seen' need a 'study_id'")
         return self
 
 
@@ -535,7 +548,31 @@ class SkillText(_Model):
     instructions: str
 
 
+class Identified(_Model):
+    """What the study is, as far as rules can tell. It chooses the instructions."""
+
+    kinds: list[Literal["CT", "MR", "xray", "other", "unclear"]] = Field(
+        description="The kinds of image in the study. 'unclear': a file that does not say whether "
+        "it is CT or MR, or a CT or MR that cannot be used; list_series gives the reason. Empty: "
+        "nothing that can be used."
+    )
+    parts: dict[Part, Literal["labelled_structures", "scanner_code", "person", "agent"]] = Field(
+        description="Each part of the body the images show, and what says so. "
+        "'labelled_structures' is the strongest and exists only after a build."
+    )
+    part_unknown: bool = Field(
+        description="true: no source names a part. If the person named it, call again with "
+        "'region'. For a CT or MR without a model go on: the build names it. identify-study says "
+        "the rest."
+    )
+    layers: dict[str, list[str]] = Field(
+        description="The skills that apply, by layer: always, kind, part, kind_and_part, reader, "
+        "work, work_and_part. Where two disagree, the earlier layer holds."
+    )
+
+
 class GetSkillsOut(_Model):
+    identified: Identified | None = Field(default=None, description="Absent without a study_id.")
     skills: list[SkillText] = Field(description="Those this session was not given yet.")
     already_sent: list[str] = Field(
         default_factory=list, description="These apply too. You have them; follow them."

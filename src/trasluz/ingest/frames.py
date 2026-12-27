@@ -27,6 +27,7 @@ from pydicom.uid import (
 )
 
 from . import image_kind as kind
+from .about import _PART_OF, _letters
 from .discover import DEFAULT_LIMITS, FoundFile, Limits
 from .quiet import quiet_dicom
 from .sequence import MrTiming, classify_mr
@@ -161,6 +162,7 @@ class ImageObject:
     samples: int
     inverted: bool
     spine: bool | None
+    body_part: str | None
     contrast_agent: bool
     sequence: str | None
     timing: MrTiming
@@ -246,6 +248,7 @@ def _image_object(ds: Dataset, file: FoundFile) -> ImageObject:
         samples=int(ds.get("SamplesPerPixel") or 1),
         inverted=str(ds.get("PhotometricInterpretation", "")) == "MONOCHROME1",
         spine="SPINE" in body if body else None,
+        body_part=_PART_OF.get(_letters(body)),
         contrast_agent=bool(ds.get("ContrastBolusAgent")),
         sequence=classify_mr(timing) if modality == "MR" else None,
         timing=timing,

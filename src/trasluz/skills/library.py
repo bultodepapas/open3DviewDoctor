@@ -14,6 +14,9 @@ from importlib import resources
 
 #: Always in force, whatever else is loaded.
 CORE = "core-rules"
+#: The first thing an agent reads about a study: how to learn what it is, and which skills follow.
+IDENTIFY = "identify-study"
+ALWAYS = (CORE, IDENTIFY)
 _FRONTMATTER = re.compile(r"---\n(.*?)\n---\n+(.*)", re.DOTALL)
 
 

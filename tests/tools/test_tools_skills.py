@@ -22,7 +22,8 @@ def test_the_core_rules_need_no_study_and_no_consent(tmp_path):
     entry = add_phantom(tmp_path, "a", chiral_block())
     registry = Registry(make_workspace(tmp_path, [entry], Policy()))
     answer = registry.call("get_skills")
-    assert names(answer) == [package.CORE]
+    assert names(answer) == list(package.ALWAYS)
+    assert ok(answer).get("identified") is None
     assert ok(answer)["skills"][0]["instructions"] == package.load_skill(package.CORE)
     assert "already_sent" in ok(answer)
     assert "studio-blender" in names(registry.call("get_skills", {"studio": True}))

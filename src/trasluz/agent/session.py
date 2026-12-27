@@ -20,7 +20,7 @@ from trasluz import __version__
 from trasluz.core.hashing import sha256_bytes
 from trasluz.explain.phrases import LANGUAGES
 from trasluz.modeler.records import Worker
-from trasluz.skills import CORE, load_skill, system_prompt
+from trasluz.skills import ALWAYS, load_skill, system_prompt
 from trasluz.tools import (
     AUDITOR_INSTRUCTIONS,
     Registry,
@@ -264,15 +264,15 @@ class ChatSession:
 
     def _prepare_chat(self, language: str, audience: str) -> None:
         modelling = any(name.startswith("model_") for name in self._tool_names)
-        reader_rules = f"explain-{audience}"
-        skills = system_prompt([reader_rules])
+        # What holds for every study: the core rules and the first step. And the reader's skill.
+        given = [*ALWAYS, f"explain-{audience}"]
+        skills = system_prompt(given)
         chat = _CHAT.format(language=_LANGUAGE_NAMES[language], audience=audience)
         chat += f"\n{_MODELLING}" if modelling else ""
         self._system = f"{instructions(chat=True)}\n\n{chat}\n\n{skills}"
-        mark_sent(self._registry.session, [CORE, reader_rules])
+        mark_sent(self._registry.session, given)
         self._output = OutputCheck(language, audience, modelling=modelling)
         self._output.add_instructions(skills)
-        self._output.add_instructions(load_skill(reader_rules))
 
     @property
     def pending_approvals(self) -> list[dict[str, Any]]:

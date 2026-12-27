@@ -58,7 +58,7 @@ These are statements about labels. The limits behind them find faulty labels and
 
 ## Level names
 
-Vertebra and rib numbers are the software's labels. Call them "labelled as", and say that a count from a fixed landmark was not made. For MR there are no level names at all.
+Vertebra, disc and rib numbers are the software's labels. Call them "labelled as", and say that a count from a fixed landmark was not made. `part-spine` and `part-chest` say why.
 
 ## Wording
 

@@ -1,10 +1,10 @@
 ---
-name: unsupported-modalities
+name: kind-other
 description: What to say and do with images that the pipeline does not use, such as ultrasound, mammography, PET and other nuclear medicine, fluoroscopy and angiography, screenshots, and photos or scans of film. Use it when a study holds none or only some CT or MR series.
 license: Apache-2.0
 ---
 
-# Images the software does not use
+# Images the software does not use, whatever they show
 
 Only original CT and MR series are used for a 3D model. Everything else is left out, with a reason. That is a correct result. Say it plainly, without an apology and without blaming the images.
 
@@ -27,7 +27,7 @@ Only original CT and MR series are used for a 3D model. Everything else is left 
 | Mammography, tomosynthesis | A projection, or a stack with poor depth | Nothing. Say so |
 | PET, nuclear medicine | It shows activity and has no sharp surfaces | In a PET/CT the CT part can be used, without the activity |
 | Fluoroscopy, angiography | Projections, often moving | Nothing. A CT or MR of the vessels is a different study and can be tried if it exists |
-| X-ray | See `xray-2d` | See there |
+| X-ray | See `kind-xray` | See there |
 | Screenshots inside a DICOM file | Position and scale are often lost | The original series, if the person has the full set of files |
 | JPEG or PNG images of slices | No position, no scale, no calibrated brightness | Not supported yet. The original DICOM files |
 | Photos or scans of film | The same, and distorted | Not supported yet. The original DICOM files |

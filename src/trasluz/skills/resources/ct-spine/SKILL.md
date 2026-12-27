@@ -1,18 +1,16 @@
 ---
 name: ct-spine
-description: How to work on a CT of the neck, chest or lower back part of the spine. Use it when the chosen series is CT with a coded body part of spine, or whole vertebrae lie inside the scan without the organs of the trunk, or a person says that it is a spine CT.
+description: What holds only for a CT of the spine. Which structures the task labels, why the discs are missing, and which views and traps belong to this pair. Use it when the chosen series is CT and the images show the neck, chest or lower back part of the spine.
 license: Apache-2.0
 ---
 
 # CT of the spine
 
-## Build
+`kind-ct` says what a CT can support, `part-spine` how a spine is built and why every level name is an estimate. This skill adds what holds only for the two together.
 
-Leave `task` out; `total` runs for CT. Spine studies often hold reformatted series, computed from the original slices. The rules reject them with `reformat` and pick the original. If only reformats are present, the study is refused; ask whether the person has the complete set of files.
+## Before the build
 
-## What the images can support
-
-Tier `A` with thin slices, else `B`. Vertebral bodies hold up best. The small joints between neighbouring vertebrae are finer than the grid of the segmentation model, so neighbours may touch in the model where the images show a gap. Do not describe the space between two bones.
+Studies of the spine often hold reformatted series, computed from the original slices. The rules reject them with `reformat` and pick the original. If only reformats are present, the study is refused; ask whether the person has the complete set of files.
 
 ## What the software can label here
 
@@ -20,47 +18,25 @@ Tier `A` with thin slices, else `B`. Vertebral bodies hold up best. The small jo
 - `spinal_cord`, the back muscles `autochthon_left` and `autochthon_right`, `iliopsoas_left`, `iliopsoas_right`.
 - Ribs one by one where they are in the field.
 
-Not supported yet on CT: the discs, the nerve roots, the ligaments, and the parts of a single vertebra. `intervertebral_discs` exists for MR only. The gap between two vertebrae in the model is empty because nothing was labelled there.
+**No discs on CT.** They are labelled on MR only. The gap between two vertebrae in the model is empty because nothing was labelled there. Say this when someone looks for the discs. The canal is not a structure of its own on CT either.
 
-## Level names are estimates
+## What holds up
 
-This is the main point of this skill.
-
-- The model gives each vertebra a name. When the scan shows neither the top of the neck nor the `sacrum`, nothing in it fixes the count.
-- The check behind the reason `order` looks for skipped, doubled or swapped names in the row. It cannot notice a row that is shifted as a whole.
-- Some people have one vertebra more or fewer than the names allow for. The software cannot tell this from a counting error.
-
-So say "labelled as", in every sentence with a level:
-
-> EN: The program gave this bone its level name automatically. The name is an estimate.
->
-> ES: El programa asignó de forma automática el nombre del nivel a este hueso. El nombre es una estimación.
-
-If a level in the model differs from one in a report that the person has, do not decide which is right. The report has priority.
+The bodies of the vertebrae hold up best. The small joints between neighbours are finer than the grid of the segmentation model. In the neck the middle vertebrae are the weakest, and neighbours can merge (docs/research/01-segmentation-models.md).
 
 ## Often partial
 
-The first and last vertebra, `spinal_cord`, `aorta`, all muscles, and every organ at the side of the field, such as the kidneys or the lungs. Spine scans often use a small field, so the sides are cut as well. Leave the organs out of the presentation.
+A CT of the spine often uses a small field, so the sides are cut as well: the kidneys, the lungs, the muscles, the `aorta`.
 
-## Present first
+## Views
 
-The whole vertebrae as one row, then `sacrum` if it is there, then `spinal_cord`.
-
-Views: `left` for the row, `anterior` and `posterior` next. Hide muscles and organs, and say so. `spinal_cord` lies inside the bones and does not show unless they are hidden. `render_context` with the vertebrae in `focus` keeps the ribs and `sacrum` as faint orientation.
+`left` for the row, `anterior` and `posterior` next. Hide muscles and organs, and say so. `spinal_cord` lies inside the bones and does not show unless they are hidden. `render_context` with the vertebrae in `focus` keeps the ribs and `sacrum` as faint orientation.
 
 ## Traps
 
-- **Sides.** A spine scan has no whole heart. Expect `sides_from_scanner_record` or `sides_unconfirmed`, and say it when a side comes up.
-- **Metal** such as screws disturbs the images around it. The software neither detects nor labels it, and the model may show bone where metal is. If the person mentions metal, say this.
-- **The curve** in the model is the curve while lying in the scanner. Give no angles; no tool measures one.
-
-## Refuse or stop
-
-Decline measurements between vertebrae, canal widths, angles and comparisons of heights. None of them is in the report.
+Screws and rods are common in the spine, and `kind-ct` says what metal does to a model. If the person mentions them, say it before you show the vertebrae.
 
 ## Never say
 
-- A fracture, a slipped vertebra, wear, narrowing, a hernia, scoliosis, or that none is visible.
-- That a vertebra is lower, flatter or more tilted than its neighbours.
-- That a gap or contact between two bones means something.
-- That levels are certain enough for an injection, an operation or a plan.
+- That the gap between two vertebrae shows the height or the state of a disc.
+- That a disc is missing in the person because the model shows none.

@@ -399,3 +399,16 @@ Until now every structure that was "check with care" or partial carried a dashed
 - The light is computed from surface directions averaged over a few millimetres, so the shading is smoother than the mesh. The geometry, the silhouettes and the lines on the slices are not changed, and the marks switch turns the averaging off. A model must not look more finely measured than it is by geometry; shading alone was judged acceptable because the slices beside it show the real outline. This is to be looked at again when the surfaces themselves are smooth.
 
 Details in [design.md](design.md).
+
+## 33. Skills come in layers, and the agent first identifies the study
+
+2026-12-27. The owner asked for skills that are "very segmented and specialized": one for radiographs and one for arms, one for the spine, one for modelling, some that always apply and others that belong to one part of the body; and for an agent whose first step is to find out what kind of image it has.
+
+Until now there was one skill for each pair of scan and region (`mr-spine`, `ct-chest`), chosen by rules alone. Now:
+
+- **Layers.** Always (`core-rules`, `identify-study`), kind of image (`kind-ct`, `kind-mr`, `kind-xray`), part of the body (`part-spine`, `part-upper-limb` and one for each other part), the pair of kind and part, the reader, the work, and the work on one part (`model-spine`, `model-brain`, `model-limb`). A radiograph of an arm gets the skill for radiographs and the skill for arms. An earlier layer holds over a later one.
+- **Identification first.** `get_skills` answers with what the study is: the kinds of image, the parts of the body, and the source of each part (labelled structures, the scanner's code, a person, or the agent).
+- **The agent may say what it sees, where nothing else does.** `part_seen` counts only while no other source names a part, and it chooses instructions only. This relaxes the earlier rule that no language model takes part in choosing skills. It does not touch rule 3: a part named by the agent is never shown as a fact, and no side, level, measurement or finding follows from it. The product stays safe with an agent that ignores every skill ([skills.md](skills.md)).
+
+The texts of the first new skills were written with this change; the pair skills were then split into kind, part and pair, and every part got its skill. [skills.md](skills.md) lists what exists.
+

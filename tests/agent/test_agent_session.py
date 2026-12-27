@@ -103,7 +103,8 @@ def test_rules_are_in_the_system_prompt(ws):
     run(chat.send("Hi"))
     (block,) = model.requests()[0]["system"]
     system = block["text"]
-    assert '<skill name="core-rules">' in system and '<skill name="explain-clinician">' in system
+    for given in ("core-rules", "identify-study", "explain-clinician"):
+        assert f'<skill name="{given}">' in system
     assert "explain-patient" not in system.split("<skill")[0]
     assert {t["name"] for t in model.requests()[0]["tools"]} == {
         t.name for t in chat._registry.specs()
@@ -169,8 +170,9 @@ def test_the_skills_of_the_prompt_are_not_sent_again(ws):
     )
     run(chat.send("hola"))
     (answer,) = last_results(model.requests()[2]).values()
-    assert "core-rules" in answer["result"]["already_sent"]
-    assert "core-rules" not in [s["name"] for s in answer["result"]["skills"]]
+    in_prompt = {"core-rules", "identify-study"}
+    assert in_prompt <= set(answer["result"]["already_sent"])
+    assert not in_prompt & {s["name"] for s in answer["result"]["skills"]}
     # A new conversation on the same registry starts with nothing but its own prompt.
     again, model = session(ws, [("get_skills", {"studio": True})], "x", registry=chat._registry)
     run(again.send("hola"))
@@ -186,6 +188,7 @@ def test_the_prompt_gives_one_rule_for_skills_and_approvals(ws):
     assert "call it first" not in system and "do not call get_skills" not in system
     assert "Give the person the approval_id" not in system
     assert "the application asks the person and runs the call itself" in system
+    assert "The first step on a study is to identify it" in system
     assert "call it first" in INSTRUCTIONS and "Give the person the approval_id" in INSTRUCTIONS
 
 

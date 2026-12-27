@@ -19,7 +19,7 @@ PACKAGE = "trasluz.skills"
 #: The part of a skill for a reader without the render tools.
 _WITHOUT_TOOLS = re.compile(r"^## Without the render tools.*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 #: What this module uses of the package.
-NEEDED = ("CORE", "SkillFacts", "facts_from_records", "load_skill", "select_skills")
+NEEDED = ("CORE", "SkillFacts", "facts_from_records", "identify", "load_skill", "select_skills")
 
 
 def _package() -> ModuleType | None:
@@ -69,7 +69,7 @@ def general(
 ) -> list[tuple[str, str]]:
     """What holds without a study: the core rules, and those for a reader or for pictures."""
     package = importlib.import_module(PACKAGE)
-    names = [package.CORE]
+    names = list(package.ALWAYS)
     if audience is not None or studio or modelling:
         given = package.SkillFacts(audience=audience, studio=studio, modelling=modelling)
         chosen = package.select_skills(given)
@@ -80,6 +80,17 @@ def general(
 
 def select(study: Any, choice: Any, report: Any, **given: Any) -> list[tuple[str, str]]:
     """Name and instructions of each skill that applies, the core rules first. ``given`` is what
-    ``facts_from_records`` takes by name: task, stack_id, region, audience, studio, modelling."""
+    ``facts_from_records`` takes by name: task, stack_id, region, audience, studio, modelling,
+    seen_part."""
+    return identify(study, choice, report, **given)[1]
+
+
+def identify(
+    study: Any, choice: Any, report: Any, **given: Any
+) -> tuple[dict[str, Any], list[tuple[str, str]]]:
+    """What the study is (kinds, parts and their sources, the skills by layer), and the skills."""
     package = importlib.import_module(PACKAGE)
-    return _load(package.select_skills(package.facts_from_records(study, choice, report, **given)))
+    found = package.identify(package.facts_from_records(study, choice, report, **given))
+    said = found.model_dump()
+    said["layers"] = {layer: names for layer, names in said.pop("skills").items() if names}
+    return said, _load(found.names())

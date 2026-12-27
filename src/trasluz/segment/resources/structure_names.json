@@ -1,6 +1,6 @@
 {
   "_review": "needs review by a clinician and a native medical translator",
-  "_scope": "Names for the classes of TotalSegmentator 2.18.0 tasks 'total' and 'total_mr'. Written by a language model during development; not yet reviewed.",
+  "_scope": "Names for the classes of TotalSegmentator 2.18.0 tasks 'total' and 'total_mr', and of TotalSpineSeg. Vertebra and disc levels are a model's estimate, and their names say so. Written by a language model during development; not yet reviewed.",
   "excluded_classes": {
     "_reason": "The product never names or hints at disease (docs/decisions.md, decisions 11 and 23). These class names never leave the segmentation stage. Their voxels are given to the organ they belong to, listed in merge_into, so the organ's outline is the one in the images and has no hole; a class without an entry there becomes background.",
     "keys": [
@@ -177,153 +177,153 @@
     },
     "vertebrae_S1": {
       "group": "bone",
-      "clinical_name": "First sacral vertebra (S1)",
-      "name_en": "top bone of the sacrum, S1",
-      "name_es": "primera vértebra sacra, S1"
+      "clinical_name": "First sacral vertebra S1 (level estimated)",
+      "name_en": "top bone of the sacrum, S1 (estimated level)",
+      "name_es": "primera vértebra sacra, S1 (nivel estimado)"
     },
     "vertebrae_C1": {
       "group": "bone",
-      "clinical_name": "Cervical vertebra C1",
-      "name_en": "neck spine bone C1",
-      "name_es": "vértebra cervical C1"
+      "clinical_name": "Cervical vertebra C1 (level estimated)",
+      "name_en": "neck spine bone C1 (estimated level)",
+      "name_es": "vértebra cervical C1 (nivel estimado)"
     },
     "vertebrae_C2": {
       "group": "bone",
-      "clinical_name": "Cervical vertebra C2",
-      "name_en": "neck spine bone C2",
-      "name_es": "vértebra cervical C2"
+      "clinical_name": "Cervical vertebra C2 (level estimated)",
+      "name_en": "neck spine bone C2 (estimated level)",
+      "name_es": "vértebra cervical C2 (nivel estimado)"
     },
     "vertebrae_C3": {
       "group": "bone",
-      "clinical_name": "Cervical vertebra C3",
-      "name_en": "neck spine bone C3",
-      "name_es": "vértebra cervical C3"
+      "clinical_name": "Cervical vertebra C3 (level estimated)",
+      "name_en": "neck spine bone C3 (estimated level)",
+      "name_es": "vértebra cervical C3 (nivel estimado)"
     },
     "vertebrae_C4": {
       "group": "bone",
-      "clinical_name": "Cervical vertebra C4",
-      "name_en": "neck spine bone C4",
-      "name_es": "vértebra cervical C4"
+      "clinical_name": "Cervical vertebra C4 (level estimated)",
+      "name_en": "neck spine bone C4 (estimated level)",
+      "name_es": "vértebra cervical C4 (nivel estimado)"
     },
     "vertebrae_C5": {
       "group": "bone",
-      "clinical_name": "Cervical vertebra C5",
-      "name_en": "neck spine bone C5",
-      "name_es": "vértebra cervical C5"
+      "clinical_name": "Cervical vertebra C5 (level estimated)",
+      "name_en": "neck spine bone C5 (estimated level)",
+      "name_es": "vértebra cervical C5 (nivel estimado)"
     },
     "vertebrae_C6": {
       "group": "bone",
-      "clinical_name": "Cervical vertebra C6",
-      "name_en": "neck spine bone C6",
-      "name_es": "vértebra cervical C6"
+      "clinical_name": "Cervical vertebra C6 (level estimated)",
+      "name_en": "neck spine bone C6 (estimated level)",
+      "name_es": "vértebra cervical C6 (nivel estimado)"
     },
     "vertebrae_C7": {
       "group": "bone",
-      "clinical_name": "Cervical vertebra C7",
-      "name_en": "neck spine bone C7",
-      "name_es": "vértebra cervical C7"
+      "clinical_name": "Cervical vertebra C7 (level estimated)",
+      "name_en": "neck spine bone C7 (estimated level)",
+      "name_es": "vértebra cervical C7 (nivel estimado)"
     },
     "vertebrae_T1": {
       "group": "bone",
-      "clinical_name": "Thoracic vertebra T1",
-      "name_en": "upper back spine bone T1",
-      "name_es": "vértebra dorsal T1"
+      "clinical_name": "Thoracic vertebra T1 (level estimated)",
+      "name_en": "upper back spine bone T1 (estimated level)",
+      "name_es": "vértebra dorsal T1 (nivel estimado)"
     },
     "vertebrae_T2": {
       "group": "bone",
-      "clinical_name": "Thoracic vertebra T2",
-      "name_en": "upper back spine bone T2",
-      "name_es": "vértebra dorsal T2"
+      "clinical_name": "Thoracic vertebra T2 (level estimated)",
+      "name_en": "upper back spine bone T2 (estimated level)",
+      "name_es": "vértebra dorsal T2 (nivel estimado)"
     },
     "vertebrae_T3": {
       "group": "bone",
-      "clinical_name": "Thoracic vertebra T3",
-      "name_en": "upper back spine bone T3",
-      "name_es": "vértebra dorsal T3"
+      "clinical_name": "Thoracic vertebra T3 (level estimated)",
+      "name_en": "upper back spine bone T3 (estimated level)",
+      "name_es": "vértebra dorsal T3 (nivel estimado)"
     },
     "vertebrae_T4": {
       "group": "bone",
-      "clinical_name": "Thoracic vertebra T4",
-      "name_en": "upper back spine bone T4",
-      "name_es": "vértebra dorsal T4"
+      "clinical_name": "Thoracic vertebra T4 (level estimated)",
+      "name_en": "upper back spine bone T4 (estimated level)",
+      "name_es": "vértebra dorsal T4 (nivel estimado)"
     },
     "vertebrae_T5": {
       "group": "bone",
-      "clinical_name": "Thoracic vertebra T5",
-      "name_en": "upper back spine bone T5",
-      "name_es": "vértebra dorsal T5"
+      "clinical_name": "Thoracic vertebra T5 (level estimated)",
+      "name_en": "upper back spine bone T5 (estimated level)",
+      "name_es": "vértebra dorsal T5 (nivel estimado)"
     },
     "vertebrae_T6": {
       "group": "bone",
-      "clinical_name": "Thoracic vertebra T6",
-      "name_en": "upper back spine bone T6",
-      "name_es": "vértebra dorsal T6"
+      "clinical_name": "Thoracic vertebra T6 (level estimated)",
+      "name_en": "upper back spine bone T6 (estimated level)",
+      "name_es": "vértebra dorsal T6 (nivel estimado)"
     },
     "vertebrae_T7": {
       "group": "bone",
-      "clinical_name": "Thoracic vertebra T7",
-      "name_en": "upper back spine bone T7",
-      "name_es": "vértebra dorsal T7"
+      "clinical_name": "Thoracic vertebra T7 (level estimated)",
+      "name_en": "upper back spine bone T7 (estimated level)",
+      "name_es": "vértebra dorsal T7 (nivel estimado)"
     },
     "vertebrae_T8": {
       "group": "bone",
-      "clinical_name": "Thoracic vertebra T8",
-      "name_en": "upper back spine bone T8",
-      "name_es": "vértebra dorsal T8"
+      "clinical_name": "Thoracic vertebra T8 (level estimated)",
+      "name_en": "upper back spine bone T8 (estimated level)",
+      "name_es": "vértebra dorsal T8 (nivel estimado)"
     },
     "vertebrae_T9": {
       "group": "bone",
-      "clinical_name": "Thoracic vertebra T9",
-      "name_en": "upper back spine bone T9",
-      "name_es": "vértebra dorsal T9"
+      "clinical_name": "Thoracic vertebra T9 (level estimated)",
+      "name_en": "upper back spine bone T9 (estimated level)",
+      "name_es": "vértebra dorsal T9 (nivel estimado)"
     },
     "vertebrae_T10": {
       "group": "bone",
-      "clinical_name": "Thoracic vertebra T10",
-      "name_en": "upper back spine bone T10",
-      "name_es": "vértebra dorsal T10"
+      "clinical_name": "Thoracic vertebra T10 (level estimated)",
+      "name_en": "upper back spine bone T10 (estimated level)",
+      "name_es": "vértebra dorsal T10 (nivel estimado)"
     },
     "vertebrae_T11": {
       "group": "bone",
-      "clinical_name": "Thoracic vertebra T11",
-      "name_en": "upper back spine bone T11",
-      "name_es": "vértebra dorsal T11"
+      "clinical_name": "Thoracic vertebra T11 (level estimated)",
+      "name_en": "upper back spine bone T11 (estimated level)",
+      "name_es": "vértebra dorsal T11 (nivel estimado)"
     },
     "vertebrae_T12": {
       "group": "bone",
-      "clinical_name": "Thoracic vertebra T12",
-      "name_en": "upper back spine bone T12",
-      "name_es": "vértebra dorsal T12"
+      "clinical_name": "Thoracic vertebra T12 (level estimated)",
+      "name_en": "upper back spine bone T12 (estimated level)",
+      "name_es": "vértebra dorsal T12 (nivel estimado)"
     },
     "vertebrae_L1": {
       "group": "bone",
-      "clinical_name": "Lumbar vertebra L1",
-      "name_en": "lower back spine bone L1",
-      "name_es": "vértebra lumbar L1"
+      "clinical_name": "Lumbar vertebra L1 (level estimated)",
+      "name_en": "lower back spine bone L1 (estimated level)",
+      "name_es": "vértebra lumbar L1 (nivel estimado)"
     },
     "vertebrae_L2": {
       "group": "bone",
-      "clinical_name": "Lumbar vertebra L2",
-      "name_en": "lower back spine bone L2",
-      "name_es": "vértebra lumbar L2"
+      "clinical_name": "Lumbar vertebra L2 (level estimated)",
+      "name_en": "lower back spine bone L2 (estimated level)",
+      "name_es": "vértebra lumbar L2 (nivel estimado)"
     },
     "vertebrae_L3": {
       "group": "bone",
-      "clinical_name": "Lumbar vertebra L3",
-      "name_en": "lower back spine bone L3",
-      "name_es": "vértebra lumbar L3"
+      "clinical_name": "Lumbar vertebra L3 (level estimated)",
+      "name_en": "lower back spine bone L3 (estimated level)",
+      "name_es": "vértebra lumbar L3 (nivel estimado)"
     },
     "vertebrae_L4": {
       "group": "bone",
-      "clinical_name": "Lumbar vertebra L4",
-      "name_en": "lower back spine bone L4",
-      "name_es": "vértebra lumbar L4"
+      "clinical_name": "Lumbar vertebra L4 (level estimated)",
+      "name_en": "lower back spine bone L4 (estimated level)",
+      "name_es": "vértebra lumbar L4 (nivel estimado)"
     },
     "vertebrae_L5": {
       "group": "bone",
-      "clinical_name": "Lumbar vertebra L5",
-      "name_en": "lower back spine bone L5",
-      "name_es": "vértebra lumbar L5"
+      "clinical_name": "Lumbar vertebra L5 (level estimated)",
+      "name_en": "lower back spine bone L5 (estimated level)",
+      "name_es": "vértebra lumbar L5 (nivel estimado)"
     },
     "heart": {
       "group": "organ",
@@ -726,6 +726,168 @@
       "clinical_name": "Costal cartilages",
       "name_en": "rib cartilage",
       "name_es": "cartílagos de las costillas"
+    },
+    "vertebrae_L6": {
+      "group": "bone",
+      "clinical_name": "Lumbar vertebra L6 (level estimated)",
+      "name_en": "lower back spine bone L6 (estimated level)",
+      "name_es": "vértebra lumbar L6 (nivel estimado)"
+    },
+    "intervertebral_disc_C2_C3": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc C2-C3 (level estimated)",
+      "name_en": "disc between C2 and C3 (estimated level)",
+      "name_es": "disco entre C2 y C3 (nivel estimado)"
+    },
+    "intervertebral_disc_C3_C4": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc C3-C4 (level estimated)",
+      "name_en": "disc between C3 and C4 (estimated level)",
+      "name_es": "disco entre C3 y C4 (nivel estimado)"
+    },
+    "intervertebral_disc_C4_C5": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc C4-C5 (level estimated)",
+      "name_en": "disc between C4 and C5 (estimated level)",
+      "name_es": "disco entre C4 y C5 (nivel estimado)"
+    },
+    "intervertebral_disc_C5_C6": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc C5-C6 (level estimated)",
+      "name_en": "disc between C5 and C6 (estimated level)",
+      "name_es": "disco entre C5 y C6 (nivel estimado)"
+    },
+    "intervertebral_disc_C6_C7": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc C6-C7 (level estimated)",
+      "name_en": "disc between C6 and C7 (estimated level)",
+      "name_es": "disco entre C6 y C7 (nivel estimado)"
+    },
+    "intervertebral_disc_C7_T1": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc C7-T1 (level estimated)",
+      "name_en": "disc between C7 and T1 (estimated level)",
+      "name_es": "disco entre C7 y T1 (nivel estimado)"
+    },
+    "intervertebral_disc_T1_T2": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc T1-T2 (level estimated)",
+      "name_en": "disc between T1 and T2 (estimated level)",
+      "name_es": "disco entre T1 y T2 (nivel estimado)"
+    },
+    "intervertebral_disc_T2_T3": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc T2-T3 (level estimated)",
+      "name_en": "disc between T2 and T3 (estimated level)",
+      "name_es": "disco entre T2 y T3 (nivel estimado)"
+    },
+    "intervertebral_disc_T3_T4": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc T3-T4 (level estimated)",
+      "name_en": "disc between T3 and T4 (estimated level)",
+      "name_es": "disco entre T3 y T4 (nivel estimado)"
+    },
+    "intervertebral_disc_T4_T5": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc T4-T5 (level estimated)",
+      "name_en": "disc between T4 and T5 (estimated level)",
+      "name_es": "disco entre T4 y T5 (nivel estimado)"
+    },
+    "intervertebral_disc_T5_T6": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc T5-T6 (level estimated)",
+      "name_en": "disc between T5 and T6 (estimated level)",
+      "name_es": "disco entre T5 y T6 (nivel estimado)"
+    },
+    "intervertebral_disc_T6_T7": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc T6-T7 (level estimated)",
+      "name_en": "disc between T6 and T7 (estimated level)",
+      "name_es": "disco entre T6 y T7 (nivel estimado)"
+    },
+    "intervertebral_disc_T7_T8": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc T7-T8 (level estimated)",
+      "name_en": "disc between T7 and T8 (estimated level)",
+      "name_es": "disco entre T7 y T8 (nivel estimado)"
+    },
+    "intervertebral_disc_T8_T9": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc T8-T9 (level estimated)",
+      "name_en": "disc between T8 and T9 (estimated level)",
+      "name_es": "disco entre T8 y T9 (nivel estimado)"
+    },
+    "intervertebral_disc_T9_T10": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc T9-T10 (level estimated)",
+      "name_en": "disc between T9 and T10 (estimated level)",
+      "name_es": "disco entre T9 y T10 (nivel estimado)"
+    },
+    "intervertebral_disc_T10_T11": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc T10-T11 (level estimated)",
+      "name_en": "disc between T10 and T11 (estimated level)",
+      "name_es": "disco entre T10 y T11 (nivel estimado)"
+    },
+    "intervertebral_disc_T11_T12": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc T11-T12 (level estimated)",
+      "name_en": "disc between T11 and T12 (estimated level)",
+      "name_es": "disco entre T11 y T12 (nivel estimado)"
+    },
+    "intervertebral_disc_T12_L1": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc T12-L1 (level estimated)",
+      "name_en": "disc between T12 and L1 (estimated level)",
+      "name_es": "disco entre T12 y L1 (nivel estimado)"
+    },
+    "intervertebral_disc_L1_L2": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc L1-L2 (level estimated)",
+      "name_en": "disc between L1 and L2 (estimated level)",
+      "name_es": "disco entre L1 y L2 (nivel estimado)"
+    },
+    "intervertebral_disc_L2_L3": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc L2-L3 (level estimated)",
+      "name_en": "disc between L2 and L3 (estimated level)",
+      "name_es": "disco entre L2 y L3 (nivel estimado)"
+    },
+    "intervertebral_disc_L3_L4": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc L3-L4 (level estimated)",
+      "name_en": "disc between L3 and L4 (estimated level)",
+      "name_es": "disco entre L3 y L4 (nivel estimado)"
+    },
+    "intervertebral_disc_L4_L5": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc L4-L5 (level estimated)",
+      "name_en": "disc between L4 and L5 (estimated level)",
+      "name_es": "disco entre L4 y L5 (nivel estimado)"
+    },
+    "intervertebral_disc_L5_S1": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc L5-S1 (level estimated)",
+      "name_en": "disc between L5 and S1 (estimated level)",
+      "name_es": "disco entre L5 y S1 (nivel estimado)"
+    },
+    "intervertebral_disc_L5_L6": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc L5-L6 (level estimated)",
+      "name_en": "disc between L5 and L6 (estimated level)",
+      "name_es": "disco entre L5 y L6 (nivel estimado)"
+    },
+    "intervertebral_disc_L6_S1": {
+      "group": "disc",
+      "clinical_name": "Intervertebral disc L6-S1 (level estimated)",
+      "name_en": "disc between L6 and S1 (estimated level)",
+      "name_es": "disco entre L6 y S1 (nivel estimado)"
+    },
+    "spinal_canal": {
+      "group": "nerve",
+      "clinical_name": "Spinal canal",
+      "name_en": "space around the spinal cord and nerves (spinal canal)",
+      "name_es": "espacio alrededor de la médula y los nervios (canal espinal)"
     }
   }
 }

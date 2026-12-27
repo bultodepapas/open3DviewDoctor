@@ -1,70 +1,52 @@
 ---
 name: mr-spine
-description: How to work on an MR of the neck, chest or lower back part of the spine, usually several series with thick slices. Use it when the chosen series is MR with a coded body part of spine, or vertebrae, discs or the spinal cord were labelled, or a person says that it is a spine MRI.
+description: What holds only for an MR of the spine. Which model labelled it and what the structure keys tell, what sagittal slices leave open, and which views fit. Use it when the chosen series is MR and the images show the neck, chest or lower back part of the spine, or vertebrae, discs or the spinal cord were labelled.
 license: Apache-2.0
 ---
 
 # MR of the spine
 
-Routine spine MR is a set of flat series with thick slices, in two or three planes. It shows discs and the spinal cord, which CT does not separate well. As a 3D model it is coarse. Both are worth saying.
+`kind-mr` says what thick slices leave open, `part-spine` how a spine is built and why every level name is an estimate. This skill adds what holds only for the two together.
 
-## Build
+Routine MR of the spine shows discs, the spinal cord and the fluid around it, which CT does not separate well. Between the slices the model is an estimate. Both are worth saying.
 
-Leave `task` out; `total_mr` runs for MR. The rules prefer sagittal slices for a spine, so the chosen stack is usually sagittal. An axial series is often split into short groups tilted to each disc, and each group counts as a stack.
+## What runs
 
-**One stack makes the model.** Other stacks may have the role `fusion`, which means that they share its coordinates. Combining them is planned and not built. Do not say that the planes were merged.
+`total_mr` runs. When it finds a spine and a spine model is installed, that one runs too and replaces the spine: each vertebra and each disc becomes a structure of its own. Nothing has to be asked for.
 
-## What the images can support
-
-Usually tier `B`. Outlines on each slice are measured. Between slices the shape is filled in. With sagittal slices this affects the left-right direction: the sides of a vertebra and its outer parts are the least certain, the front and back edges near the middle the most. A 3D sequence with small voxels can reach `A`; read `best_tier`, do not assume it.
-
-> EN: The image slices are thick or far apart, so the shape between them was filled in.
->
-> ES: Los cortes de la imagen son gruesos o están separados, así que la forma entre ellos se rellenó.
+The rules prefer sagittal slices for a spine, so the chosen stack is usually sagittal. An axial series is often split into short groups tilted to each disc, and each group counts as a stack.
 
 ## What the software can label here
 
-- `vertebrae`: **all vertebrae as one structure.** There are no level names on MR.
-- `intervertebral_discs`: all discs as one structure.
-- `spinal_cord`, `sacrum`.
-- `autochthon_left`, `autochthon_right`, `iliopsoas_left`, `iliopsoas_right`, `aorta`, `inferior_vena_cava`.
+Look at the structure keys in `get_report`. There are three cases, and the keys tell which one it is.
 
-Not supported yet: single levels, single discs, the nerve roots, the fluid around the cord, the ligaments and the small joints. Models for levels on MR are listed in docs/research/01-segmentation-models.md and are not built in.
+| Keys you see | What ran | What there is |
+| --- | --- | --- |
+| `vertebrae_L4` and `intervertebral_disc_L4_L5` | The spine model | Each vertebra with its arch and processes, each disc from C2-C3 down, `sacrum`, `spinal_cord`, `spinal_canal` |
+| `vertebrae_L4` and `intervertebral_discs` | The second choice | Each vertebra and `sacrum`; all discs as one structure |
+| `vertebrae` | The general model alone | All vertebrae as one structure, all discs as one |
 
-> EN: On this kind of scan the software labels the bones as one group. It does not name single levels.
->
-> ES: En este tipo de estudio el programa identifica los huesos como un solo grupo. No nombra niveles individuales.
+- `spinal_canal` is the space **around** the cord: fluid, nerve roots and the tissue between. The cord is cut out of it, so the two do not overlap. In the lower back, below the end of the cord, it is all there is.
+- From the general model in every case: `autochthon_left`, `autochthon_right`, `iliopsoas_left`, `iliopsoas_right`, `aorta`, `inferior_vena_cava`.
 
-If the person asks about a level such as one named in their report, say this and stop. Do not count along the model. Even where software names levels, the names are estimates when the scan holds no fixed end to count from.
+In the first two cases the name of each vertebra, and of each single disc, says that the level is an estimate. In the third there are no level names. If the person asks about a level then, say that single levels were not named, and stop. Do not count along the model yourself.
+
+## What sagittal slices leave open
+
+The front and back edges of a vertebra near the middle are the most certain, its sides and outer parts the least. `left` and `right` show the row in the plane that was measured. `posterior` and `anterior` show mostly surface that was filled in.
 
 ## Often partial
 
-Nearly everything, and that is what a regional scan does. `vertebrae`, `spinal_cord`, the muscles and the vessels continue above and below, and a thin sagittal block cuts the sides as well. `vertebrae` is marked partial as soon as one of them reaches the edge. So the state `check_with_care` with `scan_edge` on the main structures is the common case. Say it once for all of them, not as a list of warnings.
-
-> EN: The flat face is where the images end. The body part itself goes on.
->
-> ES: La cara plana indica dónde terminan las imágenes. Esa parte del cuerpo continúa.
-
-## Present first
-
-`vertebrae`, `intervertebral_discs`, `spinal_cord`, `sacrum`.
-
-Views: `left` or `right` shows the row and matches the plane that was measured. `posterior` and `anterior` show mostly surface that was filled in between slices. It looks smooth and is an estimate. `spinal_cord` is hidden by the bones; hide `vertebrae` for a second order and say so. `render_context` with `intervertebral_discs` and `spinal_cord` in `focus` works well.
+Much of it. A thin sagittal block can cut the sides as well. When all vertebrae are one structure, it is marked partial as soon as one of them reaches the edge. So the state `check_with_care` with `scan_edge` on the main structures is the common case, and no reason to repeat a warning for each.
 
 ## Traps
 
-- **Fewer checks than on CT.** Brightness is not checked on MR (no fixed scale), and the order of levels cannot be checked (one label). The number of pieces is reported and not judged. `consistent` rests on less here. Say so to a clinician.
-- **Sides.** No whole heart, so expect `sides_from_scanner_record` or `sides_unconfirmed`. Say it before you name a side, above all because sides matter to people with a spine MR.
-- **Rounded or merged discs** can come from the slice thickness. Do not interpret their shape.
-- **Volumes** of `vertebrae` and `intervertebral_discs` are sums over the part inside the scan. They describe no single bone or disc.
-
-## Refuse or stop
-
-Decline disc heights, canal widths, angles and any comparison of one disc with another. The report holds none of them, and a clinician view does not change that.
+- **The order of the levels** is checked when they have names. With `vertebrae` alone there is no row to check, so `consistent` rests on even less.
+- **Rounded discs, thin or missing arches** can come from the slice thickness. Do not interpret their shape.
+- **Volumes** cover the part inside the scan. Those of `vertebrae` and `intervertebral_discs` are sums and describe no single bone or disc.
 
 ## Never say
 
-- A hernia, a bulge, narrowing, a pinched nerve, wear, inflammation, or that none is visible.
-- A level name of your own, or a guess at which level is which.
 - That a disc is flat, dark, thin, dry or normal.
-- Anything that links the model to pain, numbness or a treatment.
+- That the canal has room or has none, or anything about a nerve.
+- That the spine model confirmed the general model, or the reverse.

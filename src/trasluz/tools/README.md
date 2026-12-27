@@ -37,7 +37,7 @@ Run `python -m trasluz.tools.call --workspace DIR --list` for the rules, the ful
 | `render_status` | `job_id` | `queued`, `rendered`, or `render_failed` with a fixed reason | L1 | no |
 | `explain_request` | `report_id`, `audience`, `languages?`, `resend_rules?` | Segments, placeholders and, once per session, the rules | L1 | **yes**, for a new request |
 | `explain_submit` | `report_id`, `exchange_id`, `response` | Accepted or not; the final text, filled in; which text is in use for whom | L1 | no; see [texts](#approval-of-texts) |
-| `get_skills` | `study_id?`, `report_id?`, `region?`, `audience?`, `studio?`, `modelling?`, `resend?` | [Working instructions](../../../docs/skills.md) that this session was not sent yet, and the names of the others that apply. Without a study: the core rules | L0; with a study L1 | no |
+| `get_skills` | `study_id?`, `report_id?`, `region?`, `part_seen?`, `audience?`, `studio?`, `modelling?`, `resend?` | The first step on a study: what was `identified` (kinds of image, parts of the body and who named them), the [working instructions](../../../docs/skills.md) that this session was not sent yet, and the names of the others that apply. Without a study: the two skills that always apply | L0; with a study L1 | no |
 
 Ten more tools let one agent work on a copy of the model and another one audit it. They are described in [docs/modeller.md](../../../docs/modeller.md), all at level L1, and exist only where `studio/modeler/` does.
 
@@ -122,7 +122,7 @@ An order for pictures that was not rendered before the move names the old folder
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `data_level` | `L0` | `L0`: only `list_studies` and the core rules of `get_skills` work, and nothing about the content of a study is told. `L1`: structured facts may go to the agent. **Every result goes to whoever runs the agent's model**, so `L1` is the operator's consent to that provider. L2 (pictures) is not built |
+| `data_level` | `L0` | `L0`: only `list_studies` and the two skills of `get_skills` that always apply work, and nothing about the content of a study is told. `L1`: structured facts may go to the agent. **Every result goes to whoever runs the agent's model**, so `L1` is the operator's consent to that provider. L2 (pictures) is not built |
 | `data_classes` | `synthetic`, `public` | Kinds of study offered. `personal` must be added by hand. Without it, personal studies are not listed at all |
 | `enabled` | all tools | Tools offered. A workspace that lists them by hand does not get new tools until they are added |
 | `preapproved` | none | Tools with a standing approval, so nobody is asked per call |

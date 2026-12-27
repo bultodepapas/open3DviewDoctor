@@ -88,6 +88,11 @@ class SeriesRecord(_Model):
     spine: bool | None = Field(
         default=None, description="The coded body part says spine. None if not stated."
     )
+    body_part: str | None = Field(
+        default=None,
+        description="The coded body part as one of the codes of trasluz.ingest.about.PARTS. None "
+        "if it is not stated or not in that table: what a person typed is never passed on.",
+    )
     localizer: bool = False
     reformat: bool = False
     secondary_capture: bool = False

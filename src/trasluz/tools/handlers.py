@@ -756,7 +756,7 @@ def get_skills(ctx: Context, args: s.GetSkillsIn) -> s.GetSkillsOut:
         record, report = load_report(ctx, args.report_id)
         if record.study != key:
             raise ToolError("unknown_id", id=args.report_id)
-    found = skills.select(
+    identified, found = skills.identify(
         study,
         choice,
         report,
@@ -767,8 +767,10 @@ def get_skills(ctx: Context, args: s.GetSkillsIn) -> s.GetSkillsOut:
         audience=args.audience,
         studio=args.studio,
         modelling=args.modelling,
+        seen_part=args.part_seen,
     )
-    return _not_sent_yet(ctx, found, args.resend)
+    out = _not_sent_yet(ctx, found, args.resend)
+    return out.model_copy(update={"identified": s.Identified(**identified)})
 
 
 # -- the table of tools ----------------------------------------------------
@@ -798,7 +800,8 @@ _INSTRUCTIONS = """\
 These tools operate a pipeline that turns a medical imaging study into a checked 3D model. The \
 software measures; you choose among the tools and pass on what they return.
 
-{skills} Usual order: list_studies, list_series, build_model, get_report_text. Then, if asked, \
+{skills} Usual order: list_studies, list_series, get_skills, build_model, get_skills again with \
+the report_id, get_report_text. Then, if asked, \
 describe_structure for one structure, get_report for facts and checks, render_view, render_context \
 or render_turntable for pictures.
 
@@ -830,15 +833,19 @@ def instructions(*, chat: bool = False) -> str:
     tools, over MCP or the shell."""
     if chat:
         skills_rule = (
-            "The core rules and the instructions for this reader are already below. get_skills "
-            "gives the others, for the kind of scan, once a study is chosen."
+            "The core rules, the first step and the instructions for this reader are already below. "
+            "The first step on a study is to identify it: call get_skills with its study_id, and "
+            "with its report_id if it has one, before you say anything about the study."
         )
         approvals = (
             "the application asks the person and runs the call itself. Do not repeat it, and do "
             "not name its approval_id."
         )
     else:
-        skills_rule = "If get_skills is offered, call it first, without arguments."
+        skills_rule = (
+            "If get_skills is offered, call it first, without arguments. Once you know the study, "
+            "identify it: call get_skills with its study_id, before you build or describe anything."
+        )
         approvals = (
             "one that answers 'approval_required' did not run. Give the person the approval_id and "
             "wait; once they approved it, repeat exactly the same call."
@@ -1061,12 +1068,16 @@ TOOLS: tuple[ToolSpec, ...] = (
         name="get_skills",
         level="L0",
         description=(
-            "Get working instructions. Without arguments: the core rules, which hold for every "
-            "study. With a study_id: also those for its kind of scan, chosen by rules on technical "
-            "facts. Call it after list_series, and again with the report_id after build_model, "
-            "because only then is the region known. Give 'region' only if a person stated it. Each "
-            "is sent once per session: 'already_sent' names those that apply and that you have. "
-            "They add to the rules you already have and never replace them."
+            "Identify a study and get the working instructions that fit it: the first step on "
+            "every study. Without arguments: the rules that hold for every study. "
+            "With a study_id: 'identified' says what kind of images the study holds and which "
+            "parts of the body, with the source of each, and the instructions follow in layers: "
+            "one for the kind of image, one for each part, one for the pair, one for the work. "
+            "Call it after list_series, and again with the report_id after build_model, because "
+            "the labelled structures name the parts best. Give 'region' when a person named the "
+            "part, and 'part_seen' only when part_unknown is true. Each is sent once per session: "
+            "'already_sent' names those that apply and that you have. They add to the rules you "
+            "already have and never replace them."
         ),
         input=s.GetSkillsIn,
         output=s.GetSkillsOut,

@@ -39,8 +39,10 @@ _MODELLING_CALLS = 400
 _MODELLING_NOTE = """\
 [From the application, not from the person: for this study a person has switched on that you may \
 work on copies of the model. Do so only if they ask for it. Before your first tool whose name \
-begins with model_, call get_skills with modelling set to modeller. After model_submit the \
-application starts the second agent by itself; model_status tells you later what it asked for.]
+begins with model_, call get_skills with the study_id, the report_id and modelling set to \
+modeller: only with these do the instructions for modelling this part of the body come. After \
+model_submit the application starts the second agent by itself; model_status tells you later what \
+it asked for.]
 
 """
 

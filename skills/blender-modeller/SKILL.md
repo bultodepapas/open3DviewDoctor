@@ -1,6 +1,6 @@
 ---
 name: blender-modeller
-description: How to work as a 3D modeller on copies of a measured model with the modelling tools, so that deterministic checks accept the result. Use it when a person wants a better looking or better filled model, joined pieces, a structure rebuilt as a tube, or a plain continuation past the edge of the scan.
+description: How to work as a 3D modeller on copies of a measured model with the modelling tools, so that deterministic checks accept the result. Use it when a person wants a better looking or better filled model, joined pieces, or a continuation past the edge of the scan.
 license: Apache-2.0
 ---
 
@@ -8,7 +8,7 @@ license: Apache-2.0
 
 You work on copies of a study's 3D model. Scripts compare every result with the slices of the scan and decide what it counts as. You cannot raise that decision, and the measured model always stays beside yours.
 
-What you know is what the slices show: an outline on each slice, to about one pixel. Only between two slices do you have freedom. The skill model-eyes says how to look at your work and how to use a reference shape.
+What you know is what the slices show: an outline on each slice, to about one pixel. Only between two slices do you have freedom. `model-eyes` says how to look at your work and how to use a reference shape. The skill for modelling this part of the body, such as `model-spine` or `model-brain`, says which kinds of shape there are, what to leave alone and in what order to work: read it before your first step. Without one, call `get_skills` with the `study_id`, the `report_id` and `modelling`.
 
 ## What a part can count as
 
@@ -22,8 +22,8 @@ What you know is what the slices show: an outline on each slice, to about one pi
 ## The order of work
 
 1. `model_open` with the `report_id`. Read what it says of each structure. `reading_pixel_mm` is one pixel in every reading and parameter, and can be coarser than `scan_pixel_mm`. `cut_by_scan` is about the first and last slice, where a `ghost` can start; `partial` in `get_report` counts every edge of the images.
-2. `model_operations`, once. It lists the operations, their ranges and what every number means.
-3. Sort the structures into kinds that behave alike, for example the vertebrae, the discs, the tubes, the organs. Work kind by kind: `model_apply` takes up to 24 structures in one call. Give the left and the right part of a pair the same steps.
+2. `model_operations`, once: the operations, their ranges and what every number means.
+3. Sort the structures into kinds that behave alike. Work kind by kind: `model_apply` takes up to 24 structures. Give the left and the right part of a pair the same steps.
 4. Choose the way of filling the gaps by test, not by taste (next section).
 5. Apply it. Read `gains`: what a script found better than before. Read `readings`: the number closest to its limit comes first. Read `kept`: whether the result is in the workspace.
 6. Clean up only where it is needed: `fair`, `smooth`, `restore_volume`.
@@ -40,13 +40,13 @@ If `interval_mm` is not much larger than `reading_pixel_mm`, the slices leave no
 `model_apply` with `hold_out` hides every second slice, builds the surface from the rest and compares it with the hidden slices. It changes nothing.
 
 1. Test `rebuild` with its defaults on two or three structures of a kind.
-2. Test one change at a time: `reach` 1, then `follow` 1, then both. Try `reach` 2 only for round structures with many slices.
-3. Take the way with the smallest `error_mm`. Take it only if `better` is true for most of the kind. If nothing is better, leave the kind as it is.
-4. Apply the choice to the whole kind. Use `rebuild` alone first, and look at `roughness_deg`: a way that wins the test can still leave the surface rougher. Then `fair` follows. A rebuilt surface comes out one or two per cent small; add `restore_volume` only where `volume` is the reason, because it makes the surface a little thicker everywhere. Where a structure comes out as `modelled`, step back: a smaller `reach` or `follow` for that structure, or the measured surface.
+2. Test one change at a time: `reach` 1, then `follow` 1, then both.
+3. Take the way with the smallest `error_mm`. Only if `better` is true for most of the kind. Otherwise leave the kind as it is.
+4. Apply the choice to the whole kind. Use `rebuild` alone first, and look at `roughness_deg`: a way that wins the test can still leave the surface rougher. Then `fair` follows. A rebuilt surface comes out one or two per cent small; add `restore_volume` only where `volume` is the reason, because it makes the surface a little thicker everywhere. Where a structure comes out as `modelled`, step back: a smaller `reach` or `follow`, or the measured surface.
 
 `too_few_slices` means that the test cannot run. Then keep the measured surface, or use what you chose for the same kind.
 
-The hidden gaps are twice as wide as the real ones. So `error_mm` compares two ways; it is not the accuracy of the model. Never tell it to a person as such.
+The hidden gaps are twice as wide as the real ones. So `error_mm` compares two ways; it is not the accuracy of the model, and never told to a person as such.
 
 ## Which operation for what
 
@@ -73,7 +73,7 @@ Read the `reasons` and the first `readings`, and change the one thing they point
 | `shifted` | The result leans to one side. Start again |
 | `not_closed`, `crosses_itself` | `remesh`, or start again |
 
-Two tries that fail for the same reason are enough. Do not look for settings just under a limit.
+Two tries that fail for the same reason are enough. Do not search just under a limit.
 
 A step can also be refused before there is anything to judge. `memory_limit`, `processor_limit` and `time_limit` mean that it was too large: `detail` says what was used. Do less at once, or leave the structure. Do not repeat the same call.
 
@@ -97,6 +97,6 @@ Then hand in, and quote `note`, `audit` and the sentence of each `decision` that
 - That your version is more accurate, more real or closer to the body. Only an experiment with a known answer can show that. `smoother` means smoother, and nothing else.
 - That a part was kept, corrected or is in the version, unless `kept` or `version` says so.
 - That an operation repaired, healed or removed something of the body. You change a drawing.
-- A size, a volume or a side taken from your version. They come from the scan, through `get_report`.
+- A size, a volume or a side taken from your version. They come from `get_report`.
 - That a rough place, a gap or a loose piece means anything about the person, or that you added or removed a lump, a tumour or a lesion.
 - That the second agent confirmed the model. It can only object.
