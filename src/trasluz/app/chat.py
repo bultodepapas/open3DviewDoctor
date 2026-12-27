@@ -1,0 +1,377 @@
+"""The chat about one study: turns run in the background, the page reads what happened as events.
+
+The loop, the providers and the check of what a model says are ``trasluz.agent``. This module
+decides who may be asked, puts a person between the model and every order that needs one, and
+holds back a text that did not pass the check. Conversations are kept in memory only.
+"""
+
+from __future__ import annotations
+
+import importlib
+import re
+import secrets
+import threading
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+from trasluz.tools import FileApprovals, Registry, TextApprovals
+from trasluz.tools.context import RunRequest
+
+from .files import AuditLog, private_folder
+from .settings import Settings
+from .store import Store
+
+AUDIT_FILE = "chat-audit.jsonl"
+_ORDERS = ("render_view", "render_context", "render_turntable")
+_MAX_CHATS = 20
+#: A sentence of this length or more, repeated word for word, is taken as a quotation.
+_QUOTED = 30
+#: For the button "test the connection". A chat waits as long as the loop's own default.
+TEST_TIMEOUT_S = 30.0
+
+
+class ChatRefused(RuntimeError):
+    """``code`` names the reason; the page has the words."""
+
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(code)
+
+
+def load_agent() -> Any | None:
+    """``trasluz.agent``, or None where it cannot be used. Everything else works without it."""
+    try:
+        return importlib.import_module("trasluz.agent")
+    except ImportError:
+        return None
+
+
+def _no_build(_: RunRequest) -> Any:
+    raise RuntimeError("the chat does not build models")  # the tool is not offered either
+
+
+class Chat:
+    """One conversation. ``events`` only grows; a page that comes back reads it from the start."""
+
+    def __init__(self, session: Any, registry: Registry, on_order: Callable[[], None]):
+        self.name = registry.session.name
+        self._session = session
+        self._registry = registry
+        self._on_order = on_order
+        self._changed = threading.Condition()
+        self._events: list[dict[str, Any]] = []
+        self._busy = False
+        self._closed = False
+        #: Approval id to what the person said, None while nothing was said.
+        self._asked: dict[str, bool | None] = {}
+        #: Approval id of a text that no person has approved yet, to its sentences.
+        self._unapproved: dict[str, set[str]] = {}
+        self._held: list[tuple[str, str]] = []
+
+    # -- what the page reads --------------------------------------------------------
+
+    def after(self, n: int, wait_s: float) -> list[dict[str, Any]]:
+        """The events from number ``n`` on; waits up to ``wait_s`` for the first one."""
+        with self._changed:
+            self._changed.wait_for(lambda: len(self._events) > n or self._closed, wait_s)
+            return self._events[n:]
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
+    @property
+    def busy(self) -> bool:
+        return self._busy
+
+    def close(self) -> None:
+        with self._changed:
+            self._closed = True
+            self._changed.notify_all()
+
+    def _say(self, kind: str, **data: Any) -> None:
+        with self._changed:
+            self._events.append({"n": len(self._events), "kind": kind, **data})
+            self._changed.notify_all()
+
+    # -- turns ------------------------------------------------------------------------
+
+    def send(self, text: str) -> None:
+        with self._changed:
+            self._begin()
+            self._asked.clear()  # writing something else answers an open question with no
+        self._say("person", text=text)
+        self._in_background(lambda: self._session.send(text))
+
+    def retry(self) -> None:
+        with self._changed:
+            self._begin()
+        self._in_background(lambda: self._session.resume())
+
+    def decide(self, approval_id: str, approved: bool) -> None:
+        """Takes a person's answer. The turn goes on once every open question has one."""
+        with self._changed:
+            if self._busy:
+                raise ChatRefused("busy")
+            if self._asked.get(approval_id, False) is not None:
+                raise ChatRefused("unknown_approval")
+            approvals = FileApprovals(self._registry.workspace)
+            if approved:
+                approvals.grant(approval_id)
+            else:
+                (approvals.folder / f"{approval_id}.json").unlink(missing_ok=True)
+            self._asked[approval_id] = approved
+            complete = None not in self._asked.values()
+            if complete:
+                self._begin()
+        self._say("decided", approval_id=approval_id, approved=approved)
+        if complete:
+            self._in_background(self._go_on)
+
+    def _go_on(self) -> Iterator[Any]:
+        said = self._asked
+        self._asked = {i: False for i, approved in said.items() if approved is False}
+        if any(said.values()):
+            # Runs what was granted. If something was declined, the session stops here and names
+            # it once more, which _pass_on leaves out.
+            yield from self._session.resume(True)
+        if False in said.values():
+            self._asked = {}
+            yield from self._session.resume(False)
+
+    def _begin(self) -> None:
+        if self._busy or self._closed:
+            raise ChatRefused("busy")
+        self._busy = True
+
+    def _in_background(self, turn: Callable[[], Iterator[Any]]) -> None:
+        def run() -> None:
+            try:
+                for event in turn():
+                    self._pass_on(event.kind, event.data)
+                    if self._closed:
+                        break
+            except Exception as error:  # noqa: BLE001 - its text could quote a request or a key
+                self._registry.workspace.log_error("chat", RuntimeError(type(error).__name__))
+                self._say("error", code="internal_error", retry=False)
+            finally:
+                self._asked = {i: v for i, v in self._asked.items() if v is None}
+                self._busy = False
+                self._say("done")
+
+        threading.Thread(target=run, name="chat", daemon=True).start()
+
+    def _assistant(self, text: str, verdict: str) -> None:
+        """A text that may not be shown is not sent to the browser at all: a page could only hide
+        it. One that quotes a text nobody has approved waits for that approval."""
+        if verdict == "withhold":
+            return self._say("assistant", text=None, check=verdict)
+        plain = " ".join(text.split())
+        if any(s in plain for sentences in self._unapproved.values() for s in sentences):
+            self._held.append((text, verdict))
+            return self._say("assistant", text=None, check="held")
+        return self._say("assistant", text=text, check=verdict)
+
+    def text_approved(self, approval_id: str) -> None:
+        """Shows the answers that waited for this approval only."""
+        self._unapproved.pop(approval_id, None)
+        held, self._held = self._held, []
+        for text, verdict in held:
+            self._assistant(text, verdict)
+
+    def _pass_on(self, kind: str, data: dict[str, Any]) -> None:
+        """What the page gets of an event: what a person reads, and no tool result."""
+        if kind == "assistant_text":
+            self._assistant(data["text"], data.get("checked", {}).get("verdict", "mark"))
+        elif kind == "tool_call":
+            self._say("tool", name=data["name"])
+        elif kind == "tool_result":
+            ok = bool(data.get("ok"))
+            self._say(
+                "tool_result", name=data["name"], ok=ok, code=(data.get("error") or {}).get("code")
+            )
+            if ok and data["name"] in _ORDERS:
+                self._on_order()
+            if waiting := dict(_unapproved(data.get("result"))):
+                self._unapproved |= waiting
+                self._say("text_waiting")
+        elif kind == "approval_needed":
+            approval_id = data["approval_id"]
+            if approval_id in self._asked:
+                return  # declined a moment ago, and about to be told so
+            self._asked[approval_id] = None
+            self._say(
+                "approval",
+                approval_id=approval_id,
+                tool=data["name"],
+                arguments=data.get("arguments"),
+            )
+        elif kind == "error":
+            self._say(
+                "error",
+                code=data.get("reason", "internal_error"),
+                text=data.get("text"),
+                retry=bool(data.get("retry")),
+            )
+
+
+def _unapproved(value: Any) -> Iterator[tuple[str, set[str]]]:
+    """The texts in a tool result that wait for a person: approval id and sentences."""
+    if isinstance(value, dict):
+        approval = value.get("approval")
+        if isinstance(approval, dict) and approval.get("state") == "waiting":
+            words = " ".join(_strings({k: v for k, v in value.items() if k in _TEXT_PARTS}))
+            sentences = re.split(r"(?<=[.!?])\s+", " ".join(words.split()))
+            yield approval["approval_id"], {s for s in sentences if len(s) >= _QUOTED}
+        for v in value.values():
+            yield from _unapproved(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _unapproved(v)
+
+
+#: Where a tool result holds the wording itself. The rest is fixed text around it.
+_TEXT_PARTS = ("text", "summary", "limits", "structures")
+
+
+def _strings(value: Any) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict | list):
+        for v in value.values() if isinstance(value, dict) else value:
+            yield from _strings(v)
+
+
+class Chats:
+    def __init__(
+        self,
+        store: Store,
+        settings: Settings,
+        audit: AuditLog,
+        exchange_dir: Path,
+        on_order: Callable[[str], None],
+        agent: Any | None,
+    ):
+        self._store = store
+        self._settings = settings
+        self._audit = audit
+        self._exchange_dir = exchange_dir
+        self._on_order = on_order
+        self._lock = threading.Lock()
+        self._chats: dict[str, Chat] = {}
+        self.agent = agent
+
+    # -- who may be asked ---------------------------------------------------------------
+
+    def state(self, study_id: str) -> str:
+        """``ready``, or why there is no chat about this study."""
+        study = self._store.get(study_id)
+        if self.agent is None or self._settings.provider is None:
+            return "no_provider"
+        if study.run is None or study.result is None:
+            return "no_result"
+        if study.kind == "personal" and self._settings.only_public_data:
+            return "provider_not_for_personal"
+        if study.consent != self._settings.recipient:
+            return "consent_needed"
+        return "ready"
+
+    @property
+    def not_for_personal_text(self) -> dict[str, str] | None:
+        """The loop's own sentence for a provider that may not have a personal study."""
+        return getattr(self.agent, "REASONS", {}).get("personal_data_not_allowed")
+
+    def allow(self, study_id: str, recipient: str) -> None:
+        """A person's consent for one study and one receiver, whom the page named."""
+        if recipient != self._settings.recipient:
+            raise ChatRefused("provider_changed")
+        self._store.update(study_id, consent=recipient)
+
+    def _config(self, **more: Any) -> Any:
+        """Raises ``ValueError`` for settings that cannot work."""
+        p = self._settings.provider
+        if self.agent is None or p is None:
+            raise ChatRefused("no_provider")
+        if p["kind"] == "standin":
+            private_folder(self._exchange_dir)
+            more["exchange_dir"] = self._exchange_dir
+        fields = {k: p.get(k) for k in ("kind", "model", "api_key", "base_url")}
+        try:
+            return self.agent.ProviderConfig(**fields, **more)
+        except ValueError:
+            raise ChatRefused("settings_do_not_work") from None
+
+    def test(self) -> dict[str, Any]:
+        """Asks the provider one question that holds nothing about a study."""
+        said = (
+            self.agent.test_provider(self._config(timeout_s=TEST_TIMEOUT_S)) if self.agent else {}
+        )
+        reasons = getattr(self.agent, "REASONS", {})
+        return {"ok": bool(said.get("ok")), "text": reasons.get(said.get("reason"))}
+
+    # -- conversations --------------------------------------------------------------------
+
+    def get(self, study_id: str) -> Chat | None:
+        return self._chats.get(study_id)
+
+    def open(self, study_id: str, language: str, audience: str) -> Chat:
+        """The conversation about a study; a new one if there is none."""
+        state = self.state(study_id)
+        if state != "ready":
+            raise ChatRefused(state)
+        with self._lock:
+            if study_id in self._chats:
+                return self._chats[study_id]
+            workspace = self._store.workspace(study_id)
+            registry = Registry(
+                workspace,
+                session=workspace.session(f"chat-{secrets.token_hex(6)}"),
+                caller="trasluz-app chat",
+                approver=FileApprovals(workspace),
+                runner=_no_build,
+            )
+            session = self.agent.ChatSession(
+                registry,
+                self._config(),
+                language=language,
+                audience=audience,
+                audit_path=workspace.private / AUDIT_FILE,
+            )
+            for old in list(self._chats)[: max(0, len(self._chats) + 1 - _MAX_CHATS)]:
+                self._chats.pop(old).close()
+            chat = Chat(session, registry, lambda: self._on_order(study_id))
+            self._chats[study_id] = chat
+            self._audit("chat_started", study=study_id, provider=self._settings.recipient)
+            return chat
+
+    def end(self, study_id: str) -> None:
+        with self._lock:
+            chat = self._chats.pop(study_id, None)
+        if chat:
+            chat.close()
+
+    def end_all(self) -> None:
+        """After a change of the provider: a conversation never moves to another one."""
+        for study_id in list(self._chats):
+            self.end(study_id)
+
+    # -- texts that wait for a person ---------------------------------------------------------
+
+    def waiting_texts(self, study_id: str) -> list[dict[str, Any]]:
+        study = self._store.get(study_id)
+        if study.run is None:
+            return []
+        waiting = TextApprovals(self._store.workspace(study_id)).waiting()
+        return [
+            {"approval_id": r["approval_id"], "text": r["text"]}
+            for r in waiting
+            if r["run"] == study.run
+        ]
+
+    def approve_text(self, study_id: str, approval_id: str) -> None:
+        if approval_id not in {t["approval_id"] for t in self.waiting_texts(study_id)}:
+            raise ChatRefused("unknown_approval")
+        TextApprovals(self._store.workspace(study_id)).grant(approval_id)
+        if chat := self.get(study_id):
+            chat.text_approved(approval_id)

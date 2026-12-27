@@ -1,0 +1,247 @@
+// The chat about one study: consent first, then questions, and a person's yes or no to every
+// order of the language model.
+
+import { el } from '../../js/dom.js';
+import { get, post, remove } from './api.js';
+import { announce, report } from './parts.js';
+import { has, languageName, said, t } from './strings.js';
+
+export function chatPanel(node, study, { onOrder, onClose }) {
+  const path = `studies/${study}/chat`;
+  const log = el('div', { class: 'log', role: 'log', tabindex: '0' });
+  const message = el('p', { class: 'problem', role: 'alert' });
+  const texts = el('div', { class: 'texts' });
+  let state = null;
+  let source = null;
+  let events = [];
+  let busy = false;
+  let names = new Map(); // structure id to its name, to say what an order is about
+  let input = null;
+  let level = localStorage.getItem('viewer.mode') === 'clinician' ? 'clinician' : 'patient';
+
+  async function look() {
+    message.textContent = '';
+    try {
+      state = await get(path);
+    } catch (error) { report(message, error); node.replaceChildren(message); return; }
+    if (state.open && !source) follow();
+    draw();
+  }
+
+  function draw() {
+    const top = el('div', { class: 'chat-head' }, el('h2', {}, t('chat_title')),
+      state?.state === 'ready' && events.length > 0
+        && el('button', { type: 'button', class: 'quiet', onclick: startAgain }, t('chat_new')),
+      el('button', { type: 'button', class: 'quiet', onclick: onClose }, t('chat_close')));
+    if (!state) { node.replaceChildren(top, message); return; }
+    if (state.state === 'consent_needed') node.replaceChildren(top, consent(), message);
+    else if (state.state !== 'ready') node.replaceChildren(top, ...closedFor(state.state), message);
+    else node.replaceChildren(top, ...conversation());
+  }
+
+  function closedFor(why) {
+    return [
+      el('p', {}, state.text ? said(state.text) : t(`chat_${why}`)),
+      why !== 'no_result' && el('p', {}, el('a', { href: '#/settings' }, t('chat_to_settings'))),
+    ].filter(Boolean);
+  }
+
+  // -- what leaves the server -----------------------------------------------------------------
+
+  function consent() {
+    const who = state.provider.recipient;
+    const tick = el('input', { type: 'checkbox' });
+    const go = el('button', { type: 'button', class: 'main', disabled: true }, t('consent_go'));
+    const preview = el('pre', { tabindex: '0' });
+    tick.addEventListener('change', () => { go.disabled = !tick.checked; });
+    go.addEventListener('click', async () => {
+      try { await post(`${path}/consent`, { recipient: who }); await look(); input?.focus(); }
+      catch (error) { await look(); report(message, error); }
+    });
+    return el('div', { class: 'consent' },
+      el('h3', {}, t('consent_title')),
+      el('p', {}, el('strong', {}, t('consent_receiver', { who }))),
+      el('p', {}, t('consent_sent')), el('p', {}, t('consent_kept')), el('p', {}, t('consent_minors')),
+      el('details', {
+        ontoggle: async () => {
+          if (preview.textContent) return;
+          try { preview.textContent = JSON.stringify(await get(`${path}/preview`), null, 1); }
+          catch (error) { report(message, error); }
+        },
+      }, el('summary', {}, t('consent_preview')), preview),
+      el('label', { class: 'tick' }, tick, el('span', {}, t('consent_tick'))), go);
+  }
+
+  // -- the conversation ----------------------------------------------------------------------------
+
+  function conversation() {
+    const text = input?.value ?? '';
+    input = el('textarea', {
+      id: 'question', rows: 2, maxlength: 4000, 'aria-describedby': 'question-note',
+      onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(input.value); } },
+    });
+    input.value = text;
+    const levels = el('select', { id: 'chat-level', onchange: () => { level = levels.value; } },
+      ['patient', 'clinician'].map((v) => el('option', { value: v, selected: v === level }, t(`chat_${v}`))));
+    drawLog();
+    return [
+      el('p', { class: 'note' }, t('chat_is_ai'), !events.length && ` ${t('chat_not_kept')}`),
+      log, texts, message,
+      el('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); send(input.value); } },
+        el('label', { for: 'question' }, t('chat_message')), input,
+        el('p', { class: 'note', id: 'question-note' }, t('chat_goes_to', { who: state.provider.recipient })),
+        el('div', { class: 'actions' },
+          el('button', { class: 'main', id: 'send', disabled: busy }, t('chat_send')),
+          // Fixed once the conversation has begun.
+          !events.length && el('label', { class: 'tick', for: 'chat-level' }, t('chat_level')),
+          !events.length && levels)),
+    ];
+  }
+
+  function drawLog() {
+    const decided = new Map(events.filter((e) => e.kind === 'decided').map((e) => [e.approval_id, e.approved]));
+    const lastPerson = events.findLastIndex((e) => e.kind === 'person');
+    const shown = events.map((e, i) => entry(e, i, decided, lastPerson)).filter(Boolean);
+    if (!events.length) {
+      shown.push(el('div', { class: 'examples' }, [1, 2, 3].map((n) => el('button', {
+        type: 'button', onclick: () => send(t(`chat_example_${n}`)),
+      }, t(`chat_example_${n}`)))));
+    }
+    // An answer arrives in one piece, so there is nothing to show of it until then.
+    if (busy) shown.push(el('label', { class: 'note busy' }, t('chat_busy'), el('progress', {})));
+    log.setAttribute('aria-label', t('chat_title'));
+    log.replaceChildren(...shown);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function entry(e, i, decided, lastPerson) {
+    if (e.kind === 'person') return el('div', { class: 'said person' }, el('strong', {}, t('chat_you')), el('p', {}, e.text));
+    if (e.kind === 'assistant') {
+      if (e.text === null) return el('p', { class: 'said withheld' }, t(e.check === 'held' ? 'chat_held' : 'chat_withheld'));
+      return el('div', { class: 'said model' }, el('strong', {}, t('chat_ai')), el('p', {}, e.text),
+        e.check !== 'clear' && el('p', { class: 'caution' }, t('chat_mark')));
+    }
+    if (e.kind === 'tool') {
+      const name = has(`tool_${e.name}`) ? e.name : 'other';
+      return el('p', { class: 'note' }, t('tool_looked', { what: t(`tool_${name}`) }));
+    }
+    if (e.kind === 'approval') return approval(e, decided.get(e.approval_id), i > lastPerson);
+    if (e.kind === 'error') {
+      const last = !busy && !events.slice(i + 1).some((x) => x.kind !== 'done');
+      return el('div', { class: 'said problem' }, el('p', {}, e.text ? said(e.text) : t('test_failed')),
+        e.retry && last && el('button', { type: 'button', onclick: () => act(() => post(`${path}/retry`)) }, t('chat_retry')));
+    }
+    return null;
+  }
+
+  function approval(e, answer, current) {
+    const a = e.arguments ?? {};
+    const sides = a.views ?? [a.preset, a.start].filter(Boolean);
+    const list = (ids) => ids.map((s) => names.get(s) ?? s).join(', ');
+    const decide = (approved) => () => act(() => post(`${path}/approvals/${e.approval_id}`, { approved }));
+    return el('div', { class: 'said approval' },
+      el('strong', {}, t('approval_title')),
+      el('p', {}, t(`tool_${has(`tool_${e.tool}`) ? e.tool : 'other'}`)),
+      sides.length > 0 && el('p', { class: 'note' }, t('approval_views', { what: sides.map((v) => t(`view_${v}`)).join(', ') })),
+      a.focus?.length > 0 && el('p', { class: 'note' }, t('approval_focus', { what: list(a.focus) })),
+      a.hide?.length > 0 && el('p', { class: 'note' }, t('approval_hide', { what: list(a.hide) })),
+      answer !== undefined ? el('p', {}, t(answer ? 'approval_approved' : 'approval_declined'))
+        : !current ? el('p', {}, t('approval_over'))
+          : el('div', { class: 'actions' },
+            el('button', { type: 'button', class: 'main', onclick: decide(true) }, t('approval_yes')),
+            el('button', { type: 'button', onclick: decide(false) }, t('approval_no'))));
+  }
+
+  async function act(what) {
+    message.textContent = '';
+    try { await what(); if (!source) follow(); }
+    catch (error) {
+      if (['no_chat', 'provider_changed', 'consent_needed', 'no_provider'].includes(error.code)) { stop(); await look(); }
+      report(message, error);
+    }
+  }
+
+  function send(text) {
+    if (busy || !text.trim()) return;
+    act(async () => {
+      await post(path, { text: text.trim(), language: languageName(), audience: level });
+      if (input) input.value = '';
+    });
+  }
+
+  async function startAgain() {
+    stop();
+    await act(() => remove(path).then(() => { source = null; }));
+    stop();
+    await look();
+    input?.focus();
+  }
+
+  // -- news ---------------------------------------------------------------------------------------------
+
+  function stop() {
+    source?.close();
+    source = null;
+    events = [];
+    busy = false;
+  }
+
+  function follow() {
+    source = new EventSource(`/api/${path}/events`);
+    source.onmessage = (e) => {
+      const event = JSON.parse(e.data);
+      if (event.n !== events.length) return; // seen before a break of the line
+      const first = !events.length;
+      events.push(event);
+      busy = working();
+      if (event.kind === 'approval') { announce(t('approval_title')); nameStructures(); }
+      if (event.kind === 'assistant' && event.text) announce(event.text);
+      if (event.kind === 'tool_result' && event.ok && event.name.startsWith('render_')) onOrder();
+      if (['done', 'text_waiting'].includes(event.kind)) lookAtTexts();
+      if (first) draw(); else { drawLog(); const b = node.querySelector('#send'); if (b) b.disabled = busy; }
+    };
+  }
+
+  /** A turn begins with a question, a retry or the last open answer, and ends with 'done'. */
+  function working() {
+    const last = events.at(-1);
+    if (last.kind === 'done') return false;
+    if (last.kind !== 'decided') {
+      // An answer that had waited for an approval arrives between turns.
+      return !(last.kind === 'assistant' && events.at(-2)?.kind === 'done');
+    }
+    const answered = new Set(events.filter((e) => e.kind === 'decided').map((e) => e.approval_id));
+    const since = events.slice(events.findLastIndex((e) => e.kind === 'person'));
+    return since.every((e) => e.kind !== 'approval' || answered.has(e.approval_id));
+  }
+
+  async function nameStructures() {
+    if (names.size) return;
+    try {
+      const { structures } = await get(`studies/${study}/report`);
+      names = new Map(structures.map((s) => [s.id, said(s.name)]));
+      drawLog();
+    } catch { /* the ids are shown */ }
+  }
+
+  async function lookAtTexts() {
+    let waiting;
+    try { ({ texts: waiting } = await get(path)); } catch { return; }
+    texts.replaceChildren(...waiting.map(({ approval_id: id, text }) => el('div', { class: 'said approval' },
+      el('strong', {}, t('text_title')), el('p', { class: 'note' }, t('text_help')),
+      // The whole text, as it would be shown.
+      [text.summary, text.limits, ...text.structures.map((s) => s.text),
+        ...['not_assessed', 'notice', 'kind_note', 'ai_label'].map((k) => text.shared[k])]
+        .filter(Boolean).map((part) => el('p', {}, part)),
+      el('button', {
+        type: 'button', class: 'main', onclick: () => act(async () => { await post(`${path}/texts/${id}`); await lookAtTexts(); }),
+      }, t('approval_yes')))));
+  }
+
+  look();
+  return {
+    redraw: () => { names = new Map(); draw(); },
+    focus: () => (input ?? node.querySelector('button, input'))?.focus(),
+    close: () => { source?.close(); source = null; },
+  };
+}

@@ -1,0 +1,212 @@
+"""The worker process: one study from its files to its pictures, or the pictures ordered in a chat.
+
+    python -m trasluz.app.job build STUDY_DIR [--task total|total_mr]
+    python -m trasluz.app.job orders STUDY_DIR
+
+A process of its own, so that whatever goes wrong in it ends it and not the service. It speaks
+through two files: ``job/progress.json`` says what it is doing, ``job/outcome.json`` how it ended.
+The study is built through ``trasluz.tools``, the same way an assistant would, so that the check
+of every picture order and the wording of every result exist once.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import signal
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from trasluz.ingest import IngestError, ingest_study
+from trasluz.tools import Policy, Registry, Workspace, pictures
+
+from . import blender
+from .files import read_json, take, write_private
+
+JOB_FOLDER = "job"
+PROGRESS = "progress.json"
+OUTCOME = "outcome.json"
+#: Under which session of the tool layer the service's own orders are kept.
+SESSION = "service"
+_MANY = 1_000_000
+
+
+def standard_orders(report_id: str) -> list[tuple[str, dict[str, Any]]]:
+    """The pictures every model gets."""
+    return [
+        ("render_view", {"report_id": report_id, "preset": "standard"}),
+        ("render_turntable", {"report_id": report_id, "preset": "short"}),
+    ]
+
+
+def service_registry(workspace: Workspace, **options: Any) -> Registry:
+    """The tools as the service uses them. The person who uploaded a study asked for its model and
+    its pictures, so nobody is asked again. An assistant never gets this registry."""
+    kinds = tuple({e.data_class for e in workspace.config.studies})
+    policy = Policy(
+        data_level="L1",
+        data_classes=kinds,
+        preapproved=("build_model", "render_view", "render_context", "render_turntable"),
+        max_calls=_MANY,
+        max_frames=_MANY,
+    )
+    return Registry(workspace, caller="trasluz-app", policy=policy, **options)
+
+
+class _Said:
+    """Writes the two files."""
+
+    def __init__(self, study: Path):
+        self.folder = study / JOB_FOLDER
+        self.outcome: dict[str, Any] = {"seconds": {}}
+
+    def step(self, name: str) -> None:
+        write_private(self.folder / PROGRESS, json.dumps({"step": name}) + "\n")
+
+    def add(self, **facts: Any) -> None:
+        self.outcome |= facts
+        write_private(self.folder / OUTCOME, json.dumps(self.outcome, ensure_ascii=False) + "\n")
+
+    def timed(self, name: str, started: float) -> None:
+        self.add(seconds={**self.outcome["seconds"], name: round(time.perf_counter() - started, 1)})
+
+
+def build(study: Path, task: str | None) -> None:
+    said = _Said(study)
+    said.step("build")
+    workspace = Workspace(study)
+    registry = service_registry(
+        workspace, session=workspace.session(SESSION), renderer=blender.render
+    )
+    listed = registry.call("list_studies")
+    study_id = listed["result"]["studies"][0]["study_id"]
+    started = time.perf_counter()
+    answer = registry.call(
+        "build_model", {"study_id": study_id, **({"task": task} if task else {})}
+    )
+    said.timed("build", started)
+    if not answer["ok"]:
+        return _no_result(said, workspace, answer["error"]["code"])
+    result = answer["result"]
+    if result["status"] not in ("complete", "stopped", "refused"):
+        return said.add(state="failed", error={"kind": "internal_error"})
+    report_id = result.get("report_id")
+    run = registry.session.resolve("rp", report_id) if report_id else _latest_run(workspace)
+    # An id of this session means nothing to anybody else, and a new run after a stop is asked for
+    # on the page.
+    ids = ("report_id", "earlier_report_id", "new_run_approval_id", "must_say")
+    kept = {k: v for k, v in result.items() if k not in ids}
+    said.add(state=result["status"], result=kept, run=run)
+    if result["status"] == "refused" and run is None:
+        _keep_images(workspace, study)
+    if result["status"] == "complete" and result["has_3d_model"]:
+        _make_pictures(said, registry, report_id)
+    return None
+
+
+def _latest_run(workspace: Workspace) -> str | None:
+    runs = [r for key in workspace.studies() for r in workspace.runs(key)]
+    return runs[0].key if runs else None
+
+
+def _no_result(said: _Said, workspace: Workspace, code: str) -> None:
+    if code == "study_unreadable":  # a property of the input, not a fault of the program
+        return said.add(state="refused", error={"kind": code})
+    error = {"kind": code}
+    run = _latest_run(workspace)
+    # The pipeline records the kind of error only, because its text may quote a header.
+    record = read_json(workspace.run_dir(run) / "out" / "run.json") if run else None
+    if record and record.get("status") == "error":
+        error["detail"] = str(record.get("reason", ""))[:80]
+    return said.add(state="failed", error=error)
+
+
+def _keep_images(workspace: Workspace, study: Path) -> None:
+    """A study refused before the pipeline ran still shows its images, if they can be read."""
+    entry = workspace.config.studies[0]
+    try:
+        ingest_study(workspace.path(entry.source), study / "images" / "ingest")
+    except (IngestError, OSError) as error:
+        workspace.log_error("images", error)
+
+
+def _make_pictures(said: _Said, registry: Registry, report_id: str) -> None:
+    if not pictures.studio_present() or blender.find_blender() is None:
+        return said.add(pictures={"state": "skipped", "reason": "no_blender"})
+    said.add(pictures={"state": "running"})
+    said.step("pictures")
+    failed = 0
+    orders = standard_orders(report_id)
+    for tool, arguments in orders:
+        started = time.perf_counter()
+        answer = registry.call(tool, arguments)
+        said.timed(tool, started)
+        if not answer["ok"] or answer["result"]["status"] != "rendered":
+            failed += 1
+    if not failed:
+        return said.add(pictures={"state": "made"})
+    state = "partly" if failed < len(orders) else "failed"
+    return said.add(pictures={"state": state, "reason": "renderer_error"})
+
+
+def open_orders(study: Path) -> list[Path]:
+    """Jobs written by the tool layer that no renderer has finished or given up."""
+    jobs = sorted(study.glob("private/runs/*/jobs/*/job.json"), key=lambda p: p.stat().st_mtime)
+    return [
+        job
+        for job in jobs
+        if (job.parent / pictures.ORDER_FILE).is_file()
+        and not (job.parent / "renders" / pictures.RENDER_RECORD).is_file()
+        and not (job.parent / pictures._FAILED).exists()
+    ]
+
+
+def orders(study: Path) -> None:
+    said = _Said(study)
+    said.step("orders")
+    workspace = Workspace(study)
+    for job in open_orders(study):
+        started = time.perf_counter()
+        try:
+            blender.render(job)
+        except Exception as error:  # noqa: BLE001 - the next order may still work
+            workspace.log_error("render", error)
+            (job.parent / pictures._FAILED).touch()
+        said.timed(job.parent.name, started)
+    said.add(state="done")
+
+
+def _end_with(parent: int) -> None:
+    """Ends this process and its children when the service is gone, also if it was killed."""
+
+    def watch() -> None:
+        while os.getppid() == parent:
+            time.sleep(1)
+        os.killpg(os.getpgrp(), signal.SIGTERM)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m trasluz.app.job")
+    parser.add_argument("what", choices=("build", "orders"))
+    parser.add_argument("study", type=Path)
+    parser.add_argument("--task", choices=("total", "total_mr"))
+    args = parser.parse_args(argv)
+    os.umask(0o077)
+    if os.getpgrp() == os.getpid():  # started by the service, in a group of its own
+        _end_with(os.getppid())
+    with take(args.study / JOB_FOLDER / ".lock"):
+        if args.what == "build":
+            build(args.study, args.task)
+        else:
+            orders(args.study)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

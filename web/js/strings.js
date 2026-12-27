@@ -136,6 +136,19 @@ const STRINGS = {
     'El modelo 3D es un archivo grande ({mb} MB). Puede ser demasiado para este dispositivo.',
   ],
   load_anyway: ['Load it', 'Cargarlo'],
+
+  surface: ['Surface detail', 'Detalle de la superficie'],
+  level_light: ['Light ({mb} MB)', 'Ligera ({mb} MB)'],
+  level_medium: ['Medium ({mb} MB)', 'Media ({mb} MB)'],
+  level_full: ['Full ({mb} MB)', 'Completa ({mb} MB)'],
+  level_bound: [
+    'Simplified surface: at most {mm} mm from the full one.',
+    'Superficie simplificada: a {mm} mm como máximo de la completa.',
+  ],
+  level_failed: [
+    'The other version of the surface could not be loaded. The one on screen stays.',
+    'No se pudo cargar la otra versión de la superficie. Se mantiene la que está en pantalla.',
+  ],
 };
 
 const pick = (pair, language) => pair[language === 'es' ? 1 : 0];

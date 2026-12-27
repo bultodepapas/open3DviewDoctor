@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
 import http.client
 import json
 import socket
@@ -256,3 +257,29 @@ def test_a_malformed_request_gets_a_plain_answer(server):
 def test_a_folder_that_does_not_exist_is_an_error(tmp_path):
     with pytest.raises(FileNotFoundError):
         make_server(tmp_path / "nothing")
+
+
+def _levels(run_dir, content=b"glTF-light", recorded=None):
+    folder = run_dir / "levels"
+    folder.mkdir()
+    (folder / "lod2.glb").write_bytes(content)
+    digest = hashlib.sha256(recorded or content).hexdigest()
+    index = {"levels": [{"name": "lod2", "files": [{"file": "lod2.glb", "sha256": digest}]}]}
+    _write(folder / "levels.json", index)
+
+
+def test_lighter_versions_are_served_when_the_index_names_them(run_dir):
+    _levels(run_dir)
+    (run_dir / "levels" / "unlisted.glb").write_bytes(b"x")
+    with running(run_dir) as server:
+        assert ask(server, "/study/levels/lod2.glb")[1] == b"glTF-light"
+        assert ask(server, "/study/levels/levels.json")[0].status == 200
+        assert ask(server, "/study/levels/unlisted.glb")[0].status == 404
+
+
+def test_lighter_versions_that_changed_are_withheld_together(run_dir):
+    _levels(run_dir, recorded=b"something else")
+    with running(run_dir) as server:
+        assert "levels" in server.study.withheld
+        assert ask(server, "/study/levels/lod2.glb")[0].status == 404
+        assert ask(server, "/study/levels/levels.json")[0].status == 404

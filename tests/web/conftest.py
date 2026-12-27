@@ -26,19 +26,6 @@ from trasluz.serve import make_server
 READY_MS = 60_000
 
 
-@pytest.fixture(scope="session")
-def chrome():
-    playwright = pytest.importorskip("playwright.sync_api", reason="Playwright is not installed")
-    pytest.importorskip("PIL", reason="Pillow is not installed")
-    with playwright.sync_playwright() as p:
-        try:
-            browser = p.chromium.launch(channel="chrome", args=["--ignore-gpu-blocklist"])
-        except playwright.Error as error:
-            pytest.skip(f"Google Chrome did not start: {error}")
-        yield browser
-        browser.close()
-
-
 def build_run(phantom: Phantom, folder) -> object:
     """The real chain on a phantom, with its label map placed where segmentation leaves it."""
     made, study, out = folder / "phantom", folder / "study", folder / "run"

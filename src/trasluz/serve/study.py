@@ -12,6 +12,10 @@ from pathlib import Path
 
 from trasluz.core.hashing import HashMismatch, sha256_file, sidecar_path, verify_sidecar
 
+#: Folder of the levels of detail in a run folder, and the index that names its files.
+LEVELS = "levels"
+LEVEL_INDEX = f"{LEVELS}/levels.json"
+
 #: Fixed names under /study/ and where each file sits in a run folder. The volume is
 #: added by :func:`_choose_volume`.
 FIXED_FILES = {
@@ -89,9 +93,31 @@ def study_files(run_dir: str | Path) -> StudyFiles:
                 study.withheld.append(name)
                 continue
         study.files[name] = path
+    if "model.glb" in study.files:
+        _add_levels(study)
     if "report.json" in study.files:
         study.report_sha256 = sha256_file(study.files["report.json"])
     return study
+
+
+def _add_levels(study: StudyFiles) -> None:
+    """The lighter versions of the model, all or none: a viewer that has the index may ask for
+    any file it names. Only the names in the index are served, each checked against its hash."""
+    root = study.root
+    index = _read_json(root, LEVEL_INDEX)
+    if index is None:
+        return
+    try:
+        hashes = {f["file"]: f["sha256"] for level in index["levels"] for f in level["files"]}
+        found = {f"{LEVELS}/{name}": root / LEVELS / name for name in hashes}
+        if not hashes or any(inside(root / LEVELS, p) is None for p in found.values()):
+            return
+        if any(sha256_file(root / LEVELS / name) != digest for name, digest in hashes.items()):
+            study.withheld.append(LEVELS)
+            return
+    except (KeyError, TypeError, OSError, ValueError):
+        return
+    study.files |= {LEVEL_INDEX: root / LEVEL_INDEX, **found}
 
 
 def _read_json(root: Path, where: str) -> dict | None:

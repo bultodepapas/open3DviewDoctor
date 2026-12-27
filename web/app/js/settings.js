@@ -1,0 +1,117 @@
+// What this installation can do, the provider for the chat, and the password.
+
+import { el } from '../../js/dom.js';
+import { get, post, put, remove, setToken } from './api.js';
+import { field, report } from './parts.js';
+import { said, size, t } from './strings.js';
+
+const KINDS = ['anthropic', 'openai', 'deepseek', 'openai_compatible', 'standin'];
+
+export function settingsPage() {
+  const here = el('section', { class: 'card' }, el('h1', {}, t('here_title')), el('p', { class: 'note' }, t('loading')));
+  const provider = el('section', { class: 'card' });
+  const node = el('div', { class: 'settings' }, here, provider, passwordCard());
+
+  get('installation').then((can) => {
+    here.replaceChildren(el('h1', {}, t('here_title')), el('ul', {},
+      el('li', {}, t(can.segmentation ? 'here_segmentation_yes' : 'here_segmentation_no')),
+      el('li', {}, t(can.blender ? 'here_blender_yes' : 'here_blender_no')),
+      !can.agent && el('li', {}, t('chat_no_agent')),
+      el('li', {}, t('here_disk', { size: size(can.free_bytes) }))));
+  }).catch((error) => report(here.lastChild, error));
+
+  const load = () => get('settings').then(({ provider: now, models }) => draw(now, models))
+    .catch((error) => { const p = el('p', { class: 'problem' }); report(p, error); provider.replaceChildren(p); });
+
+  function draw(now, models, done = '') {
+    let kind = now?.kind ?? '';
+    const message = el('p', { role: 'status' }, done);
+    const problem = el('p', { class: 'problem', role: 'alert' });
+    const names = el('datalist', { id: 'models' });
+    const model = field(t('model'), { list: 'models', value: now?.model ?? '', spellcheck: 'false', autocomplete: 'off' });
+    const address = field(t('base_url'), { type: 'url', value: now?.base_url ?? '', placeholder: 'https://', autocomplete: 'off' });
+    // one-time-code: browsers do not offer to keep it as a password.
+    const key = field(t('api_key'), { type: 'password', autocomplete: 'one-time-code', spellcheck: 'false' }, t('key_where'));
+    const stored = el('p', { class: 'note' });
+    const about = el('p', { class: 'note' });
+    const select = el('select', { id: 'provider-kind', onchange: () => { kind = select.value; model.input.value = ''; fit(); } },
+      ['', ...KINDS].map((k) => el('option', { value: k, selected: k === kind }, t(`provider_${k || 'none'}`))));
+    const save = el('button', { class: 'main' }, t('save'));
+    const test = el('button', { type: 'button', onclick: tryIt }, t('test'));
+    const forget = el('button', { type: 'button', class: 'quiet', onclick: drop }, t('forget'));
+
+    function fit() {
+      model.node.hidden = !kind || kind === 'standin';
+      address.node.hidden = kind !== 'openai_compatible';
+      key.node.hidden = !kind || kind === 'standin';
+      names.replaceChildren(...(models[kind] ?? []).map((m) => el('option', { value: m })));
+      if (!model.input.value) model.input.value = models[kind]?.[0] ?? '';
+      const same = now?.key_set && now.kind === kind;
+      stored.hidden = !same;
+      stored.textContent = same
+        ? `${now.key_ends ? t('key_is_set', { end: now.key_ends }) : t('key_is_set_short')} ${t('key_keep')}` : '';
+      about.hidden = !['anthropic', 'deepseek'].includes(kind);
+      about.textContent = about.hidden ? '' : t(`about_${kind}`);
+      save.hidden = !kind;
+      test.hidden = forget.hidden = !now || now.kind !== kind;
+    }
+
+    async function tryIt() {
+      message.textContent = t('testing');
+      problem.textContent = '';
+      test.disabled = true;
+      try {
+        const answer = await post('settings/test');
+        message.textContent = answer.ok ? t('test_ok') : '';
+        if (!answer.ok) problem.textContent = answer.text ? said(answer.text) : t('test_failed');
+      } catch (error) { message.textContent = ''; report(problem, error); }
+      test.disabled = false;
+    }
+
+    async function drop() {
+      try { const a = await remove('settings'); draw(a.provider, a.models, t('saved')); }
+      catch (error) { report(problem, error); }
+    }
+
+    provider.replaceChildren(el('h2', {}, t('provider_title')), el('p', {}, t('provider_help')),
+      el('form', {
+        onsubmit: async (e) => {
+          e.preventDefault();
+          problem.textContent = message.textContent = '';
+          try {
+            const a = await put('settings', {
+              kind, model: model.input.value, base_url: address.node.hidden ? '' : address.input.value,
+              api_key: key.input.value.trim(),
+            });
+            draw(a.provider, a.models, t('saved'));
+          } catch (error) { report(problem, error); }
+        },
+      },
+      el('div', { class: 'field' }, el('label', { for: 'provider-kind' }, t('provider')), select),
+      model.node, names, address.node, about, key.node, stored,
+      el('div', { class: 'actions' }, save, test, forget), message, problem));
+    fit();
+  }
+
+  load();
+  return { node };
+}
+
+function passwordCard() {
+  const old = field(t('password_old'), { type: 'password', autocomplete: 'current-password', required: true });
+  const fresh = field(t('password_new'), { type: 'password', autocomplete: 'new-password', required: true });
+  const message = el('p', { role: 'status' });
+  const problem = el('p', { class: 'problem', role: 'alert' });
+  return el('section', { class: 'card' }, el('h2', {}, t('password_title')),
+    el('form', {
+      onsubmit: async (e) => {
+        e.preventDefault();
+        message.textContent = problem.textContent = '';
+        try {
+          setToken((await post('password', { old: old.input.value, new: fresh.input.value })).csrf);
+          message.textContent = t('password_saved');
+          old.input.value = fresh.input.value = '';
+        } catch (error) { report(problem, error); }
+      },
+    }, old.node, fresh.node, el('button', {}, t('save_password')), message, problem));
+}

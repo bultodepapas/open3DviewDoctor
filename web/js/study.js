@@ -2,7 +2,7 @@
 
 import { Wording } from './wording.js';
 
-const MB = 1024 * 1024;
+export const MB = 1024 * 1024;
 /** Above this size a model is not loaded until the person says so. */
 export const BIG_FILE_MB = 100;
 /** How many structures the simple view starts with. */
@@ -40,11 +40,12 @@ export async function openStudy() {
   ]);
   const has = (name) => name in manifest.files;
   const read = (name) => (has(name) ? getJson(`study/${name}`) : Promise.resolve(null));
-  const [report, patient, clinician, table] = await Promise.all([
+  const [report, patient, clinician, table, levels] = await Promise.all([
     read('report.json'),
     read('explanation-patient.json'),
     read('explanation-clinician.json'),
     read('structures.json'),
+    read('levels/levels.json'),
   ]);
   const wording = new Wording({ phrases, explanations: { patient, clinician }, report });
   const structures = (report?.structures ?? []).map((s) => {
@@ -53,10 +54,27 @@ export async function openStudy() {
   });
   return {
     manifest, tokens, report, wording, structures, has,
-    megabytes: (name) => manifest.files[name] / MB,
+    levels: levelsOf(levels, manifest),
     stopReasons: stopReasons(report, manifest),
     sidesUnsure: failed(report).some((g) => g.gate === 2),
   };
+}
+
+/**
+ * The versions of the model, lightest first: which files to load, how many triangles they hold,
+ * and how far their surface is from the full one at most (`bound_mm`, checked by the pipeline).
+ */
+function levelsOf(index, manifest) {
+  const listed = (index?.levels ?? []).map((level) => ({
+    name: level.name,
+    files: level.files.map((f) => `levels/${f.file}`),
+    triangles: level.n_triangles,
+    bytes: level.bytes,
+    bound_mm: level.bound_mm,
+  }));
+  if (listed.length) return listed.sort((a, b) => a.triangles - b.triangles);
+  const bytes = manifest.files['model.glb'];
+  return bytes ? [{ name: 'full', files: ['model.glb'], triangles: null, bytes, bound_mm: 0 }] : [];
 }
 
 const failed = (report) =>

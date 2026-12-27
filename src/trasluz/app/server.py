@@ -1,0 +1,780 @@
+"""HTTP for the application. Standard library only, one person, this machine by default.
+
+    /                        the page (web/app/)
+    /api/...                 JSON; everything but the login needs a session
+    /view/<study>/...        the viewer of trasluz.serve on that study
+
+A request is looked up in ``_ROUTES`` and in the tables of studies and files. Nothing from an
+address is ever joined to a folder. Every change needs the session's CSRF token.
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+import re
+import shutil
+import threading
+import time
+from collections.abc import Callable, Iterable
+from http import HTTPStatus
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from trasluz import __version__
+from trasluz.core.report import NOTICE_EN, NOTICE_ES
+from trasluz.ingest.discover import DEFAULT_LIMITS, Limits
+from trasluz.phantoms import chiral_block
+from trasluz.segment.settings import SegmentationError, require_usage_stats_off
+from trasluz.segment.settings import Settings as SegmentSettings
+from trasluz.serve import server as viewer
+from trasluz.tools import ToolError
+from trasluz.tools.admin import add_phantom
+
+from .auth import Auth, LoginSession, PasswordRefused, TooManyTries, cookie
+from .blender import find_blender
+from .chat import ChatRefused, Chats, load_agent
+from .files import AuditLog, now, private_folder, take
+from .results import STAGES, NoResult, Results
+from .settings import Settings, SettingsRefused
+from .store import ENDED, Store, Study, UnknownStudy, WrongState
+from .uploads import UploadRefused, Uploads
+from .worker import Worker
+
+APP_DIR = viewer.WEB_DIR / viewer.APP_FOLDER
+#: The viewer is shown in a frame of the application's own page, and of no other.
+VIEWER_CSP = viewer.CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+MAX_JSON_BYTES = 64 * 1024
+#: One wait for news of a chat; then a comment is sent, so that both sides notice a lost line.
+_NEWS_WAIT_S = 15.0
+
+Route = tuple[str, re.Pattern[str], str, bool]
+
+
+def _route(method: str, path: str, name: str, *, login: bool = True) -> Route:
+    path = path.replace("<study>", r"(?P<study_id>[0-9a-f]{16})")
+    path = path.replace("<approval>", r"(?P<approval_id>[0-9a-f]{12})")
+    return method, re.compile(path), name, login
+
+
+#: Method, address, method of the handler, and whether a session is needed.
+_ROUTES: tuple[Route, ...] = (
+    _route("GET", "/api/session", "session_state", login=False),
+    _route("POST", "/api/setup", "set_up", login=False),
+    _route("POST", "/api/login", "log_in", login=False),
+    _route("POST", "/api/logout", "log_out"),
+    _route("POST", "/api/password", "change_password"),
+    _route("GET", "/api/installation", "installation"),
+    _route("GET", "/api/settings", "read_settings"),
+    _route("PUT", "/api/settings", "change_settings"),
+    _route("DELETE", "/api/settings", "forget_settings"),
+    _route("POST", "/api/settings/test", "test_settings"),
+    _route("GET", "/api/studies", "list_studies"),
+    _route("POST", "/api/studies", "create_study"),
+    _route("POST", "/api/studies/example", "add_example"),
+    _route("GET", "/api/studies/<study>", "read_study"),
+    _route("DELETE", "/api/studies/<study>", "delete_study"),
+    _route("PUT", r"/api/studies/<study>/files/(?P<number>\d{1,6})", "receive_file"),
+    _route("POST", "/api/studies/<study>/finish", "finish_upload"),
+    _route("POST", "/api/studies/<study>/cancel", "cancel"),
+    _route("POST", "/api/studies/<study>/again", "run_again"),
+    _route("GET", "/api/studies/<study>/report", "read_report"),
+    _route("GET", "/api/studies/<study>/pictures", "read_pictures"),
+    _route(
+        "GET",
+        r"/api/studies/<study>/pictures/(?P<job>jb_[0-9a-f]{16})/(?P<name>[a-z]+\.(png|mp4))",
+        "send_picture",
+    ),
+    _route("GET", r"/api/studies/<study>/download/(?P<name>[a-z-]+\.[a-z]+)", "download"),
+    _route("GET", "/api/studies/<study>/chat", "read_chat"),
+    _route("POST", "/api/studies/<study>/chat", "write_chat"),
+    _route("DELETE", "/api/studies/<study>/chat", "end_chat"),
+    _route("GET", "/api/studies/<study>/chat/events", "follow_chat"),
+    _route("POST", "/api/studies/<study>/chat/retry", "retry_chat"),
+    _route("GET", "/api/studies/<study>/chat/preview", "preview_chat"),
+    _route("POST", "/api/studies/<study>/chat/consent", "allow_chat"),
+    _route("POST", "/api/studies/<study>/chat/approvals/<approval>", "decide"),
+    _route("POST", "/api/studies/<study>/chat/texts/<approval>", "approve_text"),
+)
+
+
+class Refused(Exception):
+    """An answer other than 200: a status and a code for which the page has words."""
+
+    def __init__(self, status: HTTPStatus, code: str, **more: Any):
+        self.status, self.code, self.more = status, code, more
+        super().__init__(code)
+
+
+#: What an error of the parts means as an answer.
+_CODED: tuple[tuple[type[Exception], HTTPStatus], ...] = (
+    (UploadRefused, HTTPStatus.CONFLICT),
+    (ChatRefused, HTTPStatus.CONFLICT),
+    (SettingsRefused, HTTPStatus.UNPROCESSABLE_ENTITY),
+    (ToolError, HTTPStatus.CONFLICT),
+)
+
+
+class AppServer(ThreadingHTTPServer):
+    """One data directory. ``url`` is the address to open."""
+
+    daemon_threads = True
+    allow_reuse_port = False
+
+    def __init__(
+        self,
+        address: tuple[str, int],
+        data: Path,
+        *,
+        allowed_hosts: Iterable[str] = (),
+        behind_https: bool = False,
+        limits: Limits = DEFAULT_LIMITS,
+        agent: Any | None = None,
+    ):
+        self.data = private_folder(data)
+        self._lock_file = take(self.data / ".lock")
+        try:
+            self.auth = Auth(self.data / "password.json")
+            self.settings = Settings(self.data / "settings.json")
+            self.audit = AuditLog(self.data / "audit.jsonl")
+            self.store = Store(self.data / "studies")
+            self.uploads = Uploads(self.store, limits)
+            self.results = Results(self.store)
+            self.worker = Worker(self.store, self.audit)
+            self.chats = Chats(
+                self.store, self.settings, self.audit, self.data / "standin", self._ordered, agent
+            )
+            self.behind_https = behind_https
+            self.allowed_hosts = {h.lower() for h in allowed_hosts} | {"localhost"}
+            self.compressed = viewer.Compressed()
+            self.phrases = viewer.phrases()
+            self.viewer_pages = viewer.static_files(viewer.WEB_DIR)
+            self.pages = _pages(self.viewer_pages)
+            for study_id in self.store.clean_up():
+                self.audit("job_ended", study=study_id, state="failed", error="interrupted")
+            super().__init__(address, _Handler)
+        except BaseException:
+            self._lock_file.close()
+            raise
+
+    @property
+    def url(self) -> str:
+        return viewer.address(self)
+
+    def _ordered(self, study_id: str) -> None:
+        self.store.update(study_id, orders=True)
+        self.worker.wake()
+
+    def start_worker(self) -> None:
+        self.worker.start()
+
+    def close(self) -> None:
+        """Stops the job that is running, then lets go of the address and the data directory."""
+        self.chats.end_all()
+        self.worker.close()
+        self.server_close()
+        self._lock_file.close()
+
+
+def _pages(shared: dict[str, Path]) -> dict[str, Path]:
+    """The application's own files, and those it shares with the viewer."""
+    root = APP_DIR.resolve(strict=True)
+    table = {k: p for k, p in shared.items() if k.startswith(("/design/", "/js/"))}
+    for path in root.rglob("*"):
+        if path.suffix in (".html", ".js", ".css") and viewer.inside(root, path):
+            table[f"/app/{path.relative_to(root).as_posix()}"] = path
+    table["/"] = root / "index.html"
+    return table
+
+
+class _Handler(viewer.Answering):
+    server: AppServer
+
+    def do_GET(self) -> None:
+        self._dispatch("GET", body=True)
+
+    def do_HEAD(self) -> None:
+        self._dispatch("GET", body=False)
+
+    def do_POST(self) -> None:
+        self._dispatch("POST", body=True)
+
+    def do_PUT(self) -> None:
+        self._dispatch("PUT", body=True)
+
+    def do_DELETE(self) -> None:
+        self._dispatch("DELETE", body=True)
+
+    # -- the way in ---------------------------------------------------------------------
+
+    def _dispatch(self, method: str, *, body: bool) -> None:
+        self.csp = viewer.CSP  # this object answers every request of a connection
+        self._unread = self.headers.get("Transfer-Encoding") is not None or (
+            method != "GET" and self.headers.get("Content-Length", "0") != "0"
+        )
+        self._with_body = body
+        if not self._host_allowed():
+            self.close_connection = True
+            return self._error(HTTPStatus.MISDIRECTED_REQUEST, body)
+        try:
+            parts = urlsplit(self.path)
+            path = unquote(parts.path, errors="strict")
+        except (UnicodeDecodeError, ValueError):
+            self.close_connection = True
+            return self._error(HTTPStatus.BAD_REQUEST, body)
+        self._query = parse_qs(parts.query, max_num_fields=10)
+        try:
+            self._answer(method, path)
+        except Refused as r:
+            self._refuse(r.status, r.code, **r.more)
+        except (UnknownStudy, NoResult):
+            self._refuse(HTTPStatus.NOT_FOUND, "not_found")
+        except WrongState:
+            self._refuse(HTTPStatus.CONFLICT, "wrong_state")
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
+        except tuple(kind for kind, _ in _CODED) as error:
+            status = next(s for kind, s in _CODED if isinstance(error, kind))
+            self._refuse(status, error.code)
+        except Exception as error:  # noqa: BLE001 - its text may name a file or quote a request
+            self.server.audit("server_error", kind=type(error).__name__)
+            self.close_connection = True
+            self._refuse(HTTPStatus.INTERNAL_SERVER_ERROR, "internal_error")
+
+    def _answer(self, method: str, path: str) -> None:
+        if path.startswith("/api/"):
+            for wanted, pattern, name, login in _ROUTES:
+                match = pattern.fullmatch(path) if wanted == method else None
+                if match is None:
+                    continue
+                session = self.server.auth.session(self.headers.get("Cookie"))
+                if method != "GET":
+                    self._refuse_forged(session if login else None)
+                if login and session is None:
+                    raise Refused(HTTPStatus.UNAUTHORIZED, "login_needed")
+                self.session = session
+                return getattr(self, name)(**{k: v for k, v in match.groupdict().items() if v})
+            raise Refused(HTTPStatus.NOT_FOUND, "not_found")
+        if method != "GET":
+            raise Refused(HTTPStatus.NOT_FOUND, "not_found")
+        view = re.fullmatch(r"/view/([0-9a-f]{16})(/.*)", path)
+        if view:
+            return self._viewer(*view.groups())
+        page = self.server.pages.get(path)
+        if page is None:
+            return self._error(HTTPStatus.NOT_FOUND, self._with_body)
+        return self._static(page, self._with_body)
+
+    def _refuse_forged(self, session: LoginSession | None) -> None:
+        """A change must come from a page of this server. The cookie alone does not show that:
+        another program on this machine, at another port, counts as the same site."""
+        origin = self.headers.get("Origin")
+        host = self.headers.get("Host", "").lower()
+        if origin is not None and origin.lower() not in (f"http://{host}", f"https://{host}"):
+            raise Refused(HTTPStatus.FORBIDDEN, "other_origin")
+        if self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+            raise Refused(HTTPStatus.FORBIDDEN, "other_origin")
+        # Without a session there is no token yet. This header alone makes a browser ask first
+        # before it sends a request to another origin, and the answer here is no.
+        sent = self.headers.get("X-CSRF-Token", "")
+        if not sent or (
+            session is not None and not hmac.compare_digest(sent.encode(), session.csrf.encode())
+        ):
+            raise Refused(HTTPStatus.FORBIDDEN, "token_missing")
+
+    # -- reading a request and answering it ---------------------------------------------------
+
+    def _length(self) -> int:
+        header = self.headers.get("Content-Length", "")
+        if self.headers.get("Transfer-Encoding") or not re.fullmatch(r"\d{1,15}", header):
+            raise Refused(HTTPStatus.LENGTH_REQUIRED, "length_missing")
+        return int(header)
+
+    def _json_body(self) -> dict[str, Any]:
+        kind = self.headers.get("Content-Type", "").partition(";")[0].strip()
+        length = self._length()
+        if kind != "application/json":
+            raise Refused(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "malformed")
+        if length > MAX_JSON_BYTES:
+            raise Refused(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "malformed")
+        raw = self.rfile.read(length)
+        self._unread = False
+        try:
+            data = json.loads(raw)
+        except (ValueError, RecursionError):
+            data = None
+        if not isinstance(data, dict):
+            raise Refused(HTTPStatus.BAD_REQUEST, "malformed")
+        return data
+
+    def _text(self, data: dict[str, Any], name: str, *, among: Iterable[str] = ()) -> str:
+        value = data.get(name)
+        if not isinstance(value, str) or (among and value not in among):
+            raise Refused(HTTPStatus.BAD_REQUEST, "malformed", field=name)
+        return value
+
+    def _send(self, data: Any, *, headers: dict[str, str] | None = None) -> None:
+        self._json(HTTPStatus.OK, data, headers)
+
+    def _refuse(self, status: HTTPStatus, code: str, **more: Any) -> None:
+        self._json(status, {"error": code, **more})
+
+    def _json(self, status: HTTPStatus, data: Any, headers: dict[str, str] | None = None) -> None:
+        if self._unread:  # what is left of the body would be read as the next request
+            self.close_connection = True
+        raw = json.dumps(data, ensure_ascii=False).encode()
+        self._headers(status, ".json", len(raw), store=False)
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
+        if self.close_connection:
+            self.send_header("Connection", "close")
+        self.end_headers()
+        if self._with_body:
+            self._write(raw)
+
+    def _attachment(self, name: str) -> None:
+        self._download_name = name
+
+    def end_headers(self) -> None:
+        name = getattr(self, "_download_name", None)
+        if name:
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self._download_name = None
+        super().end_headers()
+
+    # -- login ----------------------------------------------------------------------------------
+
+    def session_state(self) -> None:
+        self._send(
+            {
+                "state": (
+                    "open"
+                    if self.session
+                    else "login"
+                    if self.server.auth.has_password
+                    else "setup"
+                ),
+                "csrf": self.session.csrf if self.session else None,
+                "notice": {"en": NOTICE_EN, "es": NOTICE_ES},
+                "version": __version__,
+            }
+        )
+
+    def _guess(self, right: Callable[[], bool]) -> None:
+        try:
+            if not right():
+                self.server.audit("login_failed")
+                raise Refused(HTTPStatus.FORBIDDEN, "wrong_password")
+        except TooManyTries as wait:
+            raise Refused(
+                HTTPStatus.TOO_MANY_REQUESTS, "too_many_tries", seconds=wait.seconds
+            ) from None
+        except PasswordRefused:
+            raise Refused(HTTPStatus.UNPROCESSABLE_ENTITY, "password_length") from None
+
+    def _open_session(self) -> None:
+        token, session = self.server.auth.start()
+        self.server.audit("login")
+        value = cookie(token, secure=self.server.behind_https)
+        self._send({"csrf": session.csrf}, headers={"Set-Cookie": value})
+
+    def set_up(self) -> None:
+        data = self._json_body()
+        code, password = self._text(data, "code"), self._text(data, "password")
+        if self.server.auth.has_password:
+            raise Refused(HTTPStatus.CONFLICT, "wrong_state")
+        self._guess(lambda: self.server.auth.first_password(code, password))
+        self._open_session()
+
+    def log_in(self) -> None:
+        password = self._text(self._json_body(), "password")
+        self._guess(lambda: self.server.auth.check(password))
+        self._open_session()
+
+    def log_out(self) -> None:
+        self.server.auth.end(self.headers.get("Cookie"))
+        self._send({}, headers={"Set-Cookie": cookie("", secure=self.server.behind_https)})
+
+    def change_password(self) -> None:
+        data = self._json_body()
+        old, new = self._text(data, "old"), self._text(data, "new")
+        self._guess(lambda: self.server.auth.check(old))
+        self._guess(lambda: self.server.auth.set_password(new) is None)
+        self.server.audit("password_changed")
+        self._open_session()
+
+    # -- settings ---------------------------------------------------------------------------------
+
+    def installation(self) -> None:
+        """What this machine can do, for the settings page. No path is told."""
+        limits = self.server.uploads.limits
+        self._send(
+            {
+                "segmentation": _segmentation_ready(),
+                "blender": find_blender() is not None,
+                "agent": self.server.chats.agent is not None,
+                "free_bytes": shutil.disk_usage(self.server.data).free,
+                "max_files": limits.max_files,
+                "max_bytes": limits.max_total_bytes,
+            }
+        )
+
+    def read_settings(self) -> None:
+        models = getattr(self.server.chats.agent, "DEFAULT_MODELS", {})
+        self._send({"provider": self.server.settings.public(), "models": models})
+
+    def change_settings(self) -> None:
+        data = self._json_body()
+        optional = {k: self._text(data, k) for k in ("base_url", "api_key") if data.get(k)}
+        self.server.settings.change(self._text(data, "kind"), self._text(data, "model"), **optional)
+        self._provider_changed()
+
+    def forget_settings(self) -> None:
+        self.server.settings.forget()
+        self._provider_changed()
+
+    def _provider_changed(self) -> None:
+        self.server.chats.end_all()
+        self.server.audit("settings_changed", provider=self.server.settings.recipient)
+        self.read_settings()
+
+    def test_settings(self) -> None:
+        answer = self.server.chats.test()
+        self.server.audit("provider_tested", ok=answer["ok"])
+        self._send(answer)
+
+    # -- studies ------------------------------------------------------------------------------------
+
+    def _study(self, study: Study) -> dict[str, Any]:
+        """A study as the page gets it."""
+        results = self.server.results
+        fields = ("id", "number", "kind", "scan", "state", "created", "queued", "started")
+        said = study.model_dump(include={*fields, "finished", "files", "bytes", "error"})
+        waiting_for = None
+        if study.state == "queued":
+            place = (study.queued, study.number)
+            waiting_for = sum(
+                s.state == "running" or (s.state == "queued" and (s.queued, s.number) < place)
+                for s in self.server.store.all()
+            )
+        return said | {
+            "result": study.result,
+            "pictures": study.pictures,
+            "stage": results.stage(study),
+            "stages": STAGES,
+            "waiting_for": waiting_for,
+            "viewer": study.result is not None and results.has_images(study),
+        }
+
+    def list_studies(self) -> None:
+        self._send({"studies": [self._study(s) for s in self.server.store.all()]})
+
+    def create_study(self) -> None:
+        data = self._json_body()
+        kind = self._text(data, "kind", among=("personal", "public", "synthetic"))
+        scan = self._text(data, "scan", among=("CT", "MR")) if data.get("scan") else None
+        if data.get("allowed") is not True:  # the person's own statement about these images
+            raise Refused(HTTPStatus.UNPROCESSABLE_ENTITY, "statement_missing")
+        study = self.server.store.create(kind, scan)
+        self.server.audit("upload_started", study=study.id, kind=kind)
+        self._send(self._study(study))
+
+    def receive_file(self, study_id: str, number: str) -> None:
+        length = self._length()
+        try:
+            self.server.uploads.receive(study_id, int(number), length, self.rfile.read)
+        except UploadRefused as refused:
+            if refused.code == "cut_short":
+                self.close_connection = True
+            raise
+        self._unread = False
+        self._send({})
+
+    def finish_upload(self, study_id: str) -> None:
+        files = self._json_body().get("files")
+        if not isinstance(files, int) or isinstance(files, bool):
+            raise Refused(HTTPStatus.BAD_REQUEST, "malformed", field="files")
+        study = self.server.uploads.finish(study_id, files)
+        self.server.audit("upload_finished", study=study_id, files=study.files, bytes=study.bytes)
+        self.server.worker.wake()
+        self._send(self._study(study))
+
+    def add_example(self) -> None:
+        """A test object with known shapes, whose labels stand in for a segmentation model. It
+        goes through everything else like any study."""
+        store = self.server.store
+        study = store.create("synthetic")
+        entry = add_phantom(store.folder(study.id), "example", chiral_block())
+        store.set_up_workspace(study.id, entry)
+        study = store.update(study.id, state="queued", queued=now(), files=1)
+        self.server.audit("example_added", study=study.id)
+        self.server.worker.wake()
+        self._send(self._study(study))
+
+    def read_study(self, study_id: str) -> None:
+        study = self.server.store.get(study_id)
+        more = {
+            "seconds": self.server.results.seconds(study),
+            "downloads": self.server.results.downloads(study) if study.result else {},
+        }
+        self._send(self._study(study) | more)
+
+    def cancel(self, study_id: str) -> None:
+        self.server.worker.cancel(study_id)
+        self.server.audit("job_cancelled", study=study_id)
+        self._send(self._study(self.server.store.get(study_id)))
+
+    def run_again(self, study_id: str) -> None:
+        """A new run from the uploaded files, with every check. After a stop it looks past that
+        stop, so the person has to say so."""
+        confirmed = self._json_body().get("after_stop") is True
+        with self.server.store.lock:
+            before = self.server.store.get(study_id).state
+            if before in ("stopped", "refused") and not confirmed:
+                raise Refused(HTTPStatus.CONFLICT, "stopped_by_a_check")
+            study = self.server.store.update(
+                study_id,
+                only=("failed", "cancelled", "stopped", "refused"),
+                state="queued",
+                queued=now(),
+                orders=False,
+            )
+        self.server.chats.end(study_id)
+        self.server.results.forget(study)
+        self.server.audit("job_again", study=study_id, after=before)
+        self.server.worker.wake()
+        self._send(self._study(study))
+
+    def delete_study(self, study_id: str) -> None:
+        study = self.server.store.get(study_id)
+        if study.state not in (*ENDED, "queued", "uploading") or self.server.worker.busy_with(
+            study_id
+        ):
+            raise WrongState(study.state)
+        self.server.chats.end(study_id)
+        self.server.uploads.forget(study_id)
+        self.server.store.delete(study_id)
+        self.server.results.forget(study)
+        self.server.audit("study_deleted", study=study_id)
+        self._send({})
+
+    # -- results --------------------------------------------------------------------------------------
+
+    def read_report(self, study_id: str) -> None:
+        study = self.server.store.get(study_id)
+        wanted = self._query.get("measurements") == ["1"]
+        self._send(self.server.results.report(study, measurements=wanted))
+
+    def read_pictures(self, study_id: str) -> None:
+        study = self.server.store.get(study_id)
+        self._send({"orders": self.server.results.orders(study), "pictures": study.pictures})
+
+    def send_picture(self, study_id: str, job: str, name: str) -> None:
+        path = self.server.results.picture(self.server.store.get(study_id), job, name)
+        if self._query.get("save") == ["1"]:
+            self.server.audit("download", study=study_id, what="picture")
+            self._attachment(name)
+        self._file(path, self._with_body)
+
+    def download(self, study_id: str, name: str) -> None:
+        study = self.server.store.get(study_id)
+        if name == "pictures.zip":
+            with self.server.results.picture_archive(study) as archive:
+                size = archive.seek(0, 2)
+                archive.seek(0)
+                self._attachment(name)
+                self._headers(HTTPStatus.OK, ".zip", size, store=False)
+                self.end_headers()
+                if self._with_body:
+                    shutil.copyfileobj(archive, self.wfile, 1 << 18)
+        else:
+            path = self.server.results.download(study, name)
+            self._attachment(name)
+            self._file(path, self._with_body)
+        self.server.audit("download", study=study_id, what=name)
+
+    def _viewer(self, study_id: str, path: str) -> None:
+        """The viewer as ``trasluz serve`` shows it, on one study of this installation."""
+        self.csp = VIEWER_CSP
+        if path == "/phrases.json":
+            return self._bytes(self.server.phrases, ".json", self._with_body)
+        if not path.startswith("/study/"):
+            page = self.server.viewer_pages.get(path)
+            if page is None:
+                return self._error(HTTPStatus.NOT_FOUND, self._with_body)
+            return self._static(page, self._with_body)
+        if self.server.auth.session(self.headers.get("Cookie")) is None:
+            raise Refused(HTTPStatus.UNAUTHORIZED, "login_needed")
+        files = self.server.results.viewer_files(self.server.store.get(study_id))
+        if path == "/study/manifest.json":
+            self.server.audit("viewed", study=study_id)
+            data = json.dumps(files.manifest()).encode()
+            return self._bytes(data, ".json", self._with_body, store=False)
+        file = files.open_path(path.removeprefix("/study/"))
+        if file is None:
+            return self._error(HTTPStatus.NOT_FOUND, self._with_body)
+        return self._file(file, self._with_body)
+
+    # -- the chat ----------------------------------------------------------------------------------------
+
+    def read_chat(self, study_id: str) -> None:
+        chat = self.server.chats.get(study_id)
+        state = self.server.chats.state(study_id)
+        self._send(
+            {
+                "state": state,
+                "text": (
+                    self.server.chats.not_for_personal_text
+                    if state == "provider_not_for_personal"
+                    else None
+                ),
+                "provider": self.server.settings.public(),
+                "open": chat is not None,
+                "busy": bool(chat and chat.busy),
+                "texts": self.server.chats.waiting_texts(study_id),
+            }
+        )
+
+    def write_chat(self, study_id: str) -> None:
+        data = self._json_body()
+        text = self._text(data, "text").strip()
+        if not text:
+            raise Refused(HTTPStatus.BAD_REQUEST, "malformed", field="text")
+        language = self._text(data, "language", among=("en", "es"))
+        audience = self._text(data, "audience", among=("patient", "clinician"))
+        self.server.chats.open(study_id, language, audience).send(text)
+        self.server.audit("chat_turn", study=study_id, provider=self.server.settings.recipient)
+        self._send({})
+
+    def _chat(self, study_id: str):
+        chat = self.server.chats.get(study_id)
+        if self.server.chats.state(study_id) != "ready" or chat is None:
+            raise Refused(HTTPStatus.CONFLICT, "no_chat")
+        return chat
+
+    def retry_chat(self, study_id: str) -> None:
+        self._chat(study_id).retry()
+        self.server.audit("chat_turn", study=study_id, provider=self.server.settings.recipient)
+        self._send({})
+
+    def end_chat(self, study_id: str) -> None:
+        self.server.chats.end(study_id)
+        self._send({})
+
+    def follow_chat(self, study_id: str) -> None:
+        """Server-sent events. A browser that lost the line says which event it saw last."""
+        chat = self._chat(study_id)
+        seen = self.headers.get("Last-Event-ID", "")
+        n = int(seen) + 1 if re.fullmatch(r"\d{1,9}", seen) else 0
+        self.close_connection = True
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", self.csp)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        while self._with_body:
+            # Read before the events: what was said before it was closed is still sent.
+            closed = chat.closed
+            events = chat.after(n, _NEWS_WAIT_S)
+            lines = [f"id: {e['n']}\ndata: {json.dumps(e, ensure_ascii=False)}\n\n" for e in events]
+            if closed and not events:
+                return
+            # A session that ended, by logging out or with time, hears nothing more.
+            if self.server.auth.session(self.headers.get("Cookie")) is None:
+                return
+            if not self._write("".join(lines or [": waiting\n\n"]).encode()):
+                return
+            n += len(events)
+
+    def preview_chat(self, study_id: str) -> None:
+        self._send(self.server.results.preview(self.server.store.get(study_id)))
+
+    def allow_chat(self, study_id: str) -> None:
+        recipient = self._text(self._json_body(), "recipient")
+        self.server.chats.allow(study_id, recipient)
+        self.server.audit("chat_allowed", study=study_id, provider=recipient)
+        self._send({"state": self.server.chats.state(study_id)})
+
+    def decide(self, study_id: str, approval_id: str) -> None:
+        approved = self._json_body().get("approved")
+        if not isinstance(approved, bool):
+            raise Refused(HTTPStatus.BAD_REQUEST, "malformed", field="approved")
+        self._chat(study_id).decide(approval_id, approved)
+        self.server.audit("order_decided", study=study_id, approved=approved)
+        self._send({})
+
+    def approve_text(self, study_id: str, approval_id: str) -> None:
+        self._json_body()
+        self.server.chats.approve_text(study_id, approval_id)
+        self.server.audit("text_approved", study=study_id)
+        self._send({})
+
+
+def _segmentation_ready() -> bool:
+    """Whether a model is set up. That it runs shows only when it does."""
+    try:
+        settings = SegmentSettings.from_env()
+        require_usage_stats_off(settings.totalseg_home)
+    except (SegmentationError, OSError):
+        return False
+    return settings.totalseg_bin.is_file() and settings.seg_python.is_file()
+
+
+def make_app(
+    data: str | Path,
+    host: str = "127.0.0.1",
+    port: int = 0,
+    *,
+    agent: Any | None = None,
+    **options: Any,
+) -> AppServer:
+    """The application on one data directory, bound but not yet running. ``agent`` stands in for
+    ``trasluz.agent`` in tests."""
+    return AppServer((host, port), Path(data).resolve(), agent=agent or load_agent(), **options)
+
+
+def set_password(data: str | Path, password: str) -> None:
+    """From the terminal, for a password that was forgotten. The service must not be running."""
+    folder = private_folder(Path(data).resolve())
+    with take(folder / ".lock"):
+        Auth(folder / "password.json").set_password(password)
+
+
+def run_app(
+    data: str | Path,
+    host: str = "127.0.0.1",
+    port: int = 8080,
+    *,
+    allowed_hosts: Iterable[str] = (),
+    behind_https: bool = False,
+) -> None:
+    """Runs until interrupted or asked to end (SIGTERM). Prints the address to open."""
+    import signal
+
+    server = make_app(data, host, port, allowed_hosts=allowed_hosts, behind_https=behind_https)
+
+    def stop(*_: Any) -> None:
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    print(f"open {server.url}  (Ctrl+C stops it)", flush=True)
+    if server.auth.setup_code:
+        print(f"first start: choose a password there with this code: {server.auth.setup_code}")
+    if not viewer.is_loopback(host) and not behind_https:
+        print("warning: other machines can reach this address, and nothing encrypts the way there")
+    print(end="", flush=True)
+    server.start_worker()
+    started = time.monotonic()
+    try:
+        server.serve_forever()
+    finally:
+        server.close()
+        print(f"stopped after {time.monotonic() - started:.0f} s", flush=True)
+
+
+__all__ = ["AppServer", "make_app", "run_app", "set_password"]

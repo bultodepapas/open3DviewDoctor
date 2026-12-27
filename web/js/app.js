@@ -7,7 +7,8 @@ import { StructureList, matching } from './list.js';
 import { Scene3D } from './scene.js';
 import { Slices } from './slices.js';
 import { ui } from './strings.js';
-import { BIG_FILE_MB, firstFew, getFile, openStudy } from './study.js';
+import { formatNumber } from './wording.js';
+import { BIG_FILE_MB, MB, firstFew, getFile, openStudy } from './study.js';
 
 /** docs/architecture.md, "Delivery targets". */
 const MANY_TRIANGLES = 400_000;
@@ -28,6 +29,7 @@ let scene = null;
 let slices = null;
 let labels = null;
 let list;
+let level = null; // the version of the model that is drawn
 
 /** Only view settings are kept in the browser. Nothing about the study is. */
 function remembered(name, allowed, otherwise = allowed[0]) {
@@ -161,6 +163,7 @@ function render() {
   renderScan();
   renderList();
   renderDetail();
+  renderLevels();
   renderOverlay();
   renderMessages();
 }
@@ -303,16 +306,31 @@ function cover(id, ...content) {
   node.hidden = content.length === 0;
 }
 
-function loading(id, what, name) {
+function loading(id, what, names) {
   const bar = el('progress', { max: '1', 'aria-label': say('loading', { what }) });
   const text = el('p', {}, say('loading', { what }));
   const amount = el('p', { class: 'note' });
   cover(id, text, bar, amount);
-  return getFile(name, study.manifest.files[name], (got, all) => {
+  return getFiles(names, (got, all) => {
     bar.value = got / all;
-    const mb = (n) => (n / 1048576).toLocaleString(state.language, { maximumFractionDigits: 1 });
-    amount.textContent = say('loading_mb', { got: mb(got), all: mb(all) });
+    amount.textContent = say('loading_mb', { got: megabytes(got), all: megabytes(all) });
   });
+}
+
+const megabytes = (bytes) =>
+  (bytes / MB).toLocaleString(state.language, { maximumFractionDigits: 1 });
+
+/** Several files of the study, one after the other, with one count of the bytes. */
+async function getFiles(names, onProgress = () => {}) {
+  const sizes = names.map((name) => study.manifest.files[name]);
+  const all = sizes.reduce((a, b) => a + b, 0);
+  const buffers = [];
+  let before = 0;
+  for (const [n, name] of names.entries()) {
+    buffers.push(await getFile(name, sizes[n], (got) => onProgress(before + got, all)));
+    before += sizes[n];
+  }
+  return buffers;
 }
 
 function failure(id, error, key = 'failed') {
@@ -337,7 +355,8 @@ function showNoModel() {
 
 async function loadModel() {
   if (!study.has('model.glb')) return;
-  const mb = study.megabytes('model.glb');
+  const lightest = study.levels[0];
+  const mb = lightest.bytes / MB;
   if (mb > BIG_FILE_MB) {
     await new Promise((resolve) => {
       cover('scene-cover', el('p', {}, say('big_file', { mb: Math.round(mb) })),
@@ -346,12 +365,13 @@ async function loadModel() {
   }
   try {
     if (!hasWebGL()) return failure('scene-cover', new Error('no WebGL 2'), 'no_webgl');
-    const buffer = await loading('scene-cover', say('view3d'), 'model.glb');
+    const buffers = await loading('scene-cover', say('view3d'), lightest.files);
     scene = new Scene3D({
       canvas: byId('model'), compass: byId('compass'), tokens: study.tokens,
       onPick: (key) => select(key),
     });
-    const about = await scene.load(buffer, (facts) => find(facts.key)?.colour);
+    const about = await scene.load(buffers, (facts) => find(facts.key)?.colour);
+    level = lightest;
     if (about.fidelity_report_sha256 && about.fidelity_report_sha256 !== study.manifest.report_sha256) {
       warn('report', 'other_report');
     }
@@ -362,6 +382,7 @@ async function loadModel() {
     if (slices?.ready) scene.setCursor(slices.crosshair());
     useGrid();
     cover('scene-cover');
+    renderLevels();
     render();
   } catch (error) {
     scene = null;
@@ -369,11 +390,54 @@ async function loadModel() {
   }
 }
 
+/** The finest version that this device should draw smoothly. A phone keeps the lightest. */
+function suitedLevel() {
+  if (matchMedia('(max-width: 639px), (pointer: coarse)').matches) return study.levels[0];
+  return study.levels.findLast((l) => l.triangles !== null && l.triangles <= MANY_TRIANGLES)
+    ?? study.levels[0];
+}
+
+/** Swaps the surfaces for another version of the same model. The view stays as it is. */
+async function useLevel(wanted) {
+  if (!scene || wanted === level) return;
+  const choice = byId('surface');
+  choice.disabled = true;
+  try {
+    const buffers = await getFiles(wanted.files);
+    await scene.load(buffers, (facts) => find(facts.key)?.colour);
+    level = wanted;
+    surfaces.clear();
+    useGrid();
+    scene.select(state.selected);
+    warn('level', null);
+  } catch (error) {
+    console.warn(error);
+    warn('level', 'level_failed');
+  }
+  choice.disabled = false;
+  render();
+}
+
+/** The choice between the versions, with their size, and what a lighter one gives up. */
+function renderLevels() {
+  const several = study.levels.length > 1 && scene;
+  byId('surface-choice').hidden = !several;
+  if (!several) return;
+  const names = ['level_light', 'level_medium', 'level_full'];
+  byId('surface').replaceChildren(...study.levels.map((l, n) => {
+    const name = names[n === study.levels.length - 1 ? 2 : Math.min(n, 1)];
+    return el('option', { value: l.name, selected: l === level },
+      say(name, { mb: megabytes(l.bytes) }));
+  }));
+  byId('surface-note').textContent = level?.bound_mm > 0
+    ? say('level_bound', { mm: formatNumber(level.bound_mm, state.language) }) : '';
+}
+
 async function loadImages() {
   if (!study.has('volume.nii.gz')) return cover('slices-cover', el('p', {}, say('no_volume')));
   try {
     if (!hasWebGL()) return failure('slices-cover', new Error('no WebGL 2'), 'no_webgl');
-    const buffer = await loading('slices-cover', say('slices'), 'volume.nii.gz');
+    const [buffer] = await loading('slices-cover', say('slices'), ['volume.nii.gz']);
     slices = new Slices({
       canvas: byId('images'), overlay: byId('overlay'), tokens: study.tokens,
       onMove: (point) => scene?.setCursor(point), onPick: pickAt, onLayout: layoutTiles,
@@ -452,13 +516,20 @@ function setUpControls() {
       input.addEventListener('change', () => act(input.value));
     }
   };
-  radios('mode', setMode);
-  radios('language', (language) => {
+  const setLanguage = (language) => {
     state.language = language;
     remember('language', language);
     render();
     slices?.redraw();
     if (!study.has('model.glb')) showNoModel();
+  };
+  radios('mode', setMode);
+  radios('language', setLanguage);
+  // The application shows this page inside its own, which has the switches for both.
+  document.body.dataset.embedded = String(window.parent !== window);
+  addEventListener('storage', (e) => {
+    if (e.key === 'viewer.language') setLanguage(remembered('language', ['en', 'es']));
+    if (e.key === 'viewer.theme') setTheme(remembered('theme', ['light', 'dark'], null));
   });
   setTheme(remembered('theme', ['light', 'dark'], null));
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTheme(null));
@@ -497,6 +568,8 @@ function setUpControls() {
   byId('fade').addEventListener('change', (e) => scene?.setFade(e.target.checked));
   byId('planes').addEventListener('change', (e) => slices?.setPlanes(e.target.value));
   byId('outlines').addEventListener('change', renderOverlay);
+  byId('surface').addEventListener('change', (e) =>
+    useLevel(study.levels.find((l) => l.name === e.target.value)));
 }
 
 async function start() {
@@ -530,6 +603,7 @@ async function start() {
   await Promise.all([loadModel(), loadImages(), loadLabels()]);
   renderMessages();
   document.body.dataset.ready = 'true';
+  if (scene) await useLevel(suitedLevel());
 }
 
 // For tests and for a developer's console. Read-only use: the page never reads it.
@@ -539,6 +613,7 @@ window.viewer = {
   get scene() { return scene; },
   get slices() { return slices; },
   get labels() { return labels; },
+  get level() { return level; },
 };
 
 start();

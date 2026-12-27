@@ -49,7 +49,8 @@ input[type='checkbox'] { accent-color: var(--ui-accent); width: 1.1rem; height: 
   display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control);
 }
 .actions, .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.toolbar { padding: var(--space-2) var(--space-3); }
+/* relative: it holds hidden labels, which would otherwise widen the page when it scrolls. */
+.toolbar { position: relative; padding: var(--space-2) var(--space-3); }
 
 .segmented { display: flex; border: 1px solid var(--ui-border-strong); border-radius: var(--radius-sm); }
 .segmented label { position: relative; display: flex; }
@@ -66,6 +67,9 @@ input[type='checkbox'] { accent-color: var(--ui-accent); width: 1.1rem; height: 
 }
 
 .icon { width: 1.15em; height: 1.15em; flex: none; }
+
+/* ---- Inside the application: its page has the title, the switches and the notice ---- */
+body[data-embedded='true'] :is(h1, #languages, #theme, #notice) { display: none; }
 
 /* ---- Frame ---- */
 header {

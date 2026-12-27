@@ -1,0 +1,246 @@
+"""What the result page shows of a finished study. Every sentence comes from ``trasluz.tools``.
+
+Nothing here writes wording: a report is the answer of ``get_report`` with its approved texts, a
+picture is what ``render_status`` accepted. An answer without words is a code, for which the page
+has a sentence of its own.
+"""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import threading
+import zipfile
+from pathlib import Path
+from typing import IO, Any
+
+from trasluz.core.report import NOTICE_EN, NOTICE_ES
+from trasluz.run import REPORT_NAME
+from trasluz.serve.study import StudyFiles, inside, study_files
+from trasluz.tools import Registry, Session, ToolError, Workspace, pictures
+from trasluz.tools.context import Context
+from trasluz.tools.schemas import RenderStatusIn
+
+from .files import read_json
+from .job import JOB_FOLDER, OUTCOME, PROGRESS, service_registry
+from .store import Store, Study
+
+#: The stages a person sees, in order.
+STAGES = ("read", "segment", "surface", "check", "export", "pictures")
+#: The file whose presence says that a stage is over.
+_LEAVES = {
+    "read": "ingest/study.json.sha256",
+    "segment": "segment/structures.json.sha256",
+    "surface": "mesh/meshes.json",
+    "check": f"{REPORT_NAME}.sha256",
+    "export": "run.json.sha256",
+}
+_VIDEO = "turntable.mp4"
+AUDIENCE = "clinician"  # its fixed wording needs no person's approval (trasluz/tools/README.md)
+
+
+class NoResult(LookupError):
+    """This study has no report, no picture or no file of that name."""
+
+
+class Results:
+    def __init__(self, store: Store):
+        self._store = store
+        self._lock = threading.Lock()
+        self._files: dict[Path, StudyFiles] = {}
+        self._reports: dict[tuple[str, str, bool], dict[str, Any]] = {}
+        self._pictures: dict[Path, dict[str, Any]] = {}
+
+    def forget(self, study: Study) -> None:
+        """Before a study is deleted or built again."""
+        folder = self._store.root / study.id
+        with self._lock:
+            for kept in (self._files, self._pictures):
+                for path in [p for p in kept if p.is_relative_to(folder)]:
+                    del kept[path]
+            for key in [k for k in self._reports if k[0] == study.id]:
+                del self._reports[key]
+
+    # -- while it runs --------------------------------------------------------------
+
+    def stage(self, study: Study) -> str | None:
+        """The stage a running job is in, read from the files each stage leaves behind."""
+        if study.state != "running":
+            return None
+        folder = self._store.folder(study.id)
+        step = (read_json(folder / JOB_FOLDER / PROGRESS) or {}).get("step")
+        if step == "pictures":
+            return "pictures"
+        runs = sorted((folder / "private" / "runs").glob("*/out"))
+        if not runs:
+            return "read"
+        for stage, name in _LEAVES.items():
+            if not (runs[-1] / name).is_file():
+                return stage
+        return "export"
+
+    def seconds(self, study: Study) -> dict[str, float]:
+        """Measured on this machine, for the technical record: the pipeline's own stages, then
+        the pictures."""
+        folder = self._store.folder(study.id)
+        found: dict[str, float] = {}
+        if study.run:
+            found |= (read_json(self._run(study) / "out" / "run.json") or {}).get("seconds", {})
+        said = (read_json(folder / JOB_FOLDER / OUTCOME) or {}).get("seconds", {})
+        return found | {k: v for k, v in said.items() if k.startswith("render_")}
+
+    # -- the viewer --------------------------------------------------------------------
+
+    def _run(self, study: Study) -> Path:
+        if study.run is None:
+            raise NoResult
+        return self._store.folder(study.id) / "private" / "runs" / study.run
+
+    def viewer_files(self, study: Study) -> StudyFiles:
+        """The files the viewer may read. Their hashes are checked once, on first use."""
+        images = self._store.folder(study.id) / "images"
+        root = images if study.run is None else self._run(study) / "out"
+        if not root.is_dir() or study.result is None:
+            raise NoResult
+        with self._lock:
+            if root not in self._files:
+                self._files[root] = study_files(root)
+            return self._files[root]
+
+    def has_images(self, study: Study) -> bool:
+        try:
+            return bool({"volume.nii.gz", "model.glb"} & self.viewer_files(study).files.keys())
+        except (NoResult, OSError):
+            return False
+
+    # -- the report --------------------------------------------------------------------
+
+    def _registry(self, study: Study) -> tuple[Registry, str]:
+        if study.run is None:
+            raise NoResult
+        registry = service_registry(self._store.workspace(study.id), session=Session("page"))
+        return registry, registry.session.issue("rp", study.run)
+
+    def report(self, study: Study, *, measurements: bool = False) -> dict[str, Any]:
+        """The whole fidelity report in words, both languages."""
+        key = (study.id, study.run or "", measurements)
+        if key in self._reports:
+            return self._reports[key]
+        registry, report_id = self._registry(study)
+        asked = {"report_id": report_id, "include_measurements": measurements}
+        whole = _ok(registry.call("get_report", asked))
+        for page in range(2, whole["pages"] + 1):
+            more = _ok(registry.call("get_report", {**asked, "page": page}))
+            for part in ("structures", "measurements"):
+                if part in more:
+                    whole[part] = [*whole.get(part, []), *more[part]]
+        whole["summary"] = {}
+        for language in ("en", "es"):
+            asked = {"report_id": report_id, "language": language, "audience": AUDIENCE}
+            text = _ok(registry.call("get_report_text", asked))["text"]
+            whole["summary"][language] = text["summary"]
+        for name in ("report_id", "page", "pages", "must_say"):  # for an assistant, not a page
+            whole.pop(name, None)
+        self._reports[key] = whole
+        return whole
+
+    def preview(self, study: Study) -> dict[str, Any]:
+        """Exactly what the tool get_report gives an assistant: its first page."""
+        registry, report_id = self._registry(study)
+        return _ok(registry.call("get_report", {"report_id": report_id}))
+
+    # -- the pictures --------------------------------------------------------------------
+
+    def orders(self, study: Study) -> list[dict[str, Any]]:
+        """Every picture order of this result with its pictures, oldest first."""
+        if study.run is None:
+            return []
+        workspace = self._store.workspace(study.id)
+        found = []
+        for path in sorted((workspace.private / "sessions").glob("*.json")):
+            session = workspace.session(path.stem)
+            for job, target in session.issued("jb").items():
+                folder = self._run(study) / "jobs" / job
+                if target.startswith(f"{study.run}/") and (folder / pictures.ORDER_FILE).is_file():
+                    try:
+                        order = self._order(workspace, session, folder)
+                    except (ToolError, ValueError) as error:  # one order must not hide the rest
+                        workspace.log_error("order", error)
+                        continue
+                    found.append((folder.stat().st_mtime, order))
+        return [order for _, order in sorted(found, key=lambda pair: pair[0])]
+
+    def _order(self, workspace: Workspace, session: Session, folder: Path) -> dict[str, Any]:
+        """The tool layer decides whether the pictures may be used: they need a record that fits
+        the order and says that no vertex moved."""
+        if folder in self._pictures:
+            return self._pictures[folder]
+        context = Context(workspace, session, workspace.config.policy)
+        said = pictures.render_status(context, RenderStatusIn(job_id=folder.name))
+        order = said.model_dump(mode="json", exclude_none=True)
+        done = order["status"] == "rendered"
+        for picture in order["pictures"]:
+            view = picture.get("view")
+            picture["file"] = (f"{view}.png" if view else _VIDEO) if done else None
+        if order["status"] != "queued":
+            self._pictures[folder] = order
+        return order
+
+    def picture(self, study: Study, job: str, name: str) -> Path:
+        """The file of a picture that may be used."""
+        for order in self.orders(study):
+            if order["job_id"] == job and name in {p["file"] for p in order["pictures"]}:
+                renders = self._run(study) / "jobs" / job / "renders"
+                path = inside(renders.resolve(), renders / name)
+                if path is not None:
+                    return path
+        raise NoResult
+
+    def picture_archive(self, study: Study) -> IO[bytes]:
+        """All pictures in one ZIP with the notice, in a temporary file."""
+        archive = tempfile.TemporaryFile()  # noqa: SIM115 - the caller closes it
+        n = 0
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_STORED) as z:
+            for number, order in enumerate(self.orders(study), 1):
+                for picture in order["pictures"]:
+                    if picture["file"]:
+                        path = self.picture(study, order["job_id"], picture["file"])
+                        z.write(path, f"{number:02d}-{order['drawing']}-{picture['file']}")
+                        n += 1
+            z.writestr("NOTICE.txt", f"{NOTICE_EN}\n\n{NOTICE_ES}\n")
+        if not n:
+            archive.close()
+            raise NoResult
+        archive.seek(0)
+        return archive
+
+    # -- downloads ------------------------------------------------------------------------
+
+    def downloads(self, study: Study) -> dict[str, int]:
+        """What can be taken away, with its size in bytes. The archive's size is not known."""
+        try:
+            files = self.viewer_files(study).manifest()["files"]
+        except NoResult:
+            return {}
+        found = {k: files[name] for k, name in _DOWNLOADS.items() if name in files}
+        if any(p["file"] for order in self.orders(study) for p in order["pictures"]):
+            found["pictures.zip"] = 0
+        return found
+
+    def download(self, study: Study, name: str) -> Path:
+        served = _DOWNLOADS.get(name)
+        path = self.viewer_files(study).open_path(served) if served else None
+        if path is None:
+            raise NoResult
+        return path
+
+
+#: Name for the person to the name the viewer's files have.
+_DOWNLOADS = {"model.glb": "model.glb", "fidelity-report.json": "report.json"}
+
+
+def _ok(answer: dict[str, Any]) -> dict[str, Any]:
+    if not answer["ok"]:
+        raise ToolError(answer["error"]["code"])
+    # A copy: what is kept here must not change with what the page is sent.
+    return json.loads(json.dumps(answer["result"]))

@@ -1,5 +1,6 @@
 // The 3D scene: one mesh per structure, drawn in glTF metres exactly as the file gives them.
-// Nothing here moves, scales or mirrors a structure. Only the camera moves.
+// Nothing here moves, scales or mirrors a structure. Only the camera moves. A lighter version of
+// the model stores its points as 16-bit steps; they become metres as its file says, see metres().
 
 import * as THREE from '../vendor/three/three.module.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
@@ -8,6 +9,33 @@ import { DIRECTIONS, gltfToLps, lpsDirectionToGltf, lpsToGltf } from './bridge.j
 import { hullMaterial, maskMaterial, setGrid, surfaceMaterial } from './surface.js';
 
 const FIELD_OF_VIEW = 30;
+
+/**
+ * Leaves a structure's points in metres with no transform on its node. The only transform
+ * accepted is the one of src/trasluz/export/glb.py: one positive scale and a translation. Any
+ * other would turn, stretch or mirror the patient, so the file is refused.
+ */
+function metres(node, key) {
+  node.updateMatrixWorld();
+  const { position, quaternion, scale } = node;
+  const plain = node.matrixWorld.equals(new THREE.Matrix4());
+  if (plain) return;
+  const turned = !quaternion.equals(new THREE.Quaternion());
+  if (turned || !(scale.x > 0) || scale.y !== scale.x || scale.z !== scale.x) {
+    throw new Error(`${key}: the file moves this structure`);
+  }
+  const steps = node.geometry.attributes.position;
+  const points = new Float32Array(steps.count * 3);
+  for (let n = 0; n < steps.count; n++) {
+    points[3 * n] = position.x + steps.getX(n) * scale.x;
+    points[3 * n + 1] = position.y + steps.getY(n) * scale.x;
+    points[3 * n + 2] = position.z + steps.getZ(n) * scale.x;
+  }
+  node.geometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
+  // The loader measured both in steps. A wrong sphere makes three.js skip the structure.
+  node.geometry.computeBoundingBox();
+  node.geometry.computeBoundingSphere();
+}
 
 export class Scene3D {
   /**
@@ -69,21 +97,36 @@ export class Scene3D {
     return dot;
   }
 
-  /** Reads a GLB. Returns what the file says about itself (`asset.extras`). */
-  async load(buffer, colourOf) {
-    const file = await new GLTFLoader().parseAsync(buffer, '');
-    for (const node of [...file.scene.children]) {
-      const facts = node.userData;
-      // Tier D is not this person's anatomy and never shares a scene with it.
-      if (!node.isMesh || !facts.key || facts.tier === 'D') continue;
-      node.updateMatrixWorld();
-      if (!node.matrixWorld.equals(new THREE.Matrix4())) {
-        throw new Error(`${facts.key}: the file moves this structure`);
+  /**
+   * Reads the GLB files of one level of detail. A structure that is already drawn gets the new
+   * surface in place, all in one step. Returns what the first file says about itself.
+   */
+  async load(buffers, colourOf) {
+    const files = [];
+    for (const buffer of buffers) files.push(await new GLTFLoader().parseAsync(buffer, ''));
+    const first = this.structures.size === 0;
+    for (const file of files) {
+      for (const node of [...file.scene.children]) {
+        const facts = node.userData;
+        // Tier D is not this person's anatomy and never shares a scene with it.
+        if (!node.isMesh || !facts.key || facts.tier === 'D') continue;
+        metres(node, facts.key);
+        if (this.structures.has(facts.key)) this._replace(node, facts);
+        else this._add(node, facts, colourOf(facts));
       }
-      this._add(node, facts, colourOf(facts));
     }
-    this.view('front');
-    return file.asset.extras ?? {};
+    if (first) this.view('front');
+    this.draw();
+    return files[0].asset.extras ?? {};
+  }
+
+  _replace(node, facts) {
+    const s = this.structures.get(facts.key);
+    const { geometry } = node;
+    geometry.computeBoundingBox();
+    s.mesh.geometry.dispose();
+    for (const part of [s.mesh, s.care, ...s.outline]) if (part) part.geometry = geometry;
+    s.triangles = geometry.index.count / 3;
   }
 
   _add(node, facts, colour) {

@@ -266,3 +266,27 @@ def test_a_phone(open_page, chiral_url, mode):
              .map((n) => n.getBoundingClientRect()).filter((b) => b.height < 43.5 || b.width < 43.5).length"""
     )
     assert small == 0, "every control is large enough for a finger"
+
+
+def wait_until(page, condition: str) -> None:
+    """Playwright's own wait builds a function from a string, which the page's policy forbids."""
+    for _ in range(200):
+        if page.evaluate(condition):
+            return
+        page.wait_for_timeout(50)
+    raise AssertionError(condition)
+
+
+def test_lighter_versions_first_then_the_finest_and_a_choice(open_page, chiral_url):
+    page = open_page(chiral_url)
+    names = page.evaluate("viewer.study.levels.map((l) => l.name)")
+    assert len(names) == 3
+    wait_until(page, "viewer.level === viewer.study.levels.at(-1)")
+    centres = "[...viewer.scene.structures.keys()].map((k) => viewer.scene.centreOf(k))"
+    fine = page.evaluate(centres)
+    choose(page, "mode", "clinician")
+    page.locator("#surface").select_option(names[0])
+    wait_until(page, "viewer.level === viewer.study.levels[0]")
+    assert len(fine) == 4
+    # The same place in the same unit: millimetres.
+    assert np.allclose(page.evaluate(centres), fine, atol=1.0)

@@ -27,6 +27,8 @@ from .study import StudyFiles, inside, study_files
 #: The viewer's folder and the design tokens it is styled with, in a source checkout.
 WEB_DIR = Path(__file__).resolve().parents[3] / "web"
 DESIGN_DIR = WEB_DIR.parent / "design"
+#: Inside the viewer's folder: the pages of trasluz.app.
+APP_FOLDER = "app"
 DESIGN_FILES = ("tokens.css", "tokens.json", "icons.svg")
 
 TYPES = {
@@ -37,6 +39,9 @@ TYPES = {
     ".svg": "image/svg+xml",
     ".glb": "model/gltf-binary",
     ".gz": "application/gzip",
+    ".png": "image/png",
+    ".mp4": "video/mp4",
+    ".zip": "application/zip",
 }
 _STATIC = {".html", ".js", ".css", ".json", ".svg"}
 
@@ -49,6 +54,19 @@ CSP = (
 _CHUNK = 1 << 18
 
 
+class Compressed:
+    """Viewer files, gzipped once. For phones on a slow link; the data files are not text."""
+
+    def __init__(self) -> None:
+        self._kept: dict[tuple[Path, int], bytes] = {}
+
+    def __call__(self, path: Path) -> bytes:
+        key = (path, path.stat().st_mtime_ns)
+        if key not in self._kept:
+            self._kept[key] = gzip.compress(path.read_bytes(), 6)
+        return self._kept[key]
+
+
 class StudyServer(ThreadingHTTPServer):
     """Serves one run folder. ``url`` is the address to open."""
 
@@ -58,32 +76,27 @@ class StudyServer(ThreadingHTTPServer):
 
     def __init__(self, address, study: StudyFiles, web_dir: Path, allowed_hosts: Iterable[str]):
         self.study = study
-        self.web = _static_files(web_dir)
-        self.phrases = _phrases()
+        self.web = static_files(web_dir)
+        self.phrases = phrases()
         self.allowed_hosts = {h.lower() for h in allowed_hosts} | {"localhost"}
-        self._compressed: dict[tuple[Path, int], bytes] = {}
+        self.compressed = Compressed()
         super().__init__(address, _Handler)
 
     @property
     def url(self) -> str:
-        host, port = self.server_address[:2]
-        host = "127.0.0.1" if host in ("0.0.0.0", "") else host
-        return f"http://{host}:{port}/"
-
-    def compressed(self, path: Path) -> bytes:
-        """A viewer file, gzipped once. For phones on a slow link; the data files are not text."""
-        key = (path, path.stat().st_mtime_ns)
-        if key not in self._compressed:
-            self._compressed[key] = gzip.compress(path.read_bytes(), 6)
-        return self._compressed[key]
+        return address(self)
 
 
-def _static_files(web_dir: Path) -> dict[str, Path]:
+def static_files(web_dir: Path) -> dict[str, Path]:
+    """Address to file for the viewer and the design files. The pages of the application, which
+    need its own server, are left out."""
     root = web_dir.resolve(strict=True)
     if not (root / "index.html").is_file():
         raise FileNotFoundError(f"{web_dir} does not hold the viewer (no index.html)")
     table = {}
     for path in root.rglob("*"):
+        if path.is_relative_to(root / APP_FOLDER):
+            continue
         if path.suffix in _STATIC and not path.is_symlink() and inside(root, path):
             table["/" + path.relative_to(root).as_posix()] = path
     table["/"] = root / "index.html"
@@ -95,10 +108,17 @@ def _static_files(web_dir: Path) -> dict[str, Path]:
     return table
 
 
-def _phrases() -> bytes:
+def phrases() -> bytes:
     """The approved wording of the explanation layer, as it is in the package."""
     source = resources.files("trasluz.explain").joinpath("resources", "phrases.json")
     return source.read_bytes()
+
+
+def address(server: ThreadingHTTPServer) -> str:
+    """The address to open in a browser on this machine."""
+    host, port = server.server_address[:2]
+    host = "127.0.0.1" if host in ("0.0.0.0", "") else host
+    return f"http://{host}:{port}/"
 
 
 def _host_name(header: str) -> str:
@@ -108,45 +128,18 @@ def _host_name(header: str) -> str:
     return host.rpartition(":")[0] if host.count(":") == 1 else host
 
 
-class _Handler(BaseHTTPRequestHandler):
-    server: StudyServer
+class Answering(BaseHTTPRequestHandler):
+    """How every server here answers: the headers, ranges, plain errors and the check of the
+    name it was reached by. A subclass says what is served. The server has ``allowed_hosts``."""
+
+    csp = CSP
     protocol_version = "HTTP/1.1"
     server_version = "trasluz"
     sys_version = ""
     timeout = 60
 
-    def do_GET(self) -> None:
-        self._answer(body=True)
-
-    def do_HEAD(self) -> None:
-        self._answer(body=False)
-
     def log_message(self, format: str, *args) -> None:
         """Silent: what a person looks at is not written to the terminal."""
-
-    def _answer(self, *, body: bool) -> None:
-        if not self._host_allowed():
-            return self._error(HTTPStatus.MISDIRECTED_REQUEST, body)
-        try:
-            path = unquote(urlsplit(self.path).path, errors="strict")
-        except (UnicodeDecodeError, ValueError):
-            return self._error(HTTPStatus.BAD_REQUEST, body)
-        if path == "/study/manifest.json":
-            data = json.dumps(self.server.study.manifest()).encode()
-            return self._bytes(data, ".json", body, store=False)
-        if path == "/phrases.json":
-            return self._bytes(self.server.phrases, ".json", body)
-        if path.startswith("/study/"):
-            file = self.server.study.open_path(path.removeprefix("/study/"))
-            if file is None:
-                return self._error(HTTPStatus.NOT_FOUND, body)
-            return self._file(file, body)
-        static = self.server.web.get(path)
-        if static is None:
-            return self._error(HTTPStatus.NOT_FOUND, body)
-        if "gzip" in self.headers.get("Accept-Encoding", ""):
-            return self._bytes(self.server.compressed(static), static.suffix, body, gzipped=True)
-        return self._bytes(static.read_bytes(), static.suffix, body)
 
     def _host_allowed(self) -> bool:
         """Refuse a name that is not ours.
@@ -163,13 +156,19 @@ class _Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _static(self, path: Path, body: bool) -> None:
+        """A file of the pages themselves: no study content, so the browser may keep it."""
+        if "gzip" in self.headers.get("Accept-Encoding", ""):
+            return self._bytes(self.server.compressed(path), path.suffix, body, gzipped=True)
+        return self._bytes(path.read_bytes(), path.suffix, body)
+
     def _headers(self, status: HTTPStatus, kind: str, length: int, *, store: bool) -> None:
         self.send_response(status)
         self.send_header("Content-Type", TYPES[kind])
         self.send_header("Content-Length", str(length))
         # no-cache keeps a copy but asks each time; no-store keeps nothing on disk.
         self.send_header("Cache-Control", "no-cache" if store else "no-store")
-        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("Content-Security-Policy", self.csp)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
@@ -234,6 +233,38 @@ class _Handler(BaseHTTPRequestHandler):
         return True
 
 
+class _Handler(Answering):
+    server: StudyServer
+
+    def do_GET(self) -> None:
+        self._answer(body=True)
+
+    def do_HEAD(self) -> None:
+        self._answer(body=False)
+
+    def _answer(self, *, body: bool) -> None:
+        if not self._host_allowed():
+            return self._error(HTTPStatus.MISDIRECTED_REQUEST, body)
+        try:
+            path = unquote(urlsplit(self.path).path, errors="strict")
+        except (UnicodeDecodeError, ValueError):
+            return self._error(HTTPStatus.BAD_REQUEST, body)
+        if path == "/study/manifest.json":
+            data = json.dumps(self.server.study.manifest()).encode()
+            return self._bytes(data, ".json", body, store=False)
+        if path == "/phrases.json":
+            return self._bytes(self.server.phrases, ".json", body)
+        if path.startswith("/study/"):
+            file = self.server.study.open_path(path.removeprefix("/study/"))
+            if file is None:
+                return self._error(HTTPStatus.NOT_FOUND, body)
+            return self._file(file, body)
+        static = self.server.web.get(path)
+        if static is None:
+            return self._error(HTTPStatus.NOT_FOUND, body)
+        return self._static(static, body)
+
+
 _RANGE = re.compile(r"bytes=(\d*)-(\d*)")
 
 
@@ -281,7 +312,7 @@ def serve(run_dir: str | Path, host: str = "127.0.0.1", port: int = 8000) -> Non
         print(f"viewer: {server.url}  (Ctrl+C stops it)", flush=True)
         for name in server.study.withheld:
             print(f"not served, it does not match its recorded hash: {name}", flush=True)
-        if not _is_loopback(host):
+        if not is_loopback(host):
             print("warning: other machines can open this address, and there is no login", flush=True)
         try:
             server.serve_forever()
@@ -289,7 +320,7 @@ def serve(run_dir: str | Path, host: str = "127.0.0.1", port: int = 8000) -> Non
             print("stopped")
 
 
-def _is_loopback(host: str) -> bool:
+def is_loopback(host: str) -> bool:
     if host == "localhost":
         return True
     try:
