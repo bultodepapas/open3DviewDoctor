@@ -159,18 +159,23 @@ def _only_run_in(out: Path) -> Iterator[None]:
 def _checked_levels(levels, meshes, label_map, model_mm, roundtrip):
     """Gate 5 on every level. Returns the levels that may be served and their measured errors.
 
-    A coarser level must not show a structure that fails gate 5 when its full mesh
-    passed. Such a structure keeps the triangles of the next finer level, which did
-    pass, and the error measured there. The full meshes themselves were checked before
-    the report was written; if they fail here the two checks disagree and the run stops.
+    The finest level is the full display meshes, which ``roundtrip`` already measured, so
+    it is not measured twice. A coarser level must not show a structure that fails gate 5
+    when its full mesh passed: such a structure keeps the triangles of the next finer
+    level, which did pass, and the error measured there.
     """
     served, errors = [], {}
     for level in levels:
-        checks = check_roundtrips(
-            {k: (m.mesh, meshes.meshes[k].structure.label) for k, m in level.meshes.items()},
-            label_map,
-            model_resolution_mm=model_mm,
-        )
+        if not served and all(
+            m.mesh is meshes.meshes[k].display for k, m in level.meshes.items()
+        ):
+            checks = roundtrip
+        else:
+            checks = check_roundtrips(
+                {k: (m.mesh, meshes.meshes[k].structure.label) for k, m in level.meshes.items()},
+                label_map,
+                model_resolution_mm=model_mm,
+            )
         measured = {
             k: MeshError(
                 mean_mm=c.deviation.mean_mm,
@@ -184,9 +189,7 @@ def _checked_levels(levels, meshes, label_map, model_mm, roundtrip):
             if not served:
                 raise ValueError(f"level {level.name} failed gate 5 after passing it")
             finer = served[-1]
-            level = replace(
-                level, meshes={**level.meshes, **{k: finer.meshes[k] for k in failed}}
-            )
+            level = replace(level, meshes={**level.meshes, **{k: finer.meshes[k] for k in failed}})
             measured.update({k: errors[finer.name][k] for k in failed})
         served.append(level)
         errors[level.name] = measured

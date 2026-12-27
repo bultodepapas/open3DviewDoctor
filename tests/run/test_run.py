@@ -196,7 +196,7 @@ def test_a_coarse_level_that_fails_gate_5_keeps_the_finer_triangles(tmp_path, mo
     def check(meshes, labels, **kwargs):
         results = real(meshes, labels, **kwargs)
         calls.append(len(calls))
-        if len(calls) == 4:  # the full meshes, lod0, lod1, then lod2
+        if len(calls) == 3:  # the full meshes (also lod0), lod1, then lod2
             results = {**results, "block": Failed(results["block"])}
         return results
 
@@ -211,3 +211,4 @@ def test_a_coarse_level_that_fails_gate_5_keeps_the_finer_triangles(tmp_path, mo
         by_name["lod2"]["marker_right"]["n_triangles"]
         <= by_name["lod1"]["marker_right"]["n_triangles"]
     )
+    assert len(calls) == 3
