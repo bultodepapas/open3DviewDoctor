@@ -18,6 +18,12 @@
       "es": "Los programas de control rechazaron este cambio. Se muestra la superficie medida en su lugar."
     }
   },
+  "left_out": {
+    "by_the_auditor": {
+      "en": "The second agent objected to this change, so it is not used. The measured surface is shown instead.",
+      "es": "El segundo agente objetó este cambio, por lo que no se usa. Se muestra la superficie medida en su lugar."
+    }
+  },
   "reason": {
     "not_closed": {
       "en": "The surface has holes or edges that do not fit together.",
@@ -130,6 +136,10 @@
     "auditor_asks_correction": {
       "en": "The second agent asked for a correction that has not been made, so the change is not used.",
       "es": "El segundo agente pidió una corrección que no se ha hecho, por lo que el cambio no se usa."
+    },
+    "auditor_rejected_before": {
+      "en": "The second agent rejected an earlier form of this change and has not looked at the new one yet, so the change is not used.",
+      "es": "El segundo agente rechazó una forma anterior de este cambio y todavía no ha revisado la nueva, por lo que el cambio no se usa."
     }
   },
   "caution": {
@@ -187,9 +197,17 @@
       "en": "The step was stopped at its time limit.",
       "es": "El paso se detuvo al llegar a su límite de tiempo."
     },
+    "memory_limit": {
+      "en": "The step was stopped because it needed more memory than a step may use. Nothing was changed.",
+      "es": "El paso se detuvo porque necesitaba más memoria de la que puede usar un paso. No se cambió nada."
+    },
+    "processor_limit": {
+      "en": "The step was stopped because it needed more processor time than a step may use. Nothing was changed.",
+      "es": "El paso se detuvo porque necesitaba más tiempo de procesador del que puede usar un paso. No se cambió nada."
+    },
     "killed": {
-      "en": "The step was stopped at its memory or processor limit.",
-      "es": "El paso se detuvo al llegar a su límite de memoria o de procesador."
+      "en": "The step was stopped from outside, and the program cannot tell why. It may work a second time.",
+      "es": "El paso se detuvo desde fuera y el programa no puede saber por qué. Puede que funcione una segunda vez."
     },
     "no_sandbox": {
       "en": "This cannot run on this machine: Blender or a closed place to run a script is missing.",
@@ -206,6 +224,10 @@
     "model_changed": {
       "en": "The measured model changed after this workspace was opened. Open a new one.",
       "es": "El modelo medido cambió después de abrir este espacio de trabajo. Abra uno nuevo."
+    },
+    "submission_changed": {
+      "en": "Another version was handed in after you read this one. Call audit_get again before you decide.",
+      "es": "Se entregó otra versión después de que leyera esta. Llame otra vez a audit_get antes de decidir."
     }
   },
   "audit": {
@@ -250,6 +272,10 @@
     "undone": {
       "en": "The part is the measured one again, or was removed if it was an added part.",
       "es": "La parte vuelve a ser la medida, o se eliminó si era una parte añadida."
+    },
+    "not_kept_estimate": {
+      "en": "The step gives an estimate, not a measured surface. It was not kept, because nobody asked to keep an estimate. The part is as it was before.",
+      "es": "El paso da una estimación, no una superficie medida. No se conservó porque nadie pidió conservar una estimación. La parte está como antes."
     }
   },
   "number": {
@@ -270,12 +296,12 @@
       "es": "Vóxel más profundo de un corte que cambió de lado, en píxeles."
     },
     "volume_change_pct": {
-      "en": "Enclosed volume against the labelled voxels, in percent.",
-      "es": "Volumen encerrado respecto a los vóxeles etiquetados, en porcentaje."
+      "en": "Volume that the surface encloses, the gaps between slices included, against the labelled voxels, in percent.",
+      "es": "Volumen que encierra la superficie, incluidos los huecos entre cortes, respecto a los vóxeles etiquetados, en porcentaje."
     },
     "voxel_change_pct": {
-      "en": "Number of voxels inside the surface against the labelled ones, in percent.",
-      "es": "Número de vóxeles dentro de la superficie respecto a los etiquetados, en porcentaje."
+      "en": "Number of voxels inside the surface against the labelled ones, in percent. It counts whole voxels on the slices, so it sees neither a change between slices nor one much smaller than a pixel.",
+      "es": "Número de vóxeles dentro de la superficie respecto a los etiquetados, en porcentaje. Cuenta vóxeles enteros en los cortes, así que no ve un cambio entre cortes ni uno mucho menor que un píxel."
     },
     "shift_in_slice_px": {
       "en": "Movement of the whole structure within the slice, in pixels.",
@@ -302,12 +328,12 @@
       "es": "Mayor distancia a la superficie medida, en milímetros."
     },
     "added_new_px": {
-      "en": "Largest addition that no slice supports and the measured surface does not have, in pixels.",
-      "es": "Mayor añadido que ningún corte respalda y que la superficie medida no tiene, en píxeles."
+      "en": "Largest addition that no slice supports and the measured surface does not have, in pixels. It is the distance at one point, not a volume.",
+      "es": "Mayor añadido que ningún corte respalda y que la superficie medida no tiene, en píxeles. Es la distancia en un punto, no un volumen."
     },
     "removed_new_px": {
-      "en": "Largest loss that the slices contradict and the measured surface does not have, in pixels.",
-      "es": "Mayor pérdida que los cortes contradicen y que la superficie medida no tiene, en píxeles."
+      "en": "Largest loss that the slices contradict and the measured surface does not have, in pixels. It is the distance at one point, not a volume.",
+      "es": "Mayor pérdida que los cortes contradicen y que la superficie medida no tiene, en píxeles. Es la distancia en un punto, no un volumen."
     },
     "outline_new_px": {
       "en": "On the slices, the largest new departure from the outline, in pixels.",
@@ -340,16 +366,44 @@
     "change_alone_px": {
       "en": "Largest change at one place that the surface around it does not share, in pixels.",
       "es": "Mayor cambio en un solo lugar que la superficie de alrededor no comparte, en píxeles."
+    },
+    "volume_from_measured_pct": {
+      "en": "Volume that the surface encloses, the gaps between slices included, against the measured surface, in percent.",
+      "es": "Volumen que encierra la superficie, incluidos los huecos entre cortes, respecto a la superficie medida, en porcentaje."
+    },
+    "roughness_deg": {
+      "en": "How much the surface changes direction over short distances: the mean angle between it and its own surroundings, in degrees. Steps between slices raise it. Lower is smoother, not more accurate.",
+      "es": "Cuánto cambia de dirección la superficie en distancias cortas: el ángulo medio entre ella y su propio entorno, en grados. Los escalones entre cortes lo aumentan. Un valor menor es más liso, no más exacto."
+    },
+    "changed_area_pct": {
+      "en": "Share of the surface that lies more than a quarter of a pixel from the measured one, in percent.",
+      "es": "Parte de la superficie que está a más de un cuarto de píxel de la medida, en porcentaje."
+    },
+    "triangles": {
+      "en": "Number of triangles of the surface.",
+      "es": "Número de triángulos de la superficie."
+    },
+    "crossing_triangles": {
+      "en": "Number of triangles that pass through another part of the same surface.",
+      "es": "Número de triángulos que atraviesan otra parte de la misma superficie."
+    },
+    "gap_empty_slices": {
+      "en": "Number of slices inside the gap that show nothing of this structure.",
+      "es": "Número de cortes dentro del hueco que no muestran nada de esta estructura."
+    },
+    "smaller_piece_voxels": {
+      "en": "Size of the smaller of the two pieces that are joined, in voxels.",
+      "es": "Tamaño de la menor de las dos piezas que se unen, en vóxeles."
     }
   },
   "audit_reason": {
     "close_to_limit": {
-      "en": "A number is close to its limit.",
-      "es": "Un número está cerca de su límite."
+      "en": "A number has used nine tenths or more of its limit.",
+      "es": "Un número ha llegado a nueve décimas o más de su límite."
     },
     "no_benefit": {
-      "en": "The change makes nothing better that a number shows.",
-      "es": "El cambio no mejora nada que muestre un número."
+      "en": "No script found anything better than in the measured surface.",
+      "es": "Ningún programa de control encontró nada mejor que en la superficie medida."
     },
     "looks_like_local_change": {
       "en": "One place changed much more than the rest.",
@@ -366,6 +420,32 @@
     "numbers_missing": {
       "en": "A number that is needed to judge this is missing.",
       "es": "Falta un número necesario para juzgar esto."
+    },
+    "doubtful_join": {
+      "en": "It is doubtful that the two joined pieces belong together.",
+      "es": "Es dudoso que las dos piezas unidas vayan juntas."
+    }
+  },
+  "gain": {
+    "smoother": {
+      "en": "The surface is smoother than the measured one over short distances. That does not make it more accurate.",
+      "es": "La superficie es más lisa que la medida en distancias cortas. Eso no la hace más exacta."
+    },
+    "predicts_better": {
+      "en": "This way of filling the gaps came closer to slices that were hidden from it than the way of the measured model did.",
+      "es": "Esta manera de rellenar los huecos se acercó más a cortes que se le ocultaron que la manera del modelo medido."
+    },
+    "fewer_crossings": {
+      "en": "Fewer triangles pass through the surface itself.",
+      "es": "Menos triángulos atraviesan la propia superficie."
+    },
+    "fewer_triangles": {
+      "en": "The surface needs fewer triangles.",
+      "es": "La superficie necesita menos triángulos."
+    },
+    "joins_pieces": {
+      "en": "Two pieces that the scan shows apart are joined by an estimate.",
+      "es": "Dos piezas que la exploración muestra separadas quedan unidas por una estimación."
     }
   }
 }

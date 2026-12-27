@@ -5,7 +5,14 @@ The pipeline needs none of this: it finishes with no language model.
 
 from .adapters import anthropic_result, anthropic_tools, openai_result, openai_tools
 from .errors import ToolError
-from .handlers import INSTRUCTIONS, TOOLS, RunRequest, ToolSpec, instructions
+from .handlers import (
+    AUDITOR_INSTRUCTIONS,
+    INSTRUCTIONS,
+    TOOLS,
+    RunRequest,
+    ToolSpec,
+    instructions,
+)
 from .policy import ApprovalRequest, Policy, deny
 from .registry import Registry
 from .workspace import (
@@ -18,6 +25,7 @@ from .workspace import (
 )
 
 __all__ = [
+    "AUDITOR_INSTRUCTIONS",
     "INSTRUCTIONS",
     "TOOLS",
     "ApprovalRequest",

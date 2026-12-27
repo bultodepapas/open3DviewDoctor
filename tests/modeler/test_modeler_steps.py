@@ -94,13 +94,41 @@ def test_a_tube_is_an_estimate_with_its_distances_stated(space):
 
 
 def test_a_bridge_joins_the_pieces_and_leaves_them_alone(space):
-    v, kept = space.apply(ROD, step("bridge"), part="bridge1")
+    v, kept = space.apply(ROD, step("bridge"), part="bridge1", keep_modelled=True)
     assert (v.decision, v.tier, kept) == ("modelled", Tier.C, True), v.reasons
-    assert v.numbers["gap_mm"] == pytest.approx(8)  # 6 mm, seen on slices 4 mm apart
+    n = v.numbers
+    assert n["gap_mm"] == pytest.approx(8)  # 6 mm, seen on slices 4 mm apart
+    assert (n["gap_empty_slices"], n["joins"]) == (1, "1-2")
+    data = space.run.labels.data == space.run.structure("rod").label
+    assert n["smaller_piece_voxels"] == min(data[:, :, :10].sum(), data[:, :, 11:].sum()) > 0
     assert "main" not in space.state.parts[ROD]
     with pytest.raises(StepRefused) as error:
         space.apply(BLOCK, step("bridge"), part="bridge1")
     assert error.value.code == "operation_refused"
+
+
+@pytest.mark.parametrize(
+    ("structure", "steps"), [(ROD, step("bridge")), (TUBE, step("ghost", length_mm=12))]
+)
+def test_an_added_part_is_kept_only_when_asked_for(space, structure, steps):
+    """The skill says so, and a model that believed it told a person the wrong thing."""
+    v, kept = space.apply(structure, steps, part="extra")
+    assert v.decision in ("modelled", "illustration") and not kept
+    assert not space.state.parts and space.state.steps[-1].kept is False
+    assert space.apply(structure, steps, part="extra", keep_modelled=True)[1]
+    assert list(space.state.parts[structure]) == ["extra"]
+
+
+def test_a_part_is_credited_with_the_test_of_the_way_it_was_filled(space):
+    space.hold_out(LEFT, step("rebuild", reach=1.0))
+    space.hold_out(LEFT, REBUILD)
+    space.apply(LEFT, REBUILD + step("fair"))
+    history = space.history_of(LEFT)
+    assert [s.script for s in history] == ["rebuild", "restore_volume", "fair"]
+    found = space.tested(LEFT, history)
+    assert [s.script for s in found.steps] == ["rebuild", "restore_volume"]
+    assert found.steps[0].parameters["reach"] == 0.5  # not the test with the other reach
+    assert space.tested(LEFT, history[1:]) is None and space.tested(RIGHT, history) is None
 
 
 def test_a_ghost_lies_outside_the_scan(space):

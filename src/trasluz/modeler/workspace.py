@@ -75,6 +75,17 @@ class StepRecord(BaseModel):
     kept: bool
 
 
+class Tested(BaseModel):
+    """A hold-out test: how well a way of filling the gaps predicted slices it was not shown."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    structure: str
+    steps: list[Step]
+    error_mm: float
+    pipeline_error_mm: float | None
+
+
 class State(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -86,6 +97,7 @@ class State(BaseModel):
     ids: dict[str, str] = Field(description="Neutral id to structure key.")
     parts: dict[str, dict[str, KeptPart]] = Field(default_factory=dict)
     steps: list[StepRecord] = Field(default_factory=list)
+    tests: list[Tested] = Field(default_factory=list)
     submissions: int = 0
 
 
@@ -99,6 +111,18 @@ def operations() -> dict[str, dict[str, Any]]:
 def _source_hash() -> str:
     names = ("operations.py", "meshes.py", "blender.py")
     return sha256_bytes("".join(sha256_file(sandbox.STUDIO / n) for n in names).encode())
+
+
+def _history(steps: list[dict[str, Any]]) -> list[Step]:
+    return [
+        Step(script=s["name"], sha256=_source_hash(), parameters=s["parameters"])
+        for s in steps
+        if s["name"] != "reset"
+    ]
+
+
+def _script_step(code: str) -> Step:
+    return Step(script="script", sha256=sha256_bytes(code.encode()))
 
 
 def checked(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -205,8 +229,8 @@ class Modelling:
             else:
                 needs = any(operations()[o["name"]]["needs_blender"] for o in job["operations"])
                 outcome = sandbox.run_library(box, needs)
-            if outcome.status in ("time_limit", "killed"):
-                raise StepRefused(outcome.status)
+            if outcome.status not in ("done", "failed"):
+                raise StepRefused(outcome.status, outcome.used)
             path = box / "out" / "result.json"
             if path.is_symlink() or not path.is_file() or path.stat().st_size > 1_000_000:
                 raise StepRefused("workshop_failed")
@@ -249,11 +273,7 @@ class Modelling:
             history = [] if steps[0]["name"] in ("reset", "rebuild", "tube") else (
                 list(before.history) if before else []
             )  # fmt: skip
-            history += [
-                Step(script=s["name"], sha256=_source_hash(), parameters=s["parameters"])
-                for s in steps
-                if s["name"] != "reset"
-            ]
+            history += _history(steps)
             return self._settle(
                 "operations", structure, part, made["role"], mesh, history, keep_modelled
             )
@@ -265,7 +285,7 @@ class Modelling:
         job = {"kind": "script", "cases": ["full"]}
         folder, box, result, outcome = self._run(structures, job, code)
         out = []
-        step = Step(script="script", sha256=sha256_bytes(code.encode()))
+        step = _script_step(code)
         with folder:
             for made in _made(result, structures):
                 name, part, role = made["structure"], made["part"], made["role"]
@@ -282,8 +302,8 @@ class Modelling:
         self, kind, structure, part, role, mesh, history, keep_modelled, code=None
     ) -> tuple[PartVerdict, bool]:
         verdict = judge_mesh(self.run, self.key(structure), part, role, mesh)
-        wanted = verdict.decision == "measured" or verdict.role in ("bridge", "ghost")
-        kept = verdict.decision != "rejected" and (wanted or keep_modelled)
+        # What is not measured is an estimate, a bridge too: it stays only if somebody asked for it.
+        kept = verdict.decision == "measured" or (keep_modelled and verdict.decision != "rejected")
         number = len(self.state.steps) + 1
         folder = self.folder / "steps" / f"{number:03d}"
         folder.mkdir(parents=True)
@@ -348,7 +368,34 @@ class Modelling:
                 holdout.score(read_mesh(box / "out" / f"{structure}.{MAIN}.hold{p}.npz"), e, p)
                 for p in holdout.PHASES
             ]
-        return holdout.total(ours), self._pipeline_score(structure)
+        made, pipeline = holdout.total(ours), self._pipeline_score(structure)
+        if made is not None:
+            self.state.tests.append(
+                Tested(
+                    structure=structure,
+                    steps=_history(steps) if code is None else [_script_step(code)],
+                    error_mm=made.error_mm,
+                    pipeline_error_mm=None if pipeline is None else pipeline.error_mm,
+                )
+            )
+            self.save()
+        return made, pipeline
+
+    def history_of(self, structure: str, part: str = MAIN) -> list[Step]:
+        """What made the last result of this part, kept or not."""
+        for s in reversed(self.state.steps):
+            if (s.structure, s.part) == (structure, part) and s.kind != "undo":
+                path = self.folder / "steps" / f"{s.number:03d}" / "history.json"
+                return [Step(**h) for h in json.loads(path.read_text(encoding="utf-8"))]
+        return []
+
+    def tested(self, structure: str, history: list[Step]) -> Tested | None:
+        """The test of the way a part was filled: of its first steps, as many as were tested."""
+        fitting = [
+            t for t in self.state.tests
+            if t.structure == structure and history[: len(t.steps)] == t.steps
+        ]  # fmt: skip
+        return max(reversed(fitting), key=lambda t: len(t.steps), default=None)
 
     def _pipeline_score(self, structure: str) -> holdout.Score | None:
         path = self.folder / "holdout.json"
@@ -397,6 +444,8 @@ def _what_went_wrong(result: Any) -> tuple[str, str]:
     if isinstance(result.get("refused"), str):
         return "operation_refused", _printed(result["refused"])[:300]
     line, name = result.get("line"), str(result.get("error", ""))
+    if name in ("MemoryError", "_ArrayMemoryError"):
+        return "memory_limit", _printed(str(result.get("message", "")))[:300]
     if not name.isidentifier():
         return "workshop_failed", ""
     where = f" in line {line}" if isinstance(line, int) else ""

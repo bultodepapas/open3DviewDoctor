@@ -250,6 +250,99 @@ def judge(
     )
 
 
+# -- what a change is good for, and what an auditor should look at -----------------
+
+#: What must change, and by how much, before it is called a gain. Choices.
+GAIN = {
+    "smoother_pct": 5.0,
+    "predicts_better_pct": 3.0,
+    "fewer_triangles_pct": 10.0,
+}
+
+
+def against(n: Numbers, measured: Numbers) -> Numbers:
+    """The same numbers of the pipeline's own surface, for comparison. Nothing here has a limit."""
+    out: Numbers = {
+        f"{k}_measured": measured[k]
+        for k in ("roughness_deg", "crossing_triangles", "triangles")
+        if measured.get(k) is not None
+    }
+    if "volume_change_pct" in n and "volume_change_pct" in measured:
+        ours, theirs = (1 + float(m["volume_change_pct"]) / 100 for m in (n, measured))
+        out["volume_from_measured_pct"] = 100 * (ours / theirs - 1)
+    return out
+
+
+def fall_pct(n: Numbers, name: str) -> float:
+    """By how much a number is lower than that of the pipeline's surface, in percent."""
+    now, before = n.get(name), n.get(f"{name}_measured")
+    return 100 * (1 - float(now) / float(before)) if now is not None and before else 0.0
+
+
+def gains(v: PartVerdict, held_out: tuple[float, float] | None = None) -> list[str]:
+    """What a script can state in favour of a change. Empty: nothing.
+
+    None of it says that a surface is closer to the body. ``held_out``: the errors of the part's
+    way and of the pipeline's way at slices that were hidden from both.
+    """
+    if v.decision == "rejected":
+        return []
+    if v.role in ("bridge", "ghost"):
+        return ["joins_pieces"] if v.role == "bridge" else []
+    n, found = v.numbers, []
+    if fall_pct(n, "roughness_deg") >= GAIN["smoother_pct"]:
+        found.append("smoother")
+    if held_out and held_out[0] < (1 - GAIN["predicts_better_pct"] / 100) * held_out[1]:
+        found.append("predicts_better")
+    if (n.get("crossing_triangles") or 0) < (n.get("crossing_triangles_measured") or 0):
+        found.append("fewer_crossings")
+    if fall_pct(n, "triangles") >= GAIN["fewer_triangles_pct"]:
+        found.append("fewer_triangles")
+    return found
+
+
+#: When a script points an auditor at a part. Choices, except where a comment says measured.
+SIGN = {
+    "close_to_limit_share": 0.9,
+    #: Measured on public scans: experiments/agent-modeller, "Signs for the auditor".
+    "one_place_px": 0.4,
+    "one_place_area_pct": 0.3,
+}
+
+
+def signs(v: PartVerdict, gained: list[str], pieces: int) -> list[str]:
+    """The audit reasons whose condition a script finds met. A place to look, not a decision.
+
+    ``gained`` is what ``gains`` returned; ``pieces`` how many the scan shows of the structure.
+    """
+    n, found = v.numbers, []
+    if v.decision == "rejected":
+        return found  # it is not used, whatever an auditor says
+    table = readings(v)
+    counts = [r.keep if v.decision == "measured" and r.keep is not None else r.show for r in table]
+    if any(r.value is None for r in table):
+        found.append("numbers_missing")
+    if any(
+        r.value is not None and limit and abs(r.value) >= SIGN["close_to_limit_share"] * limit
+        for r, limit in zip(table, counts, strict=True)
+    ):
+        found.append("close_to_limit")
+    if v.role == "bridge":
+        return found + ["doubtful_join"] * bool(n.get("gap_empty_slices"))
+    if v.role == "ghost":
+        return found
+    if not gained:
+        found.append("no_benefit")
+    alone, area = n.get("change_alone_px"), n.get("changed_area_pct")
+    if None not in (alone, area) and (
+        alone >= SIGN["one_place_px"] and area <= SIGN["one_place_area_pct"]
+    ):
+        found.append("looks_like_local_change")
+    if v.decision == "modelled" and pieces == 1:
+        found.append("too_much_modelled")
+    return found
+
+
 class Reading(NamedTuple):
     """A number beside its limits, for whoever has to correct or audit a part."""
 

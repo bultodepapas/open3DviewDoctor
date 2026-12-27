@@ -172,9 +172,14 @@ def test_a_whole_round_with_an_auditor_that_takes_one_part_away(ready):
     assert said["version"]["changed"] and said["version"]["audit"] == "lowered"
     assert said["version"]["audit_text"]["es"] and said["version"]["note"]["en"]
     assert tools_of(auditor) == set(AUDIT_TOOLS)
-    whole = json.dumps(auditor.requests[-1]["request"]["messages"])
+    asked_of_it = auditor.requests[-1]["request"]
+    whole = json.dumps(asked_of_it)
     assert ASK["text"] not in whole and "Handed in." not in whole
-    assert "Audit another agent" in whole
+    # Its own instructions, and not those of a conversation with a person.
+    system = json.dumps(asked_of_it["system"])
+    assert "Audit another agent" in system and "You are the second agent" in system
+    assert "chat panel" not in system and "core-rules" not in system
+    assert "[application]" not in json.dumps(asked_of_it["messages"])
 
     # What the viewer and the downloads get, and that the measured model is what it was.
     record = json.loads(page.raw("GET", f"/view/{study}/study/agent/agent-model.json")[2])

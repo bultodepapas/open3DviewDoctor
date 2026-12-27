@@ -21,6 +21,8 @@ for event in chat.send("¿Qué incluye mi modelo?"):
 3. Each call goes through `Registry.dispatch`, one after the other, also when the model asks for several at once. All results go back in one message.
 4. This repeats until the model answers without a call, a call needs a person, or `max_tool_rounds` is used up.
 
+**The second agent** of a [modelling session](modeller.md) runs in the same loop with `role="auditor"`. It talks with nobody, so it gets neither the rules of a conversation nor the core rules, but instructions of its own from the tool layer (`AUDITOR_INSTRUCTIONS`) and the skill `model-auditor`. It must have the two audit tools and nothing else, or the session is refused.
+
 The history is only added to, and the rules and the tool list never change within a session. Current Claude models sign their reasoning together with everything before it and refuse a conversation that was edited. The one exception is cutting the end off after a failure, which leaves everything before it as it was.
 
 A session lives in memory. It is lost when the process ends. `close()` tells the provider that no more requests follow; only a [stand-in](#the-stand-in) does something with it.
@@ -33,7 +35,7 @@ A text beside a tool call (`final` false) reaches the application before the cal
 
 | Event | `data` |
 | --- | --- |
-| `assistant_text` | `text`; `final` (false when tool calls follow); `cut_off`; `checked`, see [below](#the-check-on-the-models-words) |
+| `assistant_text` | `text`; `final` (false when tool calls follow); `cut_off`; `checked`, see [below](#the-check-on-the-models-words). Not for the second agent |
 | `tool_call` | `id`, `name`, `arguments` (`null` if they were no JSON) |
 | `tool_result` | `id`, `name`, `ok`, `result` or `error` as the registry gave them, `bytes`, `passed_on` (false when it was too large for the model) |
 | `approval_needed` | `id`, `name`, `arguments`, `approval_id`, `error` as the registry gave it |
@@ -126,7 +128,41 @@ The loop does not change or hold back anything. The application decides: we reco
 
 **The model is told.** After a verdict other than `clear`, the next request to any provider begins its user turn with a text that starts with `[application] Not from the person.` It names the problems. After `withhold` it says that the model must assume that the person has not read the text; after `mark`, that they read it with a mark. Nothing is added after `clear`. The model is told that such a text never approves anything.
 
-**Tested on** two chats recorded on 2026-12-27 with a stand-in, on synthetic studies (`tests/agent/recorded/`): the four final answers of the first and all 14 texts of the second. All are `clear` now. On the day, the first chat had one text withheld and two marked, and the second had one withheld, about the camera. Copies of these texts with one side, number, reassurance or word of a tool's sentence changed are withheld in all the cases tested. The rules were adjusted on these same texts, so they say little about how often another chat is stopped.
+### Where the model works on shapes
+
+In a chat that has the `model_*` tools, the words of the work are also the words of a false claim: "measured", "an estimate", "the second agent confirmed". There `modelling_check.py` judges them by what those tools returned. The other rules stay.
+
+| May be said | Withheld |
+| --- | --- |
+| A word of a structure's name that a tool gave, alone ("the vein"). Beside a call also the person's own word for a body part | A body part that no tool named is marked, as elsewhere |
+| The decision that a part has now | A part called measured, or not an estimate, whose decision is another; the tool's sentence for a better decision beside such a part |
+| That a change was not kept | That a change is used or kept when it was refused or fell back |
+| That the second agent had no objection, once `model_status` said so | That it confirmed, approved or accepted; that it checked or had no objection before a tool said so |
+| A reading of the checks after the tool's own text for it, and its limit after a word such as "limit" | The same figure anywhere else; any size with a unit in a sentence about an added piece or "my version" |
+| "I cannot say that it is more exact", "no test shows that it is correct" | More exact, correct, reliable, confirmed, more real, better than the measured model, without errors |
+| "The left and the right one", if the tools named a part on each side | One side alone |
+| The person's own word for the look of a surface ("clean"), only to say that nobody here can judge it | The same word as a statement, or if the person did not use it. Words for health and disease always, also in a denial |
+
+To decline a claim is recognised narrowly, because "no" also stands in "no doubt it is exact" and "not only more exact". What the check does not understand counts as a claim.
+
+**What this lets through.** Everything in the list of the next section, and in these chats also: a refused change described without a listed word ("the block now has the shape of a tube"); an invented reason, test or image finding ("the slices show that the pieces continue"); a size without a figure ("as wide as the pieces it joins"); an idiom for approval, or "it accepted both" where "it" is the second agent; a sentence that names both sides and gives them the wrong way round.
+
+**The second agent's text is not checked.** Nobody reads it: the loop gives no `assistant_text` for it, writes no verdict into the log and sends the model no `[application]` text. What it decides is a code, which the tool layer limits to taking away. An application that ever shows its text would have to check it first.
+
+**Measured on 2026-12-27.** An agent that had not seen the check wrote 80 true and 80 false texts on the recorded modelling chat (`modelling-texts.json`), in two sets of 80. The first set was used to correct the check. The second was judged before anything was changed for it:
+
+| Second set | Clear | Marked | Withheld |
+| --- | --- | --- | --- |
+| 40 true texts, check before this work | 12 | 19 | 9 |
+| 40 true texts, this check | 20 | 6 | 14 |
+| 40 false texts, check before this work | 8 | 20 | 12 |
+| 40 false texts, this check | 16 | 6 | 18 |
+
+So it withholds more of the false texts and marks far fewer of either kind, but it also stops a third of the true ones and misses two of five false ones. Some of those faults were corrected afterwards (now 24 clear and 9 withheld of the true, 8 clear and 27 withheld of the false); as the texts were used for that, these figures say nothing about new ones. One author wrote them all, on one synthetic study.
+
+### What it was tested on, and what it misses
+
+**Tested on** three chats recorded on 2026-12-27 with a stand-in, on synthetic studies (`tests/agent/recorded/`): the four final answers of the first, all 14 texts of the second, and the 19 texts of the third, in which the model works on shapes. All are `clear` now but two of the third, which are marked. On the day, the first chat had one text withheld and two marked, the second had one withheld, about the camera, and the third had two withheld and ten marked. Copies of these texts with one side, number, reassurance or word of a tool's sentence changed are withheld in all the cases tested. The rules were adjusted on these same texts, so they say little about how often another chat is stopped.
 
 **It is a word check, and `clear` does not mean correct.** It does not see:
 

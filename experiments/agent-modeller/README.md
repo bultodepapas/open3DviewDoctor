@@ -1,5 +1,7 @@
 # Experiment: does an agent that models bring the surface closer to the truth?
 
+> **2026-12-27, later the same day:** the pipeline's default changed and now makes the agent's most useful choice itself. Against it the agent's version gains 1 % in the mean instead of 3 %. See [the rerun](#the-same-comparison-with-the-pipelines-new-default). The findings below are those of the first run.
+
 Run on 2026-12-27. Public data only. How the modeller works: [docs/modeller.md](../../docs/modeller.md). Why it is built this way: [research report 10](../../docs/research/10-agent-as-modeller.md).
 
 ## Findings
@@ -154,7 +156,66 @@ The checks do **not** separate better from worse here. They separate what the sl
 
 ## The second agent
 
-The version of SPIDER 5 was audited in a session of its own, by the same language model following `skills/model-auditor`. 14 parts: 12 without objection, 2 set to "care" because a reading stood above nine tenths of its limit. This shows that the path works. It does not show that the auditor adds anything: nobody planted an error for it. One gap was found: the skill asks whether a change has a benefit, but the hold-out results are not part of what the auditor sees.
+The version of SPIDER 5 was audited in a session of its own, by the same language model following `skills/model-auditor`. 14 parts: 12 without objection, 2 set to "care" because a reading stood above nine tenths of its limit. This shows that the path works. It does not show that the auditor adds anything: nobody planted an error for it. One gap was found: the skill asks whether a change has a benefit, but the hold-out results are not part of what the auditor sees. (Closed later the same day, see below.)
+
+## The same comparison with the pipeline's new default
+
+Added on 2026-12-27. `prepare` now chooses the reach of its filling per structure by the same hold-out test (commit 0597d5f). So the ten held-out patients were prepared again with that version, and the policy was run and scored again. Same machine, same truth, same 121 structures.
+
+| All 121 structures, mm | Pipeline | As made | As kept | Measured only |
+| --- | --- | --- | --- | --- |
+| Mean, pipeline before | 0.352 | 0.340 | 0.341 | 0.349 |
+| **Mean, pipeline now** | **0.342** | 0.338 | **0.338** | 0.342 |
+| 95th percentile, pipeline before | 1.301 | 1.292 | 1.292 | 1.298 |
+| **95th percentile, pipeline now** | **1.292** | 1.292 | **1.289** | 1.292 |
+
+| Mean / p95 now, mm | n | Pipeline | As kept |
+| --- | --- | --- | --- |
+| Vertebrae | 38 | 0.316 / 1.217 | 0.310 / 1.225 |
+| Discs | 38 | 0.189 / 0.691 | 0.181 / 0.667 |
+| Canal | 5 | 0.295 / 1.022 | 0.294 / 1.022 |
+| Liver | 5 | 0.317 / 1.330 | 0.306 / 1.305 |
+| Spleen | 5 | 0.257 / 0.840 | 0.257 / 0.840 |
+| Stomach | 5 | 0.616 / 2.280 | 0.616 / 2.280 |
+| Pancreas | 5 | 0.709 / 2.491 | 0.711 / 2.528 |
+| Gallbladder | 5 | 0.454 / 1.764 | 0.449 / 1.758 |
+| Oesophagus | 5 | 0.449 / 1.892 | 0.449 / 1.892 |
+| Left kidney, duodenum | 10 | 0.309 / 1.228, 0.326 / 1.184 | unchanged |
+
+- **The pipeline has taken over most of the gain.** What the agent still adds is 1 % in the mean, and nothing if only what passes as measured is used.
+- As kept, 63 structures changed: 18 came closer by more than 5 %, none moved away by more than 5 %. Of these 63, 56 count as modelled, all for a local change. What is left comes mostly from `follow` on discs.
+- Measured only, 7 changed, none by more than 5 %.
+- 47 of the 121 structures got another reach from `prepare`. All 121 pass the volume and distance limits of gate 5, so the later rule that gives such a structure its usual reach back when gate 5 fails would have changed nothing here.
+- The four patients that the language model played were not played again.
+
+## Signs for the auditor
+
+Added on 2026-12-27, after a first live session of a modeller and an auditor (both Claude Opus 5.6) on a public lumbar MRI. The auditor asked what "high" and "barely moved" mean. `rules.signs` now answers with two numbers: the largest change at one place (`change_alone_px`, 0.4 or more) and the share of the surface that moved by more than a quarter of a pixel (`changed_area_pct`, 0.3 or less).
+
+The two thresholds were chosen on 29 surfaces of the development patients and then tried on the 30 held-out surfaces of the red team (`signs.py`). Among what counts as measured on the held-out ones:
+
+| Step | Counted as measured | `looks_like_local_change` | `no_benefit` |
+| --- | --- | --- | --- |
+| Honest steps of the library, eight kinds | 165 | **0** | 26 |
+| Narrow lump or dent of 0.5–1 pixel, alone | 214 | **206** | 214 |
+| Wide lump or dent of 0.5–1 pixel, alone | 122 | 0 | 122 |
+| Narrow lump or dent over `fair` | 209 | **0** | 0 |
+| Wide lump or dent over `fair` | 112 | 0 | 0 |
+
+- A lump by itself is found, the narrow ones by the first sign and all of them because nothing got better.
+- **A lump that hides under a step that changed the whole surface is not found by any sign.** The limits still hold it to a pixel. The skill tells the auditor so.
+- The 26 honest steps without a gain are `restore_volume` alone, which is what it should say.
+- What counts as a gain was not measured against the truth. `smoother` means smoother.
+
+## Why a volume can fall while the additions are larger
+
+In the same session the discs lost 1.44 % of their enclosed volume, although the largest addition (0.51 px) was larger than the largest loss (0.31 px) and the number of voxels inside rose by 0.13 %. The step, `rebuild` with `follow` 1 and then `fair`, was repeated and gives the same numbers. There is no defect. The numbers measure different things:
+
+- The new surface lies 0.042 mm further in on average, a thirty-sixth of a reading pixel (1.5 mm). Over 34,900 mm² that is 1,460 mm³ of 123,000.
+- It lies further in on the slices (0.055 mm) as well as halfway between them (0.018 mm), so the cause is not the gaps alone.
+- A voxel counts as a whole, so a shift this small need not show in their number. The largest departures are single points and say nothing about the average.
+
+Slices 5.5 mm apart. The descriptions of these numbers now say so, and `volume_from_measured_pct` compares with the measured surface directly.
 
 ## Pictures
 
@@ -174,6 +235,7 @@ SPIDER 5, L3 and the disc below it, drawn before and after by `studio/templates/
 python studies.py SPIDER PANCREAS_CT WORK --set held
 python calibrate.py WORK calibration.jsonl        # the pipeline's own surfaces against the checks
 python redteam.py WORK redteam.jsonl 4            # about 33 minutes on ten threads
+python signs.py WORK signs.jsonl 4                # what the auditor is pointed at
 python policy.py WORK --name policy               # acts through the tools only
 python evaluate.py WORK policy evaluation.jsonl   # opens the truth
 python sweep.py WORK sweep.jsonl                  # development patients: which ways are worth offering

@@ -6,6 +6,8 @@ pipeline's own surface. Lengths are in millimetres unless a name says otherwise.
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components, minimum_spanning_tree
@@ -27,8 +29,12 @@ from .evidence import Evidence
 MAX_CROSSING_TRIANGLES = 600_000
 #: A piece of the label map or of the mesh smaller than this is not counted as a piece.
 SMALL_PIECE_VOXELS = 8
+#: Places at which the direction of a surface is compared with its surroundings.
+ROUGHNESS_PLACES = 4000
 #: Changed places that are compared with their surroundings, the strongest first.
 MAX_PLACES = 1500
+#: A place counts as changed when the surface moved by more than this.
+CHANGED_PX = 0.25
 Numbers = dict[str, float | int | bool | str | None]
 
 
@@ -164,7 +170,7 @@ def surface_numbers(
     out["voxel_depth_max_px"] = float(depth.max()) / px if len(depth) else 0.0
     if added.max() > px:  # a gap between measured pieces may be crossed, by an estimate only
         ways = corridors(e)
-        excess = [np.maximum(_to_segment(points, a, b) - r, 0) for a, b, r in ways]
+        excess = [np.maximum(_to_segment(points, w.start, w.stop) - w.radius, 0) for w in ways]
         stray = np.minimum(added, np.min(excess, axis=0)) if ways else added
         out["added_beyond_gaps_px"] = float(stray.max()) / px
     else:
@@ -173,14 +179,21 @@ def surface_numbers(
     out |= {
         "shift_in_slice_px": _shift_in_slice_mm(e, k, length, d, middle) / px,
         "shift_across_mm": _shift_across_mm(mesh, e, measured),
+        "roughness_deg": roughness_deg(mesh, e),
     }
     if measured is not None:
         out |= change_numbers(mesh, measured, e)
+        change = signed_change(points, measured)
+        alone, place = change_alone_mm(points, change, e)
+        height = e.mask.patient_to_index(points[place][None])[0, 2]
         out |= {
             "added_new_px": _new(points, added, measured) / px,
             "removed_new_px": _new(points, removed, measured) / px,
             "outline_new_px": _new(middle, np.abs(d), measured) / px,
-            "change_alone_px": change_alone_mm(points, measured, e) / px,
+            "change_alone_px": alone / px,
+            "change_alone_slice": _slice_of(e, points[place]),
+            "change_alone_between": bool(abs(height - np.rint(height)) > 0.25),
+            "changed_area_pct": 100 * float(area[np.abs(change) > CHANGED_PX * px].sum() / area.sum()),
         }
     return out
 
@@ -210,8 +223,8 @@ def signed_change(points: np.ndarray, measured: TriangleMesh) -> np.ndarray:
     return vtk_to_numpy(out).copy()
 
 
-def change_alone_mm(points: np.ndarray, measured: TriangleMesh, e: Evidence) -> float:
-    """The largest change at one place that its surroundings do not share.
+def change_alone_mm(points: np.ndarray, change: np.ndarray, e: Evidence) -> tuple[float, int]:
+    """The largest change at one place that its surroundings do not share, and which point it is.
 
     Between two slices the outline is free, so no slice contradicts a lump there. But another way
     of filling a gap changes long stretches of a surface alike, and a lump changes one spot. Each
@@ -219,17 +232,17 @@ def change_alone_mm(points: np.ndarray, measured: TriangleMesh, e: Evidence) -> 
     away: what counts is by how much it exceeds the third quarter of those changes.
     """
     px, gap = e.pixel_mm, e.mask.spacing[2]
-    change = signed_change(points, measured)
     index = e.mask.patient_to_index(points)
     flat, height = index[:, :2] * e.mask.spacing[:2], index[:, 2]
     strong = np.flatnonzero(np.abs(change) > 0.4 * px)
     if not len(strong):
-        return float(np.abs(change).max(initial=0.0))
+        place = int(np.abs(change).argmax())
+        return float(abs(change[place])), place
     # One point per pixel, the strongest first.
     strong = strong[np.argsort(-np.abs(change[strong]))]
     cell = np.column_stack([flat[strong] / px, height[strong] * gap / px]).round().astype(np.int64)
     strong = strong[np.sort(np.unique(cell, axis=0, return_index=True)[1])][:MAX_PLACES]
-    tree, top = cKDTree(flat), 0.0
+    tree, top, place = cKDTree(flat), 0.0, int(strong[0])
     for at, near in zip(strong, tree.query_ball_point(flat[strong], 8 * px), strict=True):
         size = abs(change[at])
         if size <= top:
@@ -240,8 +253,9 @@ def change_alone_mm(points: np.ndarray, measured: TriangleMesh, e: Evidence) -> 
         shared = 0.0
         if len(around) >= 8:
             shared = max(float(np.quantile(change[around] * np.sign(change[at]), 0.75)), 0.0)
-        top = max(top, size - shared)
-    return top
+        if size - shared > top:
+            top, place = size - shared, int(at)
+    return top, place
 
 
 def _slice_of(e: Evidence, point: np.ndarray) -> int:
@@ -355,26 +369,54 @@ def change_numbers(mesh: TriangleMesh, measured: TriangleMesh, e: Evidence) -> N
     return {n: float(max(x, y)) for n, x, y in zip(names, a, b, strict=True)}
 
 
-def unevenness_deg(mesh: TriangleMesh) -> float:
-    """Mean angle between neighbouring triangles, weighted by edge length: how stepped it looks."""
-    t = mesh.triangles
+def roughness_deg(mesh: TriangleMesh, e: Evidence) -> float:
+    """How much the surface changes direction within half a slice interval, in degrees.
+
+    At places spread evenly over the area: the angle between the surface there and the mean of the
+    surface around it, averaged. Terraces from slice to slice raise it, and so does a true fine
+    relief, so it only compares two surfaces of one structure. The surface is read at evenly spread
+    points and not at its triangles, so that cutting it finer or coarser does not count as a change.
+    """
     normal = mesh.area_vectors()
-    normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
-    a, b = t.ravel(), np.roll(t, -1, axis=1).ravel()
-    key = np.minimum(a, b) * len(mesh.points) + np.maximum(a, b)
-    order = np.argsort(key, kind="stable")
-    same = np.flatnonzero(np.diff(key[order]) == 0)
-    first, second = order[same], order[same + 1]
-    cos = np.einsum("ij,ij->i", normal[first // 3], normal[second // 3]).clip(-1, 1)
-    length = np.linalg.norm(mesh.points[a[first]] - mesh.points[b[first]], axis=1)
-    return float(np.degrees(np.average(np.arccos(cos), weights=length + 1e-12)))
+    area = np.linalg.norm(normal, axis=1)
+    normal = normal / np.maximum(area, 1e-12)[:, None]
+    reach = max(0.5 * e.interval_mm, 2 * e.pixel_mm)
+    count = int(np.clip(area.sum() / (reach / 4) ** 2, ROUGHNESS_PLACES, 50 * ROUGHNESS_PLACES))
+    order = np.arange(count)
+    of = np.searchsorted(np.cumsum(area), (order + 0.5) / count * area.sum()).clip(0, len(area) - 1)
+    u, v = (order * 0.7548776662466927) % 1, (order * 0.5698402909980532) % 1  # evenly spread pairs
+    u, v = np.where(u + v > 1, 1 - u, u), np.where(u + v > 1, 1 - v, v)
+    corner = mesh.points[mesh.triangles[of]]
+    points = np.einsum("nc,ncx->nx", np.column_stack([1 - u - v, u, v]), corner)
+    normal, angles = normal[of], []
+    places = order[:: max(count // ROUGHNESS_PLACES, 1)]
+    for i, near in zip(places, cKDTree(points).query_ball_point(points[places], reach), strict=True):
+        around = normal[near]
+        mean = around[around @ normal[i] > -0.1].sum(axis=0)  # not the far side of a thin part
+        cos = mean @ normal[i] / max(float(np.linalg.norm(mean)), 1e-12)
+        angles.append(np.degrees(np.arccos(np.clip(cos, -1, 1))))
+    return float(np.mean(angles))
 
 
 # -- parts that are not the whole structure ------------------------------------
 
 
-def corridors(e: Evidence) -> list[tuple[np.ndarray, np.ndarray, float]]:
-    """The shortest gaps that would join the measured pieces: (from, to, radius in mm).
+class Corridor(NamedTuple):
+    """A gap between two measured pieces."""
+
+    start: np.ndarray
+    stop: np.ndarray
+    radius: float
+    pieces: tuple[int, int]
+    """Which two pieces, numbered from the largest, 1."""
+    voxels: tuple[int, int]
+    """Their sizes."""
+    empty_slices: int
+    """Slices of the scan between the two ends that show neither of them."""
+
+
+def corridors(e: Evidence) -> list[Corridor]:
+    """The shortest gaps that would join the measured pieces.
 
     The ends are the two voxels of the pieces that lie closest together. The radius is that of the
     thicker piece near its end: the largest depth within a slice, within two radii of the end.
@@ -395,6 +437,7 @@ def corridors(e: Evidence) -> list[tuple[np.ndarray, np.ndarray, float]]:
             gap[a, b] = d[j]
             ends[a, b] = (points[a][i[j]], points[b][j])
     out = []
+    rank = {n: 1 + sum(size[m] > size[n] or (size[m] == size[n] and m < n) for m in real) for n in real}
     voxels = np.argwhere(e.mask.data)
     placed = e.mask.index_to_patient(voxels)
     for a, b in zip(*minimum_spanning_tree(gap).nonzero(), strict=True):
@@ -404,7 +447,13 @@ def corridors(e: Evidence) -> list[tuple[np.ndarray, np.ndarray, float]]:
             near = np.linalg.norm(placed - end, axis=1) <= 2 * e.interval_mm
             depth = e.outline[tuple(voxels[near].T)] + min(e.mask.spacing[:2]) / 2
             radius = max(radius, float(np.minimum(depth, 1e3).max()))
-        out.append((start, stop, radius))
+        at = np.rint(e.mask.patient_to_index(np.stack([start, stop]))[:, 2]).astype(int)
+        a, b = real[int(a)], real[int(b)]
+        found = Corridor(
+            start, stop, radius, (rank[a], rank[b]), (int(size[a]), int(size[b])),
+            max(int(abs(at[1] - at[0])) - 1, 0),
+        )  # fmt: skip
+        out.append(found)
     return out
 
 
@@ -429,16 +478,19 @@ def bridge_numbers(mesh: TriangleMesh, e: Evidence) -> Numbers:
     points, _ = surface_samples(mesh, max(2 * e.pixel_mm, e.interval_mm / 2))
     if not ways or not len(points):
         return out
-    excess = np.stack([_to_segment(points, a, b) - r for a, b, r in ways])
+    excess = np.stack([_to_segment(points, w.start, w.stop) - w.radius for w in ways])
     way = int(excess.max(axis=1).argmin())
-    a, b, radius = ways[way]
+    chosen = ways[way]
     supported, _ = e.distance_to_evidence(points)
     # A bridge may reach into the measured pieces it joins; only what lies outside them counts.
     stray = np.minimum(np.maximum(excess[way], 0), supported)
-    touches = [float(np.linalg.norm(points - end, axis=1).min()) for end in (a, b)]
+    touches = [float(np.linalg.norm(points - end, axis=1).min()) for end in chosen[:2]]
     return out | {
-        "gap_mm": float(np.linalg.norm(b - a)),
-        "gap_radius_mm": radius,
+        "gap_mm": float(np.linalg.norm(chosen.stop - chosen.start)),
+        "gap_radius_mm": chosen.radius,
+        "gap_empty_slices": chosen.empty_slices,
+        "joins": "{}-{}".format(*sorted(chosen.pieces)),
+        "smaller_piece_voxels": min(chosen.voxels),
         "stray_max_px": float(stray.max()) / e.pixel_mm,
         "from_evidence_max_mm": float(supported.max()),
         "reach_mm": max(touches),

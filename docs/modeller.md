@@ -31,7 +31,7 @@ The only witness is the label map on the scan's own grid.
 - **Between two slices** it is not known, but it is bounded. A surface point is supported if it does not lie outside both neighbouring outlines and not deep inside both. The distance to that zone is what `added` and `removed` mean.
 - **Past the first or last slice** there is no evidence.
 
-A *pixel* is the scan's pixel within a slice, or the grid the labels were made on where that is coarser. An *interval* is the distance between slices.
+A *pixel* here is the scan's pixel within a slice, or the grid the labels were made on where that is coarser: a label map made at 1.5 mm says nothing finer, however fine the scan is. The tools call it `reading_pixel_mm`, and the pixel of the scan `scan_pixel_mm`. An *interval* is the distance between slices.
 
 Because the zone between two unlike outlines can be wide, a lump could hide in it. So a second kind of check compares each changed place with its surroundings: another way of filling a gap changes long stretches alike, a lump changes one spot.
 
@@ -82,22 +82,59 @@ Measured on 30 public surfaces with 2,730 deliberate falsifications ([experiment
 
 A lump or dent of 1.5 pixels or more never counted as measured. Up to 2 pixels it can still be *shown*, marked as modelled, if somebody asked to keep such parts. So "modelled by the AI" must be read as its sentence says: an estimate.
 
+The first of these is what the auditor is pointed at, see [below](#what-a-script-says-about-a-change).
+
 A number that could not be measured counts as not passed. Sizes and sides in the report never come from a candidate.
 
 ## Two agents
 
-The **modeller** works in a workspace of copies: `model_open`, `model_operations`, `model_apply`, `model_script`, `model_verify`, `model_undo`, `model_submit`, `model_status`. Every step is judged at once. A step that no longer counts as measured is not kept unless it was asked for with `keep_modelled`. `hold_out` hides every second slice and measures how well a way of filling the gaps predicts them; it needs no truth from outside.
+The **modeller** works in a workspace of copies: `model_open`, `model_operations`, `model_apply`, `model_script`, `model_verify`, `model_undo`, `model_submit`, `model_status`. Every step is judged at once. Only a result that counts as `measured` is kept. Any estimate, a `bridge` and a `ghost` included, is judged and then left out unless it was asked for with `keep_modelled`. `hold_out` hides every second slice and measures how well a way of filling the gaps predicts them; it needs no truth from outside.
 
-The **auditor** works in a session of its own: `audit_get`, `audit_decide`. It gets the numbers, measured again from the files, their limits and the list of steps. It gets no word from the modeller, so there is nothing to be persuaded by, and its own reasons are codes, so it cannot pass an instruction on. The session that opened a workspace cannot audit it.
+The **auditor** works in a session of its own: `audit_get`, `audit_decide`. It gets the numbers, measured again from the files, their limits, the list of steps, what a script found better, the hold-out test if there was one, and the state of the other side of a pair. It gets no word from the modeller, so there is nothing to be persuaded by, and its own reasons are codes, so it cannot pass an instruction on. The session that opened a workspace cannot audit it.
 
 | The auditor says | Effect |
 | --- | --- |
 | `no_objection` | None. It is not a confirmation |
 | `care` | The state becomes "check with care" |
-| `correct` | The measured surface is used until the part was changed and looked at again. Possible in two rounds |
-| `reject` | The measured surface is used |
+| `correct` | The measured surface is used until the part was changed. Possible in two rounds |
+| `reject` | The measured surface is used until the part was changed **and** looked at again |
 
-A disagreement needs no referee: the more careful side wins. An objection stays in force when the part changes, until the auditor has looked again. An acceptance holds for one version of the mesh only.
+A disagreement needs no referee: the more careful side wins. A decision is about one mesh, known by its hash:
+
+- After `correct`, a changed part that is handed in again counts as the scripts judge it, and the version as a whole as "not audited" until the auditor has looked. Whether the change was the one asked for is for the auditor to say; `asked_before` shows it what it had asked. A request that kept a corrected part out had the model report a correction as missing that it had made.
+- After `reject`, a changed part stays out until the auditor has looked at it.
+- `no_objection` and `care` lapse when the part changes.
+- `audit_decide` is refused with `submission_changed` if another version was handed in since that auditor's `audit_get`.
+
+`model_status` lists under `version` what the files on disk hold, part by part, and under `not_handed_in` what differs from them in the workspace.
+
+### What a script says about a change
+
+The limits say what is *too much*. They do not say what a change is *good for*, so the words "gain" and "local" are given a meaning that a script can test (`rules.gains`, `rules.signs`):
+
+| Gain | Condition |
+| --- | --- |
+| `smoother` | `roughness_deg` is at least 5 % lower than that of the measured surface |
+| `predicts_better` | The hold-out error is at least 3 % lower than the pipeline's |
+| `fewer_crossings` | Fewer triangles cross others |
+| `fewer_triangles` | At least 10 % fewer triangles |
+| `joins_pieces` | It is an accepted bridge |
+
+`roughness_deg` is the mean angle between the surface at a place and the average surface within half an interval of it. It is read at evenly spread points, so that cutting the same surface into finer triangles does not change it. Terraces raise it. None of these gains means that a surface is closer to the body.
+
+| Sign for the auditor | Condition |
+| --- | --- |
+| `looks_like_local_change` | `change_alone_px` is 0.4 or more and `changed_area_pct` 0.3 or less |
+| `close_to_limit` | A number has used 90 % of the limit that applies to the part |
+| `no_benefit` | No gain |
+| `too_much_modelled` | A surface counts as modelled and the measured one was in one piece |
+| `doubtful_join` | The scan has slices between the two ends of a bridge, and they show nothing of the structure |
+| `pair_treated_differently` | The steps differ from those of the other side |
+| `numbers_missing` | A number has no value |
+
+A sign is where to look first. It changes nothing by itself. The first one was measured ([experiment](../experiments/agent-modeller/README.md#signs-for-the-auditor)): it finds narrow lumps that pass every limit, and it is blind when the same step also changed the rest of the surface. The other thresholds are choices.
+
+Two numbers that look alike are not: `volume_change_pct` is the enclosed volume, the gaps between slices included; `voxel_change_pct` counts voxel centres, so it sees neither a change between slices nor one much smaller than a pixel. A surface that lies a few hundredths of a pixel further in everywhere loses a per cent of its volume and not one voxel ([example](../experiments/agent-modeller/README.md#why-a-volume-can-fall-while-the-additions-are-larger)). `added_new_px` and `removed_new_px` are distances at a single point and say nothing about volume.
 
 Whether the two agents run on the same model or on two is the operator's choice. The separation is by session: the service must give the auditor its own.
 
@@ -110,7 +147,7 @@ The box of one step holds, under neutral ids: the measured surface, the mask of 
 - no network interface but a loopback that is down;
 - a root folder with `/usr`, Blender and the workshop, read-only, and the box; nothing else of the machine exists;
 - no other process visible, no capability, no further user namespace;
-- 300 s, 6 GB, 128 processes, 600 MB of results per step;
+- 300 s, 6 GB, 128 processes, 600 MB of results per step. A step that ends at one of them is refused with `time_limit`, `memory_limit` or `processor_limit` and with what it had used. The kernel does not say why it stopped a program, so the last two are told from what was used; `killed` is left for a stop that fits neither;
 - only `result.json` and plain `.npz` files leave the box. They are read without `pickle` and with size limits.
 
 **Not covered:** system calls are not filtered, so a fault in the kernel stays reachable. The GPU is not in the box.
@@ -120,20 +157,22 @@ The box of one step holds, under neutral ids: the measured surface, the mask of 
 ## Files
 
 ```text
-RUN/agent/model-agent.glb     every structure; accepted parts of the agent, measured surface elsewhere
-RUN/agent/agent-model.json    what each part counts as and why, with ready text in English and Spanish
+RUN/agent/model-agent.glb                  every structure; accepted parts of the agent, measured surface elsewhere
+RUN/agent/model-agent-illustrations.glb    what continues past the scan (tier D); only if there is any
+RUN/agent/agent-model.json                 what each part counts as and why, with ready text in English and Spanish
 ```
 
-`RUN` is the folder with `model.glb`, which is not touched. Both files have a `.sha256` sidecar. `AgentModel.load(folder)` reads and checks them.
+`RUN` is the folder with `model.glb`, which is not touched. Every file has a `.sha256` sidecar. Illustrations have a file of their own, as [design.md](design.md) asks: whoever opens a downloaded model in another program sees neither the words over an illustration nor that it is off by default. `AgentModel.load(folder)` reads and checks them.
 
-In `agent-model.json`:
+In `agent-model.json` (schema 0.2):
 
 | Field | Use |
 | --- | --- |
 | `changed` | `false`: nothing was accepted, there is nothing to switch to |
 | `note`, `audit_text` | Always show them with this version |
+| `illustrations` | `file` and `sha256` of the file with the illustrations; `null` if there are none |
 | `structures[].shown` | `measured` or `agent`: where the structure's own surface comes from |
-| `structures[].parts[]` | Everything handed in, the rejected parts too: `node` (name in the GLB, absent from it if null), `decision`, `tier`, `state`, `modelled_by_ai`, `text`, `reasons`, `cautions`, `history`, `numbers` |
+| `structures[].parts[]` | Everything handed in, the rejected parts too: `node` (name in the GLB; `null` if the part is not used), `file` (which of the two GLB files holds it, or `null`), `decision`, `tier`, `state`, `modelled_by_ai`, `text`, `reasons`, `cautions`, `history`, `numbers` |
 
 Each node of the GLB carries in `extras`, besides the fields of `model.glb`: `source` (`measured` or `agent`), `part_of` (key of the structure), `part`, `role`, `decision`, `modelled_by_ai`.
 
@@ -158,5 +197,4 @@ A new operation needs no change to the checks: they look at the result, never at
 
 - **Pictures for the agent.** Both agents work from numbers. A picture path (outline over slice) would send pixels of a study to a provider, so it stays an explicit choice of the person (level L2 of the [tools](../src/trasluz/tools/README.md)) and is not implemented.
 - **Looks for tiers C and D in the studio templates.** They refuse such a model. The viewer has to mark them.
-- **The hold-out results for the auditor.** It is asked whether a change has a use, but does not see that test.
 - **Review.** The sentences in `modeler/resources/phrases.json` await clinical, legal and translation review.

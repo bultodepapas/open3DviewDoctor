@@ -1,8 +1,10 @@
 """Write the agent's version of the model beside the measured one.
 
-    OUT_DIR/model-agent.glb    every structure of model.glb: the accepted parts of the candidate,
-                               and the measured surface wherever nothing was accepted
-    OUT_DIR/agent-model.json   what each part counts as, why, and in which words
+    OUT_DIR/model-agent.glb                 every structure of model.glb: the accepted parts of the
+                                            candidate, and the measured surface wherever nothing was
+                                            accepted. Never an illustration
+    OUT_DIR/model-agent-illustrations.glb   what continues past the scan (tier D). Only if there is any
+    OUT_DIR/agent-model.json                what each part counts as, why, and in which words
 
 The candidate is judged again here, from its files. The measured model is not touched. An audit can
 only take away: a part it rejects falls back to the measured surface.
@@ -18,7 +20,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from trasluz.core.hashing import HashMismatch, sha256_file, verify_sidecar, write_sidecar
+from trasluz.core.hashing import (
+    HashMismatch,
+    sha256_file,
+    sidecar_path,
+    verify_sidecar,
+    write_sidecar,
+)
 from trasluz.core.structures import State, Structure, Tier
 from trasluz.export import GlbStructure, write_glb
 from trasluz.run import GLB_NAME, REPORT_NAME
@@ -29,9 +37,14 @@ from .rundir import RunFolder
 from .verify import verify
 
 AGENT_GLB = "model-agent.glb"
+#: A file of its own: whoever opens the model elsewhere sees neither the words over an illustration
+#: nor that it is off by default (docs/design.md, "Tier D").
+ILLUSTRATIONS_GLB = "model-agent-illustrations.glb"
 AGENT_RECORD = "agent-model.json"
 
 AuditDecision = Literal["no_objection", "care", "correct", "reject"]
+#: ``rejected_before``: an earlier form of the part was rejected and the new one was not looked at.
+InForce = AuditDecision | Literal["rejected_before"]
 AuditState = Literal["not_audited", "no_objection", "lowered", "correction_wanted"]
 
 
@@ -45,9 +58,10 @@ class Said(_Model):
 
 
 class PartRecord(_Model):
-    """One part. ``node`` is its name in model-agent.glb; None: not in the file."""
+    """One part. ``node`` is its name in ``file``; None: it is not used."""
 
     node: str | None
+    file: str | None = Field(default=None, description="From 0.2 on. None: the part is not used.")
     part: str
     role: Role
     decision: Decision
@@ -69,14 +83,22 @@ class StructureRecord(_Model):
     parts: list[PartRecord] = Field(default_factory=list, description="What the agent handed in.")
 
 
+class Illustrations(_Model):
+    file: str = ILLUSTRATIONS_GLB
+    sha256: str
+
+
 class AgentModel(_Model):
-    schema_version: str = "0.1"
+    schema_version: str = "0.2"
     rules_version: str
     made_by: str
     measured_model: str = GLB_NAME
     measured_model_sha256: str | None
     model: str = AGENT_GLB
     model_sha256: str
+    illustrations: Illustrations | None = Field(
+        default=None, description="The file with the parts of tier D. None: there are none."
+    )
     changed: bool = Field(description="False: nothing was accepted, the shapes are the measured ones.")
     audit: AuditState
     note: dict[str, str]
@@ -92,6 +114,9 @@ class AgentModel(_Model):
         found = cls.model_validate_json((folder / AGENT_RECORD).read_text(encoding="utf-8"))
         if sha256_file(folder / AGENT_GLB) != found.model_sha256:
             raise HashMismatch(f"{AGENT_GLB} is not the file its record names")
+        more = found.illustrations
+        if more and sha256_file(folder / ILLUSTRATIONS_GLB) != more.sha256:
+            raise HashMismatch(f"{ILLUSTRATIONS_GLB} is not the file its record names")
         return found
 
 
@@ -99,24 +124,30 @@ def _said(section: str, codes: list[str]) -> list[Said]:
     return [Said(code=c, text=phrases.say(section, c)) for c in codes]
 
 
-def _audited(v: PartVerdict, decision: AuditDecision | None) -> PartVerdict:
+_WHY = {
+    "reject": "auditor_rejected",
+    "rejected_before": "auditor_rejected_before",
+    "correct": "auditor_asks_correction",
+}
+
+
+def _audited(v: PartVerdict, decision: InForce | None) -> PartVerdict:
     """An audit lowers. Nothing in here can raise a decision, a tier or a state."""
     if v.decision == "rejected" or decision in (None, "no_objection"):
         return v
     if decision == "care":
         lowered = State.CARE if v.state is State.CONSISTENT else v.state
         return v.model_copy(update={"state": lowered, "cautions": [*v.cautions, "auditor_doubts"]})
-    why = "auditor_rejected" if decision == "reject" else "auditor_asks_correction"
     return v.model_copy(
         update={
             "decision": "rejected", "tier": None, "state": None, "modelled_by_ai": False,
-            "reasons": [*v.reasons, why],
+            "reasons": [*v.reasons, _WHY[decision]],
         }
     )  # fmt: skip
 
 
 def audit_state(
-    audit: dict[tuple[str, str], AuditDecision] | None, parts: list[tuple[str, str]]
+    audit: dict[tuple[str, str], InForce] | None, parts: list[tuple[str, str]]
 ) -> AuditState:
     """What may be said about the audit as a whole. ``parts``: everything that was handed in."""
     said = [(audit or {}).get(p) for p in parts]
@@ -132,13 +163,14 @@ def merge(
     candidate: str | Path,
     out_dir: str | Path,
     *,
-    audit: dict[tuple[str, str], AuditDecision] | None = None,
+    audit: dict[tuple[str, str], InForce] | None = None,
 ) -> AgentModel:
     """Judge the candidate, apply the audit and write both files."""
     verify_sidecar(run.path / GLB_NAME)
     verdict = verify(run, candidate)
     manifest = CandidateManifest.load(candidate)
     items: list[GlbStructure] = []
+    drawn: list[GlbStructure] = []
     marks: dict[str, dict] = {}
     records = []
     counts: dict[Decision, int] = dict.fromkeys(
@@ -153,7 +185,7 @@ def merge(
             node = None
             if v.decision != "rejected":
                 node = key if v.part == MAIN else f"{key}__{v.part}"
-                items.append(
+                (drawn if v.decision == "illustration" else items).append(
                     GlbStructure(
                         _named(structure, node),
                         read_mesh(Path(candidate) / given.file, given.sha256),
@@ -170,9 +202,10 @@ def merge(
                     own.shown = "agent"
             own.parts.append(
                 PartRecord(
-                    node=node, part=v.part, role=v.role, decision=v.decision, tier=v.tier,
+                    node=node, file=_file_of(v), part=v.part, role=v.role, decision=v.decision,
+                    tier=v.tier,
                     state=v.state, modelled_by_ai=v.modelled_by_ai,
-                    text=phrases.say("decision", v.decision), reasons=_said("reason", v.reasons),
+                    text=phrases.decision(v.decision, v.reasons), reasons=_said("reason", v.reasons),
                     cautions=_said("caution", v.cautions), history=given.history, numbers=v.numbers,
                 )
             )  # fmt: skip
@@ -205,14 +238,19 @@ def merge(
         "agent_note_en": phrases.say("note", "agent_version")["en"],
         "agent_note_es": phrases.say("note", "agent_version")["es"],
     }
-    write_glb(items, out / AGENT_GLB, asset_extras=extras)
-    add_node_extras(out / AGENT_GLB, marks)
-    write_sidecar(out / AGENT_GLB)
+    for some, name in ((items, AGENT_GLB), (drawn, ILLUSTRATIONS_GLB)):
+        if some:
+            write_glb(some, out / name, asset_extras=extras | {"illustrations": name != AGENT_GLB})
+            add_node_extras(out / name, marks)
+            write_sidecar(out / name)
     record = AgentModel(
         rules_version=rules.VERSION,
         made_by=manifest.made_by,
         measured_model_sha256=run.model_sha256,
         model_sha256=sha256_file(out / AGENT_GLB),
+        illustrations=(
+            Illustrations(sha256=sha256_file(out / ILLUSTRATIONS_GLB)) if drawn else None
+        ),
         changed=changed,
         audit=audited,
         note=phrases.say("note", "agent_version" if changed else "nothing_accepted"),
@@ -226,8 +264,17 @@ def merge(
     # The record names the hash of the model, so a reader between two moves sees a mismatch.
     for f in sorted(out.iterdir()):
         f.replace(final / f.name)
+    if not drawn:  # one from an earlier version
+        for path in (final / ILLUSTRATIONS_GLB, sidecar_path(final / ILLUSTRATIONS_GLB)):
+            path.unlink(missing_ok=True)
     out.rmdir()
     return record
+
+
+def _file_of(v: PartVerdict) -> str | None:
+    if v.decision == "rejected":
+        return None
+    return ILLUSTRATIONS_GLB if v.decision == "illustration" else AGENT_GLB
 
 
 def _named(structure: Structure, node: str) -> Structure:
@@ -249,4 +296,4 @@ def add_node_extras(path: Path, extras: dict[str, dict]) -> None:
     path.write_bytes(head + struct.pack("<I", len(text)) + raw[16:20] + text + rest)
 
 
-__all__ = ["AGENT_GLB", "AGENT_RECORD", "AgentModel", "merge"]
+__all__ = ["AGENT_GLB", "AGENT_RECORD", "ILLUSTRATIONS_GLB", "AgentModel", "merge"]

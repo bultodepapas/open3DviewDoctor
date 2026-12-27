@@ -36,7 +36,9 @@ With at least one `tool_use` block the program runs the tools and sends the next
 
 A text beside a `tool_use` block goes to the person too, at once: before the tool runs, and before they are asked to approve it. Say there what the call will do. Do not write notes to yourself in it.
 
-Every text is compared with the tool results after you wrote it. The application may show a fixed sentence in place of one that says what no tool gave.
+If the system prompt says that you are the second agent, nobody reads your text and nothing checks it: only the arguments of `audit_decide` count.
+
+Any other text is compared with the tool results after you wrote it. The application may show a fixed sentence in place of one that says what no tool gave.
 
 A call:
 

@@ -15,7 +15,7 @@ The agent plans and explains. The software measures. The agent states only what 
 | Order pictures or a turntable: which structures, which views | Write or change a Blender script, or choose colours, light, camera angle or captions |
 | Write an explanation from placeholders, which a checker accepts or rejects | State a number, a side, a body part or a finding of its own in it |
 
-The checker covers text handed in with `explain_submit`. What an agent says in its own chat is outside the software's control: the rules are stated to it (`instructions()` in `handlers.py`; the version for the application's own chat differs from the one for other clients in who hands out the first skills and who asks for approvals), and nothing it says there enters the product.
+The checker covers text handed in with `explain_submit`. What an agent says in its own chat is outside the software's control: the rules are stated to it (`instructions()` in `handlers.py`; the version for the application's own chat differs from the one for other clients in who hands out the first skills and who asks for approvals; the second agent of a modelling session, which talks with nobody, has `AUDITOR_INSTRUCTIONS` instead), and nothing it says there enters the product.
 
 These limits hold for an agent that has only these tools. An agent that also has a shell on the same machine can read the workspace folder. Give it one or the other.
 

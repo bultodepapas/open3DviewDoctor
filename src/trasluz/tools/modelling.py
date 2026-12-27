@@ -3,7 +3,7 @@
 A workspace belongs to one report. Its files live in the run's private folder:
 
     runs/KEY/modelling/NAME/      the agent's workspace: parts, steps, candidate, audit.json
-    runs/KEY/out/agent/           model-agent.glb and agent-model.json, written by model_submit
+    runs/KEY/out/agent/           the agent's version, see trasluz.modeler.merge
 
 Neither agent ever gets a path, a picture or a mesh. What counts as measured is decided by
 trasluz.modeler.rules alone; an audit can only take away.
@@ -24,11 +24,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from trasluz.explain import build_facts
 from trasluz.explain.facts import structure_ids
 from trasluz.modeler import phrases, rules, sandbox
-from trasluz.modeler.merge import AuditDecision, audit_state, merge
-from trasluz.modeler.records import MAIN, CandidateManifest, PartVerdict
+from trasluz.modeler.merge import AgentModel, AuditDecision, InForce, audit_state, merge
+from trasluz.modeler.records import MAIN, CandidateManifest, PartVerdict, Step
 from trasluz.modeler.rundir import RunFolder
 from trasluz.modeler.verify import verify
-from trasluz.modeler.workspace import Modelling, StepRefused, checked, operations
+from trasluz.modeler.workspace import Modelling, StepRefused, Tested, checked, operations
 
 from . import wording
 from .context import Context, has_model, known, load_report
@@ -49,7 +49,7 @@ ROUNDS = 2
 #: The auditor's reasons are codes, so that no free text passes from one agent to the other.
 AUDIT_REASONS = (
     "close_to_limit", "no_benefit", "looks_like_local_change", "too_much_modelled",
-    "pair_treated_differently", "numbers_missing",
+    "pair_treated_differently", "numbers_missing", "doubtful_join",
 )  # fmt: skip
 
 
@@ -109,8 +109,9 @@ class ModelApplyIn(_Model):
     )
     keep_modelled: bool = Field(
         default=False,
-        description="true also keeps a result that no longer counts as measured. Only when a "
-        "person wants an estimate shown.",
+        description="true also keeps a result that does not count as measured, such as a bridge or a "
+        "ghost. Only when a person wants that estimate in the model. Without it the result is judged "
+        "and not kept.",
     )
 
 
@@ -187,23 +188,9 @@ class Reading(_Model):
     value: float | None = Field(default=None, description="Absent: it could not be measured.")
     limit_measured: float | None = Field(default=None, description="To count as measured.")
     limit_shown: float | None = Field(default=None, description="To be shown at all.")
-
-
-class PartSaid(_Model):
-    structure_id: str
-    part: str
-    kind: Literal["surface", "estimate", "bridge", "ghost"]
-    decision: Coded
-    reasons: list[Coded] = Field(default_factory=list)
-    cautions: list[Coded] = Field(default_factory=list)
-    readings: list[Reading] = Field(description="Closest to its limit first.")
-    worst_slice: int | None = Field(
-        default=None, description="Number of the scan's slice nearest to the largest departure."
+    before: float | None = Field(
+        default=None, description="The same number of the measured surface, before any step."
     )
-
-
-class StepSaid(PartSaid):
-    kept: Coded
 
 
 class HeldOut(_Model):
@@ -215,6 +202,39 @@ class HeldOut(_Model):
     better: bool | None = Field(default=None, description="By more than 3 percent.")
 
 
+class PartSaid(_Model):
+    structure_id: str
+    part: str
+    kind: Literal["surface", "estimate", "bridge", "ghost"]
+    decision: Coded
+    reasons: list[Coded] = Field(default_factory=list)
+    cautions: list[Coded] = Field(default_factory=list)
+    gains: list[Coded] = Field(
+        default_factory=list, description="What a script found better than before. Empty: nothing."
+    )
+    readings: list[Reading] = Field(
+        description="Closest to its limit first; those without a limit at the end."
+    )
+    worst_slice: int | None = Field(
+        default=None, description="Number of the scan's slice nearest to the largest departure."
+    )
+    change_slice: int | None = Field(
+        default=None, description="The slice nearest to the place that change_alone_px is about."
+    )
+    change_between_slices: bool | None = Field(
+        default=None,
+        description="Whether that place lies between two slices, where nothing was seen.",
+    )
+    held_out: HeldOut | None = Field(
+        default=None,
+        description="The hold-out test of the way this part was filled, if it was run.",
+    )
+
+
+class StepSaid(PartSaid):
+    kept: Coded
+
+
 class Refusal(_Model):
     structure_id: str
     reason: Coded
@@ -224,7 +244,11 @@ class Refusal(_Model):
 class OpenStructure(_Model):
     structure_id: str
     name: Text
-    pixel_mm: float
+    scan_pixel_mm: float = Field(description="Between two pixels of a slice of the scan.")
+    reading_pixel_mm: float = Field(
+        description="One pixel in every reading, limit and parameter that ends in _px: the scan's "
+        "pixel, or the grid on which the structures were found, where that is coarser."
+    )
     interval_mm: float = Field(description="Between the scan's slices.")
     slices: int = Field(description="Slices that show the structure.")
     pieces: int
@@ -283,6 +307,8 @@ class ModelVerifyOut(_Model):
 
 
 class ModelUndoOut(_Model):
+    structure_id: str
+    part: str
     changed: bool
     note: Text
 
@@ -300,6 +326,10 @@ class ModelSubmitOut(_Model):
     note: Text
     counts: dict[str, int] = Field(description="Parts by decision.")
     not_used: list[PartSaid] = Field(description="Parts that fell back to the measured surface.")
+    corrected: list[str] = Field(
+        description="As 's3 main': changed after the second agent asked for it. Used as the scripts "
+        "judged them; that agent has not looked at them again yet."
+    )
     audit: Coded
 
 
@@ -313,6 +343,15 @@ class StatusStep(_Model):
     kept: bool
 
 
+class PartInVersion(_Model):
+    structure_id: str
+    part: str
+    used: bool = Field(description="false: the measured surface stands there, or no added part.")
+    decision: Coded
+    reasons: list[Coded] = Field(default_factory=list)
+    as_in_workspace: bool = Field(description="false: you changed or removed it since.")
+
+
 class ModelStatusOut(_Model):
     steps: list[StatusStep] = Field(description="The last 40.")
     steps_left: int
@@ -320,14 +359,46 @@ class ModelStatusOut(_Model):
     submissions: int
     audit: Coded | None = Field(default=None, description="Absent: nothing was handed in yet.")
     asked: list[AuditSaid] = Field(
-        default_factory=list, description="What the second agent did not simply accept."
+        default_factory=list,
+        description="What the second agent did not simply accept in the version handed in last. "
+        "'correct' is off this list once a changed part was handed in.",
     )
+    version: list[PartInVersion] = Field(
+        default_factory=list,
+        description="The version that a person sees now, part by part, as the scripts and the "
+        "second agent left it. Empty: nothing of yours is in it.",
+    )
+    not_handed_in: list[str] = Field(
+        default_factory=list, description="Parts of the workspace that differ from that version."
+    )
+
+
+class Twin(_Model):
+    """The part on the other side of the body."""
+
+    structure_id: str
+    pieces: int = Field(description="Separate pieces in the scan's label map.")
+    made_with: list[str] = Field(description="The steps, in order. Empty: it was not changed.")
 
 
 class AuditPart(PartSaid):
     name: Text
     made_with: list[str] = Field(description="The steps, in order.")
+    signs: list[str] = Field(
+        description="Codes of the reasons whose condition a script found met. They are where to "
+        "look first, not a decision."
+    )
+    pieces: int = Field(description="Separate pieces of the structure in the scan's label map.")
+    pieces_joined: int = Field(description="The same, with the bridges of this version in place.")
+    scan_pixel_mm: float
+    reading_pixel_mm: float = Field(description="One pixel in the readings that end in _px.")
+    interval_mm: float = Field(description="Between the scan's slices.")
+    pair: Twin | None = Field(default=None, description="Absent: the structure has no other side.")
     earlier: AuditSaid | None = Field(default=None, description="Your decision on this same part.")
+    asked_before: AuditSaid | None = Field(
+        default=None,
+        description="Your decision on an earlier form of this part. It was changed since.",
+    )
 
 
 class AuditGetOut(_Model):
@@ -337,6 +408,7 @@ class AuditGetOut(_Model):
     rounds: int
     parts: list[AuditPart]
     reasons: list[Coded] = Field(description="The reasons you can give.")
+    numbers: list[Coded] = Field(description="What each reading measures.")
 
 
 class AuditDecideOut(_Model):
@@ -350,6 +422,10 @@ class AuditDecideOut(_Model):
 
 def _coded(section: str, code: str) -> Coded:
     return Coded(code=code, text=phrases.say(section, code))
+
+
+def _decided(code: str, reasons: list[str]) -> Coded:
+    return Coded(code=code, text=phrases.decision(code, reasons))
 
 
 def _folder(ctx: Context, workspace_id: str) -> tuple[str, Path]:
@@ -392,13 +468,36 @@ def _round(value: float | None) -> float | None:
     return None if value is None else round(value, 3)
 
 
-def _part(structure_id: str, v: PartVerdict) -> dict[str, Any]:
-    worst = v.numbers.get("worst_slice")
+#: Numbers without a limit that say what a change did, for whoever has to weigh it.
+_ALSO = {
+    "surface": (
+        "roughness_deg", "changed_area_pct", "volume_from_measured_pct", "triangles",
+        "crossing_triangles",
+    ),
+    "bridge": ("gap_empty_slices", "smaller_piece_voxels"),
+}  # fmt: skip
+
+
+def _also(v: PartVerdict) -> list[Reading]:
+    names = _ALSO["surface" if v.role in ("surface", "estimate") else "bridge"]
+    return [
+        Reading(number=n, value=_round(v.numbers[n]), before=_round(v.numbers.get(f"{n}_measured")))
+        for n in names
+        if v.numbers.get(n) is not None
+    ]
+
+
+def _whole(value: Any) -> int | None:
+    return int(value) if isinstance(value, (int, float)) else None
+
+
+def _part(m: Modelling, structure_id: str, v: PartVerdict, history: list[Step]) -> dict[str, Any]:
+    test = m.tested(structure_id, history) if v.part == MAIN else None
     return {
         "structure_id": structure_id,
         "part": v.part,
         "kind": v.role,
-        "decision": _coded("decision", v.decision),
+        "decision": _decided(v.decision, v.reasons),
         "reasons": [_coded("reason", r) for r in v.reasons],
         "cautions": [_coded("caution", c) for c in v.cautions],
         "readings": [
@@ -407,15 +506,29 @@ def _part(structure_id: str, v: PartVerdict) -> dict[str, Any]:
                 limit_measured=_round(r.keep), limit_shown=_round(r.show),
             )
             for r in rules.readings(v)
-        ],
-        "worst_slice": int(worst) if isinstance(worst, (int, float)) else None,
+        ] + _also(v),
+        "gains": [_coded("gain", g) for g in rules.gains(v, _errors(test))],
+        "worst_slice": _whole(v.numbers.get("worst_slice")),
+        "change_slice": _whole(v.numbers.get("change_alone_slice")),
+        "change_between_slices": v.numbers.get("change_alone_between"),
+        "held_out": None if test is None else _held_out(structure_id, test),
     }  # fmt: skip
 
 
-def _step(structure_id: str, v: PartVerdict, kept: bool) -> StepSaid:
-    said = _part(structure_id, v)
-    said["readings"] = said["readings"][:MAX_READINGS]  # model_verify gives them all
-    return StepSaid(**said, kept=_coded("note", "kept" if kept else "not_kept"))
+def _errors(test: Any) -> tuple[float, float] | None:
+    return None if test is None or test.pipeline_error_mm is None else (
+        test.error_mm, test.pipeline_error_mm
+    )  # fmt: skip
+
+
+def _step(m: Modelling, structure_id: str, v: PartVerdict, kept: bool) -> StepSaid:
+    said = _part(m, structure_id, v, m.history_of(structure_id, v.part))
+    known = {r.number for r in _also(v)}
+    limited = [r for r in said["readings"] if r.number not in known]
+    # model_verify gives them all.
+    said["readings"] = limited[:MAX_READINGS] + [r for r in said["readings"] if r.number in known]
+    why = "kept" if kept else "not_kept" if v.decision == "rejected" else "not_kept_estimate"
+    return StepSaid(**said, kept=_coded("note", why))
 
 
 def _left(m: Modelling) -> int:
@@ -461,8 +574,7 @@ def model_open(ctx: Context, args: ModelOpenIn) -> ModelOpenOut:
             shown = e.slices
             found.append(
                 OpenStructure(
-                    structure_id=i, name=names[i], pixel_mm=round(e.pixel_mm, 3),
-                    interval_mm=round(e.interval_mm, 3), slices=len(shown),
+                    structure_id=i, name=names[i], slices=len(shown), **_grid(m, i),
                     pieces=int(m.run.numbers(key)["pieces"]),
                     triangles=len(m.run.measured(key).triangles),
                     cut_by_scan=bool(shown[0] <= first or shown[-1] >= last),
@@ -472,6 +584,15 @@ def model_open(ctx: Context, args: ModelOpenIn) -> ModelOpenOut:
             workspace_id=token, note=phrases.say("note", "agent_version"),
             structures=found, steps_left=_left(m),
         )  # fmt: skip
+
+
+def _grid(m: Modelling, structure_id: str) -> dict[str, float]:
+    e = m.run.evidence(m.key(structure_id))
+    return {
+        "scan_pixel_mm": round(max(e.mask.spacing[:2]), 3),
+        "reading_pixel_mm": round(e.pixel_mm, 3),
+        "interval_mm": round(e.interval_mm, 3),
+    }
 
 
 def _opened_by(folder: Path, ctx: Context) -> bool:
@@ -489,7 +610,8 @@ own and limited time and memory. Units are millimetres in patient LPS axes.
   points, triangles = workshop.run(piece, "rebuild", reach=1.0)
   workshop.save("s3", points, triangles) # part="main", role="surface" unless you say otherwise
 'mask' holds the labelled voxels (row, column, slice), 'outline' the signed distance to the outline \
-on each slice in mm, positive inside; 'affine' takes an index to millimetres. In a hold-out test \
+on each slice in mm, positive inside; 'affine' takes an index to millimetres; 'pixel_mm' is \
+reading_pixel_mm from model_open, not the spacing of the voxels. In a hold-out test \
 every second slice is taken away and load() gives no surface, so start from the outlines. Roles: \
 surface, estimate, bridge, ghost; the last two need a part name of their own."""
 
@@ -519,13 +641,20 @@ def model_operations(ctx: Context, _: ModelOperationsIn) -> ModelOperationsOut:
     )
 
 
-def _held_out(i: str, scores: Any) -> HeldOut:
-    ours, pipeline = scores
-    better = None if pipeline is None else ours.error_mm < 0.97 * pipeline.error_mm
+def _held_out(i: str, test: Tested) -> HeldOut:
+    ours, pipeline = test.error_mm, test.pipeline_error_mm
+    limit = 1 - rules.GAIN["predicts_better_pct"] / 100
     return HeldOut(
-        structure_id=i, error_mm=round(ours.error_mm, 3),
-        pipeline_error_mm=None if pipeline is None else round(pipeline.error_mm, 3), better=better,
+        structure_id=i, error_mm=round(ours, 3), pipeline_error_mm=_round(pipeline),
+        better=None if pipeline is None else ours < limit * pipeline,
     )  # fmt: skip
+
+
+def _test(m: Modelling, i: str, steps: Any = None, code: str | None = None) -> HeldOut:
+    made, _ = _without_sandbox(lambda: m.hold_out(i, steps, code))
+    if made is None:
+        raise StepRefused("workshop_failed", "a surface of the test is not closed")
+    return _held_out(i, m.state.tests[-1])
 
 
 def _without_sandbox(action: Any) -> Any:
@@ -546,14 +675,14 @@ def model_apply(ctx: Context, args: ModelApplyIn) -> ModelApplyOut:
         for i in ids:
             try:
                 if args.hold_out:
-                    held.append(_held_out(i, _without_sandbox(lambda i=i: m.hold_out(i, steps))))
+                    held.append(_test(m, i, steps))
                 else:
                     v, kept = _without_sandbox(
                         lambda i=i: m.apply(
                             i, steps, part=args.part, keep_modelled=args.keep_modelled
                         )
                     )
-                    results.append(_step(i, v, kept))
+                    results.append(_step(m, i, v, kept))
             except StepRefused as error:
                 refused.append(
                     Refusal(
@@ -575,16 +704,15 @@ def model_script(ctx: Context, args: ModelScriptIn) -> ModelApplyOut:
     with _open(ctx, args.workspace_id) as m:
         ids = _may_go_on(m, args.structure_ids)
         if args.hold_out:
-            scores = _without_sandbox(lambda: m.hold_out(ids[0], code=args.code))
             return ModelApplyOut(
-                held_out=[_held_out(ids[0], scores)], steps_left=_left(m),
+                held_out=[_test(m, ids[0], code=args.code)], steps_left=_left(m),
                 held_out_note=phrases.say("note", "holdout"),
             )  # fmt: skip
         made, printed = _without_sandbox(
             lambda: m.script(args.code, ids, keep_modelled=args.keep_modelled)
         )
         return ModelApplyOut(
-            results=[_step(i, v, kept) for i, v, kept in made],
+            results=[_step(m, i, v, kept) for i, v, kept in made],
             printed=printed or None,
             steps_left=_left(m),
         )
@@ -594,7 +722,10 @@ def model_verify(ctx: Context, args: ModelVerifyIn) -> ModelVerifyOut:
     with _open(ctx, args.workspace_id) as m:
         back = {k: i for i, k in m.state.ids.items()}
         verdict = verify(m.run, m.candidate())
-        parts = [PartSaid(**_part(back[v.key], v)) for v in verdict.parts]
+        parts = []
+        for v in verdict.parts:
+            i = back[v.key]
+            parts.append(PartSaid(**_part(m, i, v, m.state.parts[i][v.part].history)))
         note = None if parts else phrases.say("note", "nothing_accepted")
         return ModelVerifyOut(parts=parts, note=note)
 
@@ -602,7 +733,10 @@ def model_verify(ctx: Context, args: ModelVerifyIn) -> ModelVerifyOut:
 def model_undo(ctx: Context, args: ModelUndoIn) -> ModelUndoOut:
     with _open(ctx, args.workspace_id) as m:
         changed = m.drop(args.structure_id, args.part)
-        return ModelUndoOut(changed=changed, note=phrases.say("note", "undone"))
+        return ModelUndoOut(
+            structure_id=args.structure_id, part=args.part, changed=changed,
+            note=phrases.say("note", "undone"),
+        )  # fmt: skip
 
 
 # -- handing in and auditing -------------------------------------------------
@@ -625,21 +759,31 @@ def _write_audit(folder: Path, record: dict[str, Any]) -> None:
     path.with_suffix(".tmp").replace(path)
 
 
-def _in_force(m: Modelling, record: dict[str, Any]) -> dict[tuple[str, str], AuditDecision]:
+def _in_force(m: Modelling, record: dict[str, Any]) -> dict[tuple[str, str], InForce]:
     """The audit's decisions about the parts handed in now.
 
-    A decision holds for one mesh. When the mesh changed, an objection stays until the auditor has
-    looked again, and an acceptance lapses.
+    A decision holds for one mesh. When the mesh changed, a request for a correction is met, and an
+    acceptance lapses: the part counts as the scripts judge it and as not audited. A rejection
+    stays until the auditor has looked again.
     """
-    found: dict[tuple[str, str], AuditDecision] = {}
+    found: dict[tuple[str, str], InForce] = {}
     for part in _submitted(m).parts:
-        i = _id(m, part.key)
-        said = record["parts"].get(f"{i} {part.part}")
+        said = record["parts"].get(f"{_id(m, part.key)} {part.part}")
         if said is None:
             continue
-        if said["sha256"] == part.sha256 or said["decision"] in ("correct", "reject"):
+        if said["sha256"] == part.sha256:
             found[part.key, part.part] = said["decision"]
+        elif said["decision"] in ("reject", "rejected_before"):
+            found[part.key, part.part] = "rejected_before"
     return found
+
+
+def _corrected(m: Modelling, record: dict[str, Any]) -> list[str]:
+    names = {f"{_id(m, p.key)} {p.part}": p.sha256 for p in _submitted(m).parts}
+    return [
+        n for n, said in record["parts"].items()
+        if said["decision"] == "correct" and names.get(n, said["sha256"]) != said["sha256"]
+    ]  # fmt: skip
 
 
 def _id(m: Modelling, key: str) -> str:
@@ -666,14 +810,15 @@ def model_submit(ctx: Context, args: ModelSubmitIn) -> ModelSubmitOut:
         latest = {"workspace": m.folder.name, "submission": m.state.submissions, "time": now()}
         (m.folder.parent / "latest.json").write_text(json.dumps(latest) + "\n", encoding="utf-8")
         not_used = [
-            PartSaid(**_part(_id(m, r.key), _as_verdict(r.key, p)))
+            PartSaid(**_part(m, _id(m, r.key), _as_verdict(r.key, p), p.history))
             for r in made.structures
             for p in r.parts
             if p.node is None
         ]
         return ModelSubmitOut(
             submission=m.state.submissions, changed=made.changed, note=made.note,
-            counts=dict(made.counts), not_used=not_used, audit=_coded("audit", made.audit),
+            counts=dict(made.counts), not_used=not_used, corrected=_corrected(m, record),
+            audit=_coded("audit", made.audit),
         )  # fmt: skip
 
 
@@ -686,11 +831,31 @@ def _as_verdict(key: str, p: Any) -> PartVerdict:
 
 
 def _objections(m: Modelling, record: dict[str, Any]) -> list[AuditSaid]:
+    held = {f"{_id(m, key)} {part}": d for (key, part), d in _in_force(m, record).items()}
     return [
         _audit_said(name, said)
         for name, said in record["parts"].items()
-        if said["decision"] != "no_objection"
+        if held.get(name, "no_objection") != "no_objection"
     ]
+
+
+def _version(m: Modelling) -> list[PartInVersion]:
+    """What the files hold now, if they were written from this workspace."""
+    latest = m.folder.parent / "latest.json"
+    if not latest.is_file() or json.loads(latest.read_text("utf-8"))["workspace"] != m.folder.name:
+        return []
+    given = {(p.key, p.part): p.sha256 for p in _submitted(m).parts}
+    now_ = {(m.key(i), n): p.sha256 for i, kept in m.state.parts.items() for n, p in kept.items()}
+    return [
+        PartInVersion(
+            structure_id=_id(m, s.key), part=p.part, used=p.node is not None,
+            decision=_decided(p.decision, [r.code for r in p.reasons]),
+            reasons=[_coded("reason", r.code) for r in p.reasons],
+            as_in_workspace=given.get((s.key, p.part)) == now_.get((s.key, p.part)),
+        )
+        for s in AgentModel.load(m.run.path / AGENT_FOLDER).structures
+        for p in s.parts
+    ]  # fmt: skip
 
 
 def _audit_said(name: str, said: dict[str, Any]) -> AuditSaid:
@@ -704,10 +869,14 @@ def _audit_said(name: str, said: dict[str, Any]) -> AuditSaid:
 def model_status(ctx: Context, args: ModelStatusIn) -> ModelStatusOut:
     with _open(ctx, args.workspace_id) as m:
         record = _audit(m.folder)
-        audit = None
+        audit, version = None, []
         if m.state.submissions:
+            version = _version(m)
             parts = [(p.key, p.part) for p in _submitted(m).parts]
             audit = _coded("audit", audit_state(_in_force(m, record), parts))
+        changed = [f"{i} {p}" for i, kept in m.state.parts.items() for p in kept]
+        same = [f"{v.structure_id} {v.part}" for v in version if v.as_in_workspace]
+        gone = [n for v in version if (n := f"{v.structure_id} {v.part}") not in changed]
         return ModelStatusOut(
             steps=[
                 StatusStep(
@@ -717,10 +886,12 @@ def model_status(ctx: Context, args: ModelStatusIn) -> ModelStatusOut:
                 for s in m.state.steps[-40:]
             ],
             steps_left=_left(m),
-            changed_parts=[f"{i} {p}" for i, kept in m.state.parts.items() for p in kept],
+            changed_parts=changed,
             submissions=m.state.submissions,
             audit=audit,
-            asked=_objections(m, record),
+            asked=_objections(m, record) if m.state.submissions else [],
+            version=version,
+            not_handed_in=[n for n in changed if n not in same] + gone,
         )  # fmt: skip
 
 
@@ -742,33 +913,83 @@ def audit_get(ctx: Context, args: AuditGetIn) -> AuditGetOut:
         _not_the_modeller(ctx, m)
         audit = _audit(m.folder)
         verdict = verify(m.run, m.folder / SUBMITTED)  # measured again, from the files
-        parts = []
-        for given in _submitted(m).parts:
+        handed_in = _submitted(m).parts
+        steps = {(p.key, p.part): _made_with(p.history) for p in handed_in}
+        parts, used = [], set()
+        for given in handed_in:
             i, v = _id(m, given.key), verdict.part(given.key, given.part)
             said = audit["parts"].get(f"{i} {given.part}")
             same = said is not None and said["sha256"] == given.sha256
+            said = _audit_said(f"{i} {given.part}", said) if said else None
+            about = _part(m, i, v, given.history)
+            twin = _twin(m, given.key, given.part, steps)
+            signs = rules.signs(v, [g.code for g in about["gains"]], _pieces(m, given.key))
+            if twin and given.part == MAIN and twin.made_with != steps[given.key, MAIN]:
+                signs.append("pair_treated_differently")
+            used |= {r.number for r in about["readings"]}
             parts.append(
                 AuditPart(
-                    **_part(i, v),
+                    **about,
                     name=names[i],
-                    made_with=[
-                        " ".join([s.script, *(f"{k}={x}" for k, x in s.parameters.items())])
-                        for s in given.history
-                    ],
-                    earlier=_audit_said(f"{i} {given.part}", said) if same else None,
+                    made_with=steps[given.key, given.part],
+                    signs=signs,
+                    pieces=_pieces(m, given.key),
+                    pieces_joined=_joined(m, given.key, verdict.parts),
+                    **_grid(m, i),
+                    pair=twin,
+                    earlier=said if same else None,
+                    asked_before=None if same else said,
                 )
             )
+        audit.setdefault("seen", {})[ctx.session.name] = m.state.submissions
+        _write_audit(m.folder, audit)
         return AuditGetOut(
             workspace_id=token, submission=m.state.submissions,
             round=min(audit["round"] + 1, ROUNDS + 1), rounds=ROUNDS + 1, parts=parts,
             reasons=[_coded("audit_reason", r) for r in AUDIT_REASONS],
+            numbers=[_coded("number", c) for c in phrases.codes("number") if c in used],
         )  # fmt: skip
+
+
+def _made_with(history: list[Step]) -> list[str]:
+    return [" ".join([s.script, *(f"{k}={x}" for k, x in s.parameters.items())]) for s in history]
+
+
+def _pieces(m: Modelling, key: str) -> int:
+    return int(m.run.numbers(key)["pieces"])
+
+
+def _joined(m: Modelling, key: str, verdicts: list[PartVerdict]) -> int:
+    """Pieces that are left when every accepted bridge joins the two it was made for."""
+    count = _pieces(m, key)
+    group = list(range(count + 1))
+    for v in verdicts:
+        joins = v.numbers.get("joins")
+        if v.key == key and v.role == "bridge" and v.decision != "rejected" and joins:
+            a, b = (group[int(n)] for n in str(joins).split("-"))
+            group = [a if g == b else g for g in group]
+    return len(set(group[1:]))
+
+
+def _twin(m: Modelling, key: str, part: str, steps: dict[Any, list[str]]) -> Twin | None:
+    """The structure of the same name on the other side, if this model shows it."""
+    side = m.run.structure(key).side
+    if side is None:
+        return None
+    other = key.replace(side, "right" if side == "left" else "left")
+    if other == key or other not in m.state.ids.values():
+        return None
+    return Twin(
+        structure_id=_id(m, other), pieces=_pieces(m, other), made_with=steps.get((other, part), [])
+    )
 
 
 def audit_decide(ctx: Context, args: AuditDecideIn) -> AuditDecideOut:
     with _open(ctx, args.workspace_id) as m:
         _not_the_modeller(ctx, m)
         record = _audit(m.folder)
+        if record.get("seen", {}).get(ctx.session.name) != m.state.submissions:
+            raise StepRefused("submission_changed")
         given = {f"{_id(m, p.key)} {p.part}": p.sha256 for p in _submitted(m).parts}
         unknown = [d for d in args.decisions if f"{d.structure_id} {d.part}" not in given]
         if unknown:
@@ -828,10 +1049,12 @@ def specs(spec: Any) -> tuple[Any, ...]:
         tool(
             "model_apply", model_apply, ModelApplyIn, ModelApplyOut,
             "Run operations of the library on one or more structures. Each result is checked at once "
-            "against the scan's slices and kept only if it still counts as measured. 'readings' lists "
-            "the numbers with their limits, the closest one first: use them to correct. With hold_out "
-            "nothing is changed; you learn how well this way of filling the gaps predicts slices it "
-            "was not shown. Say 'decision', 'reasons' and 'cautions' in their own words.",
+            "against the scan's slices and kept only if it still counts as measured; an estimate, a "
+            "bridge or a ghost is kept only with keep_modelled. 'gains' says what a script found "
+            "better than before. 'readings' lists the numbers with their limits, the closest one "
+            "first: use them to correct. With hold_out nothing is changed; you learn how well this "
+            "way of filling the gaps predicts slices it was not shown. Say 'decision', 'reasons' and "
+            "'cautions' in their own words.",
             read_only=False,
         ),
         tool(
@@ -863,21 +1086,24 @@ def specs(spec: Any) -> tuple[Any, ...]:
         tool(
             "model_status", model_status, ModelStatusIn, ModelStatusOut,
             "Show your last steps, the parts that differ from the measured model and, after "
-            "model_submit, what the second agent asked for. Look here before you go on. Nothing is "
-            "changed.",
+            "model_submit, what the second agent asked for and which parts the version that a person "
+            "sees now holds. Look here before you go on, and before you say what is in that version. "
+            "Nothing is changed.",
         ),
         tool(
             "audit_get", audit_get, AuditGetIn, AuditGetOut,
             "For the second agent, in a session of its own: get the version that was handed in, "
             "measured again from its files. You see numbers, limits and the steps taken, and no word "
-            "from the agent that made it. Then answer with audit_decide.",
+            "from the agent that made it. 'signs' says where to look first. Then answer with "
+            "audit_decide.",
         ),
         tool(
             "audit_decide", audit_decide, AuditDecideIn, AuditDecideOut,
             "Decide on parts of the version from audit_get. You can only take away: a part you reject "
             "or want corrected falls back to the measured surface, and nothing you say makes a part "
             "count for more. Give a reason from the list with everything except 'no_objection'. The "
-            "model is written again at once.",
+            "model is written again at once. Refused if another version was handed in since your "
+            "audit_get: read that one first.",
             read_only=False,
         ),
     )  # fmt: skip

@@ -12,10 +12,10 @@ The scripts have already judged every part. They decide what counts as measured.
 
 ## The order of work
 
-1. `list_studies` gives the `report_id` of the latest build. `audit_get` takes it and returns every changed part. `nothing_submitted`: there is nothing to do. `own_work`: this session made the version, so another one must audit it.
-2. For each part read `decision`, `reasons`, `cautions`, `readings` and `made_with`. The `readings` were measured again just now, from the files. The one closest to its limit comes first.
+1. The `report_id` is in your first message. If it is not there and you have `list_studies`, that gives the one of the latest build. `audit_get` takes it and returns every changed part. `nothing_submitted`: there is nothing to do. `own_work`: this session made the version, so another one must audit it.
+2. For each part read `signs`, `decision`, `reasons`, `cautions`, `gains`, `readings` and `made_with`. The `readings` were measured again just now, from the files. The one closest to its limit comes first.
 3. Compare the parts with each other: pairs, neighbours of one kind, and structures that touch.
-4. `audit_decide` for every part, all in one call. `not_yet` lists the parts you left out.
+4. `audit_decide` for every part, all in one call. `not_yet` lists the parts you left out. `submission_changed`: another version was handed in while you read. Call `audit_get` again and judge that one.
 
 ## What you can decide
 
@@ -26,22 +26,35 @@ The scripts have already judged every part. They decide what counts as measured.
 | `correct` | The measured surface is used until the other agent has changed the part. |
 | `reject` | The measured surface is used. |
 
-Everything except `no_objection` needs at least one of the `reasons`:
+Everything except `no_objection` needs at least one of the `reasons`. `signs` lists the reasons for which a script found the facts in a part. Start there. A sign is not a decision, and a part without signs still needs your look at its `made_with` and its neighbours.
 
-- `close_to_limit`: a reading is at nine tenths of its limit or more. One such reading is worth `care`, several are worth `correct`.
-- `no_benefit`: the steps changed the surface and nothing in the record shows a gain, for example `smooth` on a structure whose slices leave no gap. Choose `reject`.
-- `looks_like_local_change`: `change_alone_px`, `added_new_px`, `removed_new_px` or `outline_new_px` is high while the volume barely moved. One place was changed on its own. Choose `reject`. The checks do not see a very small local change, so this is your most important question.
-- `too_much_modelled`: parts count as `modelled` where the measured surface was complete. Choose `reject`.
-- `pair_treated_differently`: `made_with` differs between the left and the right part of a pair, without a reason in the readings. Choose `correct` for both.
-- `numbers_missing`: a reading has no value. Choose `reject`.
+| Reason | When the script lists it | Usual decision |
+| --- | --- | --- |
+| `looks_like_local_change` | `change_alone_px` is 0.4 or more and `changed_area_pct` 0.3 or less: one spot moved and almost nothing else | `correct`; in the last round `reject` |
+| `no_benefit` | `gains` is empty | `reject` |
+| `numbers_missing` | A reading has no value | `reject` |
+| `too_much_modelled` | The part counts as `modelled`, and the measured surface was in one piece | `reject` |
+| `pair_treated_differently` | `made_with` differs from that of `pair` | `correct`, unless a reading explains it, such as a limit that the other side would have passed |
+| `close_to_limit` | A reading has used nine tenths or more of its limit | One: `care`. Several in one part: `correct`; in the last round `care` |
+| `doubtful_join` | A bridge crosses slices that show nothing of the structure (`gap_empty_slices`) | `care`, or `reject` as below |
 
-An added part, such as a `bridge` or a `ghost`, is never measured. Ask whether it is needed at all.
+Nine tenths is where the script draws the line. Nothing changes at that point: 0.88 is no safer than 0.91. If a reading lies just below and something else speaks against the part, you may give the reason all the same.
+
+**One spot.** This is your most important question, because a change of up to one pixel at one place passes the checks. The sign finds such a spot when nothing else was changed. It does not find one that hides under a change of the whole surface. So also compare `change_alone_px` with that of other parts that were made in the same way. `change_slice` and `change_between_slices` say where the spot is; between two slices nothing was seen.
+
+**A gain.** `gains` holds only what a script measured: `smoother`, `predicts_better`, `fewer_crossings`, `fewer_triangles`, `joins_pieces`. None of them means closer to the body. `held_out` shows the test, if there was one. If it says that the way chosen predicts hidden slices worse than before, and the only gain is `smoother`, choose `care`.
+
+**A join.** A `bridge` is an estimate, never measured, and it is only there because it was asked for. Look at `gap_mm` against `interval_mm`, at `gap_empty_slices`, at `smaller_piece_voxels`, at `pieces` and `pieces_joined`, and at `pair`: is the other side in one piece? Choose `reject` if the smaller piece is only a few dozen voxels, or if the structure is a group of separate things, such as several bones, whose gaps belong there.
+
+**Volume.** `volume_change_pct` is what the surface encloses. `voxel_change_pct` counts whole voxels on the slices, so it misses a change between slices and one that is small but everywhere. The first may move by one or two per cent while the second stays at zero. `added_new_px` and `removed_new_px` are distances at one point. They do not say whether a part grew or shrank; `volume_from_measured_pct` does.
+
+`numbers` explains every reading. One pixel in them is `reading_pixel_mm` long.
 
 ## Rounds
 
-`round` and `rounds` say where you are. In the last round `correct` is no longer possible: choose `care`, `reject` or `no_objection`. A part whose correction never came stays out of the model. Nobody outvotes anybody: whichever of you is more careful wins.
+`round` and `rounds` say where you are. In the last round `correct` is no longer possible: choose `care`, `reject` or `no_objection`. A part whose correction never came stays out of the model. A part that was changed after your `correct` is used again as the scripts judged it, until you have looked: so look at it first. Nobody outvotes anybody: whichever of you is more careful wins.
 
-A decision holds for one version of a part. If the part was changed, look at it again as if it were new. `earlier` shows what you said about this same version.
+A decision holds for one version of a part. If the part was changed, look at it again as if it were new. `earlier` shows what you said about this same version, `asked_before` what you said about an earlier one. Ask of the latter whether the reason you gave is gone.
 
 ## Never say
 

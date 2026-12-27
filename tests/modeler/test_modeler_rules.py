@@ -125,6 +125,48 @@ def test_a_caution_lowers_the_state_only():
     assert (v.decision, v.tier, v.state) == ("measured", Tier.B, State.CARE)
 
 
+# -- what a change is good for, and where an auditor should look ----------------
+
+
+def test_a_gain_is_something_a_script_measured():
+    def gains(held_out=None, role="surface", **changed):
+        return rules.gains(judge(role, numbers(role, **changed)), held_out)
+
+    assert gains() == [] and gains(roughness_deg=10.0) == []  # nothing to compare with
+    assert gains(roughness_deg=9.6, roughness_deg_measured=10.0) == []
+    assert gains(roughness_deg=9.4, roughness_deg_measured=10.0) == ["smoother"]
+    assert gains(roughness_deg=12.0, roughness_deg_measured=10.0) == []
+    assert gains((0.98, 1.0)) == [] and gains((0.96, 1.0)) == ["predicts_better"]
+    assert gains(crossing_triangles=0, crossing_triangles_measured=4) == ["fewer_crossings"]
+    assert gains(triangles=8900, triangles_measured=10_000) == ["fewer_triangles"]
+    assert gains(triangles=9100, triangles_measured=10_000) == []
+    assert gains(role="bridge") == ["joins_pieces"] and gains(role="ghost") == []
+    # A part that is not used has no gain, however smooth it is.
+    assert gains(added_max_px=9.0, roughness_deg=1.0, roughness_deg_measured=10.0) == []
+
+
+def test_the_signs_are_the_conditions_of_the_reasons():
+    def signs(role="surface", gained=("smoother",), pieces=1, **changed):
+        return rules.signs(judge(role, numbers(role, **changed)), list(gained), pieces)
+
+    assert signs() == [] and signs(gained=()) == ["no_benefit"]
+    keep, show = rules.KEEP["alone_px"], rules.MODELLED["alone_px"]
+    assert signs(change_alone_px=0.89 * keep, changed_area_pct=5.0) == []
+    assert signs(change_alone_px=0.91 * keep, changed_area_pct=5.0) == ["close_to_limit"]
+    # What is modelled already broke the first limit; for it the second one counts.
+    modelled = signs(change_alone_px=1.2 * keep, changed_area_pct=5.0, pieces=2)
+    assert modelled == [] and 1.2 * keep < 0.9 * show
+    assert signs(change_alone_px=1.2 * keep, changed_area_pct=5.0) == ["too_much_modelled"]
+    small = rules.SIGN["one_place_area_pct"]
+    assert signs(change_alone_px=0.6, changed_area_pct=small) == ["looks_like_local_change"]
+    assert signs(change_alone_px=0.6, changed_area_pct=1.1 * small) == []
+    assert signs(change_alone_px=0.3, changed_area_pct=small) == []
+    assert signs("bridge", gap_empty_slices=0) == []
+    assert signs("bridge", gap_empty_slices=1) == ["doubtful_join"]
+    assert signs("ghost", gained=()) == []
+    assert signs(added_max_px=9.0) == []  # rejected already
+
+
 # -- the wording ---------------------------------------------------------------
 
 
@@ -139,6 +181,9 @@ def test_every_code_has_a_sentence_in_both_languages():
     assert {c.number for r in START for c in rules.checks(numbers(r), r)} <= set(
         phrases.codes("number")
     )
+    assert {*rules.GAIN} and set(re.findall(r'found.append\("(\w+)"\)', text)) <= {
+        *phrases.codes("gain"), *phrases.codes("audit_reason"), *phrases.codes("reason")
+    }  # fmt: skip
     for section, entries in phrases._load().items():
         if section != "_review":
             for code, said in entries.items():

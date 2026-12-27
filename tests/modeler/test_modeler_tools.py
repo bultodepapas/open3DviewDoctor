@@ -65,6 +65,21 @@ def test_opening_again_returns_the_same_workspace(agents):
     block, *_, tube = new["structures"]
     assert block["name"]["en"] == "block" and block["interval_mm"] == 4.0 and block["pieces"] == 1
     assert tube["cut_by_scan"] and not block["cut_by_scan"]
+    assert block["scan_pixel_mm"] == block["reading_pixel_mm"] == 1.0 and "pixel_mm" not in block
+
+
+def test_the_two_pixels_are_not_confused(agents, monkeypatch):
+    """The structures may have been found on a coarser grid than the scan's."""
+    from dataclasses import replace
+
+    from trasluz.modeler.rundir import RunFolder
+
+    modeller, _, _ = agents
+    fine = RunFolder.evidence
+    monkeypatch.setattr(RunFolder, "evidence", lambda r, k: replace(fine(r, k), pixel_mm=1.5))
+    given = {"report_id": report(modeller)}
+    block = ok(modeller.call("model_open", given))["structures"][0]
+    assert (block["scan_pixel_mm"], block["reading_pixel_mm"]) == (1.0, 1.5)
 
 
 def test_the_list_of_operations_is_whole(agents):
@@ -83,10 +98,14 @@ def test_steps_are_judged_at_once_and_a_rejected_one_changes_nothing(agents):
     assert all(r["kept"]["code"] == "kept" and r["readings"] for r in out["results"])
     out = ok(apply(modeller, space, ["s4"], [{"name": "tube"}]))
     assert out["results"][0]["decision"]["code"] == "modelled"
-    assert out["results"][0]["kept"]["code"] == "not_kept"
+    assert out["results"][0]["kept"]["code"] == "not_kept_estimate"
+    out = ok(apply(modeller, space, ["s4"], [{"name": "bridge"}], part="bridge1"))
+    assert out["results"][0]["kept"]["code"] == "not_kept_estimate"
+    assert "nobody asked" in out["results"][0]["kept"]["text"]["en"]
     status = ok(modeller.call("model_status", {"workspace_id": space}))
     assert status["changed_parts"] == ["s1 main", "s2 main"] and status["submissions"] == 0
-    ok(modeller.call("model_undo", {"workspace_id": space, "structure_id": "s1"}))
+    undone = ok(modeller.call("model_undo", {"workspace_id": space, "structure_id": "s1"}))
+    assert (undone["structure_id"], undone["part"], undone["changed"]) == ("s1", "main", True)
     parts = ok(modeller.call("model_verify", {"workspace_id": space}))["parts"]
     assert [p["structure_id"] for p in parts] == ["s2"] and len(parts[0]["readings"]) >= 10
 
@@ -101,6 +120,17 @@ def test_the_hold_out_test_changes_nothing(agents):
     assert not ok(modeller.call("model_verify", {"workspace_id": space}))["parts"]
     wrong = apply(modeller, space, ["s1"], [{"name": "fair"}], hold_out=True)
     assert wrong["error"]["details"]["reason"]["code"] == "start_with_rebuild"
+    # The result is remembered with the part that was filled this way.
+    part = ok(apply(modeller, space, ["s1"], REBUILD))["results"][0]
+    assert part["held_out"] == first
+
+
+def test_a_step_says_what_it_gained(agents):
+    modeller, _, space = agents
+    part = ok(apply(modeller, space, ["s3"], [{"name": "fair"}]))["results"][0]
+    rough = next(r for r in part["readings"] if r["number"] == "roughness_deg")
+    gained = "smoother" in [g["code"] for g in part["gains"]]
+    assert rough["value"] > 0 and gained == (rough["value"] <= 0.95 * rough["before"])
 
 
 def test_what_cannot_run_is_said_with_a_code(agents, monkeypatch):
@@ -166,15 +196,92 @@ def test_the_whole_way_from_a_step_to_an_audited_model(agents, place):
     assert [(a["structure_id"], a["decision"]) for a in status["asked"]] == [("s2", "correct")]
     ok(apply(modeller, space, ["s2"], [{"name": "rebuild"}, {"name": "fair"}]))
     again = ok(modeller.call("model_submit", {"workspace_id": space}))
-    assert again["counts"]["rejected"] == 1, "stays out until the auditor has looked again"
+    assert again["counts"]["rejected"] == 0 and again["corrected"] == ["s2 main"]
+    assert again["audit"]["code"] == "not_audited", "the auditor has not seen the new part"
+    status = ok(modeller.call("model_status", {"workspace_id": space}))
+    assert not status["asked"] and all(p["used"] for p in status["version"])
 
+    stale = audit(auditor, theirs, ("s2", "no_objection"))
+    assert stale["error"]["details"]["reason"]["code"] == "submission_changed"
     got = ok(auditor.call("audit_get", {"report_id": report(auditor)}))
     assert got["round"] == 2
     assert [p["structure_id"] for p in got["parts"] if "earlier" in p] == ["s1"]
+    before = {p["structure_id"]: p["asked_before"] for p in got["parts"] if "asked_before" in p}
+    assert {i: b["decision"] for i, b in before.items()} == {"s2": "correct"}
     done = ok(audit(auditor, theirs, ("s2", "no_objection"), ("s3", "care", ["close_to_limit"])))
     assert done["audit"]["code"] == "lowered" and not done["not_yet"]
     model = AgentModel.load(folder)
     assert all(s.shown == "agent" for s in model.structures if s.parts)
+
+
+def test_a_rejected_part_stays_out_until_it_was_looked_at_again(agents):
+    modeller, auditor, space = agents
+
+    def look():
+        return ok(auditor.call("audit_get", {"report_id": report(auditor)}))["workspace_id"]
+
+    def version():
+        (part,) = ok(modeller.call("model_status", {"workspace_id": space}))["version"]
+        return part["used"], [r["code"] for r in part["reasons"]], part["as_in_workspace"]
+
+    ok(apply(modeller, space, ["s1"], REBUILD))
+    ok(modeller.call("model_submit", {"workspace_id": space}))
+    assert version() == (True, [], True)
+    ok(audit(auditor, look(), ("s1", "reject", ["no_benefit"])))
+    assert version() == (False, ["auditor_rejected"], True)
+    (part,) = ok(modeller.call("model_status", {"workspace_id": space}))["version"]
+    assert part["decision"]["text"]["en"].startswith("The second agent objected"), "not the scripts"
+    ok(apply(modeller, space, ["s1"], [{"name": "rebuild"}, {"name": "fair"}]))
+    status = ok(modeller.call("model_status", {"workspace_id": space}))
+    assert status["not_handed_in"] == ["s1 main"] and version()[2] is False
+    for _ in range(2):  # handing it in twice changes nothing
+        handed = ok(modeller.call("model_submit", {"workspace_id": space}))
+        assert [r["code"] for r in handed["not_used"][0]["reasons"]] == ["auditor_rejected_before"]
+        assert not handed["corrected"]
+    ok(audit(auditor, look(), ("s1", "no_objection")))
+    assert version() == (True, [], True)
+    status = ok(modeller.call("model_status", {"workspace_id": space}))
+    assert status["audit"]["code"] == "no_objection" and not status["not_handed_in"]
+    ok(modeller.call("model_undo", {"workspace_id": space, "structure_id": "s1"}))
+    status = ok(modeller.call("model_status", {"workspace_id": space}))
+    assert status["not_handed_in"] == ["s1 main"] and not status["changed_parts"]
+
+
+def test_the_status_says_when_the_version_is_from_another_workspace(agents):
+    modeller, _, space = agents
+    ok(apply(modeller, space, ["s1"], REBUILD))
+    ok(modeller.call("model_submit", {"workspace_id": space}))
+    new = {"report_id": report(modeller), "start_new": True}
+    other = ok(modeller.call("model_open", new))["workspace_id"]
+    ok(apply(modeller, other, ["s2"], REBUILD))
+    ok(modeller.call("model_submit", {"workspace_id": other}))
+    status = ok(modeller.call("model_status", {"workspace_id": space}))
+    assert status["version"] == [] and status["not_handed_in"] == ["s1 main"]
+
+
+def test_the_auditor_gets_what_a_script_can_state(agents):
+    modeller, auditor, space = agents
+    ok(apply(modeller, space, ["s2"], REBUILD))
+    ok(apply(modeller, space, ["s4"], [{"name": "bridge"}], part="bridge1", keep_modelled=True))
+    ok(modeller.call("model_submit", {"workspace_id": space}))
+    got = ok(auditor.call("audit_get", {"report_id": report(auditor)}))
+    ball, bridge = got["parts"]
+    assert ball["interval_mm"] == 4.0 and ball["pieces"] == ball["pieces_joined"] == 1
+    pair = ball["pair"]
+    assert (pair["structure_id"], pair["pieces"], pair["made_with"]) == ("s3", 1, [])
+    assert "pair_treated_differently" in ball["signs"]
+    assert (bridge["pieces"], bridge["pieces_joined"]) == (2, 1) and "pair" not in bridge
+    assert bridge["signs"] == ["doubtful_join"]
+    assert [g["code"] for g in bridge["gains"]] == ["joins_pieces"]
+    gap = {r["number"]: r["value"] for r in bridge["readings"]}
+    assert gap["gap_mm"] == 8 and gap["gap_empty_slices"] == 1 and gap["smaller_piece_voxels"] > 0
+    explained = {n["code"] for n in got["numbers"]}
+    assert explained == {r["number"] for p in got["parts"] for r in p["readings"]}
+    assert set(ball["signs"]) <= {r["code"] for r in got["reasons"]}
+    theirs = got["workspace_id"]
+    done = ("s4", "care", ["doubtful_join"])
+    items = [{"structure_id": done[0], "part": "bridge1", "decision": done[1], "reasons": done[2]}]
+    ok(auditor.call("audit_decide", {"workspace_id": theirs, "decisions": items}))
 
 
 def test_corrections_end_after_two_rounds(agents):

@@ -107,6 +107,19 @@ All figures, the data and the limits: [experiments/agent-modeller](../../experim
 5. **Show the auditor the hold-out results,** and plant errors for it to find. So far only its path was tested.
 6. **A system call filter** before the sandbox runs scripts on behalf of strangers.
 
+## Note of 2026-12-27: against the pipeline's new default
+
+Written after the report, which stands as it was. The first item of section 5 was built the same day: `prepare` chooses the reach of its filling per structure by the hold-out test (commit 0597d5f). The comparison was run again on the same ten held-out patients and 121 structures, with the same truth and the fixed program as the player, on the same machine (AMD Ryzen 5 5500). The language model did not play again.
+
+| Mean / 95th percentile, mm | Pipeline | Agent, as kept | Agent, measured parts only |
+| --- | --- | --- | --- |
+| Pipeline as in this report | 0.352 / 1.301 | 0.341 / 1.292 | 0.349 / 1.298 |
+| Pipeline with the new default | 0.342 / 1.292 | 0.338 / 1.289 | 0.342 / 1.292 |
+
+So the agent's version is now 1 % closer in the mean, not 3 %, and not closer at all if only the parts that pass as measured are used. Liver: 0.317 to 0.306 mm; spleen: no longer any gain. This confirms the report's third finding: the gain came from the test and not from the agent. The details are in [experiments/agent-modeller](../../experiments/agent-modeller/README.md#the-same-comparison-with-the-pipelines-new-default).
+
+Item 5 of section 5 is half done: the auditor now sees the hold-out result of a part, and signs that a script computed. Errors planted by a script show what those signs find and miss. No auditor has yet been tested against planted errors.
+
 ## Sources
 
 1. Huang J. et al. Large Language Models Cannot Self-Correct Reasoning Yet. ICLR 2024. https://arxiv.org/abs/2310.01798 (abstract)

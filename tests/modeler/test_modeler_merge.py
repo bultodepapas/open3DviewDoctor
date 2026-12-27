@@ -12,7 +12,15 @@ from test_modeler_verify import candidate
 from trasluz.core.hashing import HashMismatch, sha256_file, verify_sidecar
 from trasluz.core.structures import State, Tier
 from trasluz.export.glb import read_glb
-from trasluz.modeler.merge import AGENT_GLB, AGENT_RECORD, AgentModel, audit_state, merge
+from trasluz.modeler.merge import (
+    AGENT_GLB,
+    AGENT_RECORD,
+    ILLUSTRATIONS_GLB,
+    AgentModel,
+    audit_state,
+    merge,
+)
+from trasluz.modeler.workspace import Modelling
 
 
 @pytest.fixture(scope="module")
@@ -81,7 +89,37 @@ def test_the_files_are_checked_on_reading(run, handed_in, tmp_path):
         AgentModel.load(folder)
 
 
-@pytest.mark.parametrize("decision", ["no_objection", "care", "correct", "reject"])
+def test_an_illustration_is_in_a_file_of_its_own(run, tmp_path):
+    """Whoever opens the model elsewhere sees neither the words over it nor that it is off."""
+    space = Modelling.create(tmp_path / "ws", run, {"s1": "tube"}, made_by="a", opened_by="b")
+    ghost = [{"name": "ghost", "parameters": {"length_mm": 12}}]
+    space.apply("s1", ghost, part="ghost1", keep_modelled=True)
+    folder = tmp_path / "agent"
+    record = merge(run, space.candidate(), folder)
+    assert set(nodes_of(folder)[0]) == set(run.shown())
+    drawn, asset = read_glb(folder / ILLUSTRATIONS_GLB)
+    assert list(drawn) == ["tube__ghost1"] and asset["illustrations"] is True
+    assert drawn["tube__ghost1"].extras["tier"] == "D"
+    (part,) = next(s for s in record.structures if s.key == "tube").parts
+    assert (part.node, part.file) == ("tube__ghost1", ILLUSTRATIONS_GLB)
+    assert record.illustrations.sha256 == verify_sidecar(folder / ILLUSTRATIONS_GLB)
+    assert AgentModel.load(folder) == record
+
+    data = bytearray((folder / ILLUSTRATIONS_GLB).read_bytes())
+    data[-5] ^= 1
+    (folder / ILLUSTRATIONS_GLB).write_bytes(data)
+    with pytest.raises(HashMismatch):
+        AgentModel.load(folder)
+    space.drop("s1", "ghost1")  # the next version has none, and the old file goes
+    again = merge(run, space.candidate(), folder)
+    assert again.illustrations is None and AgentModel.load(folder) == again
+    names = (AGENT_GLB, AGENT_RECORD)
+    assert {p.name for p in folder.iterdir()} == {*names, *(f"{n}.sha256" for n in names)}
+
+
+@pytest.mark.parametrize(
+    "decision", ["no_objection", "care", "correct", "reject", "rejected_before"]
+)
 def test_an_audit_can_only_take_away(run, handed_in, tmp_path, decision):
     plain = merge(run, handed_in, tmp_path / "plain")
     audited = merge(
@@ -91,12 +129,12 @@ def test_an_audit_can_only_take_away(run, handed_in, tmp_path, decision):
     tiers, states = list(Tier), [None, State.NOT_RELIABLE, State.CARE, State.CONSISTENT]
     for a, b in zip(plain.structures, audited.structures, strict=True):
         for p, q in zip(a.parts, b.parts, strict=True):
-            if decision in ("correct", "reject") or p.node is None:
+            if decision not in ("no_objection", "care") or p.node is None:
                 assert q.node is None and q.decision == "rejected"
             else:
                 assert q.decision == p.decision and tiers.index(q.tier) >= tiers.index(p.tier)
                 assert states.index(q.state) <= states.index(p.state)
-    if decision in ("correct", "reject"):
+    if decision not in ("no_objection", "care"):
         assert not audited.changed and all(s.shown == "measured" for s in audited.structures)
         assert audited.note["en"].startswith("No change was accepted")
 

@@ -26,10 +26,11 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 STUDIO = Path(__file__).resolve().parents[3] / "studio" / "modeler"
 JAIL = Path(__file__).with_name("resources") / "jail.sh.txt"
@@ -37,7 +38,7 @@ UNSAFE = "TRASLUZ_UNSAFE_SCRIPTS"
 _SYSTEM = "/usr/sbin:/usr/bin:/sbin:/bin"
 _TOOLS = ("unshare", "setpriv", "prlimit", "pivot_root", "mount")
 
-Status = Literal["done", "time_limit", "killed", "failed"]
+Status = Literal["done", "time_limit", "memory_limit", "processor_limit", "killed", "failed"]
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,8 @@ class Outcome:
     exit_code: int | None
     log: str
     """The end of what the program printed."""
+    used: str = ""
+    """What it had used when it was stopped, for the one who has to change the step."""
 
 
 class NoSandbox(RuntimeError):
@@ -133,7 +136,7 @@ def run_contained(box: Path, command: list[str], limits: Limits) -> Outcome:
         "--core=0",
         "--nofile=512",
         f"--fsize={limits.result_mb * 1_000_000}",
-        f"--cpu={int(limits.wall_s * 8)}",
+        f"--cpu={_cpu_s(limits)}",
         *([] if scope else [f"--as={limits.memory_mb * 1_000_000}"]),
         "--",
     ]
@@ -144,10 +147,10 @@ def run_contained(box: Path, command: list[str], limits: Limits) -> Outcome:
     with tempfile.TemporaryDirectory(prefix="trasluz-root-") as root:
         jail = ["sh", str(JAIL), root, str(box.resolve()), str(STUDIO), str(program.parent)]
         whole = [*held, *bounds, *apart, *jail, str(limits.result_mb), *command]
-        return _run(whole, limits.wall_s)
+        return _run(whole, limits)
 
 
-def _run(command: list[str], wall_s: float) -> Outcome:
+def _run(command: list[str], limits: Limits) -> Outcome:
     keep = ("PATH", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "LANG")
     environment = {k: os.environ[k] for k in keep if k in os.environ}
     with tempfile.TemporaryFile() as log:
@@ -159,27 +162,54 @@ def _run(command: list[str], wall_s: float) -> Outcome:
             env=environment,
             start_new_session=True,
         )
-        late = False
+        end, late = time.monotonic() + limits.wall_s, False
         try:
-            process.wait(timeout=wall_s)
-        except subprocess.TimeoutExpired:
-            late = True
+            # Not Popen.wait: only wait4 says what the program and its children used.
+            done, status, use = os.wait4(process.pid, os.WNOHANG)
+            while not done and not late:
+                time.sleep(0.02)
+                done, status, use = os.wait4(process.pid, os.WNOHANG)
+                late = not done and time.monotonic() > end
         finally:
             # The first process of the PID namespace goes with it, and so everything inside.
             try:
                 os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):  # macOS: only a zombie is left
                 pass
-            process.wait()
+        if late:
+            _, status, use = os.wait4(process.pid, 0)
+        process.returncode = os.waitstatus_to_exitcode(status)
         size = log.seek(0, os.SEEK_END)
         log.seek(max(size - 4000, 0))
         text = log.read().decode("utf-8", errors="replace")
     code = process.returncode
     if late:
-        return Outcome("time_limit", None, text)
+        return Outcome("time_limit", None, text, f"{limits.wall_s:g} s")
     if code in (-signal.SIGKILL, 128 + signal.SIGKILL, 128 + signal.SIGXCPU):
-        return Outcome("killed", code, text)
+        return Outcome(*_which_limit(code, use, limits), text, _used(use, limits))
     return Outcome("done" if code == 0 else "failed", code, text)
+
+
+def _which_limit(code: int, use: Any, limits: Limits) -> tuple[Status, int]:
+    """Nothing says why a program was killed, so it is told from what it had used."""
+    if code == 128 + signal.SIGXCPU or use.ru_utime + use.ru_stime >= 0.95 * _cpu_s(limits):
+        return "processor_limit", code
+    return ("memory_limit" if _peak_mb(use) >= 0.5 * limits.memory_mb else "killed"), code
+
+
+def _cpu_s(limits: Limits) -> int:
+    return int(limits.wall_s * 8)
+
+
+def _peak_mb(use: Any) -> float:
+    return use.ru_maxrss * (1 if sys.platform == "darwin" else 1024) / 1e6
+
+
+def _used(use: Any, limits: Limits) -> str:
+    return (
+        f"at least {_peak_mb(use):.0f} of {limits.memory_mb} MB of memory, "
+        f"{use.ru_utime + use.ru_stime:.0f} of {_cpu_s(limits)} s of processor time"
+    )
 
 
 # -- the two ways in --------------------------------------------------------------
@@ -201,13 +231,13 @@ def run_library(box: Path, needs_blender: bool, limits: Limits | None = None) ->
     if blender() is None:
         if needs_blender:
             raise NoSandbox("this operation needs Blender, which is not installed here")
-        return _run([sys.executable, "-I", str(STUDIO / "run.py"), str(box)], limits.wall_s)
+        return _run([sys.executable, "-I", str(STUDIO / "run.py"), str(box)], limits)
     if contained():
         return run_contained(
             box, ["/blender/blender", *_BLENDER_OPTIONS, "/studio/modeler/run.py", "--", "/work"], limits
         )
     return _run(
-        [str(blender()), *_BLENDER_OPTIONS, str(STUDIO / "run.py"), "--", str(box)], limits.wall_s
+        [str(blender()), *_BLENDER_OPTIONS, str(STUDIO / "run.py"), "--", str(box)], limits
     )
 
 
@@ -229,7 +259,7 @@ def run_script(box: Path, limits: Limits | None = None) -> Outcome:
         command = [str(blender()), *_BLENDER_OPTIONS, str(STUDIO / "run.py"), "--", str(box)]
     else:
         command = [sys.executable, "-I", str(STUDIO / "run.py"), str(box)]
-    return _run(command, limits.wall_s)
+    return _run(command, limits)
 
 
 # -- a first look at a script -------------------------------------------------------

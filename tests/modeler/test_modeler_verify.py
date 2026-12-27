@@ -9,7 +9,7 @@ from modeler_helpers import bumped, grown, mirrored, moved, normals, with_ball, 
 from trasluz.core.hashing import HashMismatch
 from trasluz.core.structures import State, Tier
 from trasluz.mesh import TriangleMesh
-from trasluz.modeler import holdout, rules, verify
+from trasluz.modeler import holdout, measures, rules, verify
 from trasluz.modeler.records import CandidateManifest, CandidatePart, Step, read_mesh, write_mesh
 from trasluz.modeler.verify import judge_mesh
 
@@ -117,6 +117,49 @@ def test_the_reading_closest_to_its_limit_comes_first(run):
     assert first.number == "shift_in_slice_px" and 0.9 < first.used < 1
     # The movement comes from a straight-line fit to the distances, so it is close, not exact.
     assert first.value == pytest.approx(0.24, abs=0.01)
+
+
+def terraced(mesh, step):
+    """The same surface with its heights pulled towards the nearest slice: steps between slices."""
+    points = mesh.points.copy()
+    points[:, 2] += 0.9 * (step * np.rint(points[:, 2] / step) - points[:, 2])
+    return TriangleMesh(points, mesh.triangles)
+
+
+def finer(mesh):
+    """Every triangle cut into four; the shape is the same."""
+    t, n = mesh.triangles, len(mesh.points)
+    edges = np.sort(np.stack([t, np.roll(t, -1, axis=1)], axis=-1), axis=-1).reshape(-1, 2)
+    unique, back = np.unique(edges, axis=0, return_inverse=True)
+    ab, bc, ca = n + back.reshape(-1, 3).T
+    a, b, c = t.T
+    new = [np.column_stack(x) for x in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))]
+    return TriangleMesh(
+        np.concatenate([mesh.points, mesh.points[unique].mean(axis=1)]), np.concatenate(new)
+    )
+
+
+def test_roughness_tells_terraces_from_a_smooth_ball_however_fine_the_triangles(run):
+    e = run.evidence("ball_left")
+    ball = with_ball(TriangleMesh(np.zeros((0, 3)), np.zeros((0, 3), int)), [28.0, 0, 0], 11, 48)
+    smooth, steps = measures.roughness_deg(ball, e), measures.roughness_deg(terraced(ball, 4.0), e)
+    assert steps > 3 * smooth
+    for mesh, value in ((ball, smooth), (terraced(ball, 4.0), steps)):
+        assert measures.roughness_deg(finer(mesh), e) == pytest.approx(value, rel=0.03, abs=0.2)
+
+
+def test_where_a_change_lies_and_how_much_of_the_surface_it_is(run):
+    measured = finer(run.measured("ball_left"))
+    e = run.evidence("ball_left")
+    for z, slices, between in ((0.0, (11,), False), (2.0, (11, 12), True)):  # the middle one is 11
+        at = np.array([28 + np.sqrt(121 - z**2), 0, z])
+        n = measures.surface_numbers(bumped(measured, at, 0.8, 1.0), e, measured)
+        assert n["change_alone_px"] == pytest.approx(0.8, abs=0.1)
+        assert n["change_alone_slice"] in slices
+        assert n["change_alone_between"] is between
+        assert 0 < n["changed_area_pct"] < 2
+    n = measures.surface_numbers(grown(measured, 0.4), e, measured)
+    assert n["changed_area_pct"] > 90
 
 
 def test_crossing_surfaces_are_refused(run):

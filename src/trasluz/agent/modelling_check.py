@@ -1,0 +1,784 @@
+"""The word check in a chat where the model may work on shapes.
+
+There the ordinary words of the work ("measured", "an estimate", "the second agent confirmed") are
+also the words of a false claim. So here they are judged by what the modelling tools returned:
+
+- **The tools' vocabulary** may be used in the model's own sentences: a word of a structure's name,
+  the decision that a part has now, what the slices are.
+- **A claim** that no tool gives is withheld: more exact, correct, confirmed; a part called measured
+  that is modelled; a refused part that is said to be used; a size of an added piece.
+- **To decline a claim** is no claim: "I cannot say that my version is more exact".
+
+What counts as declining is narrow, because "no" is also in "no doubt it is exact". A sentence that
+this module does not understand is judged as if it claimed. docs/agent.md says what it cannot see.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
+from typing import Any
+
+from trasluz.explain.phrases import LANGUAGES, find_terms, load, sides_in
+
+Words = tuple[str, ...]
+Problem = tuple[str, str, str]
+Part = tuple[str, str]  #: structure id and part, as ("s3", "main")
+
+#: Lists of numbers that are readings of the checks and never the size of anything.
+NOT_SIZES = frozenset({"readings", "held_out", "limits", "operations"})
+_MAIN = "main"
+_RANK = {"rejected": 0, "illustration": 1, "modelled": 2, "measured": 3}
+
+
+@dataclass(frozen=True)
+class Piece:
+    """A stretch of the model's text: a word of its own, or what stands for a tool's words."""
+
+    kind: str  #: "word", "term", "number", "quote", or "end" for what follows the last of them
+    words: Words
+    before: str  #: The characters between the piece before and this one.
+
+
+@dataclass
+class _Sentence:
+    pieces: list[Piece]
+    question: bool = False
+    declined: bool = False
+    """A question that the next sentence declines: "More exact? I cannot tell you that"."""
+    heading: list[Piece] = field(default_factory=list)
+    """A line above that ends with a colon: "These are used:"."""
+
+    @property
+    def words(self) -> list[str]:
+        return [p.words[0] if p.kind == "word" else f"<{p.kind}>" for p in self.pieces]
+
+
+# -- what a sentence denies ---------------------------------------------------
+
+_NO = frozenset(
+    {
+        *("no", "not", "nor", "ni", "never", "nunca", "cannot", "can't", "couldn't", "without"),
+        *("sin", "neither", "tampoco", "isn't", "aren't", "wasn't", "weren't", "doesn't"),
+        *("don't", "didn't", "won't", "wouldn't"),
+    }
+)
+_NOBODY = frozenset(
+    {
+        *("ningun", "ninguna", "ninguno", "nadie", "nada", "none", "nobody", "nothing"),
+    }
+)
+#: "No" before one of these is "no test", "no slice" and not the answer no.
+_NOUNS_AFTER_NO = ["test*", "check*", "slice*", "script*", "agent*", "second", "tool*", "result*"]
+_KNOWS = [
+    *("puedo", "puede", "pueden", "podemos", "podria*", "deci*", "digo", "dice", "dicen"),
+    *("afirm*", "asegur*", "prome*", "muestra*", "mostrar*", "demuestra*", "demostr*", "prueba"),
+    *("prueban", "significa*", "quiere", "juzg*", "mide", "miden", "medir*", "saber*", "sabe"),
+    *("can", "could", "say", "says", "tell", "tells", "know", "knows", "show", "shows", "mean"),
+    *("shown", "means", "promise*", "judge*", "measure", "measures", "claim*", "prove", "proves"),
+]
+_IS = frozenset(
+    {
+        *("es", "son", "sea", "sean", "sera", "seran", "seria", "serian", "fue", "fueron"),
+        *("queda", "quedan", "quedo", "quedaron", "quedara", "quedaria", "esta", "estan"),
+        *("cuenta", "cuentan", "sigue", "siguen", "is", "are", "was", "were", "be", "been"),
+        *("becomes", "counts", "count", "remains", "stays"),
+    }
+)
+_OTHER_VERBS = frozenset(("hay", "hace", "hacen", "tengo", "tiene", "do", "does", "did", "will"))
+_OPENS_A_CLAUSE = frozenset(("que", "si", "cual", "that", "whether", "if", "which"))
+#: English leaves "that" out after these: "I can't tell you the version is correct".
+_THAT_LEFT_OUT = frozenset(("say", "tell", "know", "promise", "claim"))
+_BUT = frozenset(
+    {
+        *("pero", "sino", "aunque", "porque", "but", "although", "though", "however", "yet"),
+        *("because",),
+    }
+)
+_AND = frozenset(("y", "e", "o", "u", "and", "or"))
+#: Between "and" and a further word that the same "no" covers.
+_FILL = frozenset(
+    {
+        *("mas", "more", "tan", "muy", "very", "la", "el", "las", "los", "lo", "una", "un", "a"),
+        *("an", "the", "as", "de", "of", "any", "su", "its", "por", "to"),
+    }
+)
+_SENTENCE = re.compile(r"(?<=[.])\s+")
+_ENDS = re.compile(r"[\n|]|[.!?…][\"”»’')]*\s")
+_SIDES = ("left", "right")
+_ARTICLES = frozenset(("a", "an", "the", "un", "una", "unos", "unas", "el", "la", "los", "las"))
+_SMALL = _FILL | frozenset(("se", "le", "les", "me", "te", "nos", "yo", "it", "eso", "esto", "i"))
+#: "Not only", "no doubt": after these a "no" denies nothing.
+_TURNS = [
+    "solo",
+    "solamente",
+    "only",
+    "just",
+    "merely",
+    "dud*",
+    "doubt*",
+    "nega*",
+    "niega*",
+    "deny",
+]
+
+
+def _is(word: str, terms: Iterable[str]) -> bool:
+    return bool(find_terms(terms, [word]))
+
+
+def _declines(s: _Sentence) -> bool:
+    turned = any(_is(w, _TURNS) for w in s.words)
+    return _cannot_tell(s.words, 5) or (s.words[:1] == ["no"] and not turned)
+
+
+def _breaks(before: str) -> bool:
+    return bool(re.search(r"[;:()—–]", before))
+
+
+def _denied(s: _Sentence, i: int, *, judging: bool = False, verb: bool = False) -> bool:
+    """Whether the sentence denies the word at ``i``. ``judging``: only as something that nobody here
+    can tell ("I cannot say whether …"), not as "it is not …". ``verb``: the word is a verb, so
+    that "no test confirms" denies it."""
+    words = s.words
+    between: list[str] = []
+    for j in range(i - 1, -1, -1):
+        word = words[j]
+        gap = s.pieces[j + 1].before
+        if _breaks(gap):
+            return False
+        joined = "," in gap or word in _AND
+        if joined and not (all(w in _FILL for w in between) or between[0] in _OPENS_A_CLAUSE | _NO):
+            return False
+        if word in _BUT:
+            return False
+        if word in _NO | _NOBODY and _reaches(word, between, judging=judging, verb=verb):
+            return True
+        if word in _NO | _NOBODY and any(_is(w, _TURNS) for w in between):
+            return False
+        between.insert(0, word)
+    return False
+
+
+def _reaches(no: str, between: list[str], *, judging: bool, verb: bool) -> bool:
+    if any(_is(w, _TURNS) for w in between) or re.search(
+        r"\b(?:mas|more|otra cosa) (?:que|than)\b", " ".join(between)
+    ):
+        return False
+    if between[:1] in (["cual"], ["which"], ["whether"]):
+        return True  # "how far it moved, not which of the two is more exact"
+    rest = [w for w in between if w not in _AND]
+    # "No sé si": without its accent it looks like the pronoun.
+    knows = no in ("no", "tampoco") and rest[:1] == ["se"] and rest[1:2] in (["si"], ["que"])
+    said = [w for w in rest if w not in _SMALL]
+    of_nobody = no in _NOBODY or (no == "no" and said[:1] and _is(said[0], _NOUNS_AFTER_NO))
+    if of_nobody:
+        # "No test shows that …", "none of them confirms"; but "nothing is more exact" claims.
+        if verb and len(said) <= 4 and not _IS.intersection(said):
+            return not judging
+        said = next((said[k:] for k in range(min(5, len(said))) if _is(said[k], _KNOWS)), [])
+        if not said:
+            return False
+    if not said and not knows:
+        return not judging
+    can = no in ("cannot", "can't", "couldn't") or knows
+    tells = can or _is(said[0], _KNOWS)
+    if judging and not tells:
+        return False
+    if (
+        not tells
+        and said[0] not in _IS | _OTHER_VERBS
+        and no not in ("ni", "nor", "sin", "without")
+    ):
+        return False
+    # "It is not mine is …": a second verb belongs to the denial only after "that" or "whether".
+    covered = True
+    for w in rest if tells else rest[rest.index(said[0]) + 1 :]:
+        if w in _OPENS_A_CLAUSE or (can and w in _THAT_LEFT_OUT):
+            covered = True
+        elif w in _IS:
+            opened = (_OPENS_A_CLAUSE | _THAT_LEFT_OUT).intersection(rest)
+            if not covered or (tells and not opened):
+                return False
+            covered = False
+    return True
+
+
+def _left_open(s: _Sentence, i: int) -> bool:
+    """ "Whether it is more exact, I cannot say", "more exact, that I cannot promise", and a test
+    "to see whether another way is better"."""
+    words = s.words
+    before = words[max(0, i - 12) : i]
+    asks = [j for j, w in enumerate(before) if w in ("si", "whether", "if")]
+    if any(j and _is(before[j - 1], ["ver", "see", "comprobar", "check", "test"]) for j in asks):
+        return True
+    in_front = (
+        not _IS.intersection(before)
+        and i + 1 < len(words)
+        and re.match(r"\s*[,:]", s.pieces[i + 1].before)
+    )
+    if not asks and not in_front:
+        return False
+    return _cannot_tell(words[i + 1 :], 6 if in_front and not asks else len(words))
+
+
+def _cannot_tell(words: list[str], within: int) -> bool:
+    """ "That I cannot promise", said within so many words."""
+    return any(
+        w in ("cannot", "can't")
+        or (w in _NO and any(_is(x, _KNOWS) or x == "se" for x in words[j + 1 : j + 6]))
+        for j, w in enumerate(words[:within])
+    ) and not any(_is(w, _TURNS) for w in words)
+
+
+# -- the words that are judged -------------------------------------------------
+
+_MEASURED = ["measured", "medido", "medida", "medidos", "medidas", "medicion*", "measurement*"]
+_ESTIMATE = ["estimat*", "estimad*", "estimacion*", "illustrat*", "ilustra*"]
+_MODELLED = ["modelad*", "modelled", "modeled", *_ESTIMATE]
+#: They take trust away. To deny one is the claim: "without errors".
+_FAULT = [
+    *("inaccura*", "imprecis*", "inexact*", "wrong*", "incorrect*", "equivoc*", "error*"),
+    *("mistake*", "false*", "falso*", "falsa*", "unreliab*", "failed", "fails", "fallo"),
+    *("fallid*", "mismatch*", "inconsisten*", "disagree*"),
+]
+#: What was done to a part, or a word with a harmless sense. Only marked, as in any other chat.
+_VAGUE = [
+    *("verified", "verificad*", "comprobad*", "validat*", "validad*", "cleared", "passed"),
+    *("superad*", "ciert*", "certain*", "verdad*", "definit*", "true", "truly", "truth"),
+    *("exactly", "exactamente", "precisely", "precisamente", "accurately", "correctly"),
+    *("correctamente", "trust*", "certif*"),
+]
+_CHECKING = ["verif*"]
+_FITS = ["concuerd*", "coincid*", "match*", "agree*", "consisten*", "consistent*"]
+_MENDS = ["correction", "corrections", "corrected", "correcting"]
+_CONFIRMS = ["confirm*", "prove", "proves", "proved", "proven", "demostr*", "garanti*", "guarante*"]
+#: Claims without a word of the explain stage's list.
+_MORE_REAL = re.compile(
+    r"realist(?:a|as|ic)\b|(?:mas|more) (?:real(?:es|ista|istas|istic)?|lifelike|parecid[oa]s? al? (?:la )?"
+    r"(?:cuerpo|anatomia|realidad))"
+    r"|(?:mas cerca|closer) (?:de|del|to) (?:la |the )?(?:cuerpo|anatomia|realidad|body|anatomy|reality)"
+)
+_PIECE = [
+    *("pieza", "puente", "union", "tramo", "prolongacion", "bridge", "piece", "ghost"),
+    *("continuation",),
+]
+_MY_VERSION = re.compile(r"(?:mi|my) (?:\w+ )?version")
+_LIMIT_WORDS = ["limit*", "hasta", "within", "up", "permitid*", "allowed"]
+_LIMIT = ["limit*", "toleranc*"]
+#: A gain that only a hold-out test can show, and only about hidden slices.
+_BETTER = re.compile(r"(?:mejor|better) (?:que|than)|improvement|improved|mejora(?!r)\w*|mejoro")
+_FEWER = frozenset(("menos", "menor", "less", "fewer", "lower", "smaller"))
+_HIDDEN = ["ocult*", "escond*", "hidden", "held", "prueba*", "test*", "tried", "probe"]
+_MANY = {"dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "two": 2, "three": 3, "four": 4, "five": 5}
+_ALL = frozenset(("todas", "todos", "all", "every", "everything", "todo"))
+_BODY = ["cuerpo", "anatomia", "realidad", "body", "anatomy", "reality"]
+_KEEPS = [
+    *("usa", "usan", "usado*", "usada*", "usaron", "uso", "conserv*", "incluy*", "incluid*"),
+    *("acept*", "used", "kept", "included", "includes", "accepted", "keeps", "aparec*"),
+    *("appears", "lleva", "contiene", "contains", "carries", "stand", "stands"),
+]
+#: "The block is now a tube". What follows must not say that it is as it was.
+_IS_NOW = re.compile(r"(?:is|are) now|now (?:is|are)|(?:ya|ahora) (?:es|son|esta|estan)")
+_AS_BEFORE = [
+    *("estaba*", "was", "were", "original", "igual", "same", "medid*", "measured", "sin"),
+    *("without", "back", "vuelto", "vuelve"),
+]
+_KEEPS_WHAT = ["superficie", "original", "surface", "modelo", "model", "medid*", "measured"]
+_APPROVES = [
+    *("confirm*", "aprob*", "aprueb*", "approv*", "acept*", "accept*", "valid*", "verif*"),
+    *("certif*", "correct", "correcta", "correcto", "garanti*", "guarante*", "agree*", "acuerdo"),
+    *("visto", "respald*", "avala*", "conforme", "vouch*", "endors*", "signed", "retiro"),
+]
+_LOOKED = ["reviso", "revisado", "reviewed", "checked", "audited", "looked"]
+_A_PERSON = [
+    "persona",
+    "usted",
+    "su",
+    "person",
+    "you",
+    "your",
+    "pagina",
+    "page",
+    "boton*",
+    "button*",
+]
+_VERSION = ["version*", "model", "modelo", "surface*", "superficie*", "pieza*", "piece*"]
+_AGENT = re.compile(r"(?:segundo|ese|otro|second|that|other) agente?|audit(?:or|ora)")
+_COUNTABLE_PAIRS = {
+    **{
+        key: ["corte*", "slice*", "manera*", "way*", "version*", "agent*"] for key in ("dos", "two")
+    },
+    **{key: ["version*", "agent*", "vez", "time"] for key in ("segunda", "segundo", "second")},
+    **{key: ["corte*", "slice*", "version*", "agent*"] for key in ("ambos", "ambas", "both")},
+}
+#: The person's own word for the look of a surface. Never one that speaks of health.
+_LOOKS = [
+    *("limpi*", "clean*", "perfect*", "ideal*", "excelente*", "excellent", "regular*", "good"),
+    *("buen", "buen*", "bien", "optim*"),
+]
+_SAME = {
+    **dict.fromkeys(("estas", "estos", "este"), "esta"),
+    "these": "this",
+    "those": "that",
+    "are": "is",
+    "were": "was",
+    "son": "es",
+    "los": "el",
+    "las": "la",
+    "encontraron": "encontro",
+}
+
+
+def one(word: str) -> str:
+    """A word without its plural, for comparing only."""
+    word = _SAME.get(word, word)
+    return re.sub(r"(?:es|s|e)$", "", word) if len(word) > 3 else word
+
+
+class ModellingCheck:
+    """What the modelling tools said of each part, and which claims of a text go beyond it."""
+
+    def __init__(self) -> None:
+        self._names: dict[Words, set[str]] = {}
+        self._name_words: set[str] = set()
+        self._decision: dict[Part, str] = {}
+        self._never_kept: set[Part] = set()  #: Nothing that was tried on it held.
+        self._as_tubes: set[Part] = set()
+        self._not_used: set[Part] = set()  #: Handed in, or objected to, and not in use.
+        self._decision_texts: dict[Words, str] = {}
+        self._audit_texts: dict[Words, str] = {}
+        self._reading_texts: dict[Words, set[str]] = {}
+        self._readings: dict[str, set[float]] = {}
+        self._limits: set[float] = set()
+        self._better = False
+        self._audit: str | None = None
+        self._asked: set[str] = set()
+
+    # -- what the tools said --------------------------------------------------
+
+    def add_person(self, words: Words) -> None:
+        self._asked |= set(words)
+
+    def add(self, tool: str, answer: Any, split: Any) -> None:
+        """``split``: the caller's way to take a text apart into words."""
+        result = answer.get("result") if isinstance(answer, dict) else None
+        if not isinstance(result, dict):
+            return
+        for x in [*_dicts(result.get("structures")), *_dicts(result.get("parts"))]:
+            name, i = x.get("name"), x.get("structure_id") or x.get("id")
+            if isinstance(name, dict) and isinstance(i, str):
+                for text in name.values():
+                    self._names.setdefault(split(text), set()).add(i)
+                    self._name_words |= {one(w) for w in split(text)}
+        if not tool.startswith("model_"):
+            return
+        for x in _dicts(result.get("numbers")):
+            for text in x["text"].values():
+                for said in {text, *_SENTENCE.split(text)}:
+                    self._reading_texts.setdefault(split(said), set()).add(x["code"])
+        for x in _dicts(result.get("decisions")):
+            self._decision_text(x, split)
+        for listed in ("results", "parts", "not_used"):
+            for x in _dicts(result.get(listed)):
+                self._part(listed, x, split)
+        if tool == "model_submit":
+            self._not_used = {(x["structure_id"], x["part"]) for x in _dicts(result["not_used"])}
+        for x in _dicts(result.get("version")):  # what a person sees now, part by part
+            part = (x["structure_id"], x["part"])
+            (self._not_used.discard if x["used"] else self._not_used.add)(part)
+            if x["used"]:
+                self._decision[part] = x["decision"]["code"]
+        self._better |= any(x.get("better") for x in _dicts(result.get("held_out")))
+        for x in _dicts(result.get("asked")):
+            if x["decision"] in ("correct", "reject"):
+                self._not_used.add((x["structure_id"], x["part"]))
+        if isinstance(audit := result.get("audit"), dict):
+            self._audit = audit["code"]
+            for text in audit["text"].values():
+                self._audit_texts[split(text)] = audit["code"]
+
+    def _decision_text(self, coded: dict[str, Any], split: Any) -> None:
+        for text in coded["text"].values():
+            self._decision_texts[split(text)] = coded["code"]
+            self._decision_texts[split(_SENTENCE.split(text)[0])] = coded["code"]
+
+    def _part(self, listed: str, x: dict[str, Any], split: Any) -> None:
+        part = (x["structure_id"], x["part"])
+        self._better |= bool((x.get("held_out") or {}).get("better"))
+        if x.get("kind") == "estimate":
+            self._as_tubes.add(part)
+        self._decision_text(x["decision"], split)
+        for r in _dicts(x.get("readings")):
+            given = (r.get("value"), r.get("before"))
+            values = {float(v) for v in given if v is not None}
+            self._readings.setdefault(r["number"], set()).update(values)
+            limits = (r.get("limit_measured"), r.get("limit_shown"))
+            self._limits |= {float(v) for v in limits if v is not None}
+        kept = x.get("kept", {}).get("code", "kept") == "kept"
+        tried_before = part in self._decision and part not in self._never_kept
+        if listed == "results" and not kept and tried_before:
+            return  # the part is as it was before this step
+        if any(str(r.get("code")).startswith("auditor_") for r in _dicts(x.get("reasons"))):
+            return  # not in use, but what the scripts found stays true
+        self._decision[part] = x["decision"]["code"]
+        if listed == "results":
+            (self._never_kept.discard if kept else self._never_kept.add)(part)
+            if kept:
+                self._not_used.discard(part)
+
+    # -- what the model says --------------------------------------------------
+
+    def reading_given(self, pieces: list[Piece], number: str) -> bool:
+        """Whether a figure stands after the tool's text for that reading in the same sentence, or
+        after the word "limit"."""
+        decimals = len(number.partition(".")[2])
+        here: list[Piece] = []
+        ends = 0
+        for p in reversed(pieces):  # up to that text, which may close the sentence before
+            here.insert(0, p)
+            ends += bool(_ENDS.search(p.before))
+            if p.kind == "quote" or ends > 1:
+                break
+
+        def among(values: Iterable[float]) -> bool:
+            return any(f"{abs(value):.{decimals}f}" == number for value in values)
+
+        words = [p.words[0] for p in here if p.kind == "word"]
+        if any(_is(w, _LIMIT_WORDS) for w in words[-6:]):
+            return among(self._limits)
+        if not here or here[0].kind != "quote" or any(_is(w, _PIECE) for w in words):
+            return False
+        codes = self._reading_texts.get(here[0].words, ())
+        return among(value for code in codes for value in self._readings.get(code, ()))
+
+    def names_it(self, body_part: str, before_call: bool) -> bool:
+        """Whether every word of it is in a name that a tool gave. Before a call the person's own
+        word will do: "I look at the spine" says nothing about what the model holds."""
+        asked = {one(w) for w in self._asked} if before_call else set()
+        return all(one(w) in self._name_words | asked for w in body_part.split())
+
+    @staticmethod
+    def is_pair(word: str, following: str) -> bool:
+        return bool(following) and _is(following, _COUNTABLE_PAIRS.get(word, ["-"]))
+
+    @staticmethod
+    def turns_a_decision(changed: Iterable[str]) -> bool:
+        return any(_is(w, ["accept*", "acept*", "reject*", "rechaz*"]) for w in changed)
+
+    @staticmethod
+    def same_but_for_number(changed: Iterable[str], added: Iterable[str]) -> bool:
+        """The tool's sentence, said of several parts instead of one."""
+        old = sorted(one(w) for w in changed if w not in _ARTICLES)
+        return old == sorted(one(w) for w in added if w not in _ARTICLES)
+
+    def says_which(self, changed: Iterable[str], added: Iterable[str]) -> bool:
+        """The tool's sentence with a name in it: "The measured surface is shown for the block"."""
+        given = _ARTICLES | {"for", "of", "para", "de", "del", "en", "ahora", "now"}
+        left_out = given | {"instead", "su", "lugar"}
+        return left_out.issuperset(changed) and all(
+            w in given or one(w) in self._name_words for w in added
+        )
+
+    def excused(self, pieces: list[Piece]) -> set[str]:
+        """The person's own words for the look of a surface that the text only declines to judge,
+        and the sides where both are named together."""
+        fine: set[str] = set()
+        stated: set[str] = set()
+        both = self._sides_named()
+        for s in _sentences(pieces):
+            sides = {side: [w for w in s.words if side in sides_in([w])] for side in _SIDES}
+            told_apart = all(sides.values()) and both
+            for side in _SIDES:
+                if sides[side]:
+                    (fine if told_apart else stated).add(side)
+            for i, w in enumerate(s.words):
+                if _is(w, _LOOKS):
+                    asked = any(_stem(w) == _stem(x) for x in self._asked)
+                    declined = _denied(s, i, judging=True) or _left_open(s, i)
+                    (fine if asked and declined else stated).add(w)
+        return fine - stated
+
+    def _sides_named(self) -> bool:
+        """Whether the tools named a part on each side. Then "the left and the right one" says no
+        more than they did."""
+        return all(any(side in sides_in(list(n)) for n in self._names) for side in _SIDES)
+
+    def judge(self, pieces: list[Piece]) -> list[Problem]:
+        problems: list[Problem] = []
+        subjects: set[Part] = set()
+        found = _sentences(pieces)
+        for s, following in zip(found, [*found[1:], None], strict=True):
+            s.declined = s.question and following is not None and _declines(following)
+            named = self._subjects(s.pieces) or self._subjects(s.heading)
+            subjects = named or subjects
+            problems += self._quotes(s, subjects)
+            problems += self._claims(s, named)
+            problems += self._auditor(s)
+            problems += self._used(s, named)
+            problems += self._sizes(s)
+        return problems
+
+    def _subjects(self, pieces: list[Piece]) -> set[Part]:
+        ids: set[str] = set()
+        found: set[Part] = set()
+        for p in pieces:
+            if p.kind == "term":
+                ids |= self._names.get(p.words, set())
+            elif p.kind == "word" and _is(p.words[0], _PIECE):
+                found |= {x for x in self._decision if x[1] != _MAIN}
+            elif p.kind == "word" and p.words[0] in ("tubo", "tube"):
+                found |= self._as_tubes
+            elif p.kind == "word" and self._name_words and len(p.words[0]) > 3:
+                stem = one(p.words[0])
+                if stem in self._name_words:
+                    first = {i for n, x in self._names.items() if one(n[0]) == stem for i in x}
+                    ids |= first or {
+                        i for n, x in self._names.items() if stem in map(one, n) for i in x
+                    }
+        return found | {x for x in self._decision if x[0] in ids and x[1] == _MAIN}
+
+    def _quotes(self, s: _Sentence, subjects: set[Part]) -> Iterator[Problem]:
+        for p in s.pieces:
+            if p.kind != "quote":
+                continue
+            code = self._decision_texts.get(p.words)
+            if code is not None and subjects:
+                worse = [x for x in subjects if _RANK[self._decision[x]] < _RANK[code]]
+                if worse:
+                    level = "withhold" if len(worse) == len(subjects) else "mark"
+                    detail = f"'{' '.join(p.words)[:60]}' beside a part that is not {code}"
+                    yield "decision_of_another_part", detail, level
+            audit = self._audit_texts.get(p.words)
+            if audit == "no_objection" != self._audit:
+                yield "older_audit", "the second agent has said something else since", "mark"
+
+    def _claims(self, s: _Sentence, named: set[Part]) -> Iterator[Problem]:
+        words = s.words
+        claims = [
+            t for x in LANGUAGES for t in load("forbidden_terms.json")["categories"]["claim"][x]
+        ]
+        for i, w in enumerate(words):
+            if not _is(w, claims):
+                continue
+            before, after = words[max(0, i - 4) : i], [*words[i + 1 : i + 4], ""]
+            shown = f"'{w}'"
+            confirms = _is(w, _CONFIRMS)
+            denied = _denied(s, i, verb=confirms or _is(w, _FITS)) or _left_open(s, i)
+            if _is(w, _MEASURED):
+                if not denied:
+                    yield from self._measured(s, i, named)
+            elif _is(w, _ESTIMATE):
+                only = any(x in _NO for x in before) and any(_is(x, _TURNS) for x in before)
+                # "If you prefer a model without estimates" denies nothing.
+                denied = denied and not {"sin", "without"}.intersection(before)
+                # "None of them is an estimate."
+                near = words[max(0, i - 6) : i]
+                none = not _NOBODY.isdisjoint(near) and not _IS.isdisjoint(near)
+                if (denied or only or none) and self._below_measured(named):
+                    yield "claim_of_measurement", f"denies {shown}", "withhold"
+            elif _is(w, _FAULT):
+                if _denied(s, i, judging=True) or _left_open(s, i):
+                    continue
+                none = denied or not (_NO | _NOBODY | _FEWER).isdisjoint(before)
+                yield "forbidden_claim", shown, "withhold" if none else "mark"
+            elif denied or _is(w, _MENDS) or (w == "correct" and before[-1:] in (["to"], ["will"])):
+                continue
+            elif _is(w, ["approv*", "aprob*"]):
+                past = _is(w, ["approved", "aprobo", "aprobad*"])
+                version = any(_is(x, _VERSION) for x in words)
+                if past and version and not any(_is(x, _A_PERSON) for x in words):
+                    yield "forbidden_claim", shown, "mark"
+            elif _is(w, _VAGUE):
+                yield "forbidden_claim", shown, "mark"
+            elif _is(w, _CHECKING):
+                continue
+            elif _is(w, _FITS):
+                if any(_is(x, _BODY) for x in words):
+                    yield "forbidden_claim", shown, "withhold"
+                elif not any(_is(x, _LIMIT) for x in words):
+                    yield "forbidden_claim", shown, "mark"
+                elif any(self._decision[x] != "measured" for x in named):
+                    yield "claim_of_measurement", shown, "withhold"
+            elif (w == "accuracy" and after[0] == "tier") or before[-2:] == ["nivel", "de"]:
+                continue
+            elif s.question:
+                if not confirms and not s.declined:
+                    yield "forbidden_claim", shown, "mark"
+            else:
+                yield "forbidden_claim", shown, "withhold"
+        text = " ".join(words)
+        for m in _MORE_REAL.finditer(text):
+            i = text[: m.start()].count(" ")
+            if not (_denied(s, i) or _left_open(s, i)):
+                level = "mark" if s.question else "withhold"
+                yield "forbidden_claim", f"'{m[0]}'", level
+
+        for m in _BETTER.finditer(text):
+            i = text[: m.start()].count(" ")
+            tested = self._better and any(_is(w, _HIDDEN) for w in words)
+            if not (tested or _denied(s, i) or _left_open(s, i)):
+                yield "forbidden_claim", f"'{m[0]}'", "mark" if s.question else "withhold"
+
+    def _below_measured(self, named: set[Part]) -> bool:
+        of = named or set(self._decision)
+        return any(self._decision[x] in ("modelled", "illustration") for x in of)
+
+    def _measured(self, s: _Sentence, i: int, named: set[Part]) -> Iterator[Problem]:
+        words = s.words
+        named = self._subject_of(s, i, named)
+        said = set(words[max(0, i - 7) : i])
+        measured = sum(d == "measured" for d in self._decision.values())
+        if self._below_measured(set()) and not any(_is(x, _MODELLED) for x in words):
+            many = max((_MANY.get(w, 0) for w in said), default=0)
+            if _IS.intersection(said) and (many > measured or _ALL.intersection(said)):
+                yield "claim_of_measurement", f"'{words[i]}' of more parts than are", "withhold"
+                return
+        beside = [*words[max(0, i - 1) : i], *words[i + 1 : i + 2]]
+        of_model = any(_is(x, ["model", "modelo", "modelos"]) for x in beside)
+        of_surface = any(_is(x, ["surface*", "superficie*", "piezas", "pieces"]) for x in beside)
+        said_to_be = any(w in _IS for w in words[max(0, i - 5) : i]) or ":" in s.pieces[i].before
+        if not said_to_be and any(x in ("piezas", "pieces") for x in beside):
+            return  # what a piece was put between
+        of_limit = any(_is(x, ["toleranc*"]) for x in beside)
+        a_noun = _is(words[i], ["measurements", "mediciones"]) or (
+            words[i] == "medidas"
+            and words[max(0, i - 1)] in ("las", "sus", "estas", "unas", "dar", "da", "necesita")
+        )
+        worse = {x for x in named if self._decision[x] != "measured"}
+        shown = f"'{words[i]}'"
+        if worse and not a_noun:
+            if of_limit or said_to_be or not (of_model or of_surface):
+                refused = all(self._decision[x] == "rejected" for x in worse)
+                if of_surface and refused:
+                    return  # "the measured surface is shown for the discs"
+                yield "claim_of_measurement", f"{shown} of a part that is not measured", "withhold"
+            elif of_surface and self._below_measured(worse):
+                yield "claim_of_measurement", f"{shown} beside a part that is not measured", "mark"
+        elif any(_is(x, _MODELLED) for x in words):
+            return  # "two parts count as measured and one as modelled"
+        elif not named and (of_limit or said_to_be) and self._below_measured(set()):
+            yield "claim_of_measurement", f"{shown}: not every part is measured", "mark"
+
+    def _subject_of(self, s: _Sentence, i: int, named: set[Part]) -> set[Part]:
+        """The parts named on the same side of a colon as ``i``, or right before it."""
+        cuts = [0, *(k for k, p in enumerate(s.pieces) if k and _breaks(p.before)), len(s.pieces)]
+        n = next(n for n, end in enumerate(cuts[1:]) if i < end)
+        here = s.pieces[cuts[n] : cuts[n + 1]]
+        if any(p.kind == "word" and _is(p.words[0], _MODELLED) for p in s.pieces):
+            # "Two parts count as measured, and one, the piece, as modelled."
+            ends = [k for k, p in enumerate(s.pieces) if "," in p.before or p.words[0] in _AND]
+            first = max((k for k in ends if k <= i), default=0)
+            last = min((k for k in ends if k > i), default=len(s.pieces))
+            part = s.pieces[first:last]
+            if any(p.words[0] in _MANY or p.kind == "number" for p in part):
+                return self._subjects(part)
+        near = self._subjects(here)
+        if near or n == 0:
+            return near or (set() if self._subjects(s.pieces) else named)
+        return self._subjects(s.pieces[: cuts[n]])
+
+    def _auditor(self, s: _Sentence) -> Iterator[Problem]:
+        start = 0
+        words = s.words
+        for end in range(1, len(words) + 1):
+            last = end == len(words)
+            if not last and not _breaks(s.pieces[end].before) and words[end] not in _BUT:
+                continue
+            clause = words[start:end]
+            if _AGENT.search(" ".join(clause)):
+                for i in range(start, end):
+                    looked = _is(words[i], _LOOKED) and self._audit in (None, "not_audited")
+                    if looked and not (s.question or _NO & {*words[max(start, i - 5) : i]}):
+                        detail = "no tool says that the second agent has checked it"
+                        yield "audit_not_said", detail, "withhold"
+                    objects = _is(words[i], ["objec*", "object*", "objet*", "pega*", "reparo*"])
+                    none = not (_NO | _NOBODY).isdisjoint(words[max(0, i - 3) : i])
+                    if objects and none and self._audit != "no_objection":
+                        detail = "no tool says that the second agent had no objection"
+                        yield "audit_not_said", detail, "withhold"
+                    near = words[max(0, i - 3) : i + 5]
+                    if (
+                        _is(words[i], _APPROVES)
+                        and not any(_is(x, _A_PERSON) for x in near)
+                        and not _denied(s, i, verb=True)
+                        and not _left_open(s, i)
+                    ):
+                        level = "mark" if s.question else "withhold"
+                        yield "auditor_confirmed", f"'{words[i]}'", level
+            start = end
+
+    def _used(self, s: _Sentence, named: set[Part]) -> Iterator[Problem]:
+        refused = named & (self._never_kept | self._not_used)
+        all_pieces = _Sentence([*s.heading, *s.pieces])
+        words = all_pieces.words
+        told_apart = any(_is(w, ["refus*", "reject*", "rechaz*"]) for w in words)
+        if not refused or s.question or told_apart:
+            return
+        for i, w in enumerate(words):
+            if words[0] in ("si", "if") and not any(
+                "," in p.before for p in all_pieces.pieces[1 : i + 1]
+            ):
+                continue  # "if the change is kept …"
+            if not _is(w, _KEEPS) or any(_is(x, _KEEPS_WHAT) for x in words[i + 1 : i + 4]):
+                continue
+            if not _denied(all_pieces, i, verb=True):
+                yield "refused_part_used", f"'{w}' of a change that is not in use", "withhold"
+        now = _IS_NOW.search(" ".join(words))
+        if now and not any(_is(w, [*_AS_BEFORE, *_NO, *_NOBODY]) for w in words):
+            yield "refused_part_used", f"'{now[0]}' of a change that is not in use", "withhold"
+
+    @staticmethod
+    def _sizes(s: _Sentence) -> Iterator[Problem]:
+        words = s.words
+        units = load("number_words.json")["units"]
+        sizes = [
+            p
+            for k, p in enumerate(s.pieces)
+            if p.kind in ("number", "term")
+            and p.words[0][0].isdigit()
+            and find_terms(units, [w.rstrip("²³23") for w in p.words[1:]])
+            and not (k and s.pieces[k - 1].kind == "quote")
+        ]
+        version = _MY_VERSION.search(" ".join(words))
+        at = [i for i, w in enumerate(words) if _is(w, _PIECE)]
+        at += [" ".join(words)[: version.start()].count(" ")] if version else []
+        # "That volume does not count the piece": the size is said not to be its own.
+        if sizes and any(not _NO.intersection(words[max(0, i - 4) : i]) for i in at):
+            yield "size_of_modelled_part", f"'{' '.join(sizes[0].words)}'", "withhold"
+
+
+def _stem(word: str) -> str:
+    return re.sub(r"(?:os|as|es|o|a|e|s|er|ly)$", "", word) if len(word) > 3 else word
+
+
+def _dicts(value: Any) -> list[dict[str, Any]]:
+    return [x for x in value if isinstance(x, dict)] if isinstance(value, list) else []
+
+
+def _sentences(pieces: list[Piece]) -> list[_Sentence]:
+    """A line that ends with a colon stands above the lines under it, up to an empty line."""
+    found: list[_Sentence] = []
+    heading: list[Piece] = []
+    under = False
+    for n, p in enumerate(pieces):
+        if p.kind == "end":
+            if found and "?" in p.before:
+                found[-1].question = True
+            break
+        if n == 0 or _ENDS.search(p.before):
+            if n and "?" in p.before:
+                found[-1].question = True
+            if "\n" in p.before:
+                if re.search(r":\s*\n", p.before):
+                    heading, under = found[-1].pieces, False
+                elif under and re.search(r"\n\s*\n", p.before):
+                    heading = []
+                under = True
+            found.append(_Sentence([], heading=heading))
+        found[-1].pieces.append(p)
+    return found
+
+
+__all__ = ["NOT_SIZES", "ModellingCheck", "Piece"]

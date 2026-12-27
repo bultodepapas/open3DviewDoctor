@@ -110,6 +110,54 @@ def test_rules_are_in_the_system_prompt(ws):
     }
 
 
+def offering(ws, *tools):
+    policy = OPEN.model_copy(update={"enabled": tools, "preapproved": tools})
+    return Registry(ws, caller="agent-test", policy=policy)
+
+
+def test_the_auditor_has_its_own_instructions_and_nobody_reads_its_text(ws, tmp_path):
+    log = tmp_path / "audit.jsonl"
+    registry = offering(ws, "audit_get", "audit_decide")
+    said = "Everything is normal and the model is confirmed."
+    chat, model = session(
+        ws, [("audit_get", {"report_id": "rp_0123456789abcdef"})], said, said,
+        registry=registry, role="auditor", audit_path=log,
+    )  # fmt: skip
+    events = run(chat.send("The report_id is rp_0123456789abcdef."))
+    assert kinds(events) == ["tool_call", "tool_result", "done"]
+    assert said not in json.dumps([e.data for e in events])
+    run(chat.send("Go on."))
+    first, *_, last = model.requests()
+    system = json.dumps(first["system"])
+    assert "You are the second agent" in system and "Audit another agent" in system
+    assert not any(x in system for x in ("chat panel", "core-rules", "must_say", "list_studies,"))
+    assert "[application]" not in json.dumps(last["messages"])
+    lines = [json.loads(x) for x in log.read_text().splitlines()]
+    assert [x["text_checks"] for x in lines] == [[], []]
+
+
+def test_the_auditor_gets_no_other_tool(ws):
+    with pytest.raises(ValueError, match="nothing else"):
+        session(ws, registry=offering(ws, "audit_get", "list_studies"), role="auditor")
+    with pytest.raises(ValueError, match="role"):
+        session(ws, role="modeller")
+
+
+def test_a_chat_with_the_modelling_tools_is_told_and_checked_accordingly(ws):
+    declined = "No puedo decirle si es más exacta ni si se ve más limpia."
+    plain, model = session(ws, declined, registry=offering(ws, "list_studies"))
+    checked = only(run(plain.send("¿Queda más limpia?")), "assistant_text")["checked"]
+    assert checked["verdict"] == "withhold"
+    assert "work on copies" not in json.dumps(model.requests()[0]["system"])
+
+    chat, model = session(ws, declined, "Es más exacta.", registry=offering(ws, "model_open"))
+    checked = only(run(chat.send("¿Queda más limpia?")), "assistant_text")["checked"]
+    assert checked["verdict"] == "clear"
+    assert "work on copies" in json.dumps(model.requests()[0]["system"])
+    checked = only(run(chat.send("¿Seguro?")), "assistant_text")["checked"]
+    assert checked["verdict"] == "withhold"
+
+
 def test_the_skills_of_the_prompt_are_not_sent_again(ws):
     chat, model = session(
         ws,

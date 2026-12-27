@@ -406,17 +406,49 @@ def tube(piece, smooth, sides):
     return piece.oriented(*tube_mesh(line, radius, sides))
 
 
+def _rim(voxels):
+    """Which voxels of a piece have a face without a neighbour of the same piece."""
+    at = voxels - voxels.min(axis=0) + 1
+    held = np.zeros(at.max(axis=0) + 2, dtype=bool)
+    held[tuple(at.T)] = True
+    inside = np.ones(len(at), dtype=bool)
+    for step in np.vstack([np.eye(3, dtype=int), -np.eye(3, dtype=int)]):
+        inside &= held[tuple((at + step).T)]
+    return np.flatnonzero(~inside)
+
+
+def _closest(a, b):
+    """The two points of ``a`` and ``b`` that lie closest together: (distance, index, index).
+
+    In blocks: all pairs of two bones at once would need more memory than a step may have.
+    """
+    centre = a.mean(axis=0)
+    a, b = a - centre, b - centre
+    size = np.einsum("ij,ij->i", b, b)
+    found = (np.inf, 0, 0)
+    block = max(4_000_000 // len(b), 1)
+    for start in range(0, len(a), block):
+        some = a[start : start + block]
+        d = np.einsum("ij,ij->i", some, some)[:, None] + size - 2 * some @ b.T
+        first = int(np.argmax(d.ravel() <= d.min() + 1e-9))  # the first of equal ones
+        i, j = divmod(first, len(b))
+        far = float(np.linalg.norm(some[i] - b[j]))
+        if far < found[0] - 1e-9:
+            found = (far, start + i, j)
+    return found
+
+
 def bridge(piece, gap, sides):
     parts = [v for v in _pieces(piece.mask) if len(v) >= 8]
     if len(parts) < 2:
         raise Refused("the structure is one piece: there is no gap to bridge")
     placed = [piece.to_mm(v.astype(float)) for v in parts]
+    rims = [_rim(v) for v in parts]  # the closest two voxels of two pieces lie on their rims
     ways = []
     for a in range(len(parts)):
         for b in range(a + 1, len(parts)):
-            d = np.linalg.norm(placed[a][:, None] - placed[b][None], axis=2)
-            i, j = np.unravel_index(d.argmin(), d.shape)
-            ways.append((float(d[i, j]), a, b, int(i), int(j)))
+            d, i, j = _closest(placed[a][rims[a]], placed[b][rims[b]])
+            ways.append((d, a, b, int(rims[a][i]), int(rims[b][j])))
     chosen, group = [], list(range(len(parts)))
     for way in sorted(ways):  # the shortest gaps that connect everything
         a, b = group[way[1]], group[way[2]]

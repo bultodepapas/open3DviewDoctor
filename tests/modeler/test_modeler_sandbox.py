@@ -66,7 +66,8 @@ def test_limits_end_it(box):
     assert run_contained(box, forever, Limits(wall_s=3)).status == "time_limit"
     greedy = [PYTHON, "-c", "x = bytearray(3 * 1024**3); print(len(x))"]
     out = run_contained(box, greedy, Limits(wall_s=30, memory_mb=500))
-    assert out.status in ("killed", "failed") and str(3 * 1024**3) not in out.log
+    assert out.status in ("memory_limit", "failed") and str(3 * 1024**3) not in out.log
+    assert "of 500 MB of memory" in out.used or "MemoryError" in out.log
     sh(box, "dd if=/dev/zero of=/work/out/big.npz bs=1M count=100", result_mb=20)
     assert sum(p.stat().st_size for p in (box / "out").iterdir()) <= 20_000_000
 

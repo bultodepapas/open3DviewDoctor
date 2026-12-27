@@ -371,3 +371,5 @@ This is the owner's choice. Nothing in the architecture depends on it.
 
 **Corrected the same day.** A full run showed what the comparison with the thin scans could not: a small structure that was given a longer fill failed gate 5, which compares the surface with the measured outlines, and would no longer have been shown. The longer fill is therefore kept only for a structure whose surface passes gate 5; otherwise the run repeats the fill for it with the usual reach and records `other_reach_not_accepted`. Gate 5 has the last word, not the hold-out test.
 
+**Measured again, 2026-12-27**, against the pipeline with the hold-out choice (same ten held-out patients, 121 structures, the fixed program playing the agent; dated note in [research/10-agent-as-modeller.md](research/10-agent-as-modeller.md)): pipeline 0.342 mm mean surface error, agent's version 0.338 mm, and 0.342 mm when only the agent's parts that pass as measured are used. The agent now adds about 1 % in the mean and nothing where only measured parts count. The decision stands.
+

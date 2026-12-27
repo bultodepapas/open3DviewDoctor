@@ -54,6 +54,43 @@ def test_a_tube_follows_a_known_rod():
     assert along.max() == pytest.approx(30, abs=2.5) and along.min() == pytest.approx(-30, abs=2.5)
 
 
+def all_pairs(a, b):
+    d = np.linalg.norm(a[:, None] - b[None], axis=2)
+    i, j = np.unravel_index(d.argmin(), d.shape)
+    return float(d[i, j]), int(i), int(j)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_the_closest_voxels_are_those_of_a_search_over_all_pairs(seed, monkeypatch):
+    rng = np.random.default_rng(seed)
+    a, b = rng.normal(size=(400, 3)) * 20, rng.normal(size=(300, 3)) * 20 + [90, 0, 0]
+    found = operations._closest(a, b)
+    assert found[1:] == all_pairs(a, b)[1:] and found[0] == pytest.approx(all_pairs(a, b)[0])
+
+
+def test_the_rim_of_a_box_is_its_outer_layer():
+    box = np.argwhere(np.ones((6, 7, 8), dtype=bool)) + 3
+    inner = ((box > 3) & (box < [8, 9, 10])).all(axis=1)
+    assert np.array_equal(operations._rim(box), np.flatnonzero(~inner))
+
+
+def test_two_large_pieces_are_joined_with_little_memory():
+    """All pairs of two bones at once took more memory than a step may have."""
+    import tracemalloc
+
+    def two(p):
+        return (np.abs(p[..., :2]).max(axis=-1) <= 24) & (np.abs(np.abs(p[..., 2]) - 21) <= 17)
+
+    piece = piece_of(two)
+    sizes = [len(v) for v in operations._pieces(piece.mask)]
+    assert len(sizes) == 2 and 24 * sizes[0] * sizes[1] > 6e9  # what all pairs would take
+    tracemalloc.start()
+    points, triangles = operations.bridge(piece, **operations.check_parameters("bridge", {}))
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert closed(points, triangles) and peak < 1e9
+
+
 def test_no_point_moves_further_than_an_operation_promises():
     piece = piece_of(lambda p: np.linalg.norm(p, axis=-1) <= 14)
     piece.points, piece.triangles = operations.rebuild(piece, **operations.check_parameters("rebuild", {}))

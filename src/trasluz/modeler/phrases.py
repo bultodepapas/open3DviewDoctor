@@ -20,5 +20,12 @@ def say(section: str, code: str) -> Text:
     return dict(_load()[section][code])
 
 
+def decision(code: str, reasons: list[str]) -> Text:
+    """The sentence for a decision. It names the scripts only where they made it."""
+    if code == "rejected" and any(r.startswith("auditor_") for r in reasons):
+        return say("left_out", "by_the_auditor")
+    return say("decision", code)
+
+
 def codes(section: str) -> list[str]:
     return list(_load()[section])

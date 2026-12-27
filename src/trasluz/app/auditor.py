@@ -14,26 +14,18 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from trasluz.skills import load_skill
 from trasluz.tools import Registry
 
 from .chat import AUDIT_FILE, ChatRefused, Chats, no_build
 from .files import AuditLog
 from .store import AUDIT_TOOLS, Store, UnknownStudy
 
-SKILL = "model-auditor"
 #: Under the data directory, beside the one of the chat: two sessions cannot share one.
 EXCHANGE_FOLDER = "standin-auditor"
+#: Who the auditor is and how it works is in the instructions of its session (role="auditor").
 _TASK = """\
-You are the second agent. Another agent worked on copies of a 3D model and handed in a version. \
-Audit it now, by the instructions below. This message comes from the application; no person reads \
-your answer, only your decisions count.
-
-The report_id is {report_id}. You have two tools, audit_get and audit_decide; list_studies is not \
-offered here and not needed. Call audit_get, then audit_decide once for every part. Then answer \
-with one short sentence.
-
-{skill}"""
+This message comes from the application. A version was handed in. Audit it now. The report_id is \
+{report_id}."""
 _REST = """\
 These parts have no decision yet: {parts}. Decide on them with audit_decide."""
 #: How often the auditor is told about parts it left out.
@@ -139,12 +131,11 @@ class Auditors:
         session = self._chats.agent.ChatSession(
             registry,
             self._chats.config(self._exchange_dir),
-            language="en",
-            audience="clinician",
+            role="auditor",
             audit_path=workspace.private / AUDIT_FILE,
             max_result_bytes=200_000,
         )
-        text = _TASK.format(report_id=report_id, skill=load_skill(SKILL))
+        text = _TASK.format(report_id=report_id)
         try:
             for _ in range(1 + _REMINDERS):
                 if audit.stopped:

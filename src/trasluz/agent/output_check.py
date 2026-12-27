@@ -14,6 +14,8 @@ A sentence that is nearly a tool's, but not quite, is reported as altered. The w
 rules for the rest are the explain stage's: this module asks its public checker, and leaves out
 what is plain connecting language in a conversation.
 
+Where the model may work on shapes, ``modelling_check`` judges the words of that work.
+
 It is a word check. docs/agent.md says what it cannot see.
 """
 
@@ -40,6 +42,8 @@ from trasluz.explain import (
 from trasluz.explain.phrases import LANGUAGES, Audience, Language, find_terms, fold, load, sides_in
 from trasluz.tools import wording
 from trasluz.tools.schemas import PRESETS
+
+from .modelling_check import NOT_SIZES, ModellingCheck, Piece
 
 #: Results that hold instructions for the agent. Their words are no statement about a study.
 _INSTRUCTIONS = frozenset({"get_skills", "explain_request"})
@@ -168,9 +172,14 @@ _CLAUSE = re.compile(r"(?<=[:;])\s+|, (?:so|así que) ")
 #: Between two words: here a sentence, a list item or a clause may begin or end.
 _BREAK = re.compile(r"[\n|()–—]|[.!?:;…][\"”»’')]*\s")
 _LIST_MARK = re.compile(r"^[ \t]*(?:>[ \t]*)?(?:[-*+•]|\d{1,2}[.)])[ \t]+", re.MULTILINE)
+#: "Now then", and an approval: "bien" and "bueno" say nothing of a health here.
+_NO_JUDGEMENT = re.compile(
+    r"(?:^|(?<=[.!?\n] ))ahora bien(?=,)|(?<=\bvisto) bueno\b", re.IGNORECASE
+)
 #: What may stand before a quoted sentence without changing it.
 _LEADS = frozenset(
     {
+        *(("por", "ahora"), ("de", "momento"), ("for", "now"), ("so", "far")),
         *(("y",), ("tambien",), ("ademas",), ("recuerde", "que"), ("tenga", "en", "cuenta", "que")),
         *(("and",), ("also",), ("note", "that"), ("please", "note", "that"), ("remember", "that")),
     }
@@ -299,10 +308,13 @@ class _Phrases:
 
 
 class OutputCheck:
-    """Collects what the tools returned in one session and compares the model's text with it."""
+    """Collects what the tools returned in one session and compares the model's text with it.
 
-    def __init__(self, language: Language, audience: Audience):
+    ``modelling``: the session has the ``model_*`` tools."""
+
+    def __init__(self, language: Language, audience: Audience, *, modelling: bool = False):
         self._language = language
+        self._modelling = ModellingCheck() if modelling else None
         self._request = build_request(_NOTHING, languages=(language,), audience=audience)
         self._terms, self._labels = _Phrases(), _Phrases()
         self._sentences, self._items = _Phrases(), _Phrases()
@@ -347,8 +359,18 @@ class OutputCheck:
         for sentence in _APPROVED.findall(text):
             self._add(sentence)
 
+    def add_person(self, text: str) -> None:
+        """What the person wrote. It gives no fact: only a word for the look of a surface may be
+        said back, to say that nobody here can judge it."""
+        if self._modelling:
+            self._modelling.add_person(_words(text))
+
     def add_result(self, tool: str, result_json: str) -> None:
         answer = json.loads(result_json)
+        if self._modelling:
+            self._modelling.add(tool, answer, _words)
+        if tool.startswith("model_"):
+            answer = _without_readings(answer)
         instructions = tool in _INSTRUCTIONS
         labels = set() if instructions else _labels(answer)
         for key, value in _leaves(answer):
@@ -417,13 +439,14 @@ class OutputCheck:
 
     def _set_aside(
         self, text: str, views: Collection[str]
-    ) -> tuple[str, list[Words], list[tuple[str, str, str]]]:
-        """The model's own words, its own sentences for the comparison with the tools', and the
-        problems with numbers."""
+    ) -> tuple[str, list[Words], list[tuple[str, str, str]], list[Piece]]:
+        """The model's own words, its own sentences for the comparison with the tools', the
+        problems with numbers, and the text in pieces."""
         tokens = _tokens(text)
         units = load("number_words.json")["units"]
         out: list[str] = []
         problems: list[tuple[str, str, str]] = []
+        pieces: list[Piece] = []
         sentences: list[list[str]] = [[]]
         quoted_only = [True]
         end, i, since_lead = 0, 0, _LEAD_REACH + 1
@@ -439,15 +462,21 @@ class OutputCheck:
             if stands_for != _QUOTED and camera > length:
                 length, stands_for = camera, _NAME
             following = tokens[i + 1].word if i + 1 < len(tokens) else ""
+            kind = "term" if length else "word"
             if not length and any(c.isdigit() for c in t.word) and t.word not in ("2d", "3d"):
-                length, stands_for = 1, _NAME
-                if self._given(t.word, following):
+                length, stands_for, kind = 1, _NAME, "number"
+                if self._given(t.word, following) or (
+                    self._modelling and self._modelling.reading_given(pieces, t.word)
+                ):
                     length += bool(find_terms(units, [following]))
                 else:
                     problems.append(("number_not_given", f"'{text[t.start : t.end]}'", "withhold"))
-            elif not length:
+            elif not length and not (t.word == "medio" and i and tokens[i - 1].word == "en"):
                 problems += self._number_word(t.word, following)
             span = max(length, 1)
+            before = text[tokens[i - 1].end if i else 0 : t.start]
+            kind = "quote" if stands_for == _QUOTED else kind
+            pieces.append(Piece(kind, tuple(x.word for x in tokens[i : i + span]), before))
             if stands_for != _QUOTED:
                 sentences[-1] += [x.word for x in tokens[i : i + span]]
             if length:
@@ -458,7 +487,8 @@ class OutputCheck:
                 quoted_only[-1] = False
             i += span
         own = [tuple(s) for s, quoted in zip(sentences, quoted_only, strict=True) if not quoted]
-        return "".join([*out, text[end:]]), own, problems
+        pieces.append(Piece("end", ("",), text[tokens[-1].end if tokens else 0 :]))
+        return "".join([*out, text[end:]]), own, problems, pieces
 
     def _given(self, number: str, following: str) -> bool:
         if following in _STRUCTURES and self._counts:
@@ -473,6 +503,8 @@ class OutputCheck:
             return [("number_not_given", f"'{word}'", "withhold")]
         if value is None and find_terms(_BIG, [word]):
             return [("number_not_given", f"'{word}'", "withhold")]
+        if self._modelling and self._modelling.is_pair(word, following):
+            return []
         if value is not None or find_terms(_PARTS, [word]):
             return [("number", f"'{word}'", "mark")]
         return []
@@ -497,10 +529,16 @@ class OutputCheck:
                 continue
             a, b = Counter(source), Counter(sentence)
             changed = [*(a - b), *(b - a)]
+            if self._modelling and (
+                self._modelling.same_but_for_number((a - b).elements(), (b - a).elements())
+                or self._modelling.says_which(a - b, b - a)
+            ):
+                continue
             turned = (
                 bool(sides_in(changed))
                 or not _POLAR.isdisjoint(changed)
                 or any(w[0].isdigit() or w in _values(self._language) for w in changed)
+                or (self._modelling is not None and self._modelling.turns_a_decision(changed))
             )
             if not turned and not b - a:
                 continue  # a shortened quotation that leaves out nothing that turns it round
@@ -518,18 +556,40 @@ class OutputCheck:
         compares = re.search(rf"\b{re.escape(hit)}\W+(?:que|de lo|than)\b", fold(own))
         return bool(find_terms(_LARGEST, hit.split())) and not compares
 
-    def check(self, text: str, views: Collection[str] = ()) -> dict[str, Any]:
+    def _judged_there(self, rule: str, detail: str, excused: set[str], before_call: bool) -> bool:
+        """What the rules for modelling decide instead of the word lists."""
+        assert self._modelling is not None
+        if rule == "unknown_structure":
+            return self._modelling.names_it(detail.rpartition(": ")[2].strip("'"), before_call)
+        if rule == "forbidden_normality":
+            return detail.strip("'") in excused
+        if rule == "side":
+            return detail.partition("'")[2].partition("'")[0] in excused
+        if rule in ("forbidden_advice", "forbidden_comparison"):  # "treat it as an estimate"
+            return detail.strip("'") in ("tratar", "treat", "than")
+        return rule == "forbidden_claim"
+
+    def check(
+        self, text: str, views: Collection[str] = (), *, before_call: bool = False
+    ) -> dict[str, Any]:
         """``verdict``: "clear", "mark" or "withhold", with one entry per problem. ``views``: where
-        the calls of the same answer place the camera, see ``ordered_views``."""
+        the calls of the same answer place the camera, see ``ordered_views``. ``before_call``: the
+        text stands beside a call, so it says what will be done and not what was found."""
         text = unicodedata.normalize("NFC", text)
         text = "".join(c for c in text if unicodedata.category(c) != "Cf")  # invisible characters
         for identity in sorted(self._ids, key=len, reverse=True):
             whole = rf"(?<![^\W_]){re.escape(identity)}(?![^\W_])"
             text = re.sub(whole, " ", text, flags=re.IGNORECASE)
         text = re.sub(r"[*`#{}]", "", _LIST_MARK.sub("", text))
+        text = re.sub(r"(?<=\w)['’]ll\b", " will", text)  # or "I'll" is read as "ill"
+        text = _NO_JUDGEMENT.sub(" ", text)
         text = re.sub(r"(?<=\d)(?=(?:mm|cm|ml)\b)|(?<=\d)[x×](?=\d)", " ", text)
-        own, sentences, problems = self._set_aside(text, views)
+        own, sentences, problems, pieces = self._set_aside(text, views)
         problems += self._altered(sentences)
+        excused = set()
+        if self._modelling:
+            problems += self._modelling.judge(pieces)
+            excused = self._modelling.excused(pieces)
         own = re.sub(r"\s*[\n|]\s*", " . ", own)
         response = ExplainResponse(
             request_id=self._request.request_id,
@@ -540,6 +600,8 @@ class OutputCheck:
         )
         for v in check(response, self._request).violations:
             if v.section != "summary" or v.rule not in _WITHHOLD | _MARK:
+                continue
+            if self._modelling and self._judged_there(v.rule, v.detail, excused, before_call):
                 continue
             if not self._is_plain(v.rule, v.detail, own):
                 detail = v.detail.replace(_TERM.strip(), "a quoted label")
@@ -562,6 +624,23 @@ def ordered_views(tool: str, arguments: Any) -> set[str]:
     preset = arguments.get("preset")
     asked += PRESETS.get(preset, ()) if isinstance(preset, str) else ()
     return {v for v in asked if isinstance(v, str)}
+
+
+def _without_readings(value: Any) -> Any:
+    """A reading of the checks is a figure about a drawing. It must not pass for a size."""
+    if isinstance(value, dict):
+        return {
+            k: _texts_only(v) if k in NOT_SIZES else _without_readings(v) for k, v in value.items()
+        }
+    return [_without_readings(v) for v in value] if isinstance(value, list) else value
+
+
+def _texts_only(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _texts_only(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_texts_only(v) for v in value[:1]]  # one entry: its length is no figure either
+    return value if isinstance(value, str) else None
 
 
 def _labels(value: Any) -> set[str]:

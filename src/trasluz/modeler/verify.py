@@ -54,6 +54,8 @@ def judge_mesh(
     )
     if not same and numbers.get("own_share", 1.0) < 0.5:
         numbers["other_share"] = max(numbers["other_share"], run.on_another(mesh, key))
+    if not same:
+        numbers |= rules.against(numbers, own)
     cautions = []
     image = run_image(run) if images and not same else None
     if image is not None:
