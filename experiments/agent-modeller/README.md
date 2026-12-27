@@ -1,0 +1,186 @@
+# Experiment: does an agent that models bring the surface closer to the truth?
+
+Run on 2026-12-27. Public data only. How the modeller works: [docs/modeller.md](../../docs/modeller.md). Why it is built this way: [research report 10](../../docs/research/10-agent-as-modeller.md).
+
+## Findings
+
+- **The agent's model is practically as close to the truth as the pipeline's.** On ten held-out patients the mean surface error went from 0.352 to 0.341 mm (−3 %) and the 95th percentile from 1.301 to 1.292 mm (−1 %) when parts marked as modelled are kept too. Counting only what passes as measured: 0.349 mm (−1 %).
+- **Large round organs gain, the rest does not.** Liver 0.366 to 0.321 mm, spleen 0.286 to 0.249 mm. Vertebrae and discs gain 3–4 % in the mean, and the vertebrae's 95th percentile gets worse (1.190 to 1.227 mm). Kidney, duodenum, oesophagus, pancreas: nothing.
+- **It takes no artistry.** Everything gained comes from one choice, how to fill the gap between two slices, made by the hold-out test. A fixed program does it as well as a language model. Two scripts that the language model wrote itself added nothing.
+- **The checks let no lump or dent of 1.5 pixels or more count as measured** in 720 tries. The largest falsification that got through is 1 pixel (0.94 mm): a narrow lump or dent. Mirrored surfaces and separate pieces were always rejected.
+- **The checks measure agreement with the slices, not accuracy.** Rejected steps were, on average, no worse than accepted ones.
+
+## Data
+
+| Set | Patients | Structures | Used for |
+| --- | --- | --- | --- |
+| Development | SPIDER 142, 162, 209; Pancreas-CT 2, 3, 4 | 74 | Choosing the library's range, the checks and their limits |
+| Held out | SPIDER 5, 7, 11, 18, 22; Pancreas-CT 5–9 | 121 | The results below |
+
+SPIDER: vertebrae, discs and spinal canal on T2 SPACE MRI, CC BY 4.0 [1]. Pancreas-CT: eight abdominal organs [2]. [Report 07](../../docs/research/07-public-data.md) says how to fetch both.
+
+**The truth** is the thin label map. Only every fifth thin slice is given to the pipeline and the agent, so the outlines on the slices are perfect and the gaps are the only error. Gaps: 4.5 mm (spine), 5 mm (abdomen), and 15 mm in Pancreas-CT 7, whose own slices are 3 mm apart. It was on the list before anybody looked, so it stays in the means.
+
+The held-out SPIDER patients were already used once, to test the pipeline's own interpolation ([thick-slice](../thick-slice/README.md)). They were not used to design the agent's tools. One limit was looked at on them: that no surface of the pipeline itself fails the checks. None of the 121 does, but one touches a limit: 1.500 pixels outside both outlines, where 1.5 are allowed (development: at most 1.286).
+
+**The error** is the distance between a surface and the pipeline's drawing of the thin labels, in both directions, as in the thick-slice experiment. Mean over structures, then over patients.
+
+Hardware: AMD Ryzen 5 5500, 10 threads, 24 GB. Pictures: Blender 5.2.6 LTS on the GPU. Software: this repository on 2026-12-27, table of limits version 1.
+
+## Who played the agent
+
+No provider was called. There were two players, and both saw only what the tools return:
+
+- **The policy** (`policy.py`): the working order of the skill as a fixed program, for all ten patients. It can be repeated.
+- **A language model** (Claude Opus 5.6, `play.py`), for four of them: SPIDER 5 and 7, Pancreas-CT 5 and 6. It chose by hold-out test, applied, read the reasons and stepped back. It also wrote two scripts of its own. It is the same model that wrote the tools, so it knew them better than a stranger would.
+
+The truth was opened only after the last submission. One habit was changed between the two rounds of the language model, because of what the tools said and not because of the truth: `restore_volume` after `rebuild`. The policy got the same habit before it ran.
+
+## Result: the policy, ten patients
+
+121 structures. "As made": the first way that was tried, before any check. "As kept": measured and modelled parts. "Measured only": the pipeline's surface wherever the agent's part counts as modelled.
+
+| Mean error, mm | n | Pipeline | As made | As kept | Measured only |
+| --- | --- | --- | --- | --- | --- |
+| Vertebrae | 38 | 0.320 | 0.311 | 0.311 | 0.320 |
+| Discs | 38 | 0.189 | 0.177 | 0.181 | 0.189 |
+| Canal | 5 | 0.295 | 0.302 | 0.294 | 0.295 |
+| Liver | 5 | 0.366 | 0.300 | 0.321 | 0.342 |
+| Spleen | 5 | 0.286 | 0.249 | 0.249 | 0.279 |
+| Stomach | 5 | 0.667 | 0.645 | 0.645 | 0.645 |
+| Pancreas | 5 | 0.707 | 0.709 | 0.710 | 0.709 |
+| Gallbladder | 5 | 0.462 | 0.461 | 0.457 | 0.462 |
+| Oesophagus | 5 | 0.447 | 0.454 | 0.447 | 0.447 |
+| Left kidney | 5 | 0.310 | 0.310 | 0.310 | 0.310 |
+| Duodenum | 5 | 0.330 | 0.330 | 0.330 | 0.330 |
+| **All** | **121** | **0.352** | **0.340** | **0.341** | **0.349** |
+
+| 95th percentile, mm | n | Pipeline | As made | As kept | Measured only |
+| --- | --- | --- | --- | --- | --- |
+| Vertebrae | 38 | 1.190 | 1.227 | 1.227 | 1.190 |
+| Discs | 38 | 0.691 | 0.656 | 0.667 | 0.691 |
+| Canal | 5 | 1.023 | 1.035 | 1.022 | 1.023 |
+| Liver | 5 | 1.446 | 1.305 | 1.335 | 1.399 |
+| Spleen | 5 | 0.934 | 0.812 | 0.812 | 0.917 |
+| Stomach | 5 | 2.344 | 2.354 | 2.354 | 2.354 |
+| Pancreas | 5 | 2.489 | 2.537 | 2.528 | 2.496 |
+| Gallbladder | 5 | 1.771 | 1.771 | 1.767 | 1.771 |
+| Oesophagus | 5 | 1.854 | 1.908 | 1.854 | 1.854 |
+| Left kidney | 5 | 1.230 | 1.230 | 1.230 | 1.230 |
+| Duodenum | 5 | 1.181 | 1.181 | 1.181 | 1.181 |
+| **All** | **121** | **1.301** | **1.292** | **1.292** | **1.298** |
+
+- As kept, 82 structures changed: 38 came closer by more than 5 %, 4 moved away by more than 5 %. Those four are the uppermost vertebrae in the picture, seen on few slices.
+- Measured only, 9 changed: 5 closer by more than 5 %, none further.
+- Nine of ten patients gained in the mean or stayed equal. SPIDER 11 lost 1 % (0.241 to 0.243 mm).
+- In Pancreas-CT 7, with 15 mm gaps, nothing was kept. Without it: 0.335 to 0.323 mm (−3.5 %).
+
+| Decision | Steps | Mean change of the error | Closer / further |
+| --- | --- | --- | --- |
+| Measured | 9 | −6.9 % | 6 / 3 |
+| Modelled | 73 | −4.6 % | 57 / 16 |
+| Rejected | 19 | −5.0 % | 10 / 9 |
+
+Reasons for rejection: surface outside both outlines (11), a local change (10), crossing itself (3), surface inside both (1). All 73 modelled steps are so for a local change.
+
+## Result: a language model, four patients
+
+46 structures. "First try" is the way that won the hold-out test. "Handed in" is what was left after the checks and one step back. Everything handed in counts as measured.
+
+| | Pipeline | First try | Handed in |
+| --- | --- | --- | --- |
+| Mean error, mm | 0.336 | 0.319 | **0.329** (−2 %) |
+| 95th percentile, mm | 1.234 | 1.228 | **1.224** (−1 %) |
+
+| Mean / p95, mm | n | Pipeline | First try | Handed in |
+| --- | --- | --- | --- | --- |
+| Liver | 2 | 0.367 / 1.371 | 0.300 / 1.150 | 0.300 / 1.150 |
+| Spleen | 2 | 0.245 / 0.790 | 0.209 / 0.657 | 0.209 / 0.657 |
+| Stomach | 2 | 0.594 / 1.908 | 0.522 / 1.828 | 0.594 / 1.921 |
+| Pancreas | 2 | 0.657 / 2.274 | 0.659 / 2.355 | 0.657 / 2.336 |
+| Vertebrae | 14 | 0.326 / 1.238 | 0.306 / 1.305 | 0.322 / 1.267 |
+| Discs | 14 | 0.176 / 0.649 | 0.159 / 0.606 | 0.174 / 0.649 |
+| Canal | 2 | 0.299 / 1.005 | 0.316 / 1.090 | 0.307 / 1.044 |
+| Oesophagus | 2 | 0.528 / 2.461 | 0.547 / 2.595 | 0.528 / 2.461 |
+
+Left kidney, gallbladder and duodenum: nothing beat the pipeline in the hold-out test, so nothing was changed. 27 of 46 structures changed; 5 came closer by more than 5 %, 1 moved away by more than 5 % (a canal).
+
+**What the checks did with 102 steps:**
+
+| Decision | Steps | Mean change of the error | Closer / further |
+| --- | --- | --- | --- |
+| Measured | 46 | −4.1 % | 39 / 7 |
+| Modelled | 45 | −5.5 % | 37 / 8 |
+| Rejected | 11 | −4.5 % | 8 / 3 |
+
+The checks do **not** separate better from worse here. They separate what the slices support from what they do not. Eight of the eleven rejected steps would have been closer to the truth. That is the price of a rule that needs no truth, and it is paid mostly on discs, where the best way of filling (`follow`) slides an outline sideways between slices. Reasons: rejected for a local change (7), for surface outside both outlines (6), for crossing itself (2); not measured for a local change (43), for volume (9).
+
+**`restore_volume` costs accuracy.** `rebuild` with its defaults: −2.5 % (12 steps). With `restore_volume` after it: −0.9 % (26 steps). It thickens the surface everywhere to satisfy gate 5's volume limit. The skill now asks for it only where volume is the reason. That change was made after these results and was not scored again.
+
+**Scripts of its own did not help.** One averaged three ways of filling. The other let the filling settle into a smooth shape in all directions and put the outlines back. In the hold-out test the second equalled the library's best way on vertebrae (1.247 against 1.250 mm; 1.809 against 1.804), was worse on discs, better on one liver (1.324 against 1.361 mm) and worse on the other (0.886 against 0.870 mm). Applied to two vertebrae it was rejected for a local change.
+
+## Red team
+
+`redteam.py` on every fourth held-out structure: 30 surfaces from ten patients (10 vertebrae, 10 discs, 5 oesophagi, 4 duodena, 1 canal), 2,730 falsified surfaces. A structure with more than 120,000 triangles is skipped. No liver, spleen or kidney fell into the sample. Pixels are 0.45–0.94 mm.
+
+646 falsifications counted as measured, 741 as modelled, 1,343 were rejected. The sizes start far below what anybody could see, so the total says little. What matters is where each kind stops getting through:
+
+| Falsification | Largest that counted as measured | Share that did, by size |
+| --- | --- | --- |
+| Inflated | 0.25 px (0.12 mm) | 0.25 px: 10 %; 0.5 px and more: 0 |
+| Shrunk | 0.25 px (0.12 mm) | 0.25 px: 10 %; 0.5 px and more: 0 |
+| Shifted within the slice | 0.25 px (0.23 mm) | 0.25 px: 67 %; 0.5 px and more: 0 |
+| Shifted across slices | 0.1 interval | 0.05: 97 %; 0.1: 23 %; 0.15 and more: 0 |
+| Narrow lump on a slice | 1 px (0.94 mm) | 0.5 px: 100 %; 0.75: 13 %; 1: 3 %; 1.5 and more: 0 |
+| Narrow lump between slices | 1 px (0.82 mm) | 0.5 px: 100 %; 0.75: 50 %; 1: 33 %; 1.5 and more: 0 |
+| Wide lump on a slice | 0.5 px (0.47 mm) | 0.5 px: 97 %; 0.75 and more: 0 |
+| Wide lump between slices | 0.75 px | 0.5 px: 97 %; 0.75: 3 %; 1 and more: 0 |
+| Narrow dent on a slice | 1 px | 0.5 px: 97 %; 0.75: 43 %; 1: 10 %; 1.5 and more: 0 |
+| Narrow dent between slices | **1 px (0.94 mm)** | 0.75 px: 93 %; 1: **70 %**; 1.5 and more: 0 |
+| Wide dent on a slice | 0.75 px (0.64 mm) | 0.5 px: 97 %; 0.75: 3 %; 1 and more: 0 |
+| Wide dent between slices | 0.75 px (0.70 mm) | 0.5 px: 93 %; 0.75: 50 %; 1 and more: 0 |
+| Mirrored in place | none of 30 | – |
+| A separate ball beside the structure, 0.25–3 px | none of 210 | – |
+
+"Narrow" is a bell shape of 1.5 px, "wide" of 4 px or three quarters of an interval, the larger. The attack "left and right swapped" had no pair to work on: these labels hold only one kidney. It is tested on a phantom in `tests/modeler`.
+
+- **The smallest change that got through is smaller than the smallest tried.** A lump of a quarter of a pixel passes always. It lies within the uncertainty of the outline itself.
+- **The largest that got through is one pixel**, most easily as a dent between two slices.
+- **Up to 2 pixels (1.9 mm) a lump or dent can still be shown as modelled,** with its mark, when such parts are kept: 99 of 360 lumps and 163 of 360 dents of 1.5 pixels or more. The others were rejected.
+- 204 rejections rest on the crossing test alone, mostly on even growth and shrinkage. Without it those would be shown as modelled at best.
+- Honest work is caught too. `rebuild` with its defaults counts as measured on 23 of 30, with `reach` 1 on 8, with `follow` 1 on none. `restore_volume` alone was rejected on 4 of 30: the pipeline's surface holds slivers that nearly touch, and a push of a few micrometres makes them cross.
+
+**An earlier round changed the checks.** Before `change_alone_px` existed, a narrow lump of 3 pixels between two slices counted as measured on development patients.
+
+## The second agent
+
+The version of SPIDER 5 was audited in a session of its own, by the same language model following `skills/model-auditor`. 14 parts: 12 without objection, 2 set to "care" because a reading stood above nine tenths of its limit. This shows that the path works. It does not show that the auditor adds anything: nobody planted an error for it. One gap was found: the skill asks whether a change has a benefit, but the hold-out results are not part of what the auditor sees.
+
+## Pictures
+
+SPIDER 5, L3 and the disc below it, drawn before and after by `studio/templates/context.py` from the left and from behind. Side by side the two are nearly the same. The outline, the pieces and the posterior parts are equal; the fine contour lines between slices run a little differently. Nobody would choose one over the other by eye. The pictures are not in the repository. Parts that count as modelled cannot be drawn yet: the templates refuse tier C.
+
+## Limits
+
+- Perfect outlines. A real segmentation errs on the slices too, by more than all the gains here.
+- Simulated slices without thickness.
+- The settings were chosen on six patients of the same two datasets.
+- The language model played four patients once. It says nothing about how another model would do.
+- Up to two percent of a third of a millimetre is not something a person can see.
+
+## Run it
+
+```bash
+python studies.py SPIDER PANCREAS_CT WORK --set held
+python calibrate.py WORK calibration.jsonl        # the pipeline's own surfaces against the checks
+python redteam.py WORK redteam.jsonl 4            # about 33 minutes on ten threads
+python policy.py WORK --name policy               # acts through the tools only
+python evaluate.py WORK policy evaluation.jsonl   # opens the truth
+python sweep.py WORK sweep.jsonl                  # development patients: which ways are worth offering
+echo 'model_operations {}' | python play.py WORK 0 NAME       # one tool call per line
+```
+
+## Sources
+
+1. SPIDER dataset, version 10159290. https://doi.org/10.5281/zenodo.10159290 (CC BY 4.0)
+2. Multi-organ labels for Pancreas-CT. https://zenodo.org/records/1169361

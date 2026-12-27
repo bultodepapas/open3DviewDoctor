@@ -70,6 +70,18 @@ In `modeler/rules.py`, version 1. `tests/modeler/test_modeler_rules.py` tries ea
 | Bridge: gap, stray, reach | – | 3 intervals, 1 pixel, 1 interval | Choice |
 | Ghost: into the scan, wider than the cut, length | – | 0.05 mm, 0.5 pixel, 40 mm | Choice |
 
+The shift within the slice is the one sideways movement that best explains where the outlines on the slices ended up. The centre of the whole body would not do: another way of filling the gaps moves it although every outline stays in place, and an earlier version of the table rejected honest work for that.
+
+### What the checks do not see
+
+Measured on 30 public surfaces with 2,730 deliberate falsifications ([experiment](../experiments/agent-modeller/README.md#red-team)). These still count as measured:
+
+- a narrow lump or dent of up to 1 pixel, most easily a dent between two slices;
+- a wide lump or dent of up to 0.75 pixel;
+- the whole surface moved by 0.25 pixel within the slice or 0.1 interval across, or 0.25 pixel thicker or thinner.
+
+A lump or dent of 1.5 pixels or more never counted as measured. Up to 2 pixels it can still be *shown*, marked as modelled, if somebody asked to keep such parts. So "modelled by the AI" must be read as its sentence says: an estimate.
+
 A number that could not be measured counts as not passed. Sizes and sides in the report never come from a candidate.
 
 ## Two agents
@@ -146,4 +158,5 @@ A new operation needs no change to the checks: they look at the result, never at
 
 - **Pictures for the agent.** Both agents work from numbers. A picture path (outline over slice) would send pixels of a study to a provider, so it stays an explicit choice of the person (level L2 of the [tools](../src/trasluz/tools/README.md)) and is not implemented.
 - **Looks for tiers C and D in the studio templates.** They refuse such a model. The viewer has to mark them.
+- **The hold-out results for the auditor.** It is asked whether a change has a use, but does not see that test.
 - **Review.** The sentences in `modeler/resources/phrases.json` await clinical, legal and translation review.

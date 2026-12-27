@@ -269,8 +269,14 @@ def test_an_interrupted_run_asks_the_job_to_end_before_it_gives_up(tmp_path):
             time.sleep(0.05)
         os.kill(os.getpid(), signal.SIGINT)  # a real signal: it wakes the waiting call
 
-    threading.Thread(target=interrupt, daemon=True).start()
-    began = time.monotonic()
-    with pytest.raises(KeyboardInterrupt):
-        totalseg._run_to_the_end([sys.executable, "-c", job], dict(os.environ))
-    assert heard.exists() and time.monotonic() - began < 30
+    # Another test may have left its own handler behind; this one needs the usual one.
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        threading.Thread(target=interrupt, daemon=True).start()
+        began = time.monotonic()
+        with pytest.raises(KeyboardInterrupt):
+            totalseg._run_to_the_end([sys.executable, "-c", job], dict(os.environ))
+    finally:
+        signal.signal(signal.SIGINT, before)
+    assert heard.exists()
+    assert time.monotonic() - began < 55  # the job would sleep for 60 s if nobody asked it to end

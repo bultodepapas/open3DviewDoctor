@@ -40,7 +40,7 @@ If `interval_mm` is not much larger than `pixel_mm`, the slices leave no real ga
 1. Test `rebuild` with its defaults on two or three structures of a kind.
 2. Test one change at a time: `reach` 1, then `follow` 1, then both. Try `reach` 2 only for round structures with many slices.
 3. Take the way with the smallest `error_mm`. Take it only if `better` is true against the pipeline's own way for most of the kind. If nothing is better, leave the kind as it is.
-4. Apply the choice to the whole kind, as `rebuild` followed by `restore_volume`: a rebuilt surface alone comes out one or two per cent small. Where a structure comes out as `modelled`, step back: a smaller `reach` or `follow` for that structure, or the measured surface.
+4. Apply the choice to the whole kind. Use `rebuild` alone first. A rebuilt surface comes out one or two per cent small; add `restore_volume` only where `volume` is the reason, because it makes the surface a little thicker everywhere. Where a structure comes out as `modelled`, step back: a smaller `reach` or `follow` for that structure, or the measured surface.
 
 `too_few_slices` means that the test cannot run. Then keep the measured surface, or use what you chose for structures of the same kind.
 
@@ -64,7 +64,7 @@ Read the `reasons` and the first `readings`, and change the one thing they point
 
 | Reason | What helps |
 | --- | --- |
-| `volume` | Less smoothing, a smaller `reach`, or `restore_volume` |
+| `volume` | `restore_volume` after the `rebuild`, less smoothing, or a smaller `reach` |
 | `added`, `removed`, `outline` | The surface left the slices. Smaller limits, or start again with `reset` |
 | `far_from_measured_model` | The filling departs too far from the measured one. A smaller `reach` or `follow` |
 | `local_change` | One place changed much more than its surroundings. A smaller `reach`, no `follow`. Never try to keep a single changed spot |

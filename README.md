@@ -24,6 +24,7 @@ A self-hosted tool that turns a medical imaging study into a 3D model of the pat
 | [docs/skills.md](docs/skills.md) | The instructions an AI agent loads for each kind of study, and how they are chosen |
 | [docs/agent.md](docs/agent.md) | The chat loop behind the user's API key: providers, what is sent to them, the stand-in for tests |
 | [docs/app.md](docs/app.md) | The web application: upload, the automatic job, the result page, the chat, what it protects and what it does not |
+| [docs/modeller.md](docs/modeller.md) | The modelling workspace for an AI agent: sandbox, tools, the rules that decide what counts as measured |
 | [docs/accuracy-and-verification.md](docs/accuracy-and-verification.md) | What each input can support, the fidelity tiers and the verification gates |
 | [docs/roadmap.md](docs/roadmap.md) | The phases, their exit criteria and what happens next |
 | [docs/decisions.md](docs/decisions.md) | Each direction-setting choice, its reason, and what is still open |
@@ -45,6 +46,7 @@ Each report is dated and lists its sources. Reports 01 to 05 cite published figu
 | [07](docs/research/07-public-data.md) | Public exams for testing: what exists, licences, what was fetched |
 | [08](docs/research/08-blender-studio.md) | Blender as the studio: MCP servers, headless practice, what a template may and may not do |
 | [09](docs/research/09-more-public-data.md) | More public test data: what was fetched, licences, and what the ingest stage did with each kind |
+| [10](docs/research/10-agent-as-modeller.md) | The agent as a modeller: what it can add, how scripts judge it, the experiment and the red-team round on public data |
 
 ## Medical images never enter this repository
 
