@@ -1,7 +1,9 @@
 """The runner, with a stand-in for the model. No GPU, no weights, no network."""
 
 import json
+import os
 import sys
+import time
 
 import numpy as np
 import pytest
@@ -247,3 +249,28 @@ def test_monitor_stops_a_job_that_takes_too_long(lab, tmp_path):
     monitor += ["--log", str(tmp_path / "l"), "--timeout", "0.5", "--"]
     code = subprocess.run([*monitor, sys.executable, "-c", "import time; time.sleep(60)"], check=False).returncode
     assert code == 124 and json.loads(metrics.read_text())["returncode"] == 124
+
+
+def test_an_interrupted_run_asks_the_job_to_end_before_it_gives_up(tmp_path):
+    """The job hears the request (SIGTERM), so the monitor can end the model's processes."""
+    import signal
+    import threading
+
+    started, heard = tmp_path / "started", tmp_path / "heard"
+    job = (
+        "import signal, sys, time, pathlib\n"
+        f"signal.signal(signal.SIGTERM, lambda *_: (pathlib.Path({str(heard)!r}).write_text('x'), sys.exit(0)))\n"
+        f"pathlib.Path({str(started)!r}).write_text('x')\n"
+        "time.sleep(60)\n"
+    )
+
+    def interrupt():
+        while not started.exists():
+            time.sleep(0.05)
+        os.kill(os.getpid(), signal.SIGINT)  # a real signal: it wakes the waiting call
+
+    threading.Thread(target=interrupt, daemon=True).start()
+    began = time.monotonic()
+    with pytest.raises(KeyboardInterrupt):
+        totalseg._run_to_the_end([sys.executable, "-c", job], dict(os.environ))
+    assert heard.exists() and time.monotonic() - began < 30

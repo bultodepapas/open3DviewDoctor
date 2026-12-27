@@ -5,12 +5,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
 import sys
 from pathlib import Path
 
 
 def _run(args: argparse.Namespace) -> int:
     from .run import run_study
+
+    # A stop request ends the run the way Ctrl+C does: the stages then end their child
+    # processes and remove their temporary copies of the images.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
 
     result = run_study(
         args.source,

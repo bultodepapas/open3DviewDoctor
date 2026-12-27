@@ -260,6 +260,29 @@ class _Attempt:
         return code in (_INSUFFICIENT_VRAM, 137, -9) or bool(_OUT_OF_MEMORY.search(self.log))
 
 
+def _run_to_the_end(command: list[str], env: dict[str, str], grace_s: float = 10.0) -> str:
+    """Runs the job and returns what it wrote to stderr.
+
+    If this process is interrupted meanwhile (Ctrl+C, or a stop request the caller turned
+    into an exception), the job is asked to end first, so that the monitor can end the
+    model's own processes; it is killed only if it does not. The caller's ``finally`` then
+    removes the temporary copy of the images.
+    """
+    with subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env
+    ) as process:
+        try:
+            _, stderr = process.communicate()
+        except BaseException:
+            process.terminate()
+            try:
+                process.wait(grace_s)
+            except subprocess.TimeoutExpired:
+                process.kill()
+            raise
+    return stderr
+
+
 def _attempt(settings: Settings, task: str, step: Step, work: Path, timeout_s: float) -> _Attempt:
     require_usage_stats_off(settings.totalseg_home)
     metrics, log, output = work / "metrics.json", work / "run.log", work / "output.nii.gz"
@@ -277,9 +300,9 @@ def _attempt(settings: Settings, task: str, step: Step, work: Path, timeout_s: f
     if settings.gpu_run:
         command.insert(0, settings.gpu_run)
 
-    run = subprocess.run(command, capture_output=True, text=True, env=_child_env(settings, work), check=False)
+    stderr = _run_to_the_end(command, _child_env(settings, work))
     if not metrics.is_file():
-        raise SegmentationError(f"the job did not start: {run.stderr.strip()[-500:]}")
+        raise SegmentationError(f"the job did not start: {stderr.strip()[-500:]}")
     record = {"step": step.name, "preview": step.preview, "min_free_mb": step.min_free_mb}
     record |= json.loads(metrics.read_text(encoding="utf-8"))
     record["command"] = [a.replace(str(work), "<work>") for a in model]

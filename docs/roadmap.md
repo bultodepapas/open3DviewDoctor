@@ -157,9 +157,18 @@ The two-view X-ray item is research with an uncertain outcome. No validated open
 
 ## What happens next
 
-The owner's decisions of 2026-12-26 (decisions 17 to 19) cleared the first three items of the original list. The lab container exists; see [infrastructure.md](infrastructure.md).
+Written on 2026-12-27. The phases above are the plan as it was drawn; the code has moved across several of them at once, so this section says what exists and what is next.
 
-1. **Choose the name** from the shortlist in [research/06-naming.md](research/06-naming.md). This is the owner's choice.
-2. Finish the container's acceptance tests and record the measured figures.
-3. Fetch the golden set and start work items 1.3 to 1.9.
-4. Run a thick-slice spine MRI through the MRI models as an early look at Phase 5.
+**What exists.** The pipeline from a study to a checked model with its fidelity report (`trasluz run`), including the fill-in between thick slices ([accuracy-and-verification.md](accuracy-and-verification.md)); mesh levels for the viewer; the viewer; the Blender templates for pictures; the typed tool layer, the skills and the chat loop for an AI agent ([agent.md](agent.md), [skills.md](skills.md)); the web application that runs a study from upload to result ([app.md](app.md)). The lab container exists ([infrastructure.md](infrastructure.md)). No real provider has been called yet: the chat has only been driven by a stand-in.
+
+**Next, in this order.**
+
+1. Run the application in the lab container on the current code and repeat the automatic job there on a public CT and a public MRI.
+2. Finish and measure the agent as modeller (decision 28): on public scans with a thin-slice reference, is the agent's version closer to the truth, and do the checks catch a candidate that is worse? It stays off by default until that is measured.
+3. Close the open items of the two audits in [audits/](audits/): gate messages that could read as findings, the full notice on every export, the network block for the segmentation process, laterality in the exported codes.
+4. De-identification, tested, before any study that is not the owner's enters the lab (decision 17).
+5. Review of the fixed wording in both languages by a clinician, a lawyer and a native medical translator (decision 29), and human review of the two Blender templates.
+6. The work items of Phase 1 that are still open: the golden set with recorded figures, the second model of gate 4, the container's restart test.
+7. Faster mesh levels: they are the longest stage of a run.
+
+**The owner's choices that are open.** The name, from the shortlist in [research/06-naming.md](research/06-naming.md) (the package is `trasluz` until then, decision 20). Whether to register for the datasets that need it ([research/09-more-public-data.md](research/09-more-public-data.md)).
