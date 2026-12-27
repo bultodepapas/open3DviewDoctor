@@ -108,3 +108,22 @@ def test_a_run_record_of_the_earlier_version_can_still_be_read(stopped):
     record.pop("after_stop"), record.pop("task")
     path.write_text(json.dumps(record))
     assert ok(registry.call("build_model", {"study_id": study}))["status"] == "stopped"
+
+
+def test_a_run_gets_the_earlier_runs_of_the_same_study(tmp_path):
+    """Those of this workspace, then those the program around the tools knows of."""
+    asked, elsewhere = [], tmp_path / "elsewhere"
+
+    def runner(request):
+        asked.append(request)
+        return RunResult("complete", "", request.out_dir, None, None, None, {})
+
+    entries = [add_phantom(tmp_path, "a", chiral_block()), add_phantom(tmp_path, "c", chiral_block())]
+    workspace = make_workspace(tmp_path, entries)
+    registry = Registry(workspace, runner=runner, earlier_runs=(elsewhere,))
+    one, other = (s["study_id"] for s in ok(registry.call("list_studies"))["studies"])
+    for study, more in ((one, {}), (other, {}), (one, {"task": "total"})):
+        ok(registry.call("build_model", {"study_id": study, **more}))
+    assert [r.earlier_runs for r in asked] == [
+        (elsewhere,), (elsewhere,), (asked[0].out_dir, elsewhere)
+    ]

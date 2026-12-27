@@ -9,6 +9,7 @@ from trasluz.core.structures import State, Tier
 from trasluz.explain import FactsError, build_facts, build_request
 from trasluz.explain.facts import _check_name, unmapped_phrases
 from trasluz.explain.phrases import format_number
+from trasluz.explain.render import expansions
 
 
 def test_no_free_text_identifier_or_key_reaches_the_payload(facts):
@@ -111,3 +112,34 @@ def test_every_name_of_the_segmentation_stage_is_usable():
 def test_number_format(value, en, es):
     assert format_number(value, "en") == en
     assert format_number(value, "es") == es
+
+
+def test_two_series_that_differ_have_a_reason_of_their_own_and_leave_the_state(report):
+    s = report.structures[0]
+    s.gates.append(
+        s.gates[0].model_copy(update={"check": "second_series", "values": {"differs": True}})
+    )
+    found = build_facts(report)
+    assert [(r.code, r.outcome) for r in found.structures[0].reasons] == [("series_differ", None)]
+    assert found.structures[0].state is State.CONSISTENT
+    said = expansions(found, "patient")["reasons:s1"]
+    assert said == {
+        "en": "two series of this study outline it differently",
+        "es": "dos series de este estudio trazan su contorno de forma distinta",
+    }
+
+
+def test_series_that_agree_give_no_reason(report):
+    s = report.structures[0]
+    s.gates.append(
+        s.gates[0].model_copy(update={"check": "second_series", "values": {"differs": False}})
+    )
+    assert build_facts(report).structures[0].reasons == ()
+
+
+def test_an_earlier_report_that_warned_says_the_same_sentence(report):
+    s = report.structures[0]
+    s.state = State.CARE
+    warned = {"check": "second_series", "outcome": Outcome.WARN}
+    s.gates.append(s.gates[0].model_copy(update=warned))
+    assert [r.code for r in build_facts(report).structures[0].reasons] == ["series_differ"]

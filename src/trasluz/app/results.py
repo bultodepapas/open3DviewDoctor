@@ -18,7 +18,7 @@ from typing import IO, Any
 
 from pydantic import RootModel
 
-from trasluz.core.hashing import sha256_file
+from trasluz.core.hashing import HashMismatch, sha256_file
 from trasluz.core.report import NOTICE_EN, NOTICE_ES
 from trasluz.explain import build_facts
 from trasluz.modeler.merge import AGENT_RECORD, AgentModel
@@ -133,6 +133,13 @@ class Results:
             return {"record": None, "agent_versions": []}
         return made.how_made(out) | {"agent_versions": made.agent_versions(out)}
 
+    def agent_versions(self, study: Study) -> list[dict[str, Any]]:
+        """Every version that agents handed in for this run, with all that is known of each."""
+        return made.agent_versions(self.out(study), whole=True)
+
+    def version_numbers(self, study: Study) -> list[int]:
+        return list(made.version_folders(self.out(study)))
+
     # -- the viewer --------------------------------------------------------------------
 
     def _run(self, study: Study) -> Path:
@@ -179,7 +186,7 @@ class Results:
             return kept[1]
         try:
             record = AgentModel.load(folder)
-        except (OSError, ValueError):
+        except (HashMismatch, OSError, ValueError):
             raise NoResult from None
         if record.measured_model_sha256 != sha256_file(now.files["model.glb"]):
             raise NoResult

@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from trasluz.core.hashing import HashMismatch
 from trasluz.core.making import MAKING_KEY, RUN_NAME, Making
 from trasluz.ingest import RECORD_NAME, StudyRecord
 from trasluz.modeler.merge import AGENT_RECORD, AgentModel
@@ -53,8 +54,10 @@ def _from_making(making: Making) -> dict[str, Any]:
         "segmentation": segment
         and {
             "by_model": segment.get("labels_from") == "model",
-            **{k: segment.get(k) for k in ("model", "task", "version", "device")},
+            **{k: segment.get(k) for k in ("model", "task", "version", "device", "spine_model")},
         },
+        "refined": "refine" in stages,
+        "other_series_used": len(stages.get("fuse", {}).get("used") or ()),
         "filled": prepare.get("filled"),
         "slice_interval_mm": prepare.get("slice_interval_mm"),
         "output_interval_mm": prepare.get("output_interval_mm"),
@@ -124,7 +127,7 @@ def agent_versions(out: Path, *, whole: bool = False) -> list[dict[str, Any]]:
     for number, folder in version_folders(out).items():
         try:
             record = AgentModel.load(folder)
-        except (OSError, ValueError):  # damaged: it is not offered
+        except (HashMismatch, OSError, ValueError):  # damaged: it is not offered
             continue
         fields = {"audit", "audit_text", "counts", "changed", "steps", "steps_kept"}
         more = _whole(record) if whole else {}
@@ -149,7 +152,7 @@ def _handed_in(folder: Path, record: AgentModel) -> dict[str, Any] | None:
         return None
     try:
         before = AgentModel.load(first)
-    except (OSError, ValueError):
+    except (HashMismatch, OSError, ValueError):
         return None
     return {
         "written": int((first / AGENT_RECORD).stat().st_mtime),

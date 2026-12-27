@@ -25,11 +25,13 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
 from trasluz.core.hashing import sha256_bytes, sha256_file
+from trasluz.mesh import TriangleMesh, mesh_stats
 
 from . import holdout, references, sandbox
 from .edges import edge_shift
 from .records import (
     MAIN,
+    Basis,
     CandidateManifest,
     CandidatePart,
     HeldOut,
@@ -40,7 +42,8 @@ from .records import (
     read_mesh,
     write_mesh,
 )
-from .rules import REFERENCE_OPERATIONS
+from .room import Room
+from .rules import REFERENCE_OPERATIONS, basis_of
 from .rundir import RunFolder
 from .verify import judge_mesh, run_image
 
@@ -48,7 +51,9 @@ STATE = "workspace.json"
 #: Operations that build the surface from the outlines alone.
 STARTS = ("rebuild", "fit_reference", "tube")
 #: What is a part of its own beside the structure.
-SEPARATE = ("bridge", "ghost", "completion")
+SEPARATE = ("bridge", "ghost", "completion", "inferred")
+#: Bases that a part's agreement with is asked of, see ``studio/modeler/operations.py``, ``support``.
+BASES = ("reference_shape", "symmetry", "above", "below")
 CATALOGUE = sandbox.STUDIO / "operations.json"
 
 
@@ -68,6 +73,7 @@ class KeptPart(BaseModel):
     sha256: str
     history: list[Step]
     verdict: PartVerdict
+    basis: Basis | None = None
 
 
 class StepRecord(BaseModel):
@@ -123,12 +129,16 @@ def operations() -> dict[str, dict[str, Any]]:
 
 @cache
 def _source_hash() -> str:
-    names = ("operations.py", "reference.py", "meshes.py", "blender.py")
+    names = ("operations.py", "reference.py", "infer.py", "meshes.py", "blender.py")
     return sha256_bytes("".join(sha256_file(sandbox.STUDIO / n) for n in names).encode())
 
 
 def _reads_edges(step: dict[str, Any]) -> bool:
     return bool(operations()[step["name"]].get("needs_image") or step["parameters"].get("edges"))
+
+
+def _infers(step: dict[str, Any]) -> bool:
+    return operations()[step["name"]]["makes"] == "inferred"
 
 
 def _history(steps: list[dict[str, Any]]) -> list[Step]:
@@ -227,8 +237,16 @@ class Modelling:
                 more["edge_shift"] = shift
             shape = references.shape_for(key)
             # A script never gets the reference: what comes from it must be known to have done so.
-            if shape and any(o["name"] in REFERENCE_OPERATIONS for o in wants):
+            supporting = job["kind"] == "support"
+            if shape and (supporting or any(o["name"] in REFERENCE_OPERATIONS for o in wants)):
                 shutil.copyfile(shape, box / "in" / f"{s}.reference.npz")
+            if supporting or any(_infers(o) for o in wants):
+                more["paired"] = self.run.structure(key).side is not None
+                for which, other in references.neighbours(key, self.run.shown()).items():
+                    write_mesh(self.run.measured(other), box / "in" / f"{s}.{which}.npz")
+            if supporting or job["kind"] == "script" or any(_infers(o) for o in wants):
+                label = self.run.structure(key).label
+                more |= Room.of(self.run.labels, label, self.run.slice_axis).for_the_box()
             np.savez(
                 box / "in" / f"{s}.npz",
                 points=mesh.points,
@@ -261,17 +279,23 @@ class Modelling:
             np.save(path, found)
         return found
 
-    def _run(self, structures: list[str], job: dict[str, Any], script: str | None = None):
+    def _run(
+        self, structures: list[str], job: dict[str, Any], script: str | None = None,
+        asked: TriangleMesh | None = None,
+    ):  # fmt: skip
         """Run one job in a fresh box. Returns the box's results; the caller removes the folder."""
         folder = tempfile.TemporaryDirectory(prefix="trasluz-box-")
         box = Path(folder.name)
         try:
             self._fill(box, structures, job)
+            if asked is not None:
+                write_mesh(asked, box / "in" / f"{structures[0]}.asked.npz")
             if script is not None:
                 (box / "script.py").write_text(script, encoding="utf-8")
                 outcome = sandbox.run_script(box)
             else:
-                needs = any(operations()[o["name"]]["needs_blender"] for o in job["operations"])
+                wants = job.get("operations", [])
+                needs = any(operations()[o["name"]]["needs_blender"] for o in wants)
                 outcome = sandbox.run_library(box, needs)
             if outcome.status not in ("done", "failed"):
                 raise StepRefused(outcome.status, outcome.used)
@@ -305,6 +329,8 @@ class Modelling:
         before = self.state.parts.get(structure, {}).get(part)
         if part != MAIN and before is None and not separate:
             raise StepRefused("unknown_part", part)
+        if part != MAIN and any(s["name"] in ("reset", *STARTS) for s in steps):
+            raise StepRefused("needs_own_part", "an added part cannot become the structure itself")
         role = before.role if before else "surface"
         job = {
             "kind": "operations", "structure": structure, "part": part if before else MAIN,
@@ -318,9 +344,39 @@ class Modelling:
                 list(before.history) if before else []
             )  # fmt: skip
             history += _history(steps)
+            basis = before.basis if before else None
+            if separate and _infers(steps[0]):
+                basis = self._basis(structure, steps[0], result)
             return self._settle(
-                "operations", structure, part, made["role"], mesh, history, keep_modelled
-            )
+                "operations", structure, part, made["role"], mesh, history, keep_modelled,
+                basis=basis,
+            )  # fmt: skip
+
+    def _basis(self, structure: str, step: dict[str, Any], result: dict[str, Any]) -> Basis:
+        """What an operation took a part from. The numbers come from the library, not from an agent."""
+        facts = (result.get("log") or [{}])[-1].get("facts") or {}
+        key, kind = self.key(structure), operations()[step["name"]]["basis"]
+        shape = references.source_of(key) if kind == "reference_shape" else None
+        which = step["parameters"].get("neighbour")
+        return Basis(
+            kind=kind,
+            residual_mm=float(facts["residual_mm"]),
+            scale=facts.get("scale"),
+            neighbour=which,
+            from_structure=references.neighbours(key, self.run.shown()).get(which),
+            **{k: (shape or {}).get(k) for k in ("people", "source", "licence")},
+        )
+
+    def _agrees(self, structure: str, mesh: TriangleMesh) -> dict[str, float]:
+        """How much of an inferred part each basis would put there too. Only the library is run."""
+        folder, _, result, _ = self._run(
+            [structure], {"kind": "support", "structure": structure}, asked=mesh
+        )
+        with folder:
+            said = result.get("support")
+        if not isinstance(said, dict):
+            raise StepRefused("workshop_failed")
+        return {n: min(max(float(said[n]), 0.0), 100.0) for n in BASES if n in said}
 
     def script(
         self, code: str, structures: list[str], *, keep_modelled: bool = False
@@ -336,18 +392,26 @@ class Modelling:
                 mesh = read_mesh(box / "out" / f"{name}.{part}.npz")
                 before = self.state.parts.get(name, {}).get(part)
                 history = [*(before.history if before else []), step]
+                # Whatever a script says it rests on cannot be known: it was drawn.
+                basis = Basis(kind="drawn") if role == "inferred" else None
                 verdict, kept = self._settle(
-                    "script", name, part, role, mesh, history, keep_modelled, code
+                    "script", name, part, role, mesh, history, keep_modelled, code, basis
                 )
                 out.append((name, verdict, kept))
         return out, _printed(outcome.log)
 
     def _settle(
-        self, kind, structure, part, role, mesh, history, keep_modelled, code=None
+        self, kind, structure, part, role, mesh, history, keep_modelled, code=None, basis=None
     ) -> tuple[PartVerdict, bool]:
+        if role == "inferred":
+            basis = basis_of(basis, [h.script for h in history])
+            if mesh_stats(mesh).watertight:
+                basis = basis.model_copy(update={"agrees": self._agrees(structure, mesh)})
+        same, others = self._inferred_beside(structure, part) if role == "inferred" else ([], [])
         verdict = judge_mesh(
             self.run, self.key(structure), part, role, mesh,
-            history=history, held_out=self._held_out(structure, part, history),
+            history=history, held_out=self._held_out(structure, part, history), basis=basis,
+            same=same, others=others,
         )  # fmt: skip
         # What is not measured is an estimate, a bridge too: it stays only if somebody asked for it.
         kept = verdict.decision == "measured" or (keep_modelled and verdict.decision != "rejected")
@@ -367,10 +431,23 @@ class Modelling:
                 file = f"parts/{structure}.{part}.{number:03d}.npz"
                 sha = write_mesh(mesh, self.folder / file)
                 parts[part] = KeptPart(
-                    role=role, file=file, sha256=sha, history=history, verdict=verdict
-                )
+                    role=role, file=file, sha256=sha, history=history, verdict=verdict,
+                    basis=verdict.basis,
+                )  # fmt: skip
         self._log(kind, structure, part, verdict.decision, verdict.reasons, kept)
         return verdict, kept
+
+    def _inferred_beside(
+        self, structure: str, part: str
+    ) -> tuple[list[TriangleMesh], list[TriangleMesh]]:
+        """The inferred parts that are kept already: of this structure, and of all others."""
+        same, others = [], []
+        for s, kept in self.state.parts.items():
+            for name, item in kept.items():
+                if item.role == "inferred" and (s, name) != (structure, part):
+                    mesh = read_mesh(self.folder / item.file, item.sha256)
+                    (same if s == structure else others).append(mesh)
+        return same, others
 
     def sign(self) -> None:
         """Note who is at work as one of those who made this version."""
@@ -489,6 +566,7 @@ class Modelling:
                         held_out=self._held_out(structure, part, item.history),
                         reference=references.source_of(self.key(structure))
                         if {s.script for s in item.history} & set(REFERENCE_OPERATIONS) else None,
+                        basis=item.basis,
                     )
                 )  # fmt: skip
         judged = [s.kept for s in self.state.steps if s.kind != "undo"]

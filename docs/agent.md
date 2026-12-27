@@ -261,7 +261,16 @@ A text appears when it is complete, also where the provider streams it.
 
 OpenAI lets an open-source or locally hosted application use the plan of a person who signs in with ChatGPT ([research 14](research/14-chatgpt-plan-as-provider.md)). The provider `openai_chatgpt_plan` does that: no key, a sign-in instead. By OpenAI's pages it is a preview, for the Plus and Pro plans. **It has not been tried with an account**: the tests play OpenAI on this machine, from the pages.
 
-**Signing in.** The browser comes back to `127.0.0.1`, which is the computer it runs on, so the sign-in is made there and handed to the server.
+**Signing in on the settings page.** Choose "OpenAI, with your ChatGPT plan" and press "Sign in with ChatGPT". OpenAI's page opens in a new window; sign in there and allow the use of the plan. OpenAI then sends that window to `127.0.0.1`, which is the computer the browser runs on. What follows depends on where the application runs, and the page says beforehand which case it takes to be yours:
+
+- *On the same computer:* the application listens there for as long as the attempt lasts, takes the answer, and the settings page goes on by itself.
+- *On another machine:* nothing listens there, so the window ends on a page that cannot be opened. That is expected. Copy the whole address of that page (it begins with `127.0.0.1` or `http://127.0.0.1`), paste it into the field on the settings page and press "Finish the sign-in".
+
+Then choose a model and save. The field is there in both cases, because through an SSH tunnel another machine looks like this one. An attempt waits ten minutes, belongs to one login of the application, works once, and is replaced by a newer one. Its secrets are in the memory of the server only. The pasted address holds a code that is of no use without them; it is sent in the body of one request and is in no log, answer or error. The checks are those of the command: state, issuer, client, the signature and nonce of the ID token, the permission for the plan, and the account of last time ("Use another ChatGPT account" is for another one).
+
+**OpenAI's pages do not describe the pasted address.** They neither allow nor forbid it. For an application on another machine they describe the sign-in on the person's own computer and the transfer of the result, which is what the command below does. If OpenAI refuses the first way, the second is the documented one.
+
+**Signing in with the command.** The sign-in is made on the computer with the browser and handed to the server.
 
 1. On the computer with the browser, where this program is installed too, run
    `trasluz chatgpt-signin --send-to ADDRESS`, with the address at which the application is open in the browser. It must be `https`, or `http` on this computer itself (an SSH tunnel). It asks for the password of the application.
@@ -272,9 +281,9 @@ Without `--send-to` the command writes the sign-in to `~/.config/trasluz/chatgpt
 
 `--new-account` is for another ChatGPT account than last time.
 
-**What is kept where.** The server has the tokens, the address of the account and an identifier of its own, in files with mode 0600. The computer keeps no token, only its identifier and the client ID that OpenAI gave this application for the account, which a later sign-in has to use again. No token is in a URL, a log, an answer of the application or the record of a run.
+**What is kept where.** The server has the tokens, the address of the account and an identifier of its own, in files with mode 0600. After a sign-in on the page it also remembers the client ID and the account, without a token and also after a sign-out, because OpenAI asks for the same ones the next time. With the command, the computer keeps no token, only its identifier and the client ID that OpenAI gave this application for the account, which a later sign-in has to use again. No token is in a URL, a log, an answer of the application or the record of a run.
 
-Where a firewall lets the server out to named hosts only, it needs `auth.openai.com` for the renewal beside `api.openai.com`.
+Where a firewall lets the server out to named hosts only, it needs `auth.openai.com` for the sign-in on the page and the renewal beside `api.openai.com`.
 
 **Renewal.** An access token lasts an hour and is renewed when less than five minutes are left, by one thread or process at a time. Every renewal gives the sign-in another 30 days; without use it ends. If OpenAI says that it has ended, the tokens are deleted and the page asks to sign in again. A failure that may pass deletes nothing. "Sign out" ends the session at OpenAI and deletes the tokens; if OpenAI does not confirm, the page says so.
 
@@ -290,7 +299,9 @@ Where a firewall lets the server out to named hosts only, it needs `auth.openai.
 
 The other codes of OpenAI's page become the reasons that exist for every provider.
 
-**Limits of the preview.** The usage of a Plus plan within five hours is shared by all applications. Requests that use the plan cannot upload files or use OpenAI's own tools, which this program does not need. The pages do not say whether a plain list of tools is refused, so the namespace is the literal reading; it is made in one function (`_tool_fields` in `providers/responses.py`), with the other documented way beside it. Not built: more than one account at a time, and starting the sign-in on the settings page, because OpenAI describes no way to bring the callback of another computer back.
+**Limits of the preview.** The usage of a Plus plan within five hours is shared by all applications. Requests that use the plan cannot upload files or use OpenAI's own tools, which this program does not need. The pages do not say whether a plain list of tools is refused, so the namespace is the literal reading; it is made in one function (`_tool_fields` in `providers/responses.py`), with the other documented way beside it. Not built: more than one account at a time.
+
+**Still untried against the real service:** everything above. For the sign-in on the page in particular: whether OpenAI registers a client whose identifier is the server's while the browser is on another computer, whether it accepts the code from there, and what each browser shows in its address bar when `127.0.0.1` does not answer. Chrome was tried against the stand-in and keeps the whole address.
 
 ### Sources
 

@@ -13,9 +13,31 @@
       "en": "Illustration added by the AI beyond the edge of the scan. It is not this person's anatomy.",
       "es": "Ilustración añadida por la IA más allá del borde de la exploración. No es la anatomía de esta persona."
     },
+    "inferred": {
+      "en": "Inferred by the AI: the images do not show this part well enough to confirm it. It is not a measurement.",
+      "es": "Inferido por la IA: las imágenes no muestran esta parte con la claridad necesaria para confirmarla. No es una medición."
+    },
     "rejected": {
       "en": "The scripts rejected this change. The measured surface is shown instead.",
       "es": "Los programas de control rechazaron este cambio. Se muestra la superficie medida en su lugar."
+    }
+  },
+  "inferred": {
+    "reference_shape": {
+      "en": "Inferred by the AI from a reference shape of {people}. The images do not show this part well enough to confirm it.",
+      "es": "Inferido por la IA a partir de una forma de referencia de {people}. Las imágenes no muestran esta parte con la claridad necesaria para confirmarla."
+    },
+    "symmetry": {
+      "en": "Inferred by the AI from the other side of the same structure. The images do not show this part well enough to confirm it.",
+      "es": "Inferido por la IA a partir del otro lado de la misma estructura. Las imágenes no muestran esta parte con la claridad necesaria para confirmarla."
+    },
+    "neighbour": {
+      "en": "Inferred by the AI from the next structure of the same kind. The images do not show this part well enough to confirm it.",
+      "es": "Inferido por la IA a partir de la estructura vecina del mismo tipo. Las imágenes no muestran esta parte con la claridad necesaria para confirmarla."
+    },
+    "drawn": {
+      "en": "Drawn by the AI without a reference. The images do not show this part well enough to confirm it.",
+      "es": "Dibujado por la IA sin una referencia. Las imágenes no muestran esta parte con la claridad necesaria para confirmarla."
     }
   },
   "left_out": {
@@ -156,6 +178,82 @@
     "does_not_meet_the_cut": {
       "en": "The added piece does not begin with the outline of the cut face.",
       "es": "La pieza añadida no empieza con el contorno de la cara cortada."
+    },
+    "reference_shape": {
+      "en": "This part was taken from a reference shape that was fitted to what the scan shows of the structure.",
+      "es": "Esta parte se tomó de una forma de referencia ajustada a lo que la exploración muestra de la estructura."
+    },
+    "symmetry": {
+      "en": "This part is the mirror image of the other side of the same structure.",
+      "es": "Esta parte es la imagen reflejada del otro lado de la misma estructura."
+    },
+    "neighbour": {
+      "en": "This part was brought over from the next structure of the same kind.",
+      "es": "Esta parte se trasladó desde la estructura vecina del mismo tipo."
+    },
+    "drawn": {
+      "en": "This part was drawn by a script of the AI, with no reference.",
+      "es": "Esta parte la dibujó un programa de la IA, sin ninguna referencia."
+    },
+    "outlined_in_another_series": {
+      "en": "Another series of the study, outlined on its own, shows most of this part as the same structure. It stays inferred.",
+      "es": "Otra serie del estudio, contorneada por separado, muestra la mayor parte de esta pieza como la misma estructura. Sigue siendo inferida."
+    },
+    "not_attached": {
+      "en": "The added part does not touch its own structure.",
+      "es": "La parte añadida no toca su propia estructura."
+    },
+    "several_bodies": {
+      "en": "The added part is in more than one body.",
+      "es": "La parte añadida está formada por más de un cuerpo."
+    },
+    "enters_the_measured_surface": {
+      "en": "The added part reaches too deep into the measured surface.",
+      "es": "La parte añadida entra demasiado en la superficie medida."
+    },
+    "enters_another_structure": {
+      "en": "The added part reaches into another structure.",
+      "es": "La parte añadida entra en otra estructura."
+    },
+    "outside_the_images": {
+      "en": "The added part reaches past the edge of the images.",
+      "es": "La parte añadida sobrepasa el borde de las imágenes."
+    },
+    "inferred_already": {
+      "en": "Another inferred part is already in this place.",
+      "es": "Ya hay otra parte inferida en este lugar."
+    },
+    "too_large_for_its_basis": {
+      "en": "The added part is larger than what it rests on allows.",
+      "es": "La parte añadida es mayor de lo que permite aquello en lo que se basa."
+    },
+    "too_much_inferred": {
+      "en": "The inferred parts of this structure are too large together.",
+      "es": "Las partes inferidas de esta estructura son demasiado grandes en conjunto."
+    },
+    "too_far_for_its_basis": {
+      "en": "The added part reaches further from the measured surface than what it rests on allows.",
+      "es": "La parte añadida se aleja de la superficie medida más de lo que permite aquello en lo que se basa."
+    },
+    "basis_does_not_fit": {
+      "en": "What the part was taken from does not lie closely enough on what the scan shows.",
+      "es": "Aquello de lo que se tomó la parte no coincide lo suficiente con lo que muestra la exploración."
+    },
+    "looks_like_surroundings": {
+      "en": "On the slices, the images inside the added part look like the surroundings and not like the structure.",
+      "es": "En los cortes, las imágenes dentro de la parte añadida se parecen al entorno y no a la estructura."
+    },
+    "another_series_speaks_against": {
+      "en": "In another series of the study, the place looks like the surroundings and not like the structure.",
+      "es": "En otra serie del estudio, ese lugar se parece al entorno y no a la estructura."
+    },
+    "other_bases_disagree": {
+      "en": "The other things that can be asked, such as a reference shape, the other side or the next structure, have too little of this part.",
+      "es": "Las demás referencias que se pueden consultar, como una forma de referencia, el otro lado o la estructura vecina, contienen demasiado poco de esta parte."
+    },
+    "nothing_supports_it": {
+      "en": "Neither the images nor any reference says anything about this part.",
+      "es": "Ni las imágenes ni ninguna referencia dicen nada sobre esta parte."
     }
   },
   "caution": {
@@ -166,6 +264,18 @@
     "auditor_doubts": {
       "en": "The second agent, which checks the work, asked for care with this surface.",
       "es": "El segundo agente, que revisa el trabajo, pidió cautela con esta superficie."
+    },
+    "images_silent": {
+      "en": "The images say nothing about this part.",
+      "es": "Las imágenes no dicen nada sobre esta parte."
+    },
+    "no_other_basis": {
+      "en": "There is nothing else to compare this part with.",
+      "es": "No hay nada más con lo que comparar esta parte."
+    },
+    "one_other_basis": {
+      "en": "There is only one other thing to compare this part with.",
+      "es": "Solo hay otra referencia con la que comparar esta parte."
     }
   },
   "step": {
@@ -186,8 +296,8 @@
       "es": "Esta estructura no tiene esa parte."
     },
     "needs_own_part": {
-      "en": "A bridge, a ghost or a completion is a part of its own, made in one step. The part 'main' is the structure itself.",
-      "es": "Un puente, una prolongación o un complemento es una parte propia, hecha en un solo paso. La parte 'main' es la estructura misma."
+      "en": "A bridge, a ghost, a completion or an inferred part is a part of its own, made in one step. The part 'main' is the structure itself.",
+      "es": "Un puente, una prolongación, un complemento o una parte inferida es una parte propia, hecha en un solo paso. La parte 'main' es la estructura misma."
     },
     "operation_refused": {
       "en": "The operation cannot be done on this structure.",
@@ -368,8 +478,8 @@
       "es": "Longitud del hueco, en milímetros."
     },
     "reach_mm": {
-      "en": "Distance from the bridge to the end it should touch, in millimetres.",
-      "es": "Distancia del puente al extremo que debería tocar, en milímetros."
+      "en": "For a bridge, the distance to the end it should touch; for an inferred part, how far it goes from the measured surface. In millimetres.",
+      "es": "En un puente, la distancia al extremo que debería tocar; en una parte inferida, cuánto se aleja de la superficie medida. En milímetros."
     },
     "inside_scan_mm": {
       "en": "How far the piece reaches into the scan, in millimetres.",
@@ -430,6 +540,74 @@
     "inferred_pct": {
       "en": "Share of the surface that no slice supports, in percent.",
       "es": "Parte de la superficie que ningún corte respalda, en porcentaje."
+    },
+    "gap_to_own_mm": {
+      "en": "Distance from the added part to its own structure, in millimetres. 0: it touches.",
+      "es": "Distancia de la parte añadida a su propia estructura, en milímetros. 0: la toca."
+    },
+    "into_own_mm": {
+      "en": "How deep the added part reaches into the measured surface, in millimetres.",
+      "es": "Cuánto entra la parte añadida en la superficie medida, en milímetros."
+    },
+    "into_other_px": {
+      "en": "How deep the added part reaches into another structure, in pixels.",
+      "es": "Cuánto entra la parte añadida en otra estructura, en píxeles."
+    },
+    "on_other_pct": {
+      "en": "Share of the added part that lies on another structure, in percent.",
+      "es": "Porción de la parte añadida que está sobre otra estructura, en porcentaje."
+    },
+    "outside_images_mm": {
+      "en": "How far the added part reaches past the edge of the images, in millimetres.",
+      "es": "Cuánto sobrepasa la parte añadida el borde de las imágenes, en milímetros."
+    },
+    "already_inferred_pct": {
+      "en": "Share of the added part that another inferred part already holds, in percent.",
+      "es": "Porción de la parte añadida que ya ocupa otra parte inferida, en porcentaje."
+    },
+    "volume_share_pct": {
+      "en": "Size of the added part against the measured structure, in percent.",
+      "es": "Tamaño de la parte añadida respecto a la estructura medida, en porcentaje."
+    },
+    "all_inferred_pct": {
+      "en": "Size of all inferred parts of the structure against the measured structure, in percent.",
+      "es": "Tamaño de todas las partes inferidas de la estructura respecto a la estructura medida, en porcentaje."
+    },
+    "residual_mm": {
+      "en": "Mean distance between what the part was taken from and what the scan shows of the structure, in millimetres.",
+      "es": "Distancia media entre aquello de lo que se tomó la parte y lo que la exploración muestra de la estructura, en milímetros."
+    },
+    "unlike": {
+      "en": "Whether the images inside the added part look like the structure (0) or like its surroundings (1). On MRI it tells little.",
+      "es": "Si las imágenes dentro de la parte añadida se parecen a la estructura (0) o a su entorno (1). En resonancia magnética dice poco."
+    },
+    "other_unlike": {
+      "en": "The same comparison in another series of the study: like the structure (0) or like its surroundings (1).",
+      "es": "La misma comparación en otra serie del estudio: como la estructura (0) o como su entorno (1)."
+    },
+    "other_outline_pct": {
+      "en": "Share of the added part that lies in the same structure as another series outlines it, in percent.",
+      "es": "Porción de la parte añadida que está dentro de la misma estructura según el contorno de otra serie, en porcentaje."
+    },
+    "first_disagrees_pct": {
+      "en": "Share of the added part that the best agreeing of the other references does not have, in percent.",
+      "es": "Porción de la parte añadida que no tiene la referencia que mejor coincide, en porcentaje."
+    },
+    "second_disagrees_pct": {
+      "en": "Share of the added part that the second best agreeing reference does not have, in percent.",
+      "es": "Porción de la parte añadida que no tiene la segunda referencia que mejor coincide, en porcentaje."
+    },
+    "slices_cut": {
+      "en": "Number of slices that cut the added part outside the outlines.",
+      "es": "Número de cortes que atraviesan la parte añadida fuera de los contornos."
+    },
+    "bases_asked": {
+      "en": "Number of other references that could be asked about the added part.",
+      "es": "Número de otras referencias que se pudieron consultar sobre la parte añadida."
+    },
+    "added_volume_mm3": {
+      "en": "Volume that the added part has outside the measured surface, in cubic millimetres.",
+      "es": "Volumen que la parte añadida tiene fuera de la superficie medida, en milímetros cúbicos."
     }
   },
   "audit_reason": {
@@ -460,6 +638,14 @@
     "doubtful_join": {
       "en": "It is doubtful that the two joined pieces belong together.",
       "es": "Es dudoso que las dos piezas unidas vayan juntas."
+    },
+    "images_say_little": {
+      "en": "Neither the images nor other references say enough about this part.",
+      "es": "Ni las imágenes ni otras referencias dicen lo suficiente sobre esta parte."
+    },
+    "drawn_without_reference": {
+      "en": "The part was drawn without a reference.",
+      "es": "La parte se dibujó sin una referencia."
     }
   },
   "gain": {

@@ -7,6 +7,7 @@ import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from '../vendor/three/addons/controls/OrbitControls.js';
 import { DIRECTIONS, gltfToLps, lpsDirectionToGltf, lpsToGltf } from './bridge.js';
 import { Picture } from './picture.js';
+import { isInferred } from './study.js';
 import { setGrid, studio, surfaceMaterial } from './surface.js';
 import { Watermark } from './watermark.js';
 
@@ -17,6 +18,8 @@ const MARGIN = 0.04;
 const WORDS_PX = 36;
 /** The first view: from the front, a little from the patient's left and from above. */
 const OPENING = [38, 12];
+/** The body systems that stay readable beside a chosen structure of one of them. */
+const SKELETON = ['bone', 'cartilage', 'nervous'];
 /** Slower than this from picture to picture, and a turning model is drawn with fewer pixels. */
 const SLOW_MS = 40;
 
@@ -122,6 +125,8 @@ export class Scene3D {
     this.hovered = null;
     this.fade = true;
     this.marks = false;
+    this.glass = false;
+    this.pulse = 1;
     // The surfaces are drawn and smoothed in a target of their own: see picture.js.
     this.renderer = new THREE.WebGLRenderer({
       canvas, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance',
@@ -179,6 +184,15 @@ export class Scene3D {
     this.shape.visible = false;
     this.shape.frustumCulled = false;
     this.mask.add(this.shape);
+    // The same shape with its distance from the camera.
+    this.depthMask = new THREE.Scene();
+    this.depthShape = new THREE.Mesh(this.shape.geometry, new THREE.ShaderMaterial({
+      vertexShader: 'varying float far; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); far = -p.z; gl_Position = projectionMatrix * p; }',
+      fragmentShader: 'varying float far; void main() { gl_FragColor = vec4(1.0, far, 0.0, 1.0); }',
+      depthTest: false, depthWrite: false,
+    }));
+    this.depthShape.frustumCulled = false;
+    this.depthMask.add(this.depthShape);
   }
 
   /** A ring at the point the slices cross in. It is drawn over everything: it is not anatomy. */
@@ -264,7 +278,8 @@ export class Scene3D {
     const { geometry } = node;
     const own = new THREE.Color(node.material.color);
     if (look?.colour) own.set(look.colour);
-    const mesh = new THREE.Mesh(geometry, surfaceMaterial(own, facts, this.tokens, look?.system));
+    const mesh = new THREE.Mesh(geometry, 
+      surfaceMaterial(own, facts, this.tokens, look?.system, this.picture.chosen));
     mesh.userData = { key: facts.key };
     const n = this.structures.size + 1;
     // Where two structures share a border, the same one of them is always in front.
@@ -278,10 +293,13 @@ export class Scene3D {
     const s = {
       mesh, name, facts,
       number: n,
+      system: look?.system ?? 'other',
+      // It encloses something: only then has a structure an opacity of its own (study.js).
+      encloses: (look?.opacity ?? 1) < 1,
       colour: `#${own.getHexString()}`,
       visible: true,
       // Of its tier and of the structure itself; the person's own choice is multiplied with it.
-      base: (this.tokens.tier[facts.tier]?.surface.opacity ?? 1) * (look?.opacity ?? 1),
+      base: (isInferred(facts) ? 1 : this.tokens.tier[facts.tier]?.surface.opacity ?? 1) * (look?.opacity ?? 1),
       opacity: 1,
       faded: false,
     };
@@ -308,8 +326,59 @@ export class Scene3D {
   }
 
   select(key) {
-    this.selected = this.structures.has(key) ? key : null;
+    const now = this.structures.has(key) ? key : null;
+    const fresh = now !== null && now !== this.selected;
+    this.selected = now;
     this._refresh();
+    if (fresh) this._pulse();
+  }
+
+  /** Every structure as glass: what lies behind and inside shows. The brain and cord stay solid. */
+  setGlass(on) {
+    this.glass = on;
+    this._refresh();
+  }
+
+  /** The light of a new choice swells once and then stays. It never blinks. */
+  _pulse() {
+    cancelAnimationFrame(this.pulsing);
+    this.pulse = 1;
+    const time = this.tokens.scene.focus.pulse_ms;
+    if (still() || !time) return;
+    const began = performance.now();
+    const step = () => {
+      const t = Math.min(1, (performance.now() - began) / time);
+      this.pulse = 1 + 0.7 * Math.sin(Math.PI * t) * (1 - t);
+      this._shine();
+      this.draw();
+      if (t < 1) this.pulsing = requestAnimationFrame(step);
+    };
+    this.pulsing = requestAnimationFrame(step);
+  }
+
+  _shine() {
+    const s = this.structures.get(this.selected);
+    if (!s) return;
+    const { halo, halo_light: onPaper } = this.tokens.scene.focus;
+    s.mesh.material.userData.uniforms.glow.value = this.pulse;
+    this.picture.setHalo(s.colour, (this.paper ? onPaper : halo) * this.pulse, this.paper);
+  }
+
+  /** The structures that touch the chosen one, judged on some of the points of each. */
+  _beside(key) {
+    const one = this.structures.get(key);
+    if (one.beside) return one.beside;
+    const reach = this.tokens.scene.focus.near.within_mm / 1000;
+    const found = new Set();
+    for (const [other, s] of this.structures) {
+      if (other === key || !SKELETON.includes(s.system) || !SKELETON.includes(one.system)) continue;
+      const room = one.mesh.geometry.boundingBox.clone().expandByScalar(reach);
+      if (!room.intersectsBox(s.mesh.geometry.boundingBox)) continue;
+      const some = s.sample.filter((p) => room.containsPoint(p));
+      if (some.some((p) => one.sample.some((q) => p.distanceToSquared(q) < reach * reach))) found.add(other);
+    }
+    one.beside = found;
+    return found;
   }
 
   setFade(on) {
@@ -325,32 +394,54 @@ export class Scene3D {
 
   _refresh() {
     const focus = this.structures.get(this.selected)?.visible ? this.selected : null;
+    const beside = this.fade && focus !== null ? this._beside(focus) : new Set();
+    const { glass, membrane } = this.tokens.look.finish;
     for (const [key, s] of this.structures) {
-      const faded = this.fade && focus !== null && key !== focus;
-      const wanted = s.opacity * s.base;
+      const chosen = key === focus;
+      const near = beside.has(key);
+      const faded = this.fade && focus !== null && !chosen && !near;
+      const inner = s.system === 'nervous' && !s.encloses;
+      const shell = !faded && (s.encloses || (this.glass && !inner && !chosen));
+      // A shell has its cover from its own look. The chosen one is firmer: it is what one looks at.
+      const wanted = shell ? s.opacity * (this.tokens.tier[s.facts.tier]?.surface.opacity ?? 1)
+        : s.opacity * s.base;
       const opacity = faded ? Math.min(wanted, this.tokens.scene.context_opacity) : wanted;
       const { mesh } = s;
       const { uniforms } = mesh.material.userData;
       mesh.visible = s.visible;
       // The chosen one is drawn after the faded ones, so that none of them lies over it.
-      const clear = this.fade && key === focus;
-      mesh.renderOrder = clear ? 5 : 0;
-      const see = opacity < 1 || uniforms.glass.value || clear;
+      const clear = this.fade && chosen;
+      const opens = focus !== null && !chosen && !faded;
+      // What may open in front of the chosen one is drawn after it. A shell comes after what is solid.
+      mesh.renderOrder = chosen ? (shell ? 7 : 5) : opens ? (shell ? 8 : 6) : shell ? 3 : 0;
+      const see = opacity < 1 || uniforms.glass.value || clear || shell || opens;
       if (mesh.material.transparent !== see) {
         mesh.material.transparent = see;
         mesh.material.needsUpdate = true;
       }
       mesh.material.opacity = opacity;
-      mesh.material.depthWrite = !faded;
+      mesh.material.depthWrite = !faded && !shell;
       // With the marks on, the surface is lit exactly as it is.
       mesh.geometry.setAttribute('normal', this.marks ? s.exact : s.soft);
       uniforms.ghost.value = faded;
       uniforms.marks.value = this.marks && !faded;
       uniforms.lift.value = key === this.hovered && !faded ? 1 : 0;
+      uniforms.quiet.value = near;
+      uniforms.glow.value = chosen ? this.pulse : 0;
+      uniforms.shell.value = shell;
+      const cover = s.encloses || s.system === 'cartilage' ? membrane : glass;
+      uniforms.shellLook.value.set(chosen ? cover.face + 0.3 : cover.face, cover.rim, cover.power);
+      uniforms.shellLight.value = this.paper ? cover.light : cover.light_dark;
+      uniforms.quietLook.value.y = this.tokens.scene.focus.near[this.paper ? 'light' : 'light_dark'];
+      uniforms.opens.value = opens;
+      s.near = near;
       s.faded = faded;
     }
     this.shape.visible = focus !== null;
-    if (focus !== null) this.shape.geometry = this.structures.get(focus).mesh.geometry;
+    if (focus !== null) {
+      this.shape.geometry = this.depthShape.geometry = this.structures.get(focus).mesh.geometry;
+      this._shine();
+    }
     this.draw();
   }
 
@@ -569,6 +660,12 @@ export class Scene3D {
       const number = out[0] * 256 + out[1];
       return [...this.structures].find(([, s]) => s.number === number)?.[0] ?? null;
     };
+    // What is chosen shows through what stands in front of it, so there a click means it.
+    const own = this.structures.get(this.selected);
+    if (own?.visible && ask((s) => s === own)) {
+      this.camera.clearViewOffset();
+      return this.selected;
+    }
     const found = ask((s) => !s.faded) ?? (this.fade && this.selected ? ask((s) => s.faded) : null);
     this.camera.clearViewOffset();
     return found;
@@ -614,11 +711,12 @@ export class Scene3D {
   setTheme(css) {
     this.ink = css('--scene-ink');
     this.halo = css('--scene-background');
+    this.paper = new THREE.Color(this.halo).getHSL({}).l > 0.5;
     this.picture.setColours({
       middle: css('--scene-background'), corner: css('--scene-background-edge'), ink: this.ink,
       line: css('--scene-line'), casing: css('--scene-casing'),
     });
-    this.draw();
+    this._refresh();
   }
 
   /** What stands across the picture while an illustration is visible. */
@@ -661,6 +759,7 @@ export class Scene3D {
     this.scene.environmentRotation.setFromQuaternion(this.camera.quaternion);
     this.picture.draw(this.scene, this.camera, {
       mask: this.shape.visible ? this.mask : null,
+      depthMask: this.shape.visible ? this.depthMask : null,
       names: this.marks && care ? this.names : null,
     });
     this._drawWatermark(ratio);
@@ -684,7 +783,7 @@ export class Scene3D {
   _drawWatermark(ratio) {
     const box = new THREE.Box3();
     for (const s of this.structures.values()) {
-      if (s.visible && s.facts.tier === 'D') box.union(s.mesh.geometry.boundingBox);
+      if (s.visible && s.facts.tier === 'D' && !isInferred(s.facts)) box.union(s.mesh.geometry.boundingBox);
     }
     if (box.isEmpty()) return;
     const at = box.getCenter(new THREE.Vector3()).project(this.camera);

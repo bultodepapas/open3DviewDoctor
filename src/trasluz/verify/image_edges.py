@@ -24,6 +24,7 @@ right one.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 
 import numpy as np
@@ -230,8 +231,10 @@ def check_edges(
     shown: EdgeAgreement | None,
     model_judged: EdgeAgreement | None = None,
     shown_judged: EdgeAgreement | None = None,
+    kept: bool = False,
 ) -> GateResult:
-    """The result for the report. ``*_judged``: on a series that had no part in the outline."""
+    """The result for the report. ``*_judged``: on a series that had no part in the outline.
+    ``kept``: the outline was not moved, so there is nothing to compare it with."""
     values = {}
     for name, got in (
         ("model_outline", model),
@@ -259,6 +262,11 @@ def check_edges(
 
     if shown is None:
         return result(Outcome.NOT_RUN, "Too little of the outline to compare with the edges of the image.")
+    if kept:
+        return result(
+            Outcome.PASS,
+            "The outline is the one the model gave. Its share on an edge of the image was measured.",
+        )
     if model_judged is None or shown_judged is None:
         return result(
             Outcome.PASS,
@@ -279,18 +287,22 @@ def check_image_edges(
     table: StructureTable,
     step_mm: float,
     judge: tuple[Volume, np.ndarray] | None = None,
+    keep: Collection[int] = (),
 ) -> list[GateResult]:
     """One result per structure: the outline the model gave against the one the surface shows.
 
     ``judge``: the image of a second series, and the 4x4 from LPS here to LPS there.
+    ``keep``: labels whose outline was not moved. Only the outline shown is measured then: the two
+    are read with different care for steps, and the difference would look like a movement.
     """
     pictures = [(blur(image), np.eye(4))]
     if judge is not None:
         pictures.append((blur(judge[0]), judge[1]))
 
     def measure(value: int) -> GateResult:
+        kept, nothing = value in keep, (np.zeros((0, 3)), np.zeros((0, 3)))
         outlines = (
-            outline_points(model_labels, value, step_mm=step_mm),
+            nothing if kept else outline_points(model_labels, value, step_mm=step_mm),
             outline_points(labels, value, outline),
         )
         got = []
@@ -298,6 +310,7 @@ def check_image_edges(
             for points, normals in outlines:
                 p, n = points @ to[:3, :3].T + to[:3, 3], normals @ to[:3, :3].T
                 got.append(edge_agreement(picture, p, n, blurred=True) if len(p) else None)
-        return check_edges(table.by_label(value).key, *got)
+        got += [None] * (4 - len(got))
+        return check_edges(table.by_label(value).key, *got, kept=kept)
 
     return in_threads(measure, [int(v) for v in np.unique(labels.data) if v])

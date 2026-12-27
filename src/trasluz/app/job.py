@@ -93,13 +93,27 @@ def describe(study: Path) -> None:
     write_private(study / JOB_FOLDER / ABOUT, json.dumps(about) + "\n")
 
 
+def earlier_outputs(study: Path) -> tuple[Path, ...]:
+    """What the other runs of the same study left, the newest run first. A run that was deleted has
+    moved out of these places."""
+    top = study.parent.parent if study.parent.name == "runs" else study  # as in store.py
+    numbered = [p for p in top.glob("runs/[0-9]*") if p.name.isdecimal()]
+    runs = sorted(numbered, key=lambda p: int(p.name), reverse=True)
+    return tuple(
+        out for run in (*runs, top) if run != study for out in sorted(run.glob("private/runs/*/out"))
+    )
+
+
 def build(study: Path, task: str | None) -> None:
     said = _Said(study)
     said.step("build")
     describe(study)
     workspace = Workspace(study)
     registry = service_registry(
-        workspace, session=workspace.session(SESSION), renderer=blender.render
+        workspace,
+        session=workspace.session(SESSION),
+        renderer=blender.render,
+        earlier_runs=earlier_outputs(study),
     )
     listed = registry.call("list_studies")
     study_id = listed["result"]["studies"][0]["study_id"]

@@ -169,3 +169,120 @@ def spread(places, gap):
     out = np.empty(len(wanted))
     out[order] = flat + np.arange(len(wanted)) * gap
     return out
+
+
+# -- shapes -----------------------------------------------------------------------------
+
+
+def soft_normals(points, corners, shading):
+    """Directions averaged with those around them, as ``softNormals`` in web/js/scene.js does.
+
+    Only light uses them. None when the triangles are too large for it to matter.
+    """
+    a, b, c = (points[corners[:, n]].astype(np.float64) for n in range(3))
+    edge = max(1000 * float(np.linalg.norm(a - b, axis=1).mean()), 1e-3)
+    rounds = min(shading["max_rounds"], round((shading["soften_mm"] / edge) ** 2))
+    if rounds < 1:
+        return None
+    now = _gather(np.cross(b - a, c - a), corners, len(points))
+    for _ in range(rounds):
+        now = _gather(now[corners].sum(axis=1), corners, len(points))
+    return now.astype(np.float32)
+
+
+def _gather(per_triangle, corners, count):
+    """At each point the sum over its triangles, made one long."""
+    out = np.zeros((count, 3))
+    for n in range(3):
+        for k in range(3):
+            out[:, k] += np.bincount(corners[:, n], per_triangle[:, k], count)
+    return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-30)
+
+
+def touches(points, others, reach) -> bool:
+    """Whether two surfaces come within ``reach`` of each other, judged on some of their points."""
+    if ((points.min(0) - reach > others.max(0)) | (others.min(0) - reach > points.max(0))).any():
+        return False
+    a, b = (p[:: max(1, len(p) // 3000)] for p in (points, others))
+    return any(
+        (((a[n : n + 256, None] - b[None]) ** 2).sum(-1) < reach * reach).any()
+        for n in range(0, len(a), 256)
+    )
+
+
+def apart(centres: dict[str, float], gap: float) -> dict[str, float]:
+    """How far to lift each part, from its height: ``gap`` more for each one below it, and none
+    for the middle one."""
+    order = sorted(centres, key=centres.__getitem__)
+    return {name: (n - (len(order) - 1) / 2) * gap for n, name in enumerate(order)}
+
+
+# -- the key ----------------------------------------------------------------------------
+
+_ORDER = ("bone", "disc", "canal", "cord", "vessel", "muscle", "organ")
+
+
+def key_rows(names, tokens, language, name_of, chosen=()) -> list[tuple[str, str]]:
+    """(words, a structure with that colour): one row per body system; canal, cord and what was
+    chosen by name."""
+    rows = {}
+    for name in sorted(names, key=lambda n: (n not in chosen, _ORDER.index(part_of(n, tokens)))):
+        if name in chosen or plain(name) in tokens["look"]["part"]["keys"]:
+            said = name_of(name)
+        else:
+            said = tokens["anatomy"]["systems"][system_of(name, tokens)]["label"][language]
+        rows.setdefault(said, name)
+    return list(rows.items())
+
+
+def in_lines(text: str, long: int = 16) -> str:
+    """A name in lines of about this many letters."""
+    lines = [""]
+    for word in text.split():
+        if lines[-1] and len(lines[-1]) + 1 + len(word) > long:
+            lines.append("")
+        lines[-1] = f"{lines[-1]} {word}".strip()
+    return "\n".join(lines)
+
+
+def in_rows(said: list[str], long: int, between: str = "    ") -> list[str]:
+    """Whole phrases side by side, in as few rows of at most ``long`` letters as they need."""
+    rows = []
+    for phrase in said:
+        if rows and len(rows[-1]) + len(between) + len(phrase) <= long:
+            rows[-1] += between + phrase
+        else:
+            rows.append(phrase)
+    return rows
+
+
+def region_of(key: str) -> str | None:
+    """cervical, thoracic, lumbar or sacral. A disc belongs to the vertebra above it."""
+    if key == "sacrum":
+        return "sacral"
+    found = re.search(r"_([CTLS])\d", key)
+    names = {"C": "cervical", "T": "thoracic", "L": "lumbar", "S": "sacral"}
+    return names[found.group(1)] if found else None
+
+
+def region_rows(names, tokens, language) -> list[tuple[str, str]]:
+    rows = {}
+    for name in names:
+        region = region_of(name) if part_of(name, tokens) == "bone" else None
+        if region:
+            rows.setdefault(region, name)
+    regions = tokens["look"]["level"]
+    return [(regions[r]["label"][language], rows[r]) for r in regions if r in rows]
+
+
+def level_colours(names, tokens) -> dict[str, np.ndarray]:
+    """One hue per region of the spine, two steps of lightness in turn; everything else grey."""
+    regions, rest = tokens["look"]["level"], marks.to_linear(marks.hex_colour("#c9ced5"))
+    out = {}
+    for name in names:
+        region = region_of(name) if part_of(name, tokens) == "bone" else None
+        pair = regions[region]["colours"] if region else None
+        level = level_of(name)
+        turn = int(level[1:]) % 2 if level else 0
+        out[name] = marks.to_linear(marks.hex_colour(pair[turn])) if pair else rest
+    return out

@@ -1,10 +1,11 @@
 """The ChatGPT account that pays for the ``openai_chatgpt_plan`` provider: who signed in, the tokens,
 and how they are renewed, checked and given up.
 
-A person signs in on their own computer (``chatgpt_signin.py``); the server only keeps the result and
-renews it. Read on 2026-12-27, below https://developers.openai.com/siwc/token-sharing-open-source :
-``sign-in``, ``profiles-and-sessions``, ``token-reference``, ``errors-and-recovery``. Not tried
-against the real service (docs/agent.md).
+A person signs in on the page of the application or with a command on their own computer
+(``chatgpt_signin.py``); the server keeps the result and renews it. Read on 2026-12-27, below
+https://developers.openai.com/siwc/token-sharing-open-source : ``sign-in``,
+``profiles-and-sessions``, ``token-reference``, ``errors-and-recovery``. Not tried against the real
+service (docs/agent.md).
 
 A token leaves this module for OpenAI's own addresses only. None is in a ``repr``, an error or a log.
 """

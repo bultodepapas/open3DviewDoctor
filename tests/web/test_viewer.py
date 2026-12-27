@@ -10,7 +10,7 @@ import pytest
 
 from trasluz.core.report import NOTICE_EN, NOTICE_ES
 
-from .conftest import pixels
+from .conftest import forget_inferred, pixels
 
 ROOT = Path(__file__).resolve().parents[2]
 PHRASES = json.loads((ROOT / "src/trasluz/explain/resources/phrases.json").read_text())
@@ -395,3 +395,146 @@ def test_a_saved_picture_carries_the_notice(open_page, chiral_url):
     saved = Image.open(waiting.value.path())
     size = page.evaluate("[viewer.scene.canvas.width, viewer.scene.canvas.height]")
     assert saved.width == size[0] and saved.height > size[1], "the words stand below the picture"
+
+
+# -- the version an agent worked on ------------------------------------------------------------
+
+
+def shown(page) -> set[str]:
+    return set(page.evaluate("[...viewer.scene.structures].filter(([, s]) => s.visible).map(([k]) => k)"))
+
+
+def test_the_address_opens_the_version_of_the_agent(open_page, agent_url):
+    assert open_page(agent_url).evaluate("viewer.state.version") == "measured"
+    page = open_page(f"{agent_url}?version=agent")
+    assert page.evaluate("viewer.state.version") == "agent"
+    assert page.locator("input[name=version][value=inferred]").is_checked()
+    assert "modelled by the AI" in text(page, "#version-note")
+
+
+def test_a_version_in_the_path_of_the_application_is_the_agents(open_page, chiral_url):
+    asked = """async ([path, search]) => {
+        const { askedVersion } = await import('./js/study.js');
+        return askedVersion({ pathname: path, search }); }"""
+    page = open_page(chiral_url)
+    study = "/view/0123456789abcdef"
+    for path, search, version in [
+        (f"{study}/", "", "measured"),
+        (f"{study}/2/", "?audience=patient", "measured"),
+        (f"{study}/2.1/", "", "agent"),
+        (f"{study}/2.1h/", "?audience=patient", "agent"),
+        (f"{study}/2.1/", "?version=measured", "measured"),
+        (f"{study}/2/", "?version=agent", "agent"),
+        ("/", "?version=other", "measured"),
+    ]:
+        assert page.evaluate(asked, [path, search]) == version, (path, search)
+
+
+def test_what_was_inferred_has_its_own_look_words_and_switch(open_page, agent_url):
+    page = open_page(f"{agent_url}?version=agent")
+    inferred, illustration = "marker_right__inferred", "marker_anterior__illustration"
+    # On with the agent's version. An illustration waits until someone turns it on.
+    assert inferred in shown(page) and illustration not in shown(page)
+    assert "inferred by the AI" in text(page, "#version-note")
+    assert "Grey dots" in text(page, "#trust")
+    names = page.locator("input[name=version] + span").all_text_contents()
+    assert names == ["Measured model", "With modelled", "With inferred"]
+    page.evaluate("viewer.scene.setCursor(null); viewer.scene.view('front')")
+    dotted = look(page)
+    page.evaluate("(key) => viewer.scene.setVisible(key, false)", inferred)
+    without = look(page)
+    there = np.abs(dotted - without).max(axis=2) > 25
+    assert there.sum() > 200
+    # Grey, in dots: along a row it goes up and down.
+    grey = dotted[there]
+    assert np.median(grey.max(axis=1) - grey.min(axis=1)) < 40
+    page.locator("label:has(input[name=version][value=agent])").click()
+    assert inferred not in shown(page) and "block" in shown(page)
+    assert "Grey dots" not in text(page, "#trust")
+    page.locator("label:has(input[name=version][value=inferred])").click()
+    assert inferred in shown(page)
+    page.evaluate("(key) => viewer.scene.select(key)", inferred)
+    page.locator("label:has(input[name=version][value=measured])").click()
+    wait_until(page, "viewer.state.version === 'measured'")
+    assert shown(page) == {"block", "marker_right", "marker_anterior", "marker_superior"}
+
+
+def test_a_kind_the_viewer_does_not_know_is_not_drawn_as_measured(open_page, agent_url):
+    """Tier D with any other word is an illustration: off until someone turns it on."""
+    page = open_page(f"{agent_url}?version=agent", before=forget_inferred)
+    assert "marker_right__inferred" not in shown(page)
+    assert page.locator("input[name=version][value=inferred]").is_hidden()
+
+
+# -- the look of a choice (docs/design.md, "Looks") -------------------------------------------
+
+
+def test_a_chosen_structure_gives_light_once_and_then_stays_steady(open_page, chiral_url):
+    page = open_page(chiral_url, reduced_motion="no-preference")
+    page.evaluate("viewer.scene.setCursor(null); viewer.scene.view('front')")
+    before = look(page)
+    page.evaluate("viewer.scene.select('marker_right')")
+    wait_until(page, "viewer.scene.pulse > 1")
+    page.wait_for_timeout(1000)
+    assert page.evaluate("viewer.scene.pulse") == 1
+    after = look(page)
+    page.wait_for_timeout(700)
+    assert np.abs(look(page) - after).max() == 0, "the light goes on changing"
+    # Light lies around the marker as well, on what was empty background.
+    marker = (before[:, :, 2] > 180) & (before[:, :, 0] < 120)
+    rows, columns = np.nonzero(marker)
+    beside = np.s_[int(np.median(rows)), columns.min() - 14 : columns.min() - 6]
+    assert np.abs(after[beside] - before[beside]).mean() > 4
+
+
+def test_with_reduced_motion_the_light_does_not_swell(open_page, chiral_url):
+    page = open_page(chiral_url, reduced_motion="reduce")
+    page.evaluate("viewer.scene.select('marker_right')")
+    assert page.evaluate("viewer.scene.pulse") == 1
+    page.wait_for_timeout(100)
+    assert page.evaluate("viewer.scene.pulse") == 1
+
+
+def _glass(page):
+    page.locator("label:has(#glass)").click()
+
+
+def test_see_through_shows_what_is_inside_and_comes_back(open_page, chiral_url):
+    page = open_page(chiral_url)
+    page.evaluate("viewer.scene.setCursor(null); viewer.scene.view('back')")
+    solid = look(page)  # from behind the block hides the marker in front of it
+    hidden = "viewer.scene.setVisible('marker_anterior', {})"
+    page.evaluate(hidden.format("false"))
+    assert np.abs(look(page) - solid).max() < 40, "the marker can be seen from behind"
+    page.evaluate(hidden.format("true"))
+    _glass(page)
+    seen = look(page)
+    page.evaluate(hidden.format("false"))
+    assert (np.abs(look(page) - seen).max(axis=2) > 8).sum() > 200
+    page.evaluate(hidden.format("true"))
+    _glass(page)
+    assert np.abs(look(page) - solid).max() == 0
+
+
+@pytest.mark.parametrize("glass", [False, True])
+def test_an_inferred_point_never_wears_the_colour_of_a_surface(open_page, chiral_url, glass):
+    """The points an AI agent placed without an image are grey and crossed, in every look."""
+    page = open_page(chiral_url)
+    page.evaluate("viewer.scene.setCursor(null); viewer.scene.view('front')")
+    block = look(page)
+    block = (block[:, :, 0] > 150) & (block[:, :, 2] < 60)
+    page.evaluate(
+        """() => { const { scene } = viewer; const s = scene.structures.get('block');
+             const geometry = s.mesh.geometry.clone();
+             const points = geometry.attributes.position;
+             const rests = new points.constructor(new Float32Array(points.count).fill(2), 1);
+             geometry.setAttribute('_evidence', rests);
+             scene.scene.remove(s.mesh); scene.names.remove(s.name); scene.structures.delete('block');
+             scene._add({ geometry, material: { color: s.colour } },
+                        { ...s.facts, tier: 'C' }, { colour: s.colour });
+             scene.setOpacity('block', 1); }"""
+    )
+    if glass:
+        _glass(page)
+    picture = look(page)[block]
+    assert np.median(picture.max(axis=1) - picture.min(axis=1)) < 40

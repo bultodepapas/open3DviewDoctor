@@ -100,6 +100,8 @@ class GeometryLock:
         if self.offset_m > geometry.TOLERANCE_M:
             fail(f"Blender placed a vertex {self.offset_m * 1000:.6f} mm from the file")
         self.before = geometry.fingerprint(meshes)
+        self.moves = {}
+        self._stands = {name: (matrix, matrix) for name, _, _, matrix in meshes}
         self.n_points = sum(len(m[1]) for m in meshes)
 
     def _meshes(self, *, evaluated):
@@ -118,9 +120,29 @@ class GeometryLock:
             if evaluated:
                 source.to_mesh_clear()
 
+    def move(self, name, by_m):
+        """Lift a whole structure, for a picture that says so. Nothing else may move one."""
+        was, _ = self._stands[name]
+        obj = self.objects[name]
+        obj.matrix_world = Matrix.Translation(by_m) @ Matrix(was.tolist())
+        bpy.context.view_layer.update()
+        now = np.array(obj.matrix_world, dtype=np.float32)
+        wanted = was.copy()
+        wanted[:3, 3] += np.asarray(by_m, dtype=np.float32)
+        if np.abs(now - wanted).max() > geometry.TOLERANCE_M:
+            fail(f"{name} could not be moved without turning or scaling it")
+        self._stands[name] = (was, now)
+        self.moves[name] = np.asarray(by_m, dtype=float)
+
+    def _as_imported(self):
+        """The meshes as drawn, each put back by exactly the move that was asked for."""
+        for name, points, triangles, matrix in self._meshes(evaluated=True):
+            was, stands = self._stands[name]
+            yield name, points, triangles, was if np.array_equal(matrix, stands) else matrix
+
     def check(self):
         """Hash what Blender would draw now, modifiers included. Ends the job if it changed."""
-        after = geometry.fingerprint(self._meshes(evaluated=True))
+        after = geometry.fingerprint(self._as_imported())
         if after != self.before:
             fail("the geometry changed inside Blender, so nothing it drew may be used")
         return {
@@ -129,6 +151,11 @@ class GeometryLock:
             "sha256_after_render": after,
             "vertices": self.n_points,
             "largest_offset_from_file_mm": self.offset_m * 1000,
+            **(
+                {"moved_apart_mm": {n: (1000 * m).round(3).tolist() for n, m in self.moves.items()}}
+                if self.moves
+                else {}
+            ),
         }
 
 
@@ -163,6 +190,7 @@ class Studio:
         self._settings()
         self._camera_and_light()
         self.overlay = []
+        self.scratch = Path(job["out_dir"])
         self.loaded = time.monotonic()
 
     def _theme(self, theme):
@@ -387,7 +415,7 @@ class Studio:
             obj.hide_render = name not in wanted
         for obj in self.overlay:
             obj.hide_render = not overlay
-        path = Path(self.job["out_dir"]) / ".layers.exr"
+        path = self.scratch / ".layers.exr"
         self.scene.render.filepath = str(path)
         started = time.monotonic()
         bpy.ops.render.render(write_still=True)

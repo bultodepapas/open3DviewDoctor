@@ -46,9 +46,11 @@ from .blender import find_blender
 from .chat import ChatRefused, Chats, load_agent
 from .comparing import ComparisonRefused, Comparisons, Pick
 from .files import AuditLog, now, private_folder, take
+from .history import History
 from .inbox import FOLDER as INBOX_FOLDER
 from .inbox import Inbox
 from .patients import Patient, Patients, UnknownPatient
+from .remarks import Remark, Remarks, UnknownRemark
 from .results import STAGES, NoResult, Results
 from .settings import MODES, USAGE_PAGE, Settings, SettingsRefused
 from .signin import SignIns
@@ -61,7 +63,9 @@ APP_DIR = viewer.WEB_DIR / viewer.APP_FOLDER
 VIEWER_CSP = viewer.CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
 MAX_JSON_BYTES = 64 * 1024
 #: Letters in a person's own words: the name of a study, the label of a patient, a note.
-LONGEST = {"name": 80, "label": 60, "note": 2000}
+LONGEST = {"name": 80, "label": 60, "note": 2000, "text": 4000}
+#: Those that may have several lines.
+_LINES = ("note", "text")
 #: One wait for news of a chat; then a comment is sent, so that both sides notice a lost line.
 _NEWS_WAIT_S = 15.0
 
@@ -73,6 +77,7 @@ def _route(method: str, path: str, name: str, *, login: bool = True) -> Route:
     path = path.replace("<study>", r"(?P<study_id>[0-9a-f]{16})")
     path = path.replace("<patient>", r"(?P<patient_id>[0-9a-f]{16})")
     path = path.replace("<approval>", r"(?P<approval_id>[0-9a-f]{12})")
+    path = path.replace("<remark>", r"(?P<remark_id>[0-9a-f]{12})")
     path = path.replace("<provider>", r"(?P<provider_id>[0-9a-f]{12})")
     return method, re.compile(path), name, login
 
@@ -116,6 +121,11 @@ _ROUTES: tuple[Route, ...] = (
     _route("GET", "/api/studies/<study>/runs", "list_runs"),
     _route("DELETE", r"/api/studies/<study>/runs/(?P<run>\d{1,6})", "delete_run"),
     _route("GET", "/api/studies/<any run>/making", "read_making"),
+    _route("GET", "/api/studies/<study>/history", "read_history"),
+    _route("GET", "/api/studies/<any run>/remarks", "read_remarks"),
+    _route("POST", "/api/studies/<any run>/remarks", "add_remark"),
+    _route("PUT", "/api/studies/<study>/remarks/<remark>", "change_remark"),
+    _route("DELETE", "/api/studies/<study>/remarks/<remark>", "delete_remark"),
     _route("GET", "/api/studies/<study>/comparison", "compare"),
     _route("GET", "/api/studies/<any run>/report", "read_report"),
     _route("GET", "/api/studies/<any run>/pictures", "read_pictures"),
@@ -184,6 +194,8 @@ class AppServer(ThreadingHTTPServer):
             self.uploads = Uploads(self.store, limits)
             self.results = Results(self.store)
             self.comparisons = Comparisons(self.store, self.results)
+            self.remarks = Remarks(self.store)
+            self.history = History(self.store, self.results, self.comparisons, self.remarks)
             self.worker = Worker(self.store, self.audit)
             self.inbox = Inbox(
                 self.data / INBOX_FOLDER, self.store, self.uploads, self.audit, self.worker.wake
@@ -207,6 +219,10 @@ class AppServer(ThreadingHTTPServer):
             for study_id, run in self.store.clean_up():
                 error = {"state": "failed", "error": "interrupted"}
                 self.audit("job_ended", study=study_id, run=run, **error)
+            for study in self.store.all():
+                self.remarks.forget_deleted(study.id)
+                for run in self.store.unlisted_runs(study.id):
+                    self.audit("run_folder_unlisted", study=study.id, run=run)
             super().__init__(address, _Handler)
         except BaseException:
             self._lock_file.close()
@@ -299,7 +315,7 @@ class _Handler(viewer.Answering):
             self._answer(method, path)
         except Refused as r:
             self._refuse(r.status, r.code, **r.more)
-        except (UnknownStudy, UnknownPatient, NoResult):
+        except (UnknownStudy, UnknownPatient, UnknownRemark, NoResult):
             self._refuse(HTTPStatus.NOT_FOUND, "not_found")
         except WrongState:
             self._refuse(HTTPStatus.CONFLICT, "wrong_state")
@@ -332,7 +348,7 @@ class _Handler(viewer.Answering):
             raise Refused(HTTPStatus.NOT_FOUND, "not_found")
         if method != "GET":
             raise Refused(HTTPStatus.NOT_FOUND, "not_found")
-        view = re.fullmatch(r"/view/([0-9a-f]{16})(?:/(\d{1,6}(?:\.\d{1,6})?))?(/.*)", path)
+        view = re.fullmatch(r"/view/([0-9a-f]{16})(?:/(\d{1,6}(?:\.\d{1,6}h?)?))?(/.*)", path)
         if view:
             return self._viewer(*view.groups())
         page = self.server.pages.get(path)
@@ -408,7 +424,7 @@ class _Handler(viewer.Answering):
             return None
         lines = self._text(data, name).splitlines()
         kept = ["".join(c for c in line.replace("\t", " ") if c.isprintable()) for line in lines]
-        text = "\n".join(kept).strip() if name == "note" else " ".join(" ".join(kept).split())
+        text = "\n".join(kept).strip() if name in _LINES else " ".join(" ".join(kept).split())
         if len(text) > LONGEST[name]:
             raise Refused(HTTPStatus.UNPROCESSABLE_ENTITY, "text_too_long", most=LONGEST[name])
         return text or None
@@ -714,6 +730,7 @@ class _Handler(viewer.Answering):
             "viewer": study.result is not None and results.has_images(study),
             "draft_note": draft_note() if study.result else None,
             "modelling": self._modelling(study),
+            "remarks": len(self.server.remarks.of(study.id)),
         }
 
     def _run(self, run: Study) -> dict[str, Any]:
@@ -725,6 +742,7 @@ class _Handler(viewer.Answering):
             "finished": run.finished,
             "stage": self.server.results.stage(run),
             "has_3d_model": bool((run.result or {}).get("has_3d_model")),
+            "remarks": len(self.server.remarks.of(*run.key)),
         }
 
     def _waiting_for(self, study: Study) -> int | None:
@@ -862,23 +880,103 @@ class _Handler(viewer.Answering):
         self._send(self._run(study) | {"making": self.server.results.how_made(study)})
 
     def delete_run(self, study_id: str, run: int) -> None:
-        store = self.server.store
+        """With everything made in it. If somebody wrote remarks about it the request has to say
+        that they go too: ``?remarks=delete``."""
+        store, remarks = self.server.store, self.server.remarks
         study = store.get(study_id, run)
         self._refuse_busy(study)
         with store.lock:
             if len(store.runs(study_id)) == 1:
                 raise Refused(HTTPStatus.CONFLICT, "last_run")
+            written = len(remarks.of(study_id, run))
+            if written and self._query.get("remarks") != ["delete"]:
+                raise Refused(HTTPStatus.CONFLICT, "run_has_remarks", remarks=written)
             store.delete_run(study_id, run)
+            remarks.forget_deleted(study_id)
         self.server.chats.end(study_id, run)
         self.server.auditors.stop(study_id, run)
         self.server.results.forget(study)
-        self.server.comparisons.forget(study_id)
+        self.server.comparisons.forget(study_id, run)
         self.server.audit("run_deleted", study=study_id, run=run)
         self._send(self._study(store.get(study_id)))
 
     def compare(self, study_id: str) -> None:
         a, b = (Pick.read((self._query.get(name) or [""])[0]) for name in ("a", "b"))
         self._send(self.server.comparisons.get(study_id, a, b))
+
+    def read_history(self, study_id: str) -> None:
+        """Every run and every version of agents on one line of time. ``?save=1``: as a file, with
+        the whole records. It holds a person's own words, so the log names its kind and no more."""
+        if self._query.get("save") != ["1"]:
+            return self._send(self.server.history.of(study_id))
+        whole = self.server.history.of(study_id, whole=True)
+        self.server.audit("download", study=study_id, what="history")
+        self._attachment(f"history-exam-{whole['study']['number']}.json")
+        return self._bytes(
+            json.dumps(whole, ensure_ascii=False, indent=1).encode(),
+            ".json",
+            self._with_body,
+            store=False,
+        )
+
+    # -- remarks about a run, or about a version of an agent's (remarks.py) --------------------------
+
+    def read_remarks(self, study_id: str, run: int | None = None) -> None:
+        """Without a number: about every run of the study."""
+        self.server.store.get(study_id, run)
+        found = self.server.remarks.of(study_id, run)
+        self._send({"remarks": [r.model_dump() for r in found]})
+
+    def add_remark(self, study_id: str, run: int | None = None) -> None:
+        data = self._json_body()
+        study = self.server.store.get(study_id, run)
+        version = data.get("version")
+        if version is not None:
+            if not isinstance(version, int) or isinstance(version, bool):
+                raise Refused(HTTPStatus.BAD_REQUEST, "malformed", field="version")
+            if version not in self.server.results.version_numbers(study):
+                raise NoResult
+        by = self._text(data, "by", among=("person", "developer")) if "by" in data else "person"
+        remark = self.server.remarks.add(
+            study_id,
+            study.run_number,
+            version,
+            self._remark_text(data),
+            by=by,
+            label=self._own_words(data, "label"),
+        )
+        # The random id, and nothing that was written.
+        self._remark_logged("remark_added", study_id, remark)
+        self._send(remark.model_dump())
+
+    def _remark_text(self, data: dict[str, Any]) -> str:
+        text = self._own_words(data, "text")
+        if text is None:
+            raise Refused(HTTPStatus.UNPROCESSABLE_ENTITY, "remark_empty")
+        return text
+
+    def change_remark(self, study_id: str, remark_id: str) -> None:
+        """``text``, ``label`` or both; a label of null removes it."""
+        data = self._json_body()
+        said: dict[str, str | None] = {}
+        if "text" in data:
+            said["text"] = self._remark_text(data)
+        if "label" in data:
+            said["label"] = self._own_words(data, "label")
+        if not said:
+            raise Refused(HTTPStatus.BAD_REQUEST, "malformed")
+        remark = self.server.remarks.change(study_id, remark_id, **said)
+        self._remark_logged("remark_changed", study_id, remark)
+        self._send(remark.model_dump())
+
+    def delete_remark(self, study_id: str, remark_id: str) -> None:
+        remark = self.server.remarks.delete(study_id, remark_id)
+        self._remark_logged("remark_deleted", study_id, remark)
+        self._send({})
+
+    def _remark_logged(self, event: str, study_id: str, remark: Remark) -> None:
+        where = {"run": remark.run, "version": remark.version}
+        self.server.audit(event, study=study_id, remark=remark.id, by=remark.by, **where)
 
     def delete_study(self, study_id: str) -> None:
         self._refuse_busy_study(study_id)
@@ -901,6 +999,7 @@ class _Handler(viewer.Answering):
         self.server.auditors.stop(study_id)
         self.server.uploads.forget(study_id)
         self.server.store.delete(study_id)
+        self.server.remarks.forget(study_id)
         self.server.results.forget(study)
         self.server.audit("study_deleted", study=study_id)
 
@@ -977,12 +1076,12 @@ class _Handler(viewer.Answering):
             return self._static(page, self._with_body)
         if self.server.auth.session(self.headers.get("Cookie")) is None:
             raise Refused(HTTPStatus.UNAUTHORIZED, "login_needed")
-        run, version = Pick.read(picked) if picked else (None, None)
+        run, version, handed_in = Pick.read(picked) if picked else (None, None, False)
         study = self.server.store.get(study_id, run)
         if path == "/phrases.json":
             words = self.server.results.fitted(study, self.server.phrases)
             return self._bytes(words, ".json", self._with_body, store=False)
-        files = self.server.results.viewer_files(study, version)
+        files = self.server.results.viewer_files(study, version, handed_in)
         if path == "/study/manifest.json":
             self.server.audit("viewed", study=study_id)
             data = json.dumps(files.manifest()).encode()

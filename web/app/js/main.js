@@ -3,6 +3,7 @@
 import { byId, el } from '../../js/dom.js';
 import { get, post, setToken, whenLoggedOut } from './api.js';
 import { comparePage } from './compare.js';
+import { historyPage } from './history.js';
 import { homePage, patientPage } from './home.js';
 import { loginPage } from './login.js';
 import { currentMode, professional, setMode } from './mode.js';
@@ -19,8 +20,8 @@ const kept = (name, allowed) => {
 };
 
 const ID = /^[0-9a-f]{16}$/;
-/** A run, or a run and one of its AI versions: 2 or 2.1. */
-const PICK = /^(\d{1,6})(?:\.(\d{1,6}))?$/;
+/** A run, or a run and one of its AI versions: 2 or 2.1. 2.1h is that version as it was handed in. */
+const PICK = /^(\d{1,6})(?:\.(\d{1,6})(h)?)?$/;
 
 let session = null;
 let page = null; // what is on the screen: {close?, node}
@@ -61,12 +62,13 @@ function show() {
   } else if (!currentMode()) {
     page = welcomePage(show);
   } else {
-    const [name, id, one, two] = location.hash.replace(/^#\/?/, '').split('/');
+    const [name, id, one, two, more] = location.hash.replace(/^#\/?/, '').split('/');
     if (name === 'settings') page = settingsPage({ onMode: () => { show(); announce(t('saved')); } });
     else if (name === 'study' && ID.test(id)) {
-      const [, run, version] = PICK.exec(one) ?? [];
-      page = studyPage(id, run && Number(run), version && Number(version));
-    } else if (name === 'compare' && ID.test(id)) page = comparePage(id, [one, two].map((p) => (PICK.test(p) ? p : null)));
+      const [, run, version, handedIn] = PICK.exec(one) ?? [];
+      page = studyPage(id, run && Number(run), version && Number(version), Boolean(handedIn));
+    } else if (name === 'compare' && ID.test(id)) page = comparePage(id, [one, two].map((p) => (PICK.test(p) ? p : null)), more === 'beside');
+    else if (name === 'history' && ID.test(id)) page = historyPage(id);
     else if (name === 'add') page = addPage(ID.test(id) ? id : null);
     else if (name === 'patient' && professional() && (id === 'none' || ID.test(id))) page = patientPage(id);
     else page = homePage();

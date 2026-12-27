@@ -48,7 +48,7 @@ button.main, .button.main { background: var(--ui-accent); border-color: var(--ui
 button.main:hover:enabled, .button.main:hover { filter: brightness(1.1); background: var(--ui-accent); color: var(--ui-on-accent); }
 button:disabled { cursor: default; background: var(--ui-surface-sunken); border-color: var(--ui-border); color: var(--ui-text-muted); }
 button.danger { border-width: 2px; border-color: var(--ui-text); font-weight: var(--weight-bold); }
-button.quiet { border-color: transparent; background: none; color: var(--ui-text-muted); padding-inline: var(--space-3); }
+button.quiet, .button.quiet { border-color: transparent; background: none; color: var(--ui-text-muted); padding-inline: var(--space-3); }
 button.link { min-height: 0; padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; }
 input[type='checkbox'], input[type='radio'] { accent-color: var(--ui-accent); width: 1.15rem; height: 1.15rem; flex: none; margin: 0; }
 textarea { width: 100%; resize: vertical; }
@@ -289,6 +289,26 @@ figcaption { padding-top: var(--space-1); font-size: var(--text-sm); }
 .side-by-side iframe { height: 70dvh; border-radius: var(--radius-lg); }
 #main:has(.side-by-side) > * { max-width: none; }
 
+
+/* ---- The history of an exam ---- */
+.history { display: grid; gap: var(--space-4); align-content: start; }
+.history h1 { overflow-wrap: anywhere; }
+.timeline { display: grid; gap: var(--space-4); padding: 0; list-style: none; }
+.timeline > li { max-width: none; min-width: 0; }
+.timeline .card { grid-template-columns: minmax(0, 1fr); }
+.timeline h2 { font-size: var(--text-md); }
+.timeline h3 { margin-block-end: var(--space-1); font-size: var(--text-sm); }
+/* A version stands under the run it was made for, set in a little. */
+.timeline .version { margin-inline-start: var(--space-6); }
+.changes { overflow-wrap: anywhere; }
+.changes code { font: var(--text-xs) var(--font-mono); }
+.remarks { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); justify-items: start; padding-block-start: var(--space-3); border-block-start: 1px solid var(--ui-border); }
+.remarks > ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); width: 100%; padding: 0; list-style: none; }
+.remarks .note { overflow-wrap: anywhere; }
+.remarks li { padding-inline-start: var(--space-3); border-inline-start: 4px solid var(--ui-accent-soft); }
+.remarks button.quiet { padding-inline: 0; margin-inline-end: var(--space-3); }
+.field.wide { width: 100%; max-width: 44rem; }
+
 /* ---- Chat ---- */
 .chat-who { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
 .chat-who select { width: 100%; }
@@ -360,6 +380,7 @@ figcaption { padding-top: var(--space-1); font-size: var(--text-sm); }
   .stacked :is(th, td) { border: 0; padding: var(--space-1) var(--space-3); }
   .stacked td[data-label]::before { content: attr(data-label) ': '; color: var(--ui-text-muted); }
   .structures ul { display: inline-grid; }
+  .timeline .version { margin-inline-start: var(--space-3); }
   .exams .name, .exams button { min-height: var(--target-min); }
   .exams tbody th { min-width: 0; max-width: none; }
   /* A line or two for each exam, not one for each column. */

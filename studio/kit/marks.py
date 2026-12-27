@@ -166,6 +166,15 @@ def stipple(shape, pitch, dot) -> np.ndarray:
     return np.clip(dot / 2 + 0.5 - away, 0.0, 1.0)
 
 
+def dots(shape, pitch, dot) -> np.ndarray:
+    """Dots in rows, every second row moved by half a step: 0 between them, 1 on a dot."""
+    rows, cols = np.mgrid[: shape[0], : shape[1]].astype(np.float32)
+    down = rows / pitch
+    across = cols / pitch + 0.5 * (np.floor(down) % 2)
+    away = np.hypot(down % 1.0 - 0.5, across % 1.0 - 0.5) * pitch
+    return np.clip(dot / 2 + 0.5 - away, 0.0, 1.0)
+
+
 def slice_lines(level: np.ndarray, width: float, min_spacing: float) -> np.ndarray:
     """A line where ``level`` (position along the slice axis, in slices) is a whole number.
 

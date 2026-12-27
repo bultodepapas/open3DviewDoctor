@@ -29,6 +29,8 @@ class RunRequest:
     stack_id: str | None
     labels: Path | None
     table: Path | None
+    #: Output folders of earlier runs of the same study, the newest first.
+    earlier_runs: tuple[Path, ...] = ()
 
 
 Runner = Callable[[RunRequest], RunResult]
@@ -46,6 +48,7 @@ def pipeline_runner(r: RunRequest) -> RunResult:
         labels_path=r.labels,
         table_path=r.table,
         stack_id=r.stack_id,
+        earlier_runs=r.earlier_runs,
     )
 
 
@@ -64,6 +67,8 @@ class Context:
     approval_id: str | None = None
     #: Said in the text of an order that waits. Whoever embeds the tools knows it; nothing here does.
     rendered_by: RenderedBy = "person"
+    #: Runs of the same study kept in other workspaces, for ``RunRequest.earlier_runs``.
+    earlier_runs: tuple[Path, ...] = ()
 
 
 def load_report(ctx: Context, report_id: str) -> tuple[RunRecord, FidelityReport]:

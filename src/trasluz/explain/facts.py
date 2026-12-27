@@ -30,6 +30,8 @@ _NAME = re.compile(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 .,()'’-]{1,120}")
 _MODALITIES = {"CT", "MR", "CBCT"}
 _SEVERITY = [Outcome.NOT_RUN, Outcome.PASS, Outcome.WARN, Outcome.FAIL]
 _EDGE_CHECK = "touches_scan_edge"
+#: Two series of the study compared. A difference is said, whatever its outcome: it may not lower a state.
+_SERIES_CHECK = "second_series"
 
 # Gate 3 covers several checks. A recognised identifier gives a more specific subject;
 # anything else falls back to the wording for the gate.
@@ -201,9 +203,12 @@ def _reasons(s: StructureReport) -> tuple[ReasonFact, ...]:
         at_edge = any(r.check == _EDGE_CHECK for r in flagged)
     reasons = [ReasonFact(code="scan_edge")] if at_edge else []
     for r in flagged:
-        if at_edge and r.check == _EDGE_CHECK:
+        if (at_edge and r.check == _EDGE_CHECK) or r.check == _SERIES_CHECK:
             continue
         reasons.append(ReasonFact(code=_reason_code(r), outcome=r.outcome.value))
+    compared = [r for r in s.gates if r.check == _SERIES_CHECK]
+    if any(r.outcome is Outcome.WARN or r.values.get("differs") is True for r in compared):
+        reasons.append(ReasonFact(code="series_differ"))
     if all(r.outcome is Outcome.NOT_RUN for r in s.gates):
         # An empty list of checks counts as "consistent" in the core. The reader must know.
         reasons.append(ReasonFact(code="unchecked"))

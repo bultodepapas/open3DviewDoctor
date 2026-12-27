@@ -136,3 +136,17 @@ def test_a_series_in_another_plane_is_segmented_registered_and_compared(result):
     assert series.used and series.shift_mm < 1
     assert structure.offered
     assert gate(done, "second_series").outcome is Outcome.PASS
+
+
+def test_the_modeller_can_ask_the_other_series_again(result):
+    """An inferred part is compared with every series that this run registered (decision 34)."""
+    from trasluz.modeler.inferred import other_series
+    from trasluz.modeler.rundir import RunFolder
+
+    run = RunFolder(result[0].out_dir)
+    (other,) = other_series(run)
+    assert other.image.same_grid(other.labels) and set(np.unique(other.labels.data)) == {0, 1}
+    assert np.abs(other.matrix[:3, 3]).max() < 1  # the two were drawn in one place
+    points = run.measured("solid").points @ other.matrix[:3, :3].T + other.matrix[:3, 3]
+    middle = other.labels.patient_to_index(points.mean(axis=0))
+    assert other.labels.data[tuple(np.rint(middle).astype(int))] == 1

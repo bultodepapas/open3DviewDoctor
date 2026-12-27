@@ -24,7 +24,9 @@ VIEWS = ("anterior", "posterior", "left", "right", "superior", "inferior")
 SIDE_VIEWS = ("anterior", "posterior", "left", "right")
 OBLIQUE_VIEWS = ("anterior_left", "anterior_right", "posterior_left", "posterior_right")
 #: The names under look.preset in design/tokens.json (a test keeps the two equal).
-LOOKS = ("atlas", "crystal")
+LOOKS = ("atlas", "crystal", "lantern", "through", "cutaway", "apart", "levels", "layers", "clay")
+#: The look around chosen structures, and the one with an image of the scan on its cut.
+FOCUS_LOOK, CUT_LOOK = "lantern", "cutaway"
 #: words: tier and state are said in the picture. drawn: also lines, dashes and hatching.
 MARKS = ("words", "drawn")
 LANGUAGES = ("en", "es")
@@ -138,6 +140,7 @@ SPECS = {
         "views": (_list(_choice(*VIEWS, *OBLIQUE_VIEWS), 1, 6), ["anterior_left"]),
         "focus": (_list(_keys, 0, MAX_FOCUS), []),
         "marks": (_choice(*MARKS), "words"),
+        "image": (_path(".nii.gz"), None),
         "theme": (_choice(*THEMES), None),
     },
 }
@@ -173,6 +176,11 @@ def check(job) -> dict:
         both = sorted(set(full.get("focus", [])) & set(full["hide"]))
         if both:
             problems.append(f"focus and hide both name: {', '.join(both)}")
+    if not problems and template == "look":
+        if (full["look"] == FOCUS_LOOK) != bool(full["focus"]):
+            problems.append(f"focus: the look '{FOCUS_LOOK}' needs it and no other takes it")
+        if full["image"] and full["look"] != CUT_LOOK:
+            problems.append(f"image: only the look '{CUT_LOOK}' shows one")
     if problems:
         raise JobError(problems)
     return full
@@ -186,8 +194,9 @@ def check_files(job: dict) -> None:
         problems.append("model: there is no such file")
     elif "model_sha256" in job and sha256(model) != job["model_sha256"]:
         problems.append("model: the file is not the one the job names (SHA-256 differs)")
-    if job.get("labels") and not Path(job["labels"]).is_file():
-        problems.append("labels: there is no such file")
+    for field in ("labels", "image"):
+        if job.get(field) and not Path(job[field]).is_file():
+            problems.append(f"{field}: there is no such file")
     out = Path(job["out_dir"])
     if job["version"] >= 2 and out.exists() and (not out.is_dir() or any(out.iterdir())):
         problems.append("out_dir: must be new or empty, so that two jobs never mix")

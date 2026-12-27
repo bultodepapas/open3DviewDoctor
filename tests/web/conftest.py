@@ -41,6 +41,75 @@ def build_run(phantom: Phantom, folder) -> object:
     return result
 
 
+def add_agent_version(
+    run_dir, *, modelled: str, inferred: str, illustrated: str, higher_mm: float = 15.0
+) -> None:
+    """An AI version of a run, written by hand: no agent worked on it. One surface counts as
+    modelled, one part as inferred and one as an illustration; their shapes are measured ones."""
+    from trasluz.core.hashing import sha256_file, write_sidecar
+    from trasluz.core.structures import State, Tier
+    from trasluz.export import GlbStructure, write_glb
+    from trasluz.modeler import merge, phrases, rules
+    from trasluz.modeler.rundir import RunFolder
+
+    run, folder = RunFolder(run_dir), run_dir / "agent"
+    folder.mkdir()
+    here, drawn, marks, records = [], [], {}, []
+    for key in run.shown():
+        said = run.said(key)
+        structure, mesh = run.structure(key), run.measured(key)
+        kinds = {modelled: ("modelled", Tier.C), inferred: ("inferred", Tier.D)}
+        kind, tier = kinds.get(key) or {illustrated: ("illustration", Tier.D)}.get(key, (None, None))
+        parts = []
+        if kind != "modelled":
+            here.append(GlbStructure(structure, mesh, said.tier, said.state, partial=False))
+            marks[key] = {"decision": "measured", "modelled_by_ai": False}
+        if kind:
+            node = key if kind == "modelled" else f"{key}__{kind}"
+            moved = type(mesh)(mesh.points + (0 if node == key else [0.0, 0.0, higher_mm]), mesh.triangles)
+            item = GlbStructure(
+                structure.model_copy(update={"key": node}), moved, tier, State.CARE,
+                partial=False,
+            )  # fmt: skip
+            (here if kind == "modelled" else drawn).append(item)
+            marks[node] = {"decision": kind, "modelled_by_ai": True}
+            parts.append(
+                merge.PartRecord(
+                    node=node, part="main", role="surface", tier=tier, state=State.CARE,
+                    decision=kind, basis={"kind": "neighbour"} if kind == "inferred" else None,
+                    modelled_by_ai=True, reasons=[], cautions=[], history=[], numbers={},
+                    text=phrases.say("decision", kind),
+                )
+            )  # fmt: skip
+        records.append(merge.StructureRecord(key=key, shown="measured", parts=parts))
+    for items, name in ((here, merge.AGENT_GLB), (drawn, merge.ILLUSTRATIONS_GLB)):
+        write_glb(items, folder / name)
+        # As in ``merge``: no image speaks for any point of what is in the second file.
+        rests = {i.structure.key: np.full(len(i.mesh.points), 2) for i in drawn if items is drawn}
+        merge.add_node_extras(folder / name, marks, rests)
+        write_sidecar(folder / name)
+    record = merge.AgentModel(
+        rules_version=rules.VERSION, made_by="test", measured_model_sha256=run.model_sha256,
+        model_sha256=sha256_file(folder / merge.AGENT_GLB),
+        illustrations=merge.Illustrations(sha256=sha256_file(folder / merge.ILLUSTRATIONS_GLB)),
+        changed=True, audit="not_audited", note=phrases.say("note", "agent_version"),
+        audit_text=phrases.say("audit", "not_audited"), counts={}, structures=records,
+    )  # fmt: skip
+    path = folder / merge.AGENT_RECORD
+    path.write_text(record.model_dump_json(), encoding="utf-8")
+    write_sidecar(path)
+
+
+def forget_inferred(page) -> None:
+    """The record and the file of a program with another word for what was inferred."""
+
+    def answer(route):
+        text = route.fetch().body().replace(b'"inferred"', b'"imagined"')
+        route.fulfill(body=text, content_type="application/json")
+
+    page.route("**/study/agent/agent-model.json", answer)
+
+
 @contextmanager
 def serving(run_dir):
     with make_server(run_dir) as server:
@@ -58,6 +127,16 @@ def chiral():
 def chiral_url(chiral, tmp_path_factory):
     result = build_run(chiral, tmp_path_factory.mktemp("chiral"))
     assert result.status == "complete"
+    with serving(result.out_dir) as url:
+        yield url
+
+
+@pytest.fixture(scope="session")
+def agent_url(chiral, tmp_path_factory):
+    result = build_run(chiral, tmp_path_factory.mktemp("agent"))
+    add_agent_version(
+        result.out_dir, modelled="block", inferred="marker_right", illustrated="marker_anterior"
+    )
     with serving(result.out_dir) as url:
         yield url
 
@@ -117,7 +196,7 @@ def open_page(chrome):
     """Opens a run in a fresh profile. Any console error or request elsewhere fails the test."""
     contexts, problems = [], []
 
-    def go(url: str, *, width: int = 1440, height: int = 900, **options):
+    def go(url: str, *, width: int = 1440, height: int = 900, before=None, **options):
         context = chrome.new_context(
             viewport={"width": width, "height": height}, locale="en-GB", **options
         )
@@ -131,11 +210,14 @@ def open_page(chrome):
             lambda m: problems.append(f"{m.type}: {m.text}") if m.type in ("error", "warning") else None,
         )
         page.on("requestfailed", lambda r: problems.append(f"failed: {r.url}"))
+        if before:
+            before(page)
         page.goto(url)
         page.wait_for_selector("body[data-ready]", timeout=READY_MS)
         page.wait_for_timeout(300)
         for address in page.requested:
-            assert address.startswith((url, "data:", f"blob:{url}")), f"another origin: {address}"
+            here = url.split("?")[0]
+            assert address.startswith((here, "data:", f"blob:{here}")), f"another origin: {address}"
         return page
 
     yield go

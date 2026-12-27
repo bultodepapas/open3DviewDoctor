@@ -10,6 +10,7 @@ import pytest
 from trasluz.core.structures import State, Tier, lowest_tier
 from trasluz.explain.phrases import find_terms, load, words
 from trasluz.modeler import phrases, rules
+from trasluz.modeler.records import Basis
 from trasluz.modeler.workspace import StepRefused, checked, operations
 
 SURFACE = {
@@ -70,6 +71,91 @@ def test_the_numbers_of_the_table_are_these():
         "bridge_gap_intervals": 3.0, "bridge_stray_px": 1.0,
     }  # fmt: skip
     assert rules.GHOST == {"inside_scan_mm": 0.05, "outside_face_px": 0.5, "length_mm": 40.0}
+
+
+# -- inferred parts: a table for each thing that a part can rest on --------------
+
+INFERRED = {
+    "pixel_mm": 0.8, "interval_mm": 4.0, "triangles": 1000, "watertight": True, "faces_outward": True,
+    "crossing_triangles": 0, "shells": 1, "slices_cut": 3, "bases_asked": 2, "other_unlike": 0.0,
+}  # fmt: skip
+
+
+def inferred(basis, **changed):
+    base = {**INFERRED, "basis": basis} | {k: v for k, v in changed.items() if k in INFERRED}
+    return base | {c.number: 0.0 for c in rules.checks(base, "inferred")} | changed
+
+
+INFERRED_LIMITS = [
+    (basis, asked, c)
+    for basis in rules.INFERRED_BY
+    for asked in (0, 1, 2)
+    for c in rules.checks(inferred(basis, bases_asked=asked), "inferred")
+]
+
+
+@pytest.mark.parametrize(("basis", "asked", "check"), INFERRED_LIMITS)
+def test_every_limit_of_an_inferred_part_just_inside_and_just_outside(basis, asked, check):
+    def of(share):
+        n = inferred(basis, bases_asked=asked, **{check.number: share * check.show})
+        return judge("inferred", n)
+
+    assert (of(0.999).decision, of(0.999).reasons) == ("inferred", [basis])
+    assert (of(1.001).decision, of(1.001).reasons) == ("rejected", [check.reason])
+
+
+def test_the_numbers_of_the_table_for_inferred_parts_are_these():
+    assert rules.INFERRED == {
+        "gap_to_own_mm": 0.05, "into_own_mm": 1.5, "into_other_px": 1.0, "on_other_pct": 2.0,
+        "outside_images_mm": 0.05, "already_inferred_pct": 10.0, "all_inferred_pct": 30.0,
+        "unlike": 0.8, "unlike_alone": 0.65, "other_unlike": 0.8,
+        "first_disagrees_pct": 50.0, "second_disagrees_pct": 75.0,
+    }  # fmt: skip
+    assert rules.INFERRED_BY == {
+        "reference_shape": {"volume_share_pct": 20.0, "reach_mm": 40.0, "residual_mm": 2.5},
+        "symmetry": {"volume_share_pct": 15.0, "reach_mm": 30.0, "residual_mm": 1.0},
+        "neighbour": {"volume_share_pct": 15.0, "reach_mm": 25.0, "residual_mm": 1.5},
+        "drawn": {"volume_share_pct": 10.0, "reach_mm": 15.0},
+    }
+
+
+@pytest.mark.parametrize("basis", rules.INFERRED_BY)
+def test_an_inferred_part_is_never_more_than_that(basis):
+    """Nothing in its favour changes its kind, its tier or its state."""
+    v = judge("inferred", inferred(basis, other_outline_pct=100.0), Tier.A)
+    assert (v.decision, v.tier, v.state) == ("inferred", Tier.D, State.CARE)
+    assert v.modelled_by_ai and v.reasons == [basis, "outlined_in_another_series"]
+    for c in rules.checks(inferred(basis), "inferred"):
+        n = inferred(basis)
+        del n[c.number]
+        if c.number != "other_unlike":  # there only when another series covers the part
+            assert judge("inferred", n).decision == "rejected", c.number
+
+
+def test_an_inferred_part_needs_somebody_to_speak_for_it():
+    assert judge("inferred", inferred("drawn", slices_cut=0)).decision == "inferred"
+    assert judge("inferred", inferred("drawn", bases_asked=0)).decision == "inferred"
+    v = judge("inferred", inferred("drawn", slices_cut=0, bases_asked=0))
+    assert v.reasons == ["nothing_supports_it"]
+    assert rules.weak_points({"slices_cut": 0, "bases_asked": 1}) == ["images_silent", "one_other_basis"]
+    assert rules.weak_points({"slices_cut": 2, "bases_asked": 0}) == ["no_other_basis"]
+
+
+def test_a_script_ends_what_a_part_rested_on():
+    basis = Basis(kind="symmetry", residual_mm=0.4, agrees={"above": 80.0})
+    assert rules.basis_of(basis, ["infer_symmetry", "smooth"]) == basis
+    changed = rules.basis_of(basis, ["infer_symmetry", "script"])
+    assert (changed.kind, changed.residual_mm, changed.agrees) == ("drawn", None, {"above": 80.0})
+
+
+def test_the_signs_of_an_inferred_part():
+    def signs(basis, cautions=(), **changed):
+        v = judge("inferred", inferred(basis, **changed), cautions=list(cautions))
+        return rules.signs(v, [], 1)
+
+    assert signs("symmetry") == [] and signs("drawn") == ["drawn_without_reference"]
+    assert signs("symmetry", ["images_silent"]) == ["images_say_little"]
+    assert signs("symmetry", unlike=0.75) == ["close_to_limit"]
 
 
 @pytest.mark.parametrize("role", START)
@@ -174,6 +260,7 @@ def test_every_code_has_a_sentence_in_both_languages():
     source = (rules.__file__, checked.__code__.co_filename)
     text = "".join(Path(p).read_text(encoding="utf-8") for p in source)
     used = {c.reason for r in START for c in rules.checks(numbers(r), r)}
+    used |= {c.reason for _, _, c in INFERRED_LIMITS} | {*rules.INFERRED_BY}
     used |= set(re.findall(r'\["(\w+)"\]', text)) & set(phrases.codes("reason"))
     assert used <= set(phrases.codes("reason"))
     refusals = set(re.findall(r'StepRefused\(\s*"(\w+)"', text))
@@ -181,6 +268,8 @@ def test_every_code_has_a_sentence_in_both_languages():
     assert {c.number for r in START for c in rules.checks(numbers(r), r)} <= set(
         phrases.codes("number")
     )
+    assert {c.number for _, _, c in INFERRED_LIMITS} <= set(phrases.codes("number"))
+    assert set(phrases.codes("inferred")) == {*rules.INFERRED_BY}
     assert {*rules.GAIN} and set(re.findall(r'found.append\("(\w+)"\)', text)) <= {
         *phrases.codes("gain"), *phrases.codes("audit_reason"), *phrases.codes("reason")
     }  # fmt: skip

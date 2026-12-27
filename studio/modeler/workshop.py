@@ -18,16 +18,16 @@ from pathlib import Path
 
 import numpy as np
 
-from . import meshes, operations, reference
+from . import infer, meshes, operations, reference
 from .operations import Piece, Refused
 
 BOX = Path("/work")
 case = "full"
 _made = {}
-_KINDS = ("surface", "estimate", "bridge", "ghost", "completion")
+_KINDS = ("surface", "estimate", "bridge", "ghost", "completion", "inferred")
 #: What makes a surface from the outlines alone.
 STARTS = ("rebuild", "fit_reference", "tube", "bridge", "ghost", "complete")
-_LOWEST = {"surface": 0, "estimate": 1, "bridge": 1, "ghost": 2, "completion": 2}
+_LOWEST = {"surface": 0, "estimate": 1, "bridge": 1, "ghost": 2, "completion": 2, "inferred": 2}
 
 
 def structures():
@@ -57,8 +57,30 @@ def load(name, part="main"):
         scan_ends=tuple(int(v) for v in data["scan_ends"]),
         edge_shift=data["edge_shift"].astype(np.float64) if "edge_shift" in data else None,
         shape=reference.read(guide) if guide.is_file() else None,
+        room=_room(data),
+        neighbours={w: found for w in ("above", "below") if (found := _next(name, w))},
+        paired=bool(data["paired"]) if "paired" in data else False,
     )
     return piece if case == "full" else _held_out(piece, int(case[-1]))
+
+
+def _room(data):
+    if "room_free" not in data:
+        return None
+    return infer.Room(data["room_free"].astype(np.float64), data["room_affine"], data["room_ends"])
+
+
+def asked(name):
+    """The part that a question is about."""
+    return _next(name, "asked")
+
+
+def _next(name, where):
+    path = BOX / "in" / f"{name}.{where}.npz"
+    if not path.is_file():
+        return None
+    with np.load(path, allow_pickle=False) as d:
+        return d["points"], d["triangles"].astype(np.int64)
 
 
 def _held_out(piece, phase):
@@ -86,6 +108,7 @@ def _held_out(piece, phase):
 def run(piece, name, **parameters):
     """One library operation. Returns points and triangles, and leaves ``piece`` as it was."""
     parameters = operations.check_parameters(name, parameters)
+    piece.facts = None
     if not len(piece.triangles) and name not in STARTS:
         raise Refused(f"{name} needs a surface; start with rebuild")
     if name in operations.NUMPY_OPERATIONS:
@@ -97,6 +120,21 @@ def run(piece, name, **parameters):
             raise Refused(f"{name} needs Blender, which is not here") from None
         points, triangles = blender.BLENDER_OPERATIONS[name](piece, **parameters)
     return meshes.compact(points, triangles)
+
+
+def trim(piece, points, triangles, reach_mm=14.0):
+    """A closed body of your own, cut to where an inferred part may lie: out of the measured surface
+    but for the joint, out of every other structure, within the images and ``reach_mm``. The largest
+    piece that is left."""
+    if piece.room is None:
+        raise Refused("this step was not told where other structures are")
+    try:
+        _, points, triangles = infer.one_of(
+            infer.missing(piece, np.asarray(points, float), np.asarray(triangles), reach_mm=reach_mm), 1
+        )
+    except ValueError:
+        raise Refused("nothing of note is left of it outside the measured surface") from None
+    return points, triangles
 
 
 def save(name, points, triangles, part="main", role="surface"):

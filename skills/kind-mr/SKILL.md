@@ -11,7 +11,7 @@ An MR study is a set of series. Each series is a stack of slices in one plane, w
 ## What the images can support
 
 - **Usually tier `B`.** The outline on each slice is measured. Between two slices the shape is filled in. A 3D sequence with small voxels can reach `A`. `best_tier` in `list_series` says what a stack can reach; do not assume it.
-- **One stack makes the model.** The rules choose it. Other stacks may have the role `fusion`, which means that they share its coordinates. Combining them into one model is not built yet. Do not say that planes were merged.
+- **One stack makes the model.** The rules choose it. Other stacks may have the role `fusion`, which means that they share its coordinates. One stack gives the measured outlines. A series in another plane that passes a registration check can shape the surface between its slices, only for structures whose hidden slices it predicts better. The tools do not say for which, so do not claim it for a structure.
 - `sequence` is the contrast of a series, set by rules. Where it is absent, the rules could not tell. Leave it unnamed. Special series, such as diffusion, rank low or are left out by the rules. That is intended.
 - **Published results of the segmentation task are lower than on CT and depend on the contrast.** Large organs and large bones do well, small glands, veins and thin bones less so (docs/research/01-segmentation-models.md).
 

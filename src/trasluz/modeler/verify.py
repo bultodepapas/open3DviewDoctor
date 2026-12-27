@@ -18,6 +18,7 @@ from trasluz.core.hashing import HashMismatch
 from trasluz.mesh import TriangleMesh
 
 from . import rules
+from .inferred import inferred_numbers
 from .measures import (
     bridge_numbers,
     completion_numbers,
@@ -27,6 +28,7 @@ from .measures import (
 )
 from .records import (
     MAIN,
+    Basis,
     CandidateManifest,
     HeldOut,
     PartVerdict,
@@ -52,8 +54,24 @@ def judge_mesh(
     images: bool = True,
     history: Sequence[Step] = (),
     held_out: HeldOut | None = None,
+    basis: Basis | None = None,
+    same: Sequence[TriangleMesh] = (),
+    others: Sequence[TriangleMesh] = (),
 ) -> PartVerdict:
-    """Measure one mesh and apply the rules. ``history``: the steps that made it."""
+    """Measure one mesh and apply the rules. ``history``: the steps that made it. For an inferred
+    part also ``basis``, and the inferred parts that stand already, of its structure and of others."""
+    if role == "inferred":
+        if part == MAIN or basis is None:
+            raise ValueError("an inferred part has a name of its own and says what it rests on")
+        said, basis = run.said(key), rules.basis_of(basis, [s.script for s in history])
+        image = run_image(run) if images else None
+        numbers: dict = {"basis": basis.kind}
+        numbers |= inferred_numbers(run, key, mesh, basis, image, same=same, others=others)
+        verdict = rules.judge(
+            key, part, role, numbers, tier=said.tier, state=said.state,
+            cautions=rules.weak_points(numbers) if "gap_to_own_mm" in numbers else [],
+        )  # fmt: skip
+        return verdict.model_copy(update={"basis": basis})
     verdict = _judge(run, key, part, role, mesh, images)
     return rules.with_reference(verdict, [s.script for s in history], held_out)
 
@@ -127,6 +145,7 @@ def verify(run: RunFolder, candidate: str | Path) -> Verdict:
     if manifest.model_sha256 not in (None, run.model_sha256):
         raise HashMismatch("the candidate was made from another model")
     seen, known, parts = set(), set(run.shown()), []
+    added: list[tuple[str, TriangleMesh]] = []
     for p in manifest.parts:
         if p.key not in known:
             raise ValueError("the candidate names a structure that the model does not show")
@@ -134,9 +153,14 @@ def verify(run: RunFolder, candidate: str | Path) -> Verdict:
             raise ValueError("the candidate names a part twice")
         seen.add((p.key, p.part))
         mesh = read_mesh(folder / p.file, p.sha256)
-        parts.append(
-            judge_mesh(run, p.key, p.part, p.role, mesh, history=p.history, held_out=p.held_out)
-        )
+        found = judge_mesh(
+            run, p.key, p.part, p.role, mesh, history=p.history, held_out=p.held_out, basis=p.basis,
+            same=[m for key, m in added if key == p.key],
+            others=[m for key, m in added if key != p.key],
+        )  # fmt: skip
+        if found.decision == "inferred":
+            added.append((p.key, mesh))
+        parts.append(found)
     return Verdict(
         rules_version=rules.VERSION,
         labels_sha256=run.labels_sha256,

@@ -135,6 +135,29 @@ def test_routine_spine_mri():
     assert set(t.fusion) == {"s01-1", "s02-1", "s04-1", *(f"s05-{n}" for n in range(1, 6))}
 
 
+def test_a_spine_prefers_sagittal_slices_to_a_long_axial_series():
+    # Invented: the axial series reaches further along its own slice axis and has more slices.
+    common = {"modality": "MR", "spine": True, "sequence": "T2"}
+    t = triage(
+        study(
+            (common, [stack("sagittal", (448, 448, 18), (0.7, 0.7, 5.0))]),
+            (common, [stack(shape=(384, 384, 45), voxel=(0.5, 0.5, 5.0))]),
+            ({**common, "sequence": "T1"}, [stack(shape=(384, 384, 45), voxel=(0.5, 0.5, 5.0))]),
+        )
+    )
+    assert t.primary == "s01-1"
+    # The same three series of another body part: the long axial series carries the model.
+    other = {"modality": "MR", "spine": False, "body_part": "pelvis", "sequence": "T2"}
+    t = triage(
+        study(
+            (other, [stack("sagittal", (448, 448, 18), (0.7, 0.7, 5.0))]),
+            (other, [stack(shape=(384, 384, 45), voxel=(0.5, 0.5, 5.0))]),
+            ({**other, "sequence": "T1"}, [stack(shape=(384, 384, 45), voxel=(0.5, 0.5, 5.0))]),
+        )
+    )
+    assert t.primary == "s02-1"
+
+
 def test_a_spine_named_in_another_language_counts_as_a_spine():
     # "COLUMNALUMBAR" holds no "SPINE": only the part code says what it is.
     told, untold = _spine(), _spine()
@@ -145,7 +168,7 @@ def test_a_spine_named_in_another_language_counts_as_a_spine():
     assert triage(told).primary == "s03-1"
     points = {c.stack_id: c.points["plane"] for c in triage(told).candidates}
     before = {c.stack_id: c.points["plane"] for c in triage(untold).candidates}
-    assert points["s03-1"] == before["s03-1"] + 10
+    assert points["s03-1"] == before["s03-1"] + 60
     assert points["s01-1"] == before["s01-1"]  # coronal: nothing added
 
 

@@ -52,7 +52,7 @@ export const machineWords = (m) => [
 export const workerWords = (workers) => workers.map((w) => (w.provider === 'standin' ? t('worker_standin')
   : `${w.model} (${has(`provider_${w.provider}`) ? t(`provider_${w.provider}`) : w.provider})`)).join(', ');
 
-function madeWords(run) {
+export function madeWords(run) {
   const { program, series, segmentation, filled, seconds, machine } = run.making;
   const mm = (n) => numeral(n);
   const lines = [
@@ -66,7 +66,10 @@ function madeWords(run) {
       series.slice_spacing_mm && t('slices_apart', { mm: mm(series.slice_spacing_mm) })].filter(Boolean).join(', ') }),
     segmentation && (segmentation.by_model === false ? t('outlines_given')
       : t('outlines_by', { model: [segmentation.model, segmentation.version].filter(Boolean).join(' ') || '—' })
-        + (segmentation.task ? t('outlines_task', { task: segmentation.task }) : '')),
+        + (segmentation.task ? t('outlines_task', { task: segmentation.task }) : '')
+        + (segmentation.spine_model ? t('outlines_spine', { model: segmentation.spine_model }) : '')),
+    run.making.refined === true && t('made_refined'),
+    run.making.other_series_used > 0 && t('made_other_series', { n: run.making.other_series_used }),
     filled === true && (run.making.slice_interval_mm && run.making.output_interval_mm
       ? t('filled_from_to', { from: mm(run.making.slice_interval_mm), to: mm(run.making.output_interval_mm) }) : t('filled_yes')),
     filled === false && t('filled_no'),
@@ -95,7 +98,7 @@ function wholeRecord(study, run) {
 
 // -- the versions of agents ---------------------------------------------------------------------
 
-export const countWords = (counts) => ['measured', 'modelled', 'illustration', 'rejected']
+export const countWords = (counts) => ['measured', 'modelled', 'inferred', 'illustration', 'rejected']
   .filter((c) => counts?.[c]).map((c) => t(`counts_${c}`, { n: counts[c] })).join(', ') || t('counts_none');
 
 function versionItem(study, run, v, seen) {
@@ -133,8 +136,12 @@ export async function runsPanel(box, study, { at, again, onChange, wanted }) {
     || runs.some((r) => r.making.agent_versions.length);
 
   async function drop(run) {
-    if (!await confirmed(t('run_delete_ask', { run: runName(run.run) }), t('yes_delete'))) return;
-    try { onChange(await remove(`studies/${study.id}/runs/${run.run}`), run.run); }
+    const which = { run: runName(run.run), n: run.remarks };
+    const ask = [t('run_delete_ask', which), run.remarks && t('run_delete_remarks', which)].filter(Boolean).join(' ');
+    if (!await confirmed(ask, t('yes_delete'))) return;
+    // Somebody thought about this run, so it does not go with one click too many.
+    if (run.remarks && !await confirmed(t('run_delete_again', which), t('run_delete_again_yes'))) return;
+    try { onChange(await remove(`studies/${study.id}/runs/${run.run}${run.remarks ? '?remarks=delete' : ''}`), run.run); }
     catch (error) { report(message, error); }
   }
 
@@ -147,10 +154,11 @@ export async function runsPanel(box, study, { at, again, onChange, wanted }) {
         el('span', { class: 'note' }, dated(run)),
         here && el('span', { class: 'note' }, t('run_here')),
         el('span', { class: 'note' }, t('run_takes', { size: size(run.bytes) }))),
+      run.remarks > 0 && el('p', {}, el('a', { href: `#/history/${study.id}` }, t('remarks_n', { n: run.remarks }))),
       el('div', {}, el('h4', {}, t('how_made')), madeWords(run), run.making.recorded && wholeRecord(study.id, run.run)),
       versions.length > 0 && el('div', {}, el('h4', {}, t('ai_versions')),
         el('ul', { class: 'versions' }, versions.map((v) => versionItem(study.id, run.run, v,
-          here && (at.version ?? versions[0].version) === v.version)))),
+          here && !at.handedIn && (at.version ?? versions[0].version) === v.version)))),
       several && el('div', { class: 'actions' },
         !here && el('button', { type: 'button', onclick: () => lookAt({ ...study, runs }, run.run) }, t('run_look')),
         !isBusy(run) && el('button', { type: 'button', class: 'quiet', onclick: () => drop(run) }, t('run_delete'),
@@ -161,6 +169,7 @@ export async function runsPanel(box, study, { at, again, onChange, wanted }) {
   box.replaceChildren(
     el('div', { class: 'runs-head' }, el('h2', {}, t('runs_title')),
       el('div', { class: 'actions' },
+        el('a', { class: 'button', href: `#/history/${study.id}` }, t('history')),
         comparable && el('a', { class: 'button', href: `#/compare/${study.id}` }, t('compare')),
         again && !runs.some(isBusy) && el('button', { type: 'button', id: 'again', onclick: again }, t('process_again')))),
     el('p', { class: 'note' }, t('runs_help')), message, ...runs.map(item));

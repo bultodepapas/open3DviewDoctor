@@ -92,7 +92,10 @@ def test_the_list_of_operations_is_whole(agents):
     out = ok(modeller.call("model_operations"))
     names = [o["name"] for o in out["operations"]]
     assert {"rebuild", "fair", "tube", "bridge", "ghost", "remesh"} <= set(names)
-    assert set(out["limits"]) == {"measured", "modelled", "illustration", "completion"}
+    bases = {f"inferred_{b}" for b in ("reference_shape", "symmetry", "neighbour", "drawn")}
+    assert set(out["limits"]) == {
+        "measured", "modelled", "illustration", "completion", "inferred", *bases
+    }  # fmt: skip
     assert "workshop.save" in out["script_help"]
 
 

@@ -31,7 +31,6 @@
       "makes": "surface",
       "needs_blender": false,
       "holdout": true,
-      "reference": true,
       "parameters": {
         "modes": {"type": "integer", "low": 0, "high": 24, "default": 12, "does": "How many of the ways in which people differ the reference may use."},
         "reach": {"type": "number", "low": 0.25, "high": 2.0, "default": 0.5, "unit": "slice intervals", "does": "As in rebuild."},
@@ -47,7 +46,6 @@
       "bound": "Lies wholly outside the scan. All of it is inferred, is an illustration and is marked, however well the reference fits.",
       "makes": "completion",
       "needs_blender": false,
-      "reference": true,
       "parameters": {
         "end": {"type": "choice", "of": ["first", "last"], "default": "last", "does": "Which end of the scan: that of the first or of the last slice."},
         "length_mm": {"type": "number", "low": 3.0, "high": 60.0, "default": 40.0, "unit": "mm", "does": "How far to go at most. It ends where the reference ends."},
@@ -151,6 +149,41 @@
         "end": {"type": "choice", "of": ["first", "last"], "default": "last", "does": "At the first or the last slice of the scan."},
         "length_mm": {"type": "number", "low": 2.0, "high": 40.0, "default": 15.0, "unit": "mm", "does": "How far it goes on."},
         "taper": {"type": "number", "low": 0.0, "high": 0.9, "default": 0.3, "does": "How much narrower it is at the far end."}
+      }
+    },
+    "infer_reference": {
+      "does": "Add a separate part within the scan, where the labels show nothing: what the fitted reference shape has there and the measured surface has not. The first choice for a missing process. Only for structures that have a reference.",
+      "bound": "Begins at the measured surface, reaches at most {reach_mm} mm from it, stays out of every other structure and within the images. Always inferred, never measured. Refused if the reference lies too far from the outlines.",
+      "makes": "inferred",
+      "basis": "reference_shape",
+      "needs_blender": false,
+      "parameters": {
+        "which": {"type": "integer", "low": 1, "high": 6, "default": 1, "does": "Which of the missing pieces, the largest first."},
+        "reach_mm": {"type": "number", "low": 3.0, "high": 40.0, "default": 40.0, "unit": "mm", "does": "How far from the measured surface it may reach."},
+        "modes": {"type": "integer", "low": 0, "high": 24, "default": 12, "does": "As in fit_reference."}
+      }
+    },
+    "infer_symmetry": {
+      "does": "Add a separate part within the scan, where the labels show nothing: what the structure's own mirror image has there. For a midline structure that lacks on one side what it has on the other. The mid-plane is found from the measured surface.",
+      "bound": "As infer_reference. Refused if the structure is not alike enough on its two sides, or is itself the left or the right one of a pair.",
+      "makes": "inferred",
+      "basis": "symmetry",
+      "needs_blender": false,
+      "parameters": {
+        "which": {"type": "integer", "low": 1, "high": 6, "default": 1, "does": "Which of the missing pieces, the largest first."},
+        "reach_mm": {"type": "number", "low": 3.0, "high": 30.0, "default": 30.0, "unit": "mm", "does": "How far from the measured surface it may reach."}
+      }
+    },
+    "infer_neighbour": {
+      "does": "Add a separate part within the scan, where the labels show nothing: what the next vertebra above or below has there, turned, moved and scaled onto this one.",
+      "bound": "As infer_reference. Refused if the two do not lie on each other well enough, or if there is no neighbour of the same kind in the model.",
+      "makes": "inferred",
+      "basis": "neighbour",
+      "needs_blender": false,
+      "parameters": {
+        "neighbour": {"type": "choice", "of": ["above", "below"], "default": "above", "does": "Which neighbour."},
+        "which": {"type": "integer", "low": 1, "high": 6, "default": 1, "does": "Which of the missing pieces, the largest first."},
+        "reach_mm": {"type": "number", "low": 3.0, "high": 25.0, "default": 25.0, "unit": "mm", "does": "How far from the measured surface it may reach."}
       }
     }
   }

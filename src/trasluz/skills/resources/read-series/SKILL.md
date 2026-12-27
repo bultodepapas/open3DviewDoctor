@@ -16,7 +16,7 @@ A study has a CT or MR volume and no model yet. Or a model exists and nothing in
 | --- | --- |
 | `modality` | The kind of image, with its name in `text`. `not_stated`: the file does not say it |
 | `chosen_stack_id` | The stack the rules picked. If it is absent, nothing can be built |
-| `role` | `primary` is used, and only it. `fusion` shares coordinates with it. `alternative` could be used alone. `rejected` cannot be used |
+| `role` | `primary` gives the measured outlines. `fusion` shares coordinates with it. `alternative` could be used alone. `rejected` cannot be used |
 | `best_tier` | The ceiling for every structure from that stack. A build never exceeds it |
 | `voxel_size_mm`, `slice_spacing_mm` | Three sides of a voxel, and the distance between slices. The largest side decides the tier |
 | `reasons`, `next_step` | Finished sentences. Quote them |

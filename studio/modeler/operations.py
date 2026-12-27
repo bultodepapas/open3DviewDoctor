@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import meshes, reference
+from . import infer, meshes, reference
 
 CATALOGUE = json.loads((Path(__file__).with_name("operations.json")).read_text("utf-8"))[
     "operations"
@@ -22,6 +22,10 @@ CATALOGUE = json.loads((Path(__file__).with_name("operations.json")).read_text("
 FAR = 1e4
 #: A reference that stays further than this from the outlines, on average, is not the right one.
 MISFIT_MM = 2.5
+#: A mirror image or a neighbour that stays further than this from the structure's own surface, on
+#: average over what the two share, says nothing about what is missing. ``trasluz.modeler.rules`` has
+#: the same limits and applies them again.
+UNLIKE_MM = {"symmetry": 1.0, "neighbour": 1.5}
 
 
 class Refused(ValueError):
@@ -48,6 +52,14 @@ class Piece:
     Made by the host from the images. It holds distances and no picture."""
     shape: reference.Shape | None = None
     """The reference shape for this kind of structure, if there is one."""
+    room: infer.Room | None = None
+    """Where a part that the outlines do not hold may lie."""
+    neighbours: dict | None = None
+    """"above", "below": points and triangles of the measured surface of the next one."""
+    paired: bool = False
+    """The structure is the left or the right one of a pair, so it has no mid-plane of its own."""
+    facts: dict | None = None
+    """What the last operation says about its result, for the host's record."""
 
     def sharpened(self, share):
         """The outline field with its zero line moved towards the image's edges."""
@@ -594,6 +606,101 @@ def ghost(piece, end, length_mm, taper):
     return _continued(piece, end, field, length_mm / layers)
 
 
+# -- parts that the outlines do not hold -------------------------------------------------
+
+
+def _inferred(piece, donor, triangles, which, reach_mm, facts):
+    if piece.room is None:
+        raise Refused("this step was not told where other structures are")
+    try:
+        found = infer.missing(piece, donor, triangles, reach_mm=reach_mm)
+        size, points, faces = infer.one_of(found, which)
+    except ValueError as error:
+        raise Refused(str(error)) from None
+    said = {k: facts[k] for k in ("residual_mm", "scale", "plane_lean_deg") if k in facts}
+    piece.facts = said | {"pieces": len(found), "piece_mm3": size}
+    return points, faces
+
+
+def _alike(kind, facts):
+    if facts["residual_mm"] > UNLIKE_MM[kind]:
+        raise Refused(
+            f"the two do not lie on each other: {facts['residual_mm']:.1f} mm apart, "
+            f"{UNLIKE_MM[kind]} are allowed"
+        )
+
+
+def _from_reference(piece, modes=12):
+    """The reference shape laid over the structure: points, triangles, facts."""
+    _needs_shape(piece)
+    try:
+        found = reference.fit(piece, piece.outline, piece.shape, modes=modes, whole=False)
+    except (ValueError, np.linalg.LinAlgError) as error:
+        raise Refused(str(error)) from None
+    if found.misfit_mm > MISFIT_MM:
+        raise Refused(f"the reference shape does not fit: {found.misfit_mm:.1f} mm from the outlines")
+    facts = {"residual_mm": found.misfit_mm, "scale": found.scale}
+    return found.points, piece.shape.triangles, facts
+
+
+def _from_mirror(piece):
+    if piece.paired:
+        raise Refused("this is the left or the right one of a pair: it has no mid-plane of its own")
+    points, triangles, facts = infer.mirrored(piece.measured_points, piece.measured_triangles)
+    _alike("symmetry", facts)
+    return points, triangles, facts
+
+
+def _from_next(piece, which):
+    other = (piece.neighbours or {}).get(which)
+    if other is None:
+        raise Refused(f"the model has no structure of this kind next to it, {which}")
+    points, facts = infer.brought_over(*other, piece.measured_points)
+    _alike("neighbour", facts)
+    return points, other[1], facts
+
+
+def infer_reference(piece, **given):
+    donor = _from_reference(piece, given["modes"])
+    return _inferred(piece, *donor[:2], given["which"], given["reach_mm"], donor[2])
+
+
+def infer_symmetry(piece, **given):
+    donor = _from_mirror(piece)
+    return _inferred(piece, *donor[:2], given["which"], given["reach_mm"], donor[2])
+
+
+def infer_neighbour(piece, **given):
+    donor = _from_next(piece, given["neighbour"])
+    return _inferred(piece, *donor[:2], given["which"], given["reach_mm"], donor[2])
+
+
+def support(piece, points, triangles):
+    """How much of a part every basis that can be asked would put there too, in per cent.
+
+    ``{"reference_shape": 80.0, "symmetry": …, "above": …, "below": …}``. A basis that does not lie on
+    the structure is left out. So is the mirror image for a part that lies on the mid-plane itself:
+    what is missing there is missing in the mirror as well.
+    """
+    ways = {
+        "reference_shape": lambda: _from_reference(piece),
+        "symmetry": lambda: _from_mirror(piece),
+        "above": lambda: _from_next(piece, "above"),
+        "below": lambda: _from_next(piece, "below"),
+    }
+    cells = infer.cells_of(piece, points, triangles)
+    out = {}
+    for name, way in ways.items():
+        try:
+            donor, faces, facts = way()
+        except Refused:
+            continue
+        if name == "symmetry" and infer.on_mid_plane(cells, points, triangles, facts["plane"]):
+            continue
+        out[name] = 100 * infer.share_in(cells, donor, faces)
+    return out
+
+
 NUMPY_OPERATIONS = {
     "reset": reset,
     "rebuild": rebuild,
@@ -607,4 +714,7 @@ NUMPY_OPERATIONS = {
     "tube": tube,
     "bridge": bridge,
     "ghost": ghost,
+    "infer_reference": infer_reference,
+    "infer_symmetry": infer_symmetry,
+    "infer_neighbour": infer_neighbour,
 }

@@ -49,10 +49,11 @@ input[type='checkbox'] { accent-color: var(--ui-accent); width: 1.1rem; height: 
 .slider, .tick, .toolbar label {
   display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control);
 }
+.toolbar .tick { gap: var(--space-1); } /* so that they stay in one row on a laptop */
 .actions, .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 /* relative: it holds hidden labels, which would otherwise widen the page when it scrolls. */
 .toolbar {
-  position: relative; padding: var(--space-2) var(--space-3); column-gap: var(--space-3);
+  position: relative; padding: var(--space-2) var(--space-3);
   border-top: 1px solid var(--ui-border);
 }
 

@@ -53,6 +53,7 @@ const STRINGS = {
   zoom_in: ['Closer', 'Acercar'],
   zoom_out: ['Farther', 'Alejar'],
   fade: ['Fade the rest', 'Atenuar el resto'],
+  glass: ['Glass', 'Cristal'],
   fit: ['Fit to view', 'Ajustar a la vista'],
   move: ['Turn and zoom', 'Girar y acercar'],
   save: ['Save this picture', 'Guardar esta imagen'],
@@ -72,6 +73,10 @@ const STRINGS = {
     'Grey, with crossed lines: illustration by the AI, not this body',
     'Gris, con líneas cruzadas: ilustración de la IA, no es este cuerpo',
   ],
+  dots_inferred: [
+    'Grey dots: inferred by the AI, not seen in the images',
+    'Puntos grises: inferido por la IA, no se ve en las imágenes',
+  ],
   gizmo: [
     'Directions. R: patient’s right. L: left. A: front. P: back. S: head. I: feet.',
     'Direcciones. R: derecha del paciente. L: izquierda. A: delante. P: atrás. S: cabeza. I: pies.',
@@ -80,6 +85,8 @@ const STRINGS = {
   version: ['Which model', 'Qué modelo'],
   version_measured: ['Measured model', 'Modelo medido'],
   version_agent: ['AI version', 'Versión de la IA'],
+  version_with_modelled: ['With modelled', 'Con lo modelado'],
+  version_with_inferred: ['With inferred', 'Con lo inferido'],
   version_failed: [
     'The other version of the model could not be loaded. The one on screen stays.',
     'No se pudo cargar la otra versión del modelo. Se mantiene la que está en pantalla.',
@@ -88,17 +95,23 @@ const STRINGS = {
     'See-through, with slanted lines: modelled by the AI, not measured.',
     'Translúcido, con líneas inclinadas: modelado por la IA, no medido.',
   ],
+  legend_inferred: [
+    'Grey dots: inferred by the AI. The images do not confirm that it is there or how it looks.',
+    'Puntos grises: inferido por la IA. Las imágenes no confirman que esté ahí ni cómo es.',
+  ],
   legend_illustration: [
     'There is an illustration by the AI. It is off until you turn it on in the list.',
     'Hay una ilustración de la IA. Está desactivada hasta que la active en la lista.',
   ],
   ai_modelled: ['Modelled by the AI', 'Modelado por la IA'],
   ai_illustration: ['Illustration by the AI', 'Ilustración de la IA'],
+  ai_inferred: ['Inferred by the AI', 'Inferido por la IA'],
   ai_reworked: ['Surface reworked by the AI', 'Superficie retocada por la IA'],
   ai_unused: ['A change by the AI that is not used', 'Un cambio de la IA que no se usa'],
   about_measured: ['The text below is about the measured model.', 'El texto siguiente trata del modelo medido.'],
   part_bridge: ['added joining piece', 'pieza de unión añadida'],
   part_ghost: ['added continuation', 'continuación añadida'],
+  part_inferred: ['inferred part', 'parte inferida'],
   part_other: ['added piece', 'pieza añadida'],
 
   slices: ['Images', 'Imágenes'],

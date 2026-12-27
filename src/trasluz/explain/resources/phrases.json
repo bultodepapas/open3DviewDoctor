@@ -108,6 +108,10 @@
       "en": "it reaches the edge of the scan, so part of it may be missing",
       "es": "llega al borde del estudio, así que puede faltar una parte"
     },
+    "series_differ": {
+      "en": "two series of this study outline it differently",
+      "es": "dos series de este estudio trazan su contorno de forma distinta"
+    },
     "unchecked": {
       "en": "no automatic check was run on it",
       "es": "no se le hizo ninguna comprobación automática"

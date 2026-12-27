@@ -8,6 +8,8 @@ docs/modeller.md shows what the pipeline's own surfaces score on public data.
     measured      inside every limit of KEEP: the part keeps the tier and state it had
     modelled      not measured, contradicts no slice: tier C, "check with care", marked
     illustration  a plain continuation beyond the scan: tier D, marked, a separate object
+    inferred      inside the scan, not confirmed by it: tier D, marked with what it rests on, a
+                  separate object. Never raised to another kind, whatever supports it (decision 34)
     rejected      anything else; the measured surface stays
 
 Only this module accepts. A person, the modeller or the auditor can only lower what it says.
@@ -21,9 +23,9 @@ from typing import NamedTuple
 from trasluz.core.structures import State, Tier, lowest_tier
 
 from .measures import Numbers
-from .records import Decision, HeldOut, PartVerdict, Role
+from .records import Basis, Decision, HeldOut, PartVerdict, Role
 
-VERSION = "2"
+VERSION = "3"
 
 #: To count as measured.
 KEEP = {
@@ -59,8 +61,32 @@ GHOST = {"inside_scan_mm": 0.05, "outside_face_px": 0.5, "length_mm": 40.0}
 #: Beyond the scan with the form of a reference shape. The end of a vertebra's processes lies up to
 #: some 40 mm to either side of its middle; a spine scan rarely ends closer to it than that.
 COMPLETION = {"inside_scan_mm": 0.05, "face_off_px": 2.0, "length_mm": 60.0}
+#: To be shown as inferred, whatever it rests on. All are upper limits. ``unlike``: 0 looks like the
+#: inside of the structure, 1 like what is around it. ``disagrees``: the share of the part that the
+#: other basis that agrees best (first) and second best would not put there.
+INFERRED = {
+    "gap_to_own_mm": 0.05,
+    "into_own_mm": 1.5,
+    "into_other_px": 1.0,
+    "on_other_pct": 2.0,
+    "outside_images_mm": 0.05,
+    "already_inferred_pct": 10.0,
+    "all_inferred_pct": 30.0,
+    "unlike": 0.8,
+    "unlike_alone": 0.65,
+    "other_unlike": 0.8,
+    "first_disagrees_pct": 50.0,
+    "second_disagrees_pct": 75.0,
+}
+#: And by what it rests on: the less there is behind it, the less it may add.
+INFERRED_BY = {
+    "reference_shape": {"volume_share_pct": 20.0, "reach_mm": 40.0, "residual_mm": 2.5},
+    "symmetry": {"volume_share_pct": 15.0, "reach_mm": 30.0, "residual_mm": 1.0},
+    "neighbour": {"volume_share_pct": 15.0, "reach_mm": 25.0, "residual_mm": 1.5},
+    "drawn": {"volume_share_pct": 10.0, "reach_mm": 15.0},
+}
 #: Operations that take something from a reference shape.
-REFERENCE_OPERATIONS = ("fit_reference", "complete")
+REFERENCE_OPERATIONS = ("fit_reference", "complete", "infer_reference")
 
 SOURCE = {
     "volume_pct": "gate 5",
@@ -70,10 +96,16 @@ SOURCE = {
     "outline_p95_px": "gate 5's one voxel, read on the scan's own slices",
     "new_px": "measured: just above what the library does to 19 public surfaces with its defaults",
     "alone_px": "measured: likewise (0.81 pixels). It equals the height of a narrow lump",
+    "unlike": "measured: see docs/modeller.md, Inferred parts",
+    "unlike_alone": "measured: likewise",
+    "first_disagrees_pct": "measured: likewise",
+    "second_disagrees_pct": "measured: likewise",
+    "volume_share_pct": "measured: above the largest right piece on public scans (11 %)",
+    "residual_mm": "measured: just above the largest value of public vertebrae, by kind of basis",
     "surface_px": "measured: just above the largest value of 74 pipeline surfaces (1.29 pixels)",
 }
 
-_TIERS = {"modelled": Tier.C, "illustration": Tier.D}
+_TIERS = {"modelled": Tier.C, "illustration": Tier.D, "inferred": Tier.D}
 
 
 class Check(NamedTuple):
@@ -87,12 +119,44 @@ class Check(NamedTuple):
 
 def limits() -> dict[str, dict[str, float]]:
     return {
-        "measured": KEEP, "modelled": MODELLED, "illustration": GHOST, "completion": COMPLETION
+        "measured": KEEP, "modelled": MODELLED, "illustration": GHOST, "completion": COMPLETION,
+        "inferred": INFERRED, **{f"inferred_{kind}": more for kind, more in INFERRED_BY.items()},
     }  # fmt: skip
+
+
+def _inferred_checks(n: Numbers) -> list[Check]:
+    limit = INFERRED | INFERRED_BY[str(n["basis"])]
+    asked = int(n.get("bases_asked") or 0)
+    # Where no other basis can be asked the pictures stand alone, and have to say more.
+    looks = limit["unlike" if asked else "unlike_alone"]
+    table = [
+        Check("gap_to_own_mm", "not_attached", None, limit["gap_to_own_mm"]),
+        Check("into_own_mm", "enters_the_measured_surface", None, limit["into_own_mm"]),
+        Check("into_other_px", "enters_another_structure", None, limit["into_other_px"]),
+        Check("on_other_pct", "enters_another_structure", None, limit["on_other_pct"]),
+        Check("outside_images_mm", "outside_the_images", None, limit["outside_images_mm"]),
+        Check("already_inferred_pct", "inferred_already", None, limit["already_inferred_pct"]),
+        Check("volume_share_pct", "too_large_for_its_basis", None, limit["volume_share_pct"]),
+        Check("all_inferred_pct", "too_much_inferred", None, limit["all_inferred_pct"]),
+        Check("reach_mm", "too_far_for_its_basis", None, limit["reach_mm"]),
+    ]
+    if n["basis"] != "drawn":
+        table.append(Check("residual_mm", "basis_does_not_fit", None, limit["residual_mm"]))
+    if n.get("slices_cut"):
+        table.append(Check("unlike", "looks_like_surroundings", None, looks))
+    if "other_unlike" in n:
+        reason = "another_series_speaks_against"
+        table.append(Check("other_unlike", reason, None, limit["other_unlike"]))
+    for count, name in enumerate(("first_disagrees_pct", "second_disagrees_pct"), 1):
+        if asked >= count:
+            table.append(Check(name, "other_bases_disagree", None, limit[name]))
+    return table
 
 
 def checks(n: Numbers, role: Role) -> list[Check]:
     """The table: every number that is compared with a limit, for this part."""
+    if role == "inferred":
+        return _inferred_checks(n)
     px, gap = float(n["pixel_mm"]), float(n.get("interval_mm") or 0)
     if role == "ghost":
         return [
@@ -217,12 +281,44 @@ def _ghost(n: Numbers, role: Role, measured: Numbers) -> tuple[Decision, list[st
     return ("rejected", found) if found else ("illustration", [role])
 
 
+def _inferred(n: Numbers, role: Role, measured: Numbers) -> tuple[Decision, list[str]]:
+    if faults := _broken(n, {}):
+        return "rejected", faults
+    found = ["several_bodies"] * (n["shells"] != 1) + contradicts(n, role)
+    if not n.get("slices_cut") and not n.get("bases_asked"):
+        found.append("nothing_supports_it")
+    if found:
+        return "rejected", found
+    seen_elsewhere = float(n.get("other_outline_pct") or 0) >= OUTLINED_PCT
+    return "inferred", [str(n["basis"])] + ["outlined_in_another_series"] * seen_elsewhere
+
+
+#: From this share of the part on, another series is said to outline it as the same structure. It
+#: is noted, and changes neither the kind nor the tier.
+OUTLINED_PCT = 50.0
+
+
+def weak_points(n: Numbers) -> list[str]:
+    """What is not known about an inferred part, as cautions."""
+    found = ["images_silent"] * (not n.get("slices_cut"))
+    asked = int(n.get("bases_asked") or 0)
+    return found + (["no_other_basis"] if not asked else ["one_other_basis"] * (asked == 1))
+
+
+def basis_of(basis: Basis, made_with: list[str]) -> Basis:
+    """A script may have changed anything, so from then on the part counts as drawn."""
+    if basis.kind == "drawn" or "script" not in made_with:
+        return basis
+    return Basis(kind="drawn", agrees=basis.agrees)
+
+
 _RULES: dict[Role, Callable[[Numbers, Role, Numbers], tuple[Decision, list[str]]]] = {
     "surface": _surface,
     "estimate": _surface,
     "bridge": _bridge,
     "ghost": _ghost,
     "completion": _ghost,
+    "inferred": _inferred,
 }
 
 
@@ -320,7 +416,7 @@ def gains(v: PartVerdict, held_out: tuple[float, float] | None = None) -> list[s
     """
     if v.decision == "rejected":
         return []
-    if v.role in ("bridge", "ghost", "completion"):
+    if v.role in ("bridge", "ghost", "completion", "inferred"):
         return ["joins_pieces"] if v.role == "bridge" else []
     n, found = v.numbers, []
     if fall_pct(n, "roughness_deg") >= GAIN["smoother_pct"]:
@@ -364,6 +460,9 @@ def signs(v: PartVerdict, gained: list[str], pieces: int) -> list[str]:
         return found + ["doubtful_join"] * bool(n.get("gap_empty_slices"))
     if v.role in ("ghost", "completion"):
         return found
+    if v.role == "inferred":
+        found += ["images_say_little"] * bool({"images_silent", "no_other_basis"} & set(v.cautions))
+        return found + ["drawn_without_reference"] * (n.get("basis") == "drawn")
     if not gained:
         found.append("no_benefit")
     alone, area = n.get("change_alone_px"), n.get("changed_area_pct")
@@ -390,7 +489,8 @@ class Reading(NamedTuple):
 def readings(v: PartVerdict) -> list[Reading]:
     """Every compared number, the one closest to its limit (or furthest past it) first."""
     n, out = v.numbers, []
-    if v.role in ("surface", "estimate") and "added_max_px" not in n:
+    whole = {"surface": "added_max_px", "estimate": "added_max_px", "inferred": "gap_to_own_mm"}
+    if whole.get(v.role, "pixel_mm") not in n:
         return out  # an open or inverted surface: nothing else could be measured
     for c in checks(n, v.role):
         value, limit = n.get(c.number), c.keep if c.keep is not None else c.show

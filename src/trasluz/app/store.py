@@ -68,9 +68,10 @@ MODEL_TOOLS = (
     "model_undo",
     "model_submit",
     "model_status",
+    "model_look",  # the model's outline over a slice; scan pixels only with a consent of their own
 )
 #: All that the second agent gets, in a session of its own.
-AUDIT_TOOLS = ("audit_get", "audit_decide")
+AUDIT_TOOLS = ("audit_get", "audit_decide", "audit_look")
 
 _ID = re.compile(r"[0-9a-f]{16}")
 RECORD = "study.json"

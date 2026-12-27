@@ -58,6 +58,9 @@ class SeriesFuse(BaseModel):
     )
     shift_mm: float
     turn_deg: float
+    labels_from_before: bool = Field(
+        default=False, description="True: an earlier run had segmented it in the same way."
+    )
 
 
 class StructureFuse(BaseModel):
@@ -230,24 +233,33 @@ def _only(view: SideView, values: list[int]) -> SideView:
 
 
 def check_agreement(record: FuseRecord, table: StructureTable) -> list[GateResult]:
-    """Two series that draw a structure differently: said, and the structure asks for care."""
+    """Two series that draw a structure differently: measured and said. It does not lower the state.
+
+    Against a truth, outlines farther apart went with an error larger by 0.1 mm at most, and no bone
+    or disc there reached the limit, so nothing shows that a structure beyond it is drawn wrongly
+    (experiments/thick-slice/README.md). Slices that run along a surface show it worse than slices
+    that cross it, so some difference is expected. What it does change is the shape: the other
+    series is not used for that structure.
+    """
     out = []
     for s in record.structures:
         if s.apart_mm is None:
             continue
-        ok = s.apart_mm <= record.limit_mm
+        differs = s.apart_mm > record.limit_mm
         out.append(
             GateResult(
                 gate=3,
                 check="second_series",
                 kind="soft",
-                outcome=Outcome.PASS if ok else Outcome.WARN,
+                outcome=Outcome.PASS,
                 structure=table.by_label(s.label).key,
-                message="A second series of this study shows the same outline."
-                if ok
-                else "A second series of this study shows a different outline.",
+                message="A second series of this study shows a different outline. "
+                "This is recorded and does not lower the state."
+                if differs
+                else "A second series of this study shows the same outline.",
                 values={
                     "stack": s.stack_id,
+                    "differs": differs,
                     "apart_mm": round(s.apart_mm, 3),
                     "limit_mm": record.limit_mm,
                     "covered": round(s.covered, 3),

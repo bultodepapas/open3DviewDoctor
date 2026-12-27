@@ -17,6 +17,20 @@ FOLDER = "TRASLUZ_REFERENCE_SHAPES"
 #: Structure keys to the name of a shape. The shape has no side, no level and no person.
 KINDS = ((re.compile(r"vertebrae_L[1-5]"), "lumbar"),)
 
+#: Vertebrae of one kind, from the top. The first two of the neck and the sacrum are like no other.
+ROWS = tuple(
+    [f"vertebrae_{letter}{n}" for n in range(first, last + 1)]
+    for letter, first, last in (("C", 3, 7), ("T", 1, 12), ("L", 1, 5))
+)
+
+
+def neighbours(key: str, shown: list[str]) -> dict[str, str]:
+    """The next structure of the same kind on either side, among those the model shows."""
+    row = next((r for r in ROWS if key in r), [])
+    at = row.index(key) if row else 0
+    found = {"above": row[at - 1] if at else None, "below": (row + [None])[at + 1] if row else None}
+    return {which: other for which, other in found.items() if other in shown}
+
 
 def shape_for(key: str) -> Path | None:
     """The file for this structure; None if there is no shape of its kind, or no folder."""

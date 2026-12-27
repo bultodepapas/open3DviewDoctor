@@ -22,9 +22,12 @@ _PART = re.compile(r"[a-z][a-z0-9_]{0,19}")
 #: ``surface``: the structure's own surface. ``estimate``: the whole structure rebuilt from
 #: features. ``bridge``: a piece that joins two measured pieces. ``ghost``: beyond the scan.
 #: ``completion``: beyond the scan as well, with the form of a fitted reference shape.
-Role = Literal["surface", "estimate", "bridge", "ghost", "completion"]
+#: ``inferred``: within the scan, where the outlines show nothing: added from a stated basis.
+Role = Literal["surface", "estimate", "bridge", "ghost", "completion", "inferred"]
 #: What a part counts as after the checks.
-Decision = Literal["measured", "modelled", "illustration", "rejected"]
+Decision = Literal["measured", "modelled", "illustration", "inferred", "rejected"]
+#: What an inferred part rests on, the strongest first.
+BasisKind = Literal["reference_shape", "symmetry", "neighbour", "drawn"]
 MAIN = "main"
 
 
@@ -38,6 +41,38 @@ class Step(_Model):
     script: str = Field(description="Name of the library operation, or 'script' for free code.")
     sha256: str = Field(description="Of the operation's source file, or of the script itself.")
     parameters: dict[str, float | int | str | bool | None] = Field(default_factory=dict)
+
+
+class Basis(_Model):
+    """What an inferred part was taken from, and how well that lay on what the scan shows."""
+
+    kind: BasisKind
+    residual_mm: float | None = Field(
+        default=None,
+        ge=0,
+        description="Mean distance between what the part was taken from and the outlines or the "
+        "measured surface, once laid over it. None: nothing was laid over it ('drawn').",
+    )
+    from_structure: str | None = Field(
+        default=None, description="Key of the structure it was brought over from ('neighbour')."
+    )
+    people: int | None = Field(default=None, description="In the reference shape.")
+    source: str | None = Field(default=None, description="Of the reference shape.")
+    licence: str | None = Field(default=None, description="Of the reference shape.")
+    scale: float | None = Field(default=None, description="By how much it was made larger.")
+    neighbour: Literal["above", "below"] | None = Field(
+        default=None, description="Which of the two next structures it was brought over from."
+    )
+    agrees: dict[Literal["reference_shape", "symmetry", "above", "below"], float] = Field(
+        default_factory=dict,
+        description="Share of the part, in per cent, that each basis that could be asked would put "
+        "there too. A basis that is not here could not be asked.",
+    )
+
+    @property
+    def taken_from(self) -> str | None:
+        """Its own name among those that can agree. None: 'drawn', which is none of them."""
+        return {"neighbour": self.neighbour, "drawn": None}.get(self.kind, self.kind)
 
 
 class HeldOut(_Model):
@@ -87,6 +122,7 @@ class CandidatePart(_Model):
     reference: dict[str, str | int | None] | None = Field(
         default=None, description="Source and licence of the reference shape, if one was used."
     )
+    basis: Basis | None = Field(default=None, description="Of an inferred part, and only of one.")
 
     @field_validator("key")
     @classmethod
@@ -147,6 +183,7 @@ class PartVerdict(_Model):
     reasons: list[str] = Field(default_factory=list, description="Codes; see rules.py.")
     cautions: list[str] = Field(default_factory=list, description="Codes that lower the state.")
     numbers: dict[str, float | int | bool | str | None] = Field(default_factory=dict)
+    basis: Basis | None = Field(default=None, description="Of an inferred part.")
 
 
 class Verdict(_Model):

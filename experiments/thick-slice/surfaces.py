@@ -44,7 +44,7 @@ def table(values) -> StructureTable:
     )
 
 
-def way(name: str, image: Volume, labels: Volume, companions=(), kept=None, series=""):
+def way(name: str, image: Volume, labels: Volume, companions=(), kept=None, series="", model_map=None):
     """Label map on the scan's grid, meshes and gate 5 for one way of doing it."""
     names, _, rest = name.partition(":")
     settings = {k: float(v) for k, v in (q.split("=") for q in rest.split(",") if q)}
@@ -77,6 +77,8 @@ def way(name: str, image: Volume, labels: Volume, companions=(), kept=None, seri
                 fine = refine_labels(second, second_labels, MODEL_MM, weights, (kept or {}).get(plane, ()))
                 own, near = fine.labels, fine.outline
             others.append(side_view(own, near, matrix, filled_grid(labels, 1.0)))
+        if "own" in planes:  # the model's own reading between the slices of this series
+            others.append(side_view(model_map, None, np.eye(4), filled_grid(labels, 1.0)))
         got = interpolate_labels(labels, target_spacing_mm=1.0, outline=outline, others=others)
         if others:
             helped = [f.other_series for f in got.record.structures]
@@ -180,13 +182,13 @@ def spine_job(task) -> list[dict]:
     rows, first = [], {}
     for name in ["old"] + [w for w in ways if w != "old"]:
         clock = time.perf_counter()
+        fine = load_nifti(root / str(case) / series / "spine/spine-1mm.nii.gz")
+        fine = fine.with_data(np.where(fine.data > 0, fine.data.astype(np.int32) + 100, 0).astype(np.uint8))
         if name == "own-grid":
-            fine = load_nifti(root / str(case) / series / "spine/spine-1mm.nii.gz")
-            fine = fine.with_data(np.where(fine.data > 0, fine.data.astype(np.int32) + 100, 0))
             here = [int(v) for v in np.unique(fine.data) if v]
             meshes, gate = build_meshes(fine, table(here), DisplayParameters()).meshes, {}
         else:
-            _, meshes, gate = way(name, image, start, companions, kept, series)
+            _, meshes, gate = way(name, image, start, companions, kept, series, fine)
         seconds = time.perf_counter() - clock
         for v, surface in goal.items():
             key = f"s{v}"

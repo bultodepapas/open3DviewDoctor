@@ -67,6 +67,20 @@ const AGENT_MODEL = 'agent/model-agent.glb';
 const AGENT_ILLUSTRATIONS = 'agent/model-agent-illustrations.glb';
 const AGENT_RECORD = 'agent/agent-model.json';
 
+/**
+ * The version the address asks for: `?version=agent` or `?version=measured`, or else the version
+ * of a run that the application names in the path (/view/<exam>/<run>.<version>/).
+ */
+export function askedVersion({ search, pathname }) {
+  const asked = new URLSearchParams(search).get('version');
+  if (['agent', 'measured'].includes(asked)) return asked;
+  return /\/view\/[^/]+\/\d+\.\d+h?\//.test(pathname) ? 'agent' : 'measured';
+}
+
+/** A part inside the scan that no image confirms, added from a stated basis (decision 34). Its tier
+ * is D, like that of an illustration. Takes the record of a part or the extras of a node. */
+export const isInferred = (part) => part?.decision === 'inferred';
+
 /** The version an agent worked on, or null. The server offers it only if a change was accepted. */
 export async function readAgent(manifest) {
   if (!(AGENT_MODEL in manifest.files)) return null;

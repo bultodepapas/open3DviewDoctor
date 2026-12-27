@@ -140,3 +140,48 @@ def test_css_themes_define_the_same_names():
 def test_structure_colours_are_valid_hex():
     for entry in TOKENS["anatomy"]["structures"].values():
         assert re.fullmatch(r"#[0-9a-f]{6}", entry["colour"])
+
+
+# -- the looks of a picture (docs/design.md, "Looks") -----------------------------------------
+
+LOOK = TOKENS["look"]
+PRESETS = {k: v for k, v in LOOK["preset"].items() if k[0] != "$"}
+PARTS = ("bone", "disc", "canal", "cord", "muscle", "vessel", "organ")
+
+
+def test_every_look_gives_every_part_a_finish_that_exists():
+    assert {*LOOK["part"]["keys"].values(), *LOOK["part"]["systems"].values()} <= set(PARTS)
+    assert set(LOOK["part"]["systems"]) >= {k for k in TOKENS["anatomy"]["systems"] if k[0] != "$"}
+    for name, preset in PRESETS.items():
+        assert set(PARTS) <= set(preset["finish"]) <= {*PARTS, "focus", "near"}, name
+        assert set(preset["finish"].values()) <= set(LOOK["finish"]), name
+        assert preset["theme"] in THEMES and set(preset["label"]) == {"en", "es"}
+
+
+def test_no_look_changes_how_trust_is_shown():
+    """The marks of a tier belong to the tier. A look that could name them could soften them."""
+    for name, preset in PRESETS.items():
+        assert not {"tier", "state", "partial", "pattern", "watermark"} & set(preset), name
+    for name, finish in LOOK["finish"].items():
+        if name[0] != "$":
+            assert finish["kind"] in ("solid", "shell") and "pattern" not in finish, name
+
+
+def test_no_look_brings_an_alarm_colour():
+    """Red belongs to arteries and muscle. As a colour of a level or of a look it reads as harm."""
+    colours = [c for r, v in LOOK["level"].items() if r[0] != "$" for c in v["colours"]]
+    colours += [c for p in PRESETS.values() for g in p.get("ground", {}).values() for c in g.values()]
+    assert len(colours) >= 8
+    for value in colours:
+        r, g, b = from_hex(value)
+        assert not (r > 120 and r > 1.6 * g and r > 1.6 * b), value
+
+
+def test_the_glow_settles_and_its_colour_is_the_structures_own():
+    focus = TOKENS["scene"]["focus"]
+    assert not {k for k in focus if "colour" in k}
+    assert 0 < focus["pulse_ms"] <= 1000
+
+
+def test_the_flat_light_of_the_older_templates_is_there():
+    assert {"ambient", "key", "key_direction_camera", "shadows"} <= set(TOKENS["scene"]["flat_light"])
