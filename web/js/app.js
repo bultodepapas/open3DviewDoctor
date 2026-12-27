@@ -16,12 +16,15 @@ import {
 const MANY_TRIANGLES = 400_000;
 
 const state = {
-  mode: remembered('mode', ['patient', 'clinician']),
+  // What the person chose here before counts more than what the page around the viewer asks for.
+  mode: remembered('mode', ['patient', 'clinician'],
+    new URLSearchParams(location.search).get('audience') === 'clinician' ? 'clinician' : 'patient'),
   language: remembered('language', ['en', 'es'], navigator.language.startsWith('es') ? 'es' : 'en'),
   selected: null,
   hidden: new Set(),
   opacity: new Map(),
   isolated: null, // what was hidden before "show only this"
+  marks: false, // the marks of state, slices and cuts, drawn on the model
   version: 'measured', // or 'agent': the model that is drawn. Never remembered: measured is first
   wholeList: false,
   query: '',
@@ -122,7 +125,7 @@ function toggleIsolate() {
     showOnly(new Set([state.selected]));
     state.isolated = before;
   }
-  scene?.fit();
+  scene?.fit({ glide: true });
   render();
   byId('detail').querySelector('[aria-pressed]')?.focus();
 }
@@ -130,7 +133,6 @@ function toggleIsolate() {
 function setMode(mode) {
   state.mode = mode;
   state.isolated = null;
-  remember('mode', mode);
   showOnly(shownAtFirst(mode));
   if (state.selected) setVisible([state.selected], true);
   setPlanes(mode === 'patient' ? acquiredPlane() : 'multi');
@@ -172,6 +174,9 @@ function render() {
     node.setAttribute('aria-label', text);
     if (node.tagName === 'BUTTON') node.title = text;
   }
+  for (const node of document.querySelectorAll('[data-ui-placeholder]')) {
+    node.placeholder = say(node.dataset.uiPlaceholder);
+  }
   byId('slices-title').textContent = say(mode === 'patient' ? 'source' : 'slices');
   byId('notice').textContent = study.wording.notice(language);
   setSheet(document.body.classList.contains('sheet-open'));
@@ -180,6 +185,7 @@ function render() {
   renderDetail();
   renderVersion();
   renderLevels();
+  renderTrust();
   renderOverlay();
   renderMessages();
 }
@@ -240,17 +246,91 @@ function renderDetail() {
 /** Outlines of the final 3D surface on the images, and a tint of the label map. */
 function renderOverlay() {
   if (!slices?.ready) return;
-  const everything = state.mode === 'clinician' && byId('outlines').checked;
+  const everything = state.mode === 'patient' || byId('outlines').checked;
   const outlines = study.structures.map(describe)
     .filter((s) => s.visible && s.tier !== 'D' && scene?.structures.has(s.key))
     .filter((s) => everything || s.key === state.selected)
     .map((s) => ({
-      key: s.key, colour: s.colour, dashed: s.state === 'check_with_care',
+      key: s.key, colour: s.colour, dashed: state.marks && s.state === 'check_with_care',
       selected: s.key === state.selected, surface: surfaceOf(s.key),
     }));
   const chosen = outlines.find((o) => o.selected);
   const label = chosen && find(chosen.key).label;
   slices.setOverlay(outlines, label ? { label, colour: chosen.colour } : null);
+}
+
+/**
+ * What the picture says about trust. How many structures are to be checked is always there, and so
+ * is what tells a shape that was not measured. The marks on the model have words when they are on.
+ */
+function renderTrust() {
+  const { language } = state;
+  const shown = scene ? study.structures.map(describe).filter((s) => s.visible) : [];
+  const measured = shown.filter((s) => !s.ai?.modelled_by_ai);
+  const care = measured.filter((s) => s.state === 'check_with_care').length;
+  const phrase = study.wording.state('check_with_care', language);
+  const line = (sign, text, kind = '') => el('p', { class: kind }, icon(sign), el('span', {}, text));
+  const count = care > 0 && line('state-check-with-care',
+    say('count_state', { state: phrase, n: care, all: measured.length }));
+  const marks = state.marks ? [
+    care > 0 && line('state-check-with-care', say('marks_dashes', { state: phrase })),
+    measured.some((s) => s.tier === 'B') && line('tier-b', say('marks_lines')),
+    measured.some((s) => s.partial) && line('partial', say('marks_cut')),
+  ] : [];
+  byId('trust').replaceChildren(...[
+    shown.some((s) => s.ai?.modelled_by_ai && s.tier !== 'D') && line('tier-c', say('glass_modelled'), 'ai'),
+    shown.some((s) => s.tier === 'D') && line('tier-d', say('glass_illustration'), 'ai'),
+    ...(marks.some(Boolean) ? marks : [count]),
+  ].filter(Boolean));
+}
+
+/** The name under the pointer, and its state if that is not "consistent". */
+function showName(key, x, y) {
+  const s = key && find(key);
+  const box = byId('hover-name');
+  box.hidden = !s;
+  if (!s) return;
+  const words = s.ai?.modelled_by_ai ? say(aiMark(s))
+    : s.state === 'consistent' ? '' : study.wording.state(s.state, state.language);
+  box.replaceChildren(el('strong', {}, describe(s).name), words && el('span', {}, words));
+  box.style.left = `${Math.max(4, Math.min(x + 14, scene.width - box.offsetWidth - 4))}px`;
+  box.style.top = `${Math.max(4, Math.min(y + 18, scene.height - box.offsetHeight - 4))}px`;
+}
+
+/** The 3D view as a file, with its letters, what is not measured in it, and the notice. */
+function savePicture() {
+  const picture = scene?.snapshot();
+  if (!picture) return;
+  const words = [...byId('trust').children].map((p) => p.textContent);
+  const lines = [...words, study.wording.notice(state.language)];
+  const size = Math.max(13, Math.round(picture.width / 70));
+  const page = document.createElement('canvas');
+  const g = page.getContext('2d');
+  const font = `${size}px system-ui, sans-serif`;
+  g.font = font;
+  const rows = lines.flatMap((text) => {
+    const out = [''];
+    for (const word of text.split(' ')) {
+      const next = `${out.at(-1)} ${word}`.trim();
+      if (g.measureText(next).width > picture.width - 2 * size) out.push(word);
+      else out[out.length - 1] = next;
+    }
+    return out;
+  });
+  page.width = picture.width;
+  page.height = picture.height + Math.round((rows.length + 1) * 1.5 * size);
+  g.fillStyle = css('--ui-notice-bg');
+  g.fillRect(0, 0, page.width, page.height);
+  g.drawImage(picture, 0, 0);
+  g.fillStyle = css('--ui-notice-text');
+  g.font = font;
+  g.textBaseline = 'middle';
+  rows.forEach((row, n) => g.fillText(row, size, picture.height + (n + 1.25) * 1.5 * size));
+  page.toBlob((blob) => {
+    const link = el('a', { href: URL.createObjectURL(blob), download: 'model-3d.png' });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  }, 'image/png');
 }
 
 const surfaces = new Map();
@@ -386,9 +466,9 @@ async function loadModel() {
     const buffers = await loading('scene-cover', say('view3d'), lightest.files);
     scene = new Scene3D({
       canvas: byId('model'), compass: byId('compass'), tokens: study.tokens,
-      onPick: (key) => select(key),
+      onPick: (key) => select(key), onHover: showName,
     });
-    const about = await scene.load(buffers, (facts) => find(facts.key)?.colour);
+    const about = await scene.load(buffers, (facts) => find(facts.key));
     level = lightest;
     if (about.fidelity_report_sha256 && about.fidelity_report_sha256 !== study.manifest.report_sha256) {
       warn('report', 'other_report');
@@ -397,7 +477,6 @@ async function loadModel() {
     for (const key of state.hidden) scene.setVisible(key, false);
     scene.select(state.selected);
     scene.fit();
-    if (slices?.ready) scene.setCursor(slices.crosshair());
     useGrid();
     cover('scene-cover');
     renderLevels();
@@ -423,7 +502,7 @@ async function useLevel(wanted) {
   try {
     const buffers = await getFiles(wanted.files);
     if (switching || state.version !== 'measured') return; // another model was chosen meanwhile
-    await scene.load(buffers, (facts) => find(facts.key)?.colour);
+    await scene.load(buffers, (facts) => find(facts.key));
     level = wanted;
     surfaces.clear();
     useGrid();
@@ -466,9 +545,9 @@ async function useVersion(wanted) {
     const structures = theirs ? withAgent(study.measured, agent.record, study.tokens) : study.measured;
     const next = theirs ? null : suitedLevel();
     const buffers = await getFiles(theirs ? agent.files.map((f) => f.name) : next.files);
-    const colourOf = (facts) => structures.find((s) => s.key === facts.key)?.colour;
+    const lookOf = (facts) => structures.find((s) => s.key === facts.key);
     if (theirs) await Promise.all(agent.files.map((f, n) => fits(buffers[n], f.sha256)));
-    await scene.load(buffers, colourOf, { fresh: true });
+    await scene.load(buffers, lookOf, { fresh: true });
     const before = new Set(study.structures.map((s) => s.key));
     level = next;
     state.version = wanted;
@@ -546,13 +625,16 @@ async function loadImages() {
     const [buffer] = await loading('slices-cover', say('slices'), ['volume.nii.gz']);
     slices = new Slices({
       canvas: byId('images'), overlay: byId('overlay'), tokens: study.tokens,
-      onMove: (point) => scene?.setCursor(point), onPick: pickAt, onLayout: layoutTiles,
+      // Where the slices stand at first says nothing. The ring appears when they are moved.
+      onMove: (point) => { if (slices?.settled) scene?.setCursor(point); },
+      onPick: pickAt, onLayout: layoutTiles,
     });
     await slices.load(buffer);
     setPlanes(state.mode === 'patient' ? acquiredPlane() : 'multi');
     setUpContrast();
     if (labels) slices.setLabels(labels);
     cover('slices-cover');
+    slices.settled = true;
     if (state.selected) goToCentre(find(state.selected));
     renderOverlay();
   } catch (error) {
@@ -616,6 +698,8 @@ function setTheme(theme) {
 }
 
 function setUpControls() {
+  for (const node of document.querySelectorAll('[data-icon]')) node.append(icon(node.dataset.icon));
+  byId('marks').checked = state.marks; // a browser may bring back a tick after a reload
   const radios = (name, act) => {
     for (const input of document.querySelectorAll(`input[name=${name}]`)) {
       input.checked = input.value === state[name];
@@ -629,7 +713,8 @@ function setUpControls() {
     slices?.redraw();
     if (!study.has('model.glb')) showNoModel();
   };
-  radios('mode', setMode);
+  // Only a person's own choice is kept, not what the page around the viewer asked for.
+  radios('mode', (mode) => { remember('mode', mode); setMode(mode); });
   radios('language', setLanguage);
   // The application shows this page inside its own, which has the switches for both.
   const embedded = window.parent !== window;
@@ -663,7 +748,7 @@ function setUpControls() {
     render();
   });
   byId('from').addEventListener('change', (e) => {
-    scene?.view(e.target.value);
+    scene?.view(e.target.value, { glide: true });
     e.target.value = '';
   });
   for (const button of document.querySelectorAll('[data-turn]')) {
@@ -673,7 +758,14 @@ function setUpControls() {
   for (const button of document.querySelectorAll('[data-zoom]')) {
     button.addEventListener('click', () => scene?.zoom(Number(button.dataset.zoom)));
   }
-  byId('fit').addEventListener('click', () => scene?.fit());
+  byId('fit').addEventListener('click', () => scene?.fit({ glide: true }));
+  byId('save').addEventListener('click', savePicture);
+  byId('marks').addEventListener('change', (e) => {
+    state.marks = e.target.checked;
+    scene?.setMarks(state.marks);
+    renderTrust();
+    renderOverlay();
+  });
   byId('fade').addEventListener('change', (e) => scene?.setFade(e.target.checked));
   byId('planes').addEventListener('change', (e) => slices?.setPlanes(e.target.value));
   byId('outlines').addEventListener('change', renderOverlay);

@@ -141,14 +141,23 @@ export function lookOf(key, group, tokens) {
 
 /**
  * The structures the simple view starts with: the largest one of each body system, then the
- * second largest of each, up to six. A rule of size only. It says nothing about importance.
+ * second largest of each, up to six. Left and right count as one, and so do the bones of a
+ * series, such as the vertebrae: half a pair, or one bone of a spine, looks like something is
+ * missing. A rule of size only. It says nothing about importance.
  */
 export function firstFew(structures) {
-  const queues = new Map();
-  const bySize = [...structures].sort((a, b) => (b.volume_mm3 ?? 0) - (a.volume_mm3 ?? 0));
-  for (const s of bySize) {
+  const families = new Map();
+  for (const s of structures) {
     if (s.state === 'not_reliable' || s.part_of) continue;
-    queues.set(s.system, [...(queues.get(s.system) ?? []), s.key]);
+    const name = familyOf(s.key);
+    const family = families.get(name) ?? { system: s.system, size: 0, keys: [] };
+    family.size += s.volume_mm3 ?? 0;
+    family.keys.push(s.key);
+    families.set(name, family);
+  }
+  const queues = new Map();
+  for (const family of [...families.values()].sort((a, b) => b.size - a.size)) {
+    queues.set(family.system, [...(queues.get(family.system) ?? []), family.keys]);
   }
   const chosen = [];
   for (let n = 0; chosen.length < FEW; n++) {
@@ -156,5 +165,12 @@ export function firstFew(structures) {
     if (!round.length) break;
     chosen.push(...round);
   }
-  return new Set(chosen.slice(0, FEW));
+  return new Set(chosen.slice(0, FEW).flat());
+}
+
+/** The spine is one family with the sacrum, on which it stands. */
+function familyOf(key) {
+  const words = key.split('_').filter((w) => !['left', 'right'].includes(w));
+  if (['vertebrae', 'sacrum'].includes(words[0])) return 'spine';
+  return words.filter((w) => !/^[A-Z]?\d+$/.test(w)).join('_');
 }

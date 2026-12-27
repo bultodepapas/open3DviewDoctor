@@ -20,6 +20,28 @@ const TYPE_OF = {
 /** The RAS voxel axis a plane is stacked along. */
 const STACK_AXIS = { axial: 2, coronal: 1, sagittal: 0 };
 
+/**
+ * The colour of a structure as a line on a dark image: the same hue, not darker than `least`
+ * (OKLab lightness). A dark red artery would otherwise be lost on black.
+ */
+export function lineColour(hex, least) {
+  const [r, g, b] = [1, 3, 5].map((n) => {
+    const v = parseInt(hex.slice(n, n + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const up = Math.max(0, least - (0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s));
+  const [x, y, z] = [l + up, m + up, s + up].map((v) => v ** 3);
+  const out = [
+    4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z,
+    -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z,
+    -0.0041960863 * x - 0.7034186147 * y + 1.707614701 * z,
+  ].map((v) => Math.min(1, Math.max(0, v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)));
+  return `rgb(${out.map((v) => Math.round(255 * v)).join(' ')})`;
+}
+
 const minus = (a, b) => a.map((v, n) => v - b[n]);
 const largest = (v) => v.reduce((best, x, n) => (Math.abs(x) > Math.abs(v[best]) ? n : best), 0);
 
@@ -296,11 +318,11 @@ export class Slices {
       g.setLineDash([]);
       g.strokeStyle = look.casing;
       g.lineWidth = look.width_px + 2 * look.casing_px;
-      if (item.dashed) g.globalAlpha = 0.5;
+      g.globalAlpha = 0.6;
       g.stroke(path);
       g.globalAlpha = 1;
       g.setLineDash(item.dashed ? care.dash_px : []);
-      g.strokeStyle = item.colour;
+      g.strokeStyle = lineColour(item.colour, this.style.outline_lightness);
       g.lineWidth = look.width_px;
       g.stroke(path);
     }
@@ -339,10 +361,10 @@ export class Slices {
     const [across, down] = [largest(tile.perX), largest(tile.perY)];
     const x = tile.x + (at[across] - tile.origin[across]) / tile.perX[across];
     const y = tile.y + (at[down] - tile.origin[down]) / tile.perY[down];
-    const { width_px: width, gap_px: gap, colour } = this.style.crosshair;
+    const { width_px: width, gap_px: gap, colour, opacity } = this.style.crosshair;
     g.strokeStyle = colour;
     g.lineWidth = width;
-    g.globalAlpha = 0.7;
+    g.globalAlpha = opacity;
     g.beginPath();
     for (const [x1, y1, x2, y2] of [
       [tile.x, y, x - gap, y],

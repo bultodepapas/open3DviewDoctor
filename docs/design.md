@@ -7,10 +7,10 @@ This is a specification, not a description of what is built. Values live in [`de
 ## Principles
 
 1. **The images are the authority.** Every surface leads to its outline on the source images in one action.
-2. **Trust is visible without reading and without colour.** Tier changes the surface, state changes the silhouette, partial changes the cut face.
+2. **Trust is one look away, and what was not measured never looks measured.** The state of every structure is in the list, in a count over the 3D view, and on the model itself when "Fidelity marks" is on. A part modelled by the AI and an illustration are visibly different on the model at all times.
 3. **Colour means body system and nothing else.** Never the side, the tier, the state or a value.
 4. **Say what is not there.** Structures that are not shown, and things not assessed, have a place on the screen.
-5. **Plain, not realistic.** A realistic picture raises certainty without raising accuracy. Realism is opt-in and only for rendered images.
+5. **A good picture, not a photograph.** Light, soft shade and a finish per tissue show the form. No texture, pores, blood or other detail that no image showed. Realism is opt-in and only for rendered images.
 6. **Nothing depends on the network, a language model or Blender.**
 
 ## Two audiences
@@ -90,7 +90,7 @@ One selection is shared by the tree, the 3D view, the slices and the detail pane
 
 | Action | In 3D | On the slices | In the tree and the panel |
 | --- | --- | --- | --- |
-| **Hover** (mouse only) | Thin outline (`scene.hover`) and the name | Thin outline of the same structure if it is on the visible slice | Row highlighted. The panel does not change |
+| **Hover** (mouse only) | The structure lighter, its name and, unless consistent, its state | Thin outline of the same structure if it is on the visible slice | Row highlighted. The panel does not change |
 | **Select in 3D** | Outline (`scene.selection`); others fade | Slices move to the point that was hit. `slice.outline_selected` and a light fill | Row scrolls into view; panel opens |
 | **Select on a slice** | Same outline. The camera turns only if the structure is hidden behind others | Crosshair at that point | Same |
 | **Select in the tree** | Same; the camera frames the structure if it is off screen | Slices move to a voxel inside the structure, the one nearest its middle | Same |
@@ -110,7 +110,19 @@ Rules:
 
 ## How trust is shown
 
-Three independent channels, so that any combination stays readable:
+*Changed on 2026-12-27.* The marks used to be on the model at all times. With most structures of a thick-slice study "to be checked", dashes and stripes covered everything, the model looked broken, and the mark told nobody anything. Now:
+
+| | Always | With "Fidelity marks" on |
+| --- | --- | --- |
+| State | Icon and phrase in the list and the panel; a count over the 3D view, such as "Check with care: 5 of 8"; the phrase beside the pointer | Dashed line around each structure to be checked, in 3D and on the images |
+| Tier A, B | Icon and phrase | A thin line at each source slice (B) |
+| Partial | Icon and phrase; the cut face a little paler and flatter | The cut face hatched |
+| **Tier C, or modelled by the AI** | **See-through with slanted lines, and a line of words over the 3D view** | The same |
+| **Tier D** | **Grey, see-through, crossed lines, watermark, and a line of words** | The same |
+
+Every mark that is on has its words over the 3D view. A saved picture carries those words and the notice. The switch is off when a study is opened and is not remembered.
+
+Three independent channels, so that any combination stays readable. The table below says what the marks are:
 
 | Channel | Carries | In 3D | In the interface |
 | --- | --- | --- | --- |
@@ -122,8 +134,8 @@ Three independent channels, so that any combination stays readable:
 | --- | --- | --- | --- |
 | **Tier A** | Lit, solid, no pattern | Full disc | Measured from your scan |
 | **Tier B** | Lit, with a thin line at each source slice: on a line is measured, between lines is filled in | Disc with level lines | Measured, with gaps filled in |
-| **Tier C** | 85 % opaque, paler, diagonal hatch | Disc with slanted lines | Estimated from flat images |
-| **Tier D** | Flat grey, unlit, 35 % opaque, cross hatch, watermark | Broken circle with a cross | Illustration, not your anatomy |
+| **Tier C** | Paler, see-through where it faces the viewer and firm at its edge, diagonal hatch. Always on | Disc with slanted lines | Estimated from flat images |
+| **Tier D** | Flat grey, unlit, 35 % opaque, cross hatch, watermark. Always on | Broken circle with a cross | Illustration, not your anatomy |
 | **Consistent** | Nothing added | Dot inside a ring | Consistent with the images |
 | **Check with care** | Dashed outline, 8 on, 5 off | Magnifier: look at the images | Check with care |
 | **Not reliable** | Not drawn | Eye with a stroke through it | Not reliable, not shown |
@@ -147,25 +159,44 @@ Tier and state labels come from `phrases.json`. The label for partial is new wor
 
 ## Anatomical colours
 
-Twelve body systems, one hue family each: bone ivory, cartilage and discs pale blue, muscle brown-red, arteries red, veins blue, heart plum, lungs and airways dusty rose, digestive ochre to brown, kidneys and bladder green, glands and spleen lavender, brain and spinal cord yellow, other grey. See [`design/palette.svg`](../design/palette.svg).
+The colours are defined in `anatomy` of `design/tokens.json`, and the viewer reads them there, not from the GLB. Twelve body systems, one hue family each: bone ivory, cartilage and discs bluish white, muscle red-brown, arteries red, veins blue, heart plum, lungs and airways dusty rose, digestive ochre to brown, kidneys and bladder green, glands and spleen lavender, brain and spinal cord yellow, other grey. See [`design/palette.svg`](../design/palette.svg).
 
 - Neighbours in a series alternate between two lightness steps: C1 light, C2 darker, C3 light. Ribs use two warmer steps, so that a rib differs from the vertebra it meets.
 - Left and right share a colour. The side is told by letters, names and position.
 - The pulmonary veins are in the vein family, by name. Many atlases colour them red because of the blood they carry. **A clinician should confirm this choice.**
 - A vessel that a future model reports, and whose name says neither artery nor vein, is grey.
 
-Computed on 2026-12-26 for the values in `design/tokens.json` with `trasluz.design.colour`: CIEDE2000, and the simulation of Machado and others (2009) at full severity. This is a calculation, not a test with people.
+Computed on 2026-12-27, after discs became whiter and muscles redder, for the values in `design/tokens.json` with `trasluz.design.colour`: CIEDE2000, and the simulation of Machado and others (2009) at full severity. This is a calculation, not a test with people.
 
 | Vision | Smallest distance between two system colours | Smallest between any two structures of different systems |
 | --- | --- | --- |
-| Normal | 14.5 (digestive, nervous) | 9.8 |
-| Protanopia | 12.6 (respiratory, other) | 9.1 |
-| Deuteranopia | 10.9 (digestive, nervous) | 9.3 |
+| Normal | 11.5 (muscle, artery) | 10.5 |
+| Protanopia | 12.2 (muscle, artery) | 9.5 |
+| Deuteranopia | 10.5 (muscle, artery) | 9.3 |
 | Tritanopia | 11.0 (respiratory, digestive) | 9.3 |
 
-The smallest distance between neighbours inside a system, over all four, is 4.7 (stomach and colon, deuteranopia). About 1 is just noticeable side by side. Shading in 3D reduces these differences, so names and outlines, not colour, identify a structure.
+The smallest distance between neighbours inside a system, over all four, is 4.5 (gluteus medius and minimus, tritanopia). About 1 is just noticeable side by side. Shading in 3D reduces these differences, so names and outlines, not colour, identify a structure.
 
-Ivory on the light background cannot reach 3:1 by itself. Every structure therefore has a thin edge line (`scene.edge`) that does.
+Ivory on the light background cannot reach 3:1 by itself. The viewer shades towards the silhouette and darkens the background away from the middle; it draws no edge line. A renderer without that light uses `scene.edge`.
+
+Kidneys and bladder are green, which no atlas does. The hue keeps them apart from muscle, liver and arteries for people with a colour vision deficiency. **Open: whether that is worth how it looks.**
+
+## The 3D picture
+
+| Part | What it does | Where |
+| --- | --- | --- |
+| Finish | Roughness per body system: bone dull, vessels and organs a little moist. It carries no information | `scene.finish` |
+| Light | Key, fill and rim lamp and a studio of soft panels, all fixed to the camera | `scene.light` |
+| Soft shade | Darkening within `radius_mm` of where surfaces come close | `scene.occlusion` |
+| Softened light | Light follows the shape over about `soften_mm`, so that the steps between voxels do not cover it with ripples. **Only the light: points, silhouette, cut lines and outlines on the images are those of the mesh.** Off with "Fidelity marks" | `scene.shading` |
+| Faded structures | Clear in the middle, visible at the edge. The selected one is drawn over them | `scene.context_opacity` |
+| Selection | One line around the silhouette, in the accent colour of the theme | `scene.selection` |
+| Background | Neutral, light or dark with the page, darker at the corners. No floor and no cast shadow | `scene.background`, `scene.background_edge` |
+| First view | From the front, 38° towards the patient's left and 12° from above, the model as large as fits | `web/js/scene.js` |
+
+On a slow device the picture has fewer pixels while the model turns, and all of them when it rests.
+
+On the images each outline has the colour of its structure, raised to `slice.outline_lightness`, because a dark red line is lost on black.
 
 ## The notice
 
@@ -494,6 +525,7 @@ Points for the reviewers:
 
 ## Open points
 
-- The patterns, the dashed outline and the cut face have not been judged with people, on a phone, or on a projector.
+- The patterns, the dashed outline, the see-through look of what the AI modelled and the cut face have not been judged with people, on a phone, or on a projector.
+- Whether a count over the 3D view is noticed as well as the marks on the model were has not been tried with people.
 - Colour separation is computed for flat colours. It has not been measured on shaded renders.
 - The tour, the three heights of the bottom sheet and the refusal screen depend on work in the viewer and the server.

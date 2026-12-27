@@ -50,6 +50,10 @@ def _theme(tokens: dict, theme: str) -> dict[str, str]:
     out = {_name("ui", k): v for k, v in ui["colour"][theme].items()}
     out |= {_name("elevation", k): v for k, v in ui["elevation"][theme].items()}
     out["--scene-background"] = scene["background"][theme]
+    out["--scene-background-edge"] = scene["background_edge"][theme]
+    line = "_light" if theme == "light" else ""
+    out["--scene-line"] = scene["selection"][f"line{line}"]
+    out["--scene-casing"] = scene["selection"][f"casing{line}"]
     out["--scene-ink"] = scene["ink"][theme]
     out["--scene-edge"] = scene["edge"][theme]
     return out
@@ -78,7 +82,7 @@ def _fixed(tokens: dict) -> dict[str, str]:
     out |= {_name("panel", k): v for k, v in ui["panel"].items()}
     for name in ("selection", "hover"):
         s = scene[name]
-        out |= {_name("scene", name, k): _px(v) if k.endswith("_px") else v for k, v in s.items()}
+        out |= {_name("scene", name, k): _px(v) if k.endswith("_px") else v for k, v in _items(s)}
     out["--slice-background"] = cut["background"]
     out["--slice-text"] = cut["text"]
     out["--slice-outline-width"] = _px(cut["outline"]["width_px"])

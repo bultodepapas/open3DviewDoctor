@@ -12,9 +12,8 @@ from trasluz.core.report import NOTICE_EN, NOTICE_ES
 
 from .conftest import pixels
 
-PHRASES = json.loads(
-    (Path(__file__).resolve().parents[2] / "src/trasluz/explain/resources/phrases.json").read_text()
-)
+ROOT = Path(__file__).resolve().parents[2]
+PHRASES = json.loads((ROOT / "src/trasluz/explain/resources/phrases.json").read_text())
 
 
 def text(page, selector: str) -> str:
@@ -33,11 +32,11 @@ def selected(page) -> str | None:
     return page.evaluate("viewer.state.selected")
 
 
-def white_outline(page) -> int:
-    """Pixels of the selection's outline. Nothing else in the 3D view is pure white, except the
-    buttons over its corner."""
-    page.evaluate("document.querySelector('.pad').hidden = true")
-    return int((pixels(page, "#model").min(axis=2) > 253).sum())
+def outline(page) -> int:
+    """Pixels of the line around the selection. Nothing else in the 3D view has its colour."""
+    line = json.loads((ROOT / "design/tokens.json").read_text())["scene"]["selection"]["line_light"]
+    colour = [int(line[n : n + 2], 16) for n in (1, 3, 5)]
+    return int((np.abs(pixels(page, "#model") - colour).max(axis=2) < 8).sum())
 
 
 def test_it_loads_without_errors_or_requests_elsewhere(open_page, chiral_url):
@@ -53,12 +52,12 @@ def test_it_loads_without_errors_or_requests_elsewhere(open_page, chiral_url):
 def test_the_list_selects_in_3d_and_moves_the_slices(open_page, request, url):
     page = open_page(request.getfixturevalue(url))
     phantom = request.getfixturevalue(url.removesuffix("_url"))
-    assert white_outline(page) == 0
+    assert outline(page) == 0
     for key in ("marker_right", "marker_anterior", "marker_superior"):
         page.locator(f"[data-id={key}]").click()
         assert selected(page) == key
         assert page.locator(f"[data-id={key}]").get_attribute("aria-selected") == "true"
-        assert white_outline(page) > 100
+        assert outline(page) > 100
         off = phantom.labels.patient_to_index(crosshair(page)) - phantom.labels.patient_to_index(
             phantom.truth[key].centroid_lps
         )
@@ -69,6 +68,7 @@ def test_a_click_on_a_slice_selects_what_is_there(open_page, chiral_url):
     """The places to click are read off the picture, not asked from the viewer."""
     page = open_page(chiral_url)
     page.evaluate("viewer.slices.setContrast(0, 400)")
+    page.evaluate("document.querySelector('#overlay').style.visibility = 'hidden'")
     grey = pixels(page, "#images").mean(axis=2)
     box = page.locator("#images").bounding_box()
     for key, value in {"marker_right": 200, "marker_anterior": 300, "block": 100}.items():
@@ -85,6 +85,7 @@ def test_a_click_on_a_slice_selects_what_is_there(open_page, chiral_url):
 
 def test_a_click_in_3d_selects_and_a_drag_does_not(open_page, chiral_url):
     page = open_page(chiral_url)
+    page.evaluate("viewer.scene.view('front')")
     image = pixels(page, "#model")
     y, x = np.nonzero((image[:, :, 2] > 180) & (image[:, :, 0] < 120))  # only marker_right is blue
     box = page.locator("#model").bounding_box()
@@ -302,3 +303,95 @@ def test_lighter_versions_first_then_the_finest_and_a_choice(open_page, chiral_u
     assert len(fine) == 4
     # The same place in the same unit: millimetres.
     assert np.allclose(page.evaluate(centres), fine, atol=1.0)
+
+
+def look(page) -> np.ndarray:
+    """The 3D picture alone, without the words and buttons over it."""
+    page.evaluate("""for (const n of document.querySelectorAll('.pad, #trust, #compass'))
+                       n.style.visibility = 'hidden'""")
+    return pixels(page, "#model")
+
+
+def ink(image: np.ndarray) -> int:
+    """Pixels of the dashes: the dark ink of the light theme."""
+    return int((np.abs(image - (27, 32, 38)).max(axis=2) < 10).sum())
+
+
+def test_the_marks_are_off_until_someone_asks(open_page, cut_url):
+    """The picture always says how many are to be checked. The dashes come with the switch."""
+    page = open_page(cut_url)
+    state = PHRASES["state"]["check_with_care"]["en"]
+    assert state in text(page, "#trust") and " of 3" in text(page, "#trust")
+    plain = look(page)
+    assert ink(plain) == 0
+    page.locator("label:has(#marks)").click()
+    assert ink(look(page)) > 100
+    assert f"Dashed edge: {state}" in text(page, "#trust")
+    assert "the images end here" in text(page, "#trust")
+    page.locator("label:has(#marks)").click()
+    assert ink(look(page)) == 0
+
+
+@pytest.mark.parametrize("tier", ["C", "D"])
+def test_what_was_not_measured_never_looks_measured(open_page, chiral_url, tier):
+    """Seen through and hatched, with the marks off, however the opacity is set."""
+    page = open_page(chiral_url)
+    page.evaluate("viewer.scene.view('front')")
+    solid = look(page)
+    page.evaluate(
+        """(tier) => { const { scene } = viewer; const s = scene.structures.get('block');
+             scene.scene.remove(s.mesh); scene.names.remove(s.name); scene.structures.delete('block');
+             scene._add({ geometry: s.mesh.geometry, material: { color: s.colour } },
+                        { ...s.facts, tier }, { colour: s.colour });
+             scene.setOpacity('block', 1); }""",
+        tier,
+    )
+    assert page.evaluate("viewer.scene.marks") is False
+    other = look(page)
+    # On the flat front of the block, where both ends of a short step lie on it: lines make the
+    # brightness go up and down where it was even.
+    block = (solid[:, :, 0] > 150) & (solid[:, :, 2] < 60)
+    step = block[:, 4:] & block[:, :-4]
+    rough = [np.abs(im[:, 4:] - im[:, :-4]).mean(axis=2)[step].mean() for im in (solid, other)]
+    assert step.sum() > 5000 and rough[1] > rough[0] + 2, rough
+    assert page.evaluate("viewer.scene.structures.get('block').mesh.material.transparent") is True
+
+
+def test_the_model_fills_the_picture_from_every_side(open_page, chiral_url):
+    page = open_page(chiral_url)
+    page.evaluate("viewer.scene.setCursor(null)")
+    for side in ("open", "front", "left", "top", "bottom"):
+        page.evaluate("(side) => viewer.scene.view(side)", side)
+        image = look(page)
+        there = image.max(axis=2) - image.min(axis=2) > 60
+        rows, columns = np.nonzero(there.any(axis=1))[0], np.nonzero(there.any(axis=0))[0]
+        high = (rows[-1] - rows[0]) / image.shape[0]
+        wide = (columns[-1] - columns[0]) / image.shape[1]
+        assert max(high, wide) > 0.75, side
+        assert rows[0] > 0 and rows[-1] < image.shape[0] - 1, side
+        assert columns[0] > 0 and columns[-1] < image.shape[1] - 1, side
+
+
+def test_a_mouse_over_the_model_shows_the_name(open_page, chiral_url):
+    page = open_page(chiral_url)
+    page.evaluate("viewer.scene.view('front')")
+    image = pixels(page, "#model")
+    y, x = np.nonzero((image[:, :, 2] > 180) & (image[:, :, 0] < 120))
+    box = page.locator("#model").bounding_box()
+    page.mouse.move(box["x"] + np.median(x), box["y"] + np.median(y))
+    page.wait_for_timeout(200)
+    assert "Marker right" in text(page, "#hover-name")
+    page.mouse.move(5, 5)
+    page.wait_for_timeout(200)
+    assert not page.locator("#hover-name").is_visible()
+
+
+def test_a_saved_picture_carries_the_notice(open_page, chiral_url):
+    page = open_page(chiral_url)
+    with page.expect_download() as waiting:
+        page.get_by_role("button", name="Save this picture").click()
+    from PIL import Image
+
+    saved = Image.open(waiting.value.path())
+    size = page.evaluate("[viewer.scene.canvas.width, viewer.scene.canvas.height]")
+    assert saved.width == size[0] and saved.height > size[1], "the words stand below the picture"

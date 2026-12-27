@@ -1,5 +1,6 @@
-// How a structure looks in 3D. Tier changes its surface, state changes its silhouette, and a cut
-// by the edge of the scan changes the cut face. Numbers come from design/tokens.json.
+// How a structure looks in 3D: a finish for its body system, and what says that it was not
+// measured. The marks of state, slice positions and cuts (docs/design.md, "How trust is shown")
+// are drawn when the person asks for them. Numbers come from design/tokens.json.
 
 import * as THREE from '../vendor/three/three.module.js';
 
@@ -10,6 +11,7 @@ uniform mat4 gltfToIndex;
 uniform vec3 gridShape;
 uniform int sliceAxis;
 uniform int pattern;
+uniform bool marks;     // the person asked for the marks of slices and cuts
 uniform bool isPartial;
 uniform float ratio;
 uniform vec4 lines;    // width px, smallest spacing px, lightness shift, opacity
@@ -18,6 +20,9 @@ uniform vec4 cutPattern;     // width px, pitch px, lightness shift, opacity
 uniform vec4 cutFace;  // lightness shift, chroma scale, tolerance voxels, cosine of tolerance
 uniform float chroma;
 uniform bool unlit;
+uniform bool glass;    // not measured: seen through where it faces the viewer, firm at its edge
+uniform bool ghost;    // faded, so that something else can be seen
+uniform float lift;    // under the pointer
 varying vec3 vPlace;
 
 vec3 shiftLightness(vec3 c, float by) {
@@ -63,24 +68,42 @@ vec2 pixel = gl_FragCoord.xy / ratio;
 bool cut = onCutFace(atIndex);
 diffuseColor.rgb = scaleChroma(diffuseColor.rgb, chroma);
 if (cut) {
-  diffuseColor.rgb = shiftLightness(scaleChroma(diffuseColor.rgb, cutFace.y), cutFace.x);
-  float s = stripes((pixel.x + pixel.y) * 0.7071, cutPattern.y, cutPattern.x);
-  diffuseColor.rgb = mix(diffuseColor.rgb, shiftLightness(diffuseColor.rgb, cutPattern.z), s * cutPattern.w);
-} else if (pattern == 1 && sliceAxis >= 0) {
-  float s = sliceLines(atIndex);
-  diffuseColor.rgb = mix(diffuseColor.rgb, shiftLightness(diffuseColor.rgb, lines.z), s * lines.w);
-} else if (pattern > 0) {
-  float s = pattern < 3 ? dots(pixel)
+  // The images end here, not the body: paler and flat, like a cut in an atlas.
+  vec3 flatOne = shiftLightness(scaleChroma(diffuseColor.rgb, cutFace.y), cutFace.x);
+  diffuseColor.rgb = mix(diffuseColor.rgb, flatOne, marks ? 1.0 : 0.5);
+  if (marks) {
+    float s = stripes((pixel.x + pixel.y) * 0.7071, cutPattern.y, cutPattern.x);
+    diffuseColor.rgb = mix(diffuseColor.rgb, shiftLightness(diffuseColor.rgb, cutPattern.z), s * cutPattern.w);
+  }
+} else if (pattern == 1) {
+  if (marks) {
+    float s = sliceAxis >= 0 ? sliceLines(atIndex) : dots(pixel);
+    vec4 look = sliceAxis >= 0 ? lines : screenPattern;
+    diffuseColor.rgb = mix(diffuseColor.rgb, shiftLightness(diffuseColor.rgb, look.z), s * look.w);
+  }
+} else if (pattern > 1) {
+  float s = pattern == 2 ? dots(pixel)
     : stripes((pixel.x - pixel.y) * 0.7071, screenPattern.y, screenPattern.x);
   if (pattern == 4) s = max(s, stripes((pixel.x + pixel.y) * 0.7071, screenPattern.y, screenPattern.x));
   diffuseColor.rgb = mix(diffuseColor.rgb, shiftLightness(diffuseColor.rgb, screenPattern.z), s * screenPattern.w);
 }
 `;
 
+const FINISH = /* glsl */ `
+if (unlit) outgoingLight = diffuseColor.rgb;
+else if (cut) outgoingLight = mix(outgoingLight, diffuseColor.rgb, marks ? 1.0 : 0.4);
+outgoingLight = mix(outgoingLight, outgoingLight * 1.18 + 0.09, lift);
+float turned = 1.0 - abs(dot(normalize(vViewPosition), normal));
+if (ghost) diffuseColor.a *= 0.35 + 2.6 * turned * turned;
+else if (glass) diffuseColor.a *= mix(0.62, 1.08, smoothstep(0.1, 0.8, turned));
+diffuseColor.a = min(diffuseColor.a, 1.0);
+#include <opaque_fragment>
+`;
+
 const four = (p, a, b) => new THREE.Vector4(p[a], p[b], p.lightness_shift, p.opacity);
 
 /** The material of one structure. `facts` are the node's extras in the GLB. */
-export function surfaceMaterial(colour, facts, tokens) {
+export function surfaceMaterial(colour, facts, tokens, system) {
   const look = tokens.tier[facts.tier]?.surface ?? tokens.tier.C.surface;
   const { pattern, partial, scene } = tokens;
   // Until the slice positions are known, slice lines fall back to dots that suggest no slices.
@@ -91,6 +114,7 @@ export function surfaceMaterial(colour, facts, tokens) {
     gridShape: { value: new THREE.Vector3() },
     sliceAxis: { value: -1 },
     pattern: { value: PATTERNS[look.pattern] ?? PATTERNS.stipple },
+    marks: { value: false },
     isPartial: { value: Boolean(facts.partial) },
     ratio: { value: 1 },
     lines: { value: four(pattern.slice_lines, 'width_px', 'min_spacing_px') },
@@ -106,11 +130,14 @@ export function surfaceMaterial(colour, facts, tokens) {
     },
     chroma: { value: look.chroma_scale ?? 1 },
     unlit: { value: look.shading === 'unlit' },
+    glass: { value: Boolean(look.glass) },
+    ghost: { value: false },
+    lift: { value: 0 },
   };
   const material = new THREE.MeshStandardMaterial({
     color: colour,
     metalness: scene.material.metallic,
-    roughness: scene.material.roughness,
+    roughness: (scene.finish[system] ?? scene.material).roughness,
   });
   material.userData.uniforms = uniforms;
   material.onBeforeCompile = (shader) => {
@@ -121,12 +148,7 @@ export function surfaceMaterial(colour, facts, tokens) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${MARKS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${COLOUR}`)
-      // A cut face is where the images end, not a surface of the body: it takes no light. Nor
-      // does an illustration, which is no surface of this body either.
-      .replace(
-        '#include <opaque_fragment>',
-        'if (cut || unlit) outgoingLight = diffuseColor.rgb;\n#include <opaque_fragment>',
-      );
+      .replace('#include <opaque_fragment>', FINISH);
   };
   return material;
 }
@@ -144,82 +166,31 @@ export function setGrid(material, toIndex, shape, sliceAxis) {
   uniforms.sliceAxis.value = Number.isInteger(sliceAxis) ? sliceAxis : -1;
 }
 
-const HULL_VERTEX = /* glsl */ `
-uniform vec2 size;
-uniform float ratio;
-uniform float width;
-varying vec2 vOut;
-void main() {
-  vec4 at = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  vec3 facing = normalize(normalMatrix * normal);
-  vec2 out2d = (projectionMatrix * vec4(facing, 0.0)).xy * size;
-  vOut = length(out2d) > 0.0 ? normalize(out2d) : vec2(0.0);
-  // A point that faces the viewer has no outward direction on screen, so it stays. Moving it
-  // would turn triangles over and leave specks on the surface.
-  float reach = width * smoothstep(0.0, 0.4, length(facing.xy));
-  at.xy += vOut * reach * ratio * 2.0 / size * at.w;
-  gl_Position = at;
-}`;
-
-const HULL_FRAGMENT = /* glsl */ `
-uniform vec3 colour;
-uniform vec2 dash;
-uniform float ratio;
-varying vec2 vOut;
-void main() {
-  if (dash.x > 0.0) {
-    // Measured along the edge, which runs across the outward direction.
-    float along = (abs(vOut.x) > abs(vOut.y) ? gl_FragCoord.y : gl_FragCoord.x) / ratio;
-    if (mod(along, dash.x + dash.y) > dash.x) discard;
-  }
-  gl_FragColor = vec4(colour, 1.0);
-  #include <colorspace_fragment>
-}`;
-
 /**
- * A copy of the surface pushed outwards by some pixels, seen only around the edge.
- * `over` draws it on top of everything, outside the silhouette that maskMaterial marked.
+ * Soft panels around the patient, as in a photographer's studio. What they give is shape: a
+ * surface is lighter above than below, and a smooth one shows a soft shine.
  */
-export function hullMaterial({ width, colour = '#000000', dash = null, over = false }) {
-  const material = new THREE.ShaderMaterial({
-    uniforms: {
-      size: { value: new THREE.Vector2(1, 1) },
-      ratio: { value: 1 },
-      width: { value: width },
-      colour: { value: new THREE.Color(colour) },
-      dash: { value: new THREE.Vector2(...(dash ?? [0, 0])) },
-    },
-    vertexShader: HULL_VERTEX,
-    fragmentShader: HULL_FRAGMENT,
-    side: over ? THREE.DoubleSide : THREE.BackSide,
-  });
-  if (over) {
-    material.transparent = true; // drawn after everything else
-    material.depthTest = false;
-    material.depthWrite = false;
-    material.stencilWrite = true;
-    material.stencilRef = 1;
-    material.stencilFunc = THREE.NotEqualStencilFunc;
-  } else {
-    // Slightly behind the surface it belongs to.
-    material.polygonOffset = true;
-    material.polygonOffsetFactor = 2;
-    material.polygonOffsetUnits = 2;
+export function studio(renderer) {
+  const room = new THREE.Scene();
+  const panel = (value, size, at) => {
+    const colour = new THREE.Color().setScalar(value);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(...size),
+      new THREE.MeshBasicMaterial({ color: colour, side: THREE.DoubleSide }));
+    mesh.position.set(...at);
+    mesh.lookAt(0, 0, 0);
+    room.add(mesh);
+  };
+  room.background = new THREE.Color().setScalar(0.42);
+  panel(3.2, [7, 5], [-2, 6, 2.5]); // above, a little to the left and in front
+  panel(1.5, [4, 7], [-6, 1, 3]);
+  panel(1.1, [2.5, 7], [6.5, 1, 0]);
+  panel(0.12, [12, 12], [0, -6, 0]); // the floor
+  const maker = new THREE.PMREMGenerator(renderer);
+  const { texture } = maker.fromScene(room, 0.03);
+  maker.dispose();
+  for (const mesh of room.children) {
+    mesh.geometry.dispose();
+    mesh.material.dispose();
   }
-  return material;
+  return texture;
 }
-
-/** Marks the silhouette of a structure without drawing it. */
-export function maskMaterial() {
-  return new THREE.MeshBasicMaterial({
-    transparent: true,
-    colorWrite: false,
-    depthTest: false,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    stencilWrite: true,
-    stencilRef: 1,
-    stencilZPass: THREE.ReplaceStencilOp,
-  });
-}
-

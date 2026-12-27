@@ -25,7 +25,7 @@
       <label lang="en"><input type="radio" name="language" value="en" checked><span>English</span></label>
       <label lang="es"><input type="radio" name="language" value="es"><span>Español</span></label>
     </fieldset>
-    <button type="button" id="theme" class="quiet" data-ui="theme"></button>
+    <button type="button" id="theme" class="quiet" data-ui-label="theme" data-icon="theme"></button>
   </header>
 
   <div id="messages" role="status"></div>
@@ -35,8 +35,8 @@
       <button type="button" id="sheet" aria-expanded="false" aria-controls="list-body" data-ui="open_list"></button>
       <div id="list-body">
         <h2 id="list-title" data-ui="list"></h2>
-        <label class="search"><span data-ui="search"></span>
-          <input type="search" id="search" autocomplete="off" spellcheck="false"></label>
+        <label class="search"><span class="hidden" data-ui="search"></span>
+          <input type="search" id="search" autocomplete="off" spellcheck="false" data-ui-placeholder="search"></label>
         <p id="list-help" class="note" data-ui="list_help"></p>
         <div id="grid" role="grid" tabindex="-1" aria-labelledby="list-title" aria-describedby="list-help"></div>
         <p id="no-match" class="note" data-ui="no_match" hidden></p>
@@ -60,6 +60,16 @@
       <div class="stage">
         <canvas id="model" role="img" data-ui-label="view3d_help"></canvas>
         <canvas id="compass" role="img" data-ui-label="gizmo"></canvas>
+        <div id="trust"></div>
+        <div id="hover-name" aria-hidden="true" hidden></div>
+        <div class="pad" role="group" data-ui-label="move">
+          <button type="button" data-turn="0,15" data-ui-label="tilt_up" data-icon="tilt-up"></button>
+          <button type="button" data-turn="-15,0" data-ui-label="turn_left" data-icon="turn-left"></button>
+          <button type="button" data-turn="15,0" data-ui-label="turn_right" data-icon="turn-right"></button>
+          <button type="button" data-turn="0,-15" data-ui-label="tilt_down" data-icon="tilt-down"></button>
+          <button type="button" data-zoom="0.8" data-ui-label="zoom_in" data-icon="closer"></button>
+          <button type="button" data-zoom="1.25" data-ui-label="zoom_out" data-icon="farther"></button>
+        </div>
         <div class="cover" id="scene-cover"></div>
       </div>
       <div class="toolbar" id="scene-tools" role="group" data-ui-label="view3d">
@@ -73,16 +83,10 @@
             <option value="top" data-ui="top"></option>
             <option value="bottom" data-ui="bottom"></option>
           </select></label>
-        <div class="pad">
-        <button type="button" data-turn="-15,0" data-ui-label="turn_left">←</button>
-        <button type="button" data-turn="15,0" data-ui-label="turn_right">→</button>
-        <button type="button" data-turn="0,15" data-ui-label="tilt_up">↑</button>
-        <button type="button" data-turn="0,-15" data-ui-label="tilt_down">↓</button>
-        <button type="button" data-zoom="0.8" data-ui-label="zoom_in">+</button>
-        <button type="button" data-zoom="1.25" data-ui-label="zoom_out">−</button>
-        </div>
         <button type="button" id="fit" data-ui="fit"></button>
+        <button type="button" id="save" data-ui-label="save" data-icon="picture"></button>
         <label class="tick"><input type="checkbox" id="fade" checked><span data-ui="fade"></span></label>
+        <label class="tick"><input type="checkbox" id="marks"><span data-ui="marks"></span></label>
         <label id="surface-choice" class="clinician-only" hidden><span class="hidden" data-ui="surface"></span>
           <select id="surface"></select></label>
         <span id="surface-note" class="note clinician-only"></span>

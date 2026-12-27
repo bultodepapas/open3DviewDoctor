@@ -54,6 +54,24 @@ const STRINGS = {
   zoom_out: ['Farther', 'Alejar'],
   fade: ['Fade the rest', 'Atenuar el resto'],
   fit: ['Fit to view', 'Ajustar a la vista'],
+  move: ['Turn and zoom', 'Girar y acercar'],
+  save: ['Save this picture', 'Guardar esta imagen'],
+  marks: ['Fidelity marks', 'Marcas de fidelidad'],
+  count_state: ['{state}: {n} of {all}', '{state}: {n} de {all}'],
+  marks_dashes: ['Dashed edge: {state}', 'Borde discontinuo: {state}'],
+  marks_lines: [
+    'Thin lines: images of the scan. Between them the shape was filled in.',
+    'Líneas finas: imágenes del estudio. Entre ellas la forma se rellenó.',
+  ],
+  marks_cut: ['Hatched face: the images end here', 'Cara rayada: aquí terminan las imágenes'],
+  glass_modelled: [
+    'See-through, with slanted lines: modelled by the AI, not measured',
+    'Translúcido, con líneas inclinadas: modelado por la IA, no medido',
+  ],
+  glass_illustration: [
+    'Grey, with crossed lines: illustration by the AI, not this body',
+    'Gris, con líneas cruzadas: ilustración de la IA, no es este cuerpo',
+  ],
   gizmo: [
     'Directions. R: patient’s right. L: left. A: front. P: back. S: head. I: feet.',
     'Direcciones. R: derecha del paciente. L: izquierda. A: delante. P: atrás. S: cabeza. I: pies.',
@@ -67,8 +85,8 @@ const STRINGS = {
     'No se pudo cargar la otra versión del modelo. Se mantiene la que está en pantalla.',
   ],
   legend_modelled: [
-    'Paler, with slanted lines: modelled by the AI, not measured.',
-    'Más pálido, con líneas inclinadas: modelado por la IA, no medido.',
+    'See-through, with slanted lines: modelled by the AI, not measured.',
+    'Translúcido, con líneas inclinadas: modelado por la IA, no medido.',
   ],
   legend_illustration: [
     'There is an illustration by the AI. It is off until you turn it on in the list.',

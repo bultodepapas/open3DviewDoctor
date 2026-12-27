@@ -26,12 +26,12 @@ The tests fail if a generated file is out of date, if a structure has no colour,
 
 | Part of `tokens.json` | Viewer | GLB exporter | Blender template |
 | --- | --- | --- | --- |
-| `anatomy` | Swatches in the list, slice outlines. Surface colours come from the GLB | Through `colour_for` | Colours come from the GLB |
+| `anatomy` | Surfaces, swatches in the list, outlines on the images | Through `colour_for` | Colours come from the GLB |
 | `tier`, `pattern` | Surface shader | — | Shader nodes |
-| `state` | Silhouette, chips | — | Outline pass |
+| `state` | Chips; dashes when "Fidelity marks" is on | — | Outline pass |
 | `partial` | Cut face, chip | Supplies `partial` per node | Cut face |
 | `watermark` | Drawn into the canvas when Tier D is visible | Tier D goes to its own file | Composited into the image |
-| `scene` | Background, light, selection | — | Background, light |
+| `scene` | Background, light, finish, soft shade, selection | — | Background, light |
 | `slice` | Outlines on the images | — | — |
 | `ui`, `icons` | Everything else | — | — |
 
@@ -39,7 +39,7 @@ The tests fail if a generated file is out of date, if a structure has no colour,
 
 Link `tokens.css` and use the custom properties; read `tokens.json` for the values that go into WebGL. Names map directly: `ui.colour.light.text_muted` is `--ui-text-muted`, `ui.space.3` is `--space-3`. The theme follows the system unless `data-theme="light"` or `"dark"` is set on `<html>`.
 
-Take a structure's surface colour from its GLB material. The colours there and here are the same as long as the structure table was made with `colour_for`.
+The viewer takes a structure's colour from `anatomy`, and from its GLB material only if the key is not known. A GLB made before a change of the palette therefore shows the new colours in the viewer and the old ones elsewhere.
 
 ### GLB exporter
 

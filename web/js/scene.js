@@ -6,10 +6,21 @@ import * as THREE from '../vendor/three/three.module.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from '../vendor/three/addons/controls/OrbitControls.js';
 import { DIRECTIONS, gltfToLps, lpsDirectionToGltf, lpsToGltf } from './bridge.js';
-import { hullMaterial, maskMaterial, setGrid, surfaceMaterial } from './surface.js';
+import { Picture } from './picture.js';
+import { setGrid, studio, surfaceMaterial } from './surface.js';
 import { Watermark } from './watermark.js';
 
-const FIELD_OF_VIEW = 30;
+const FIELD_OF_VIEW = 26;
+/** The empty border around a model that was fitted to the picture, as a share of it. */
+const MARGIN = 0.04;
+/** The height of the line of words over the top of the picture. */
+const WORDS_PX = 36;
+/** The first view: from the front, a little from the patient's left and from above. */
+const OPENING = [38, 12];
+/** Slower than this from picture to picture, and a turning model is drawn with fewer pixels. */
+const SLOW_MS = 40;
+
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * Leaves a structure's points in metres with no transform on its node. The only transform
@@ -38,55 +49,150 @@ function metres(node, key) {
   node.geometry.computeBoundingSphere();
 }
 
+/** Some of the points of a surface, enough to know how far it reaches from any side. */
+function sampleOf(geometry) {
+  const { array, count } = geometry.attributes.position;
+  const step = Math.max(1, Math.floor(count / 800));
+  const out = [];
+  for (let n = 0; n < count; n += step) out.push(new THREE.Vector3().fromArray(array, 3 * n));
+  return out;
+}
+
+/**
+ * The directions a surface faces, each one averaged with those around it. Only the light uses
+ * them: the steps between voxels stay in the shape, its silhouette and its outline on the
+ * images, but do not cover the form with ripples. How often is a matter of the triangles' size.
+ */
+function softNormals(geometry, { soften_mm: wanted, max_rounds: most, max_work: work }) {
+  const { array: points } = geometry.attributes.position;
+  const index = geometry.index.array;
+  const exact = geometry.attributes.normal;
+  const triangles = index.length / 3;
+  let long = 0;
+  const step = 3 * Math.max(1, Math.floor(triangles / 500));
+  let seen = 0;
+  for (let n = 0; n < index.length; n += step, seen++) {
+    const [a, b] = [3 * index[n], 3 * index[n + 1]];
+    long += Math.hypot(points[a] - points[b], points[a + 1] - points[b + 1], points[a + 2] - points[b + 2]);
+  }
+  const edge = Math.max(1000 * long / Math.max(1, seen), 1e-3);
+  const rounds = Math.min(most, Math.round((wanted / edge) ** 2), Math.floor(work / triangles));
+  if (rounds < 1) return exact;
+  let now = new Float32Array(points.length);
+  for (let n = 0; n < exact.count; n++) {
+    now[3 * n] = exact.getX(n);
+    now[3 * n + 1] = exact.getY(n);
+    now[3 * n + 2] = exact.getZ(n);
+  }
+  for (let round = 0; round < rounds; round++) {
+    const next = new Float32Array(now.length);
+    for (let n = 0; n < index.length; n += 3) {
+      const [a, b, c] = [3 * index[n], 3 * index[n + 1], 3 * index[n + 2]];
+      for (let k = 0; k < 3; k++) {
+        const sum = now[a + k] + now[b + k] + now[c + k];
+        next[a + k] += sum;
+        next[b + k] += sum;
+        next[c + k] += sum;
+      }
+    }
+    for (let n = 0; n < next.length; n += 3) {
+      const size = Math.hypot(next[n], next[n + 1], next[n + 2]) || 1;
+      next[n] /= size;
+      next[n + 1] /= size;
+      next[n + 2] /= size;
+    }
+    now = next;
+  }
+  return new THREE.BufferAttribute(now, 3);
+}
+
 export class Scene3D {
   /**
    * @param {{canvas: HTMLCanvasElement, compass: HTMLCanvasElement, tokens: object,
-   *          onPick: (key: string | null) => void}} options
+   *          onPick: (key: string | null) => void,
+   *          onHover?: (key: string | null, x: number, y: number) => void}} options
    */
-  constructor({ canvas, compass, tokens, onPick }) {
+  constructor({ canvas, compass, tokens, onPick, onHover = () => {} }) {
     this.canvas = canvas;
     this.compass = compass;
     this.tokens = tokens;
+    this.onHover = onHover;
     this.structures = new Map();
     this.selected = null;
+    this.hovered = null;
     this.fade = true;
-    // stencil: the selection's outline is drawn around its silhouette only.
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
+    this.marks = false;
+    // The surfaces are drawn and smoothed in a target of their own: see picture.js.
+    this.renderer = new THREE.WebGLRenderer({
+      canvas, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance',
+    });
     this.scene = new THREE.Scene();
+    this.names = new THREE.Scene(); // every structure in a colour of its own, to find it again
+    this.mask = new THREE.Scene(); // what has a line around it
     this.camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 0.001, 10);
+    this.picture = new Picture(this.renderer, tokens);
     this._light();
+    this._makeMask();
     this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.rotateSpeed = 0.9;
+    this.controls.zoomSpeed = 0.8;
+    this.controls.zoomToCursor = true;
     this.controls.addEventListener('change', () => this.draw());
-    // Until the person moves the camera, a change of size keeps everything in the frame.
-    this.controls.addEventListener('start', () => (this.framed = false));
+    this.controls.addEventListener('start', () => {
+      this._stop();
+      // Until the person moves the camera, a change of size keeps everything in the frame.
+      this.framed = false;
+      this.moving = true;
+      this._hover(null);
+    });
+    this.controls.addEventListener('end', () => {
+      this.moving = false;
+      this._sharpness();
+      this.draw();
+    });
     this.cursor = this._makeCursor();
     this.watermark = new Watermark(tokens.watermark);
     this._listenForPicks(onPick);
+    this._listenToCompass();
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
     this.resize();
   }
 
+  /** Three lamps and a studio. All of it moves with the camera: no side of the patient is dark. */
   _light() {
-    const { ambient, key, key_direction_camera: direction } = this.tokens.scene.light;
-    // Scaled so that a surface facing the light shows its token colour and never more.
-    const scale = Math.PI / (ambient + key);
-    this.scene.add(new THREE.AmbientLight(0xffffff, ambient * scale));
-    const lamp = new THREE.DirectionalLight(0xffffff, key * scale);
-    lamp.position.set(...direction);
-    // The light moves with the camera, so that no side of the patient is in the dark.
-    this.camera.add(lamp, lamp.target);
+    const { light } = this.tokens.scene;
+    this.scene.environment = studio(this.renderer);
+    this.scene.environmentIntensity = light.studio;
+    for (const name of ['key', 'fill', 'rim']) {
+      const lamp = new THREE.DirectionalLight(0xffffff, light[name] * light.exposure);
+      lamp.position.set(...light[`${name}_direction_camera`]);
+      this.camera.add(lamp, lamp.target);
+    }
     this.scene.add(this.camera);
   }
 
-  /** A dot at the point the slices cross in. It is drawn over everything: it is not anatomy. */
+  /** The flat shape of the selected structure: the line runs around it. */
+  _makeMask() {
+    this.shape = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
+      color: 0xff0000, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    this.shape.visible = false;
+    this.shape.frustumCulled = false;
+    this.mask.add(this.shape);
+  }
+
+  /** A ring at the point the slices cross in. It is drawn over everything: it is not anatomy. */
   _makeCursor() {
-    const material = new THREE.PointsMaterial({ size: 9, sizeAttenuation: false, depthTest: false });
+    const material = new THREE.PointsMaterial({ size: 15, sizeAttenuation: false, depthTest: false });
     material.transparent = true;
     material.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <clipping_planes_fragment>',
-        'if (length(gl_PointCoord - 0.5) > 0.5) discard;',
-      );
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <clipping_planes_fragment>', `float far = length(gl_PointCoord - 0.5) * 15.0;
+          float ring = 1.0 - smoothstep(0.6, 1.4, abs(far - 4.6));
+          float edge = 1.0 - smoothstep(1.4, 2.6, abs(far - 4.6));
+          if (edge <= 0.0) discard;`)
+        .replace('#include <opaque_fragment>',
+          'gl_FragColor = vec4(mix(vec3(0.01), vec3(0.95), ring), max(ring, 0.55 * edge));');
     };
     const geometry = new THREE.BufferGeometry().setAttribute(
       'position',
@@ -102,10 +208,10 @@ export class Scene3D {
   /**
    * Reads the GLB files of one level of detail. A structure that is already drawn gets the new
    * surface in place, all in one step. `fresh`: the files are another model, which takes the
-   * place of the one drawn, and may hold illustrations. The camera stays. Returns what the first
-   * file says about itself.
+   * place of the one drawn, and may hold illustrations. The camera stays. `lookOf` gives the
+   * colour and the body system of a structure. Returns what the first file says about itself.
    */
-  async load(buffers, colourOf, { fresh = false } = {}) {
+  async load(buffers, lookOf, { fresh = false } = {}) {
     const files = [];
     for (const buffer of buffers) files.push(await new GLTFLoader().parseAsync(buffer, ''));
     // Tier D is not this person's anatomy. It is only expected in the version an agent worked on,
@@ -118,21 +224,21 @@ export class Scene3D {
     for (const node of nodes) {
       const facts = node.userData;
       if (this.structures.has(facts.key)) this._replace(node, facts);
-      else this._add(node, facts, colourOf(facts));
+      else this._add(node, facts, lookOf(facts));
     }
-    if (first) this.view('front');
+    if (first) this.view('open');
     this._refresh();
     return files[0].asset.extras ?? {};
   }
 
   _clear() {
+    this.hovered = null;
     for (const s of this.structures.values()) {
       s.mesh.geometry.dispose();
-      for (const part of [s.mesh, s.care, ...s.outline]) {
-        if (!part) continue;
-        part.material.dispose();
-        this.scene.remove(part);
-      }
+      s.mesh.material.dispose();
+      s.name.material.dispose();
+      this.scene.remove(s.mesh);
+      this.names.remove(s.name);
     }
     this.structures.clear();
   }
@@ -140,48 +246,46 @@ export class Scene3D {
   _replace(node, facts) {
     const s = this.structures.get(facts.key);
     const { geometry } = node;
-    geometry.computeBoundingBox();
     s.mesh.geometry.dispose();
-    for (const part of [s.mesh, s.care, ...s.outline]) if (part) part.geometry = geometry;
-    s.triangles = geometry.index.count / 3;
+    s.mesh.geometry = s.name.geometry = geometry;
+    this._measure(s);
   }
 
-  _add(node, facts, colour) {
+  _measure(s) {
+    const { geometry } = s.mesh;
+    geometry.computeBoundingBox();
+    s.triangles = geometry.index.count / 3;
+    s.sample = sampleOf(geometry);
+    s.exact = geometry.attributes.normal;
+    s.soft = softNormals(geometry, this.tokens.scene.shading);
+  }
+
+  _add(node, facts, look) {
     const { geometry } = node;
     const own = new THREE.Color(node.material.color);
-    if (colour) own.set(colour);
-    const mesh = new THREE.Mesh(geometry, surfaceMaterial(own, facts, this.tokens));
+    if (look?.colour) own.set(look.colour);
+    const mesh = new THREE.Mesh(geometry, surfaceMaterial(own, facts, this.tokens, look?.system));
     mesh.userData = { key: facts.key };
-    const parts = { mesh, care: null, outline: [] };
-    const base = this.tokens.tier[facts.tier]?.surface.opacity ?? 1;
-    const look = this.tokens.state[facts.state]?.silhouette;
-    if (look) {
-      parts.care = new THREE.Mesh(geometry, hullMaterial({
-        width: look.width_px, dash: look.dash_px, colour: this.ink ?? '#000000',
-      }));
-    }
-    const { width_px: line, casing_px: casing, line: ink, casing: edge } = this.tokens.scene.selection;
-    parts.outline = [
-      new THREE.Mesh(geometry, maskMaterial()),
-      new THREE.Mesh(geometry, hullMaterial({ width: line + 2 * casing, colour: edge, over: true })),
-      new THREE.Mesh(geometry, hullMaterial({ width: line + casing, colour: ink, over: true })),
-      new THREE.Mesh(geometry, hullMaterial({ width: casing, colour: edge, over: true })),
-    ];
-    parts.outline.forEach((part, n) => {
-      part.renderOrder = 10 + n;
-      part.visible = false;
-    });
-    this.scene.add(mesh, ...parts.outline, ...(parts.care ? [parts.care] : []));
-    geometry.computeBoundingBox();
-    this.structures.set(facts.key, {
-      ...parts,
-      facts,
+    const n = this.structures.size + 1;
+    // Where two structures share a border, the same one of them is always in front.
+    Object.assign(mesh.material, { polygonOffset: true, polygonOffsetUnits: 2 * n });
+    const care = facts.state === 'check_with_care' ? 1 : 0;
+    const name = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+      color: new THREE.Color().setRGB(((n >> 8) & 255) / 255, (n & 255) / 255, care),
+    }));
+    this.scene.add(mesh);
+    this.names.add(name);
+    const s = {
+      mesh, name, facts,
+      number: n,
       colour: `#${own.getHexString()}`,
-      triangles: geometry.index.count / 3,
       visible: true,
-      base, // of its tier; the person's own choice is multiplied with it
+      base: this.tokens.tier[facts.tier]?.surface.opacity ?? 1, // of its tier; the person's own choice is multiplied with it
       opacity: 1,
-    });
+      faded: false,
+    };
+    this._measure(s);
+    this.structures.set(facts.key, s);
   }
 
   /** The grid of the scan, for the marks that depend on it: slice lines and cut faces. */
@@ -212,6 +316,12 @@ export class Scene3D {
     this._refresh();
   }
 
+  /** The marks of state, slices and cuts, drawn on the model. */
+  setMarks(on) {
+    this.marks = on;
+    this._refresh();
+  }
+
   _refresh() {
     const focus = this.structures.get(this.selected)?.visible ? this.selected : null;
     for (const [key, s] of this.structures) {
@@ -219,17 +329,27 @@ export class Scene3D {
       const wanted = s.opacity * s.base;
       const opacity = faded ? Math.min(wanted, this.tokens.scene.context_opacity) : wanted;
       const { mesh } = s;
+      const { uniforms } = mesh.material.userData;
       mesh.visible = s.visible;
-      const see = opacity < 1;
+      // The chosen one is drawn after the faded ones, so that none of them lies over it.
+      const clear = this.fade && key === focus;
+      mesh.renderOrder = clear ? 5 : 0;
+      const see = opacity < 1 || uniforms.glass.value || clear;
       if (mesh.material.transparent !== see) {
         mesh.material.transparent = see;
         mesh.material.needsUpdate = true;
       }
       mesh.material.opacity = opacity;
       mesh.material.depthWrite = !faded;
-      if (s.care) s.care.visible = s.visible && !faded;
-      for (const part of s.outline) part.visible = s.visible && key === focus;
+      // With the marks on, the surface is lit exactly as it is.
+      mesh.geometry.setAttribute('normal', this.marks ? s.exact : s.soft);
+      uniforms.ghost.value = faded;
+      uniforms.marks.value = this.marks && !faded;
+      uniforms.lift.value = key === this.hovered && !faded ? 1 : 0;
+      s.faded = faded;
     }
+    this.shape.visible = focus !== null;
+    if (focus !== null) this.shape.geometry = this.structures.get(focus).mesh.geometry;
     this.draw();
   }
 
@@ -261,51 +381,119 @@ export class Scene3D {
     this.draw();
   }
 
+  /** The visible structures, or all of them when none is. */
+  _shown() {
+    const all = [...this.structures.values()];
+    const shown = all.filter((s) => s.visible);
+    return shown.length ? shown : all;
+  }
+
   _bounds() {
     const box = new THREE.Box3();
-    for (const s of this.structures.values()) {
-      if (s.visible) box.union(s.mesh.geometry.boundingBox);
-    }
-    if (box.isEmpty()) {
-      for (const s of this.structures.values()) box.union(s.mesh.geometry.boundingBox);
-    }
+    for (const s of this._shown()) box.union(s.mesh.geometry.boundingBox);
     return box.getBoundingSphere(new THREE.Sphere());
   }
 
-  /** Looks at the patient from a side: the camera stands on that side of the patient. */
-  view(name) {
-    const letter = { front: 'A', back: 'P', left: 'L', right: 'R', top: 'S', bottom: 'I' }[name];
+  /**
+   * Looks at the patient from a side: the camera stands on that side of the patient. `open` is
+   * the first view of a model. With `glide` the camera moves there, so that nobody gets lost.
+   */
+  view(name, { glide = false } = {}) {
+    const letter = { front: 'A', back: 'P', left: 'L', right: 'R', top: 'S', bottom: 'I' }[name] ?? 'A';
     const from = new THREE.Vector3(...lpsDirectionToGltf(DIRECTIONS[letter]));
     // Straight above, "up" has no direction. A hair towards the front fixes the front side.
     if (letter === 'S' || letter === 'I') {
       from.addScaledVector(new THREE.Vector3(...lpsDirectionToGltf(DIRECTIONS.A)), 1e-3);
     }
-    this._place(from);
+    if (name === 'open') {
+      const [sideways, up] = OPENING.map(THREE.MathUtils.degToRad);
+      from.applyAxisAngle(new THREE.Vector3(...lpsDirectionToGltf(DIRECTIONS.L)), -up);
+      from.applyAxisAngle(new THREE.Vector3(...lpsDirectionToGltf(DIRECTIONS.S)), sideways);
+    }
+    this._place(from, glide);
   }
 
   /** Same direction, everything visible in the frame. */
-  fit() {
-    this._place(this.camera.position.clone().sub(this.controls.target));
+  fit({ glide = false } = {}) {
+    this._place(this.camera.position.clone().sub(this.controls.target), glide);
   }
 
-  _place(direction) {
-    const { center, radius } = this._bounds();
-    if (!(radius > 0)) return;
-    const half = THREE.MathUtils.degToRad(FIELD_OF_VIEW / 2);
-    const narrow = Math.min(half, Math.atan(Math.tan(half) * this.camera.aspect));
-    const distance = (1.08 * radius) / Math.sin(narrow);
-    this.controls.target.copy(center);
-    this.camera.position.copy(center).addScaledVector(direction.normalize(), distance);
-    this.camera.near = distance / 100;
-    this.camera.far = distance * 10;
-    this.camera.updateProjectionMatrix();
-    this.controls.update();
+  /** The nearest place in a direction from which everything visible is in the frame. */
+  _frame(direction) {
+    const back = direction.clone().normalize();
+    const right = new THREE.Vector3().crossVectors(this.camera.up, back).normalize();
+    const up = new THREE.Vector3().crossVectors(back, right);
+    const tan = Math.tan(THREE.MathUtils.degToRad(FIELD_OF_VIEW / 2));
+    const [wide, high] = [tan * this.camera.aspect * (1 - 2 * MARGIN), tan * (1 - 2 * MARGIN)];
+    // Each side of the picture: which way it lies, and how far the view opens towards it. The
+    // words at the top have a strip of their own.
+    const words = Math.min(0.35, (2 * WORDS_PX) / this.height);
+    const sides = [[right, 1, wide], [right, -1, wide], [up, 1, high - tan * words], [up, -1, high]]
+      .map(([axis, sign, slope]) => ({ axis, sign, slope, most: -Infinity }));
+    let [near, far] = [-Infinity, Infinity];
+    for (const s of this._shown()) {
+      for (const p of s.sample) {
+        const z = p.dot(back);
+        near = Math.max(near, z);
+        far = Math.min(far, z);
+        for (const side of sides) {
+          side.most = Math.max(side.most, side.sign * p.dot(side.axis) + z * side.slope);
+        }
+      }
+    }
+    if (!Number.isFinite(near)) return null;
+    const pairs = [sides.slice(0, 2), sides.slice(2)];
+    const eye = Math.max(...pairs.map(([a, b]) => (a.most + b.most) / (a.slope + b.slope)));
+    const [x, y] = pairs.map(([a, b]) => (a.most - eye * a.slope - b.most + eye * b.slope) / 2);
+    const middle = (near + far) / 2;
+    const target = right.multiplyScalar(x).addScaledVector(up, y).addScaledVector(back, middle);
+    return { target, back, distance: Math.max(eye - middle, (near - far) * 0.6, 1e-4) };
+  }
+
+  _place(direction, glide) {
+    this._stop();
+    const goal = this._frame(direction);
+    if (!goal) return;
+    const set = (target, back, distance) => {
+      this.controls.target.copy(target);
+      this.camera.position.copy(target).addScaledVector(back, distance);
+      this.controls.update();
+      this.draw();
+    };
     this.framed = true;
-    this.draw();
+    const time = parseFloat(this.tokens.ui.motion.camera);
+    if (!glide || still()) return set(goal.target, goal.back, goal.distance);
+    const start = this.controls.target.clone();
+    const away = this.camera.position.clone().sub(start);
+    const [was, will] = [away, goal.back].map((v) => new THREE.Spherical().setFromVector3(v));
+    let turn = will.theta - was.theta;
+    turn -= 2 * Math.PI * Math.round(turn / (2 * Math.PI)); // the short way round
+    const began = performance.now();
+    const step = () => {
+      const t = Math.min(1, (performance.now() - began) / time);
+      const e = 1 - (1 - t) ** 3;
+      if (t === 1) {
+        this.gliding = 0;
+        return set(goal.target, goal.back, goal.distance);
+      }
+      const now = new THREE.Spherical(1, was.phi + (will.phi - was.phi) * e, was.theta + turn * e);
+      set(start.clone().lerp(goal.target, e), new THREE.Vector3().setFromSpherical(now),
+        was.radius + (goal.distance - was.radius) * e);
+      this.gliding = requestAnimationFrame(step);
+      return undefined;
+    };
+    this.gliding = requestAnimationFrame(step);
+    return undefined;
+  }
+
+  _stop() {
+    cancelAnimationFrame(this.gliding);
+    this.gliding = 0;
   }
 
   /** Turns the camera around the patient by degrees. */
   turn(sideways, up) {
+    this._stop();
     const offset = this.camera.position.clone().sub(this.controls.target);
     const s = new THREE.Spherical().setFromVector3(offset);
     s.theta += THREE.MathUtils.degToRad(sideways);
@@ -316,6 +504,7 @@ export class Scene3D {
   }
 
   zoom(factor) {
+    this._stop();
     const offset = this.camera.position.clone().sub(this.controls.target);
     this.camera.position.copy(this.controls.target).addScaledVector(offset, factor);
     this.framed = false;
@@ -323,26 +512,65 @@ export class Scene3D {
     this.draw();
   }
 
-  /** A click, not the end of a drag, selects what is under it. */
+  /** A click, not the end of a drag, selects what is under it. A mouse also shows its name. */
   _listenForPicks(onPick) {
     let start = null;
+    const at = (e) => {
+      const box = this.canvas.getBoundingClientRect();
+      return [e.clientX - box.left, e.clientY - box.top];
+    };
     this.canvas.addEventListener('pointerdown', (e) => {
       start = e.isPrimary && e.button === 0 ? [e.clientX, e.clientY] : null;
     });
     this.canvas.addEventListener('pointerup', (e) => {
       if (!start || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 5) return;
-      const box = this.canvas.getBoundingClientRect();
-      onPick(this.pick(e.clientX - box.left, e.clientY - box.top));
+      onPick(this.pick(...at(e)));
+    });
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || e.buttons) return;
+      this.pointer = at(e);
+      this.looking ??= requestAnimationFrame(() => {
+        this.looking = null;
+        if (this.pointer && !this.moving) this._hover(this.pick(...this.pointer), ...this.pointer);
+      });
+    });
+    this.canvas.addEventListener('pointerleave', () => {
+      this.pointer = null;
+      this._hover(null);
     });
   }
 
-  /** The structure drawn at a point of the canvas (CSS pixels), or null. */
+  _hover(key, x = 0, y = 0) {
+    this.canvas.style.cursor = key ? 'pointer' : 'grab';
+    this.onHover(key, x, y);
+    if (key === this.hovered) return;
+    this.hovered = key;
+    this._refresh();
+  }
+
+  /**
+   * The structure drawn at a point of the canvas (CSS pixels), or null. One that is faded only
+   * counts where nothing else is. The graphics card answers: one pixel, a number per structure.
+   */
   pick(x, y) {
-    const at = new THREE.Vector2((x / this.width) * 2 - 1, 1 - (y / this.height) * 2);
-    const ray = new THREE.Raycaster();
-    ray.setFromCamera(at, this.camera);
-    const meshes = [...this.structures.values()].filter((s) => s.visible).map((s) => s.mesh);
-    return ray.intersectObjects(meshes, false)[0]?.object.userData.key ?? null;
+    if (!this.width) return null;
+    this.point ??= new THREE.WebGLRenderTarget(1, 1);
+    this._clip();
+    this.camera.setViewOffset(this.width, this.height, x - 0.5, y - 0.5, 1, 1);
+    const ask = (wanted) => {
+      for (const s of this.structures.values()) s.name.visible = s.visible && wanted(s);
+      this.renderer.setClearColor(0x000000, 0);
+      this.renderer.setRenderTarget(this.point);
+      this.renderer.render(this.names, this.camera);
+      const out = new Uint8Array(4);
+      this.renderer.readRenderTargetPixels(this.point, 0, 0, 1, 1, out);
+      this.renderer.setRenderTarget(null);
+      const number = out[0] * 256 + out[1];
+      return [...this.structures].find(([, s]) => s.number === number)?.[0] ?? null;
+    };
+    const found = ask((s) => !s.faded) ?? (this.fade && this.selected ? ask((s) => s.faded) : null);
+    this.camera.clearViewOffset();
+    return found;
   }
 
   resize() {
@@ -350,20 +578,45 @@ export class Scene3D {
     if (!box.width || !box.height) return;
     this.width = box.width;
     this.height = box.height;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    this.renderer.setSize(box.width, box.height, false);
     this.camera.aspect = box.width / box.height;
     this.camera.updateProjectionMatrix();
+    this.ratio = 0;
+    this._sharpness();
     if (this.framed) this.fit();
     this.draw();
   }
 
+  /** As sharp as the screen, but on a slow device not while the model turns. */
+  _sharpness() {
+    const ratio = this.slow && this.moving ? 1 : Math.min(devicePixelRatio, 2);
+    if (ratio === this.ratio || !this.width) return;
+    this.ratio = ratio;
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(this.width, this.height, false);
+    this.picture.setSize(this.width, this.height, ratio);
+  }
+
+  /** Times the pictures while the person turns the model. */
+  _time() {
+    const now = performance.now();
+    if (this.moving && this.last && now - this.last < 500) {
+      this.pace = (this.pace ?? 16) * 0.8 + (now - this.last) * 0.2;
+      if (this.pace > SLOW_MS && !this.slow) {
+        this.slow = true;
+        this._sharpness();
+      }
+    }
+    this.last = now;
+  }
+
   /** Takes the colours of the current theme from the page. */
   setTheme(css) {
-    this.scene.background = new THREE.Color(css('--scene-background'));
     this.ink = css('--scene-ink');
-    this.cursor.material.color.set(this.ink);
-    for (const s of this.structures.values()) s.care?.material.uniforms.colour.value.set(this.ink);
+    this.halo = css('--scene-background');
+    this.picture.setColours({
+      middle: css('--scene-background'), corner: css('--scene-background-edge'), ink: this.ink,
+      line: css('--scene-line'), casing: css('--scene-casing'),
+    });
     this.draw();
   }
 
@@ -378,27 +631,52 @@ export class Scene3D {
     if (this.pending) return;
     this.pending = requestAnimationFrame(() => {
       this.pending = 0;
+      this._time();
       this.drawNow();
     });
   }
 
+  /** The nearest and the farthest that is drawn, close around the model: depth stays exact. */
+  _clip() {
+    const { center, radius } = this._bounds();
+    const away = this.camera.position.distanceTo(center);
+    const room = Math.max(1.3 * radius, 1e-3);
+    this.camera.near = Math.max(away - room, room / 100);
+    this.camera.far = away + room;
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
+  }
+
   drawNow() {
-    if (!this.width) return;
+    if (!this.width || !this.structures.size) return;
+    this._clip();
     const ratio = this.renderer.getPixelRatio();
-    const size = [this.width * ratio, this.height * ratio];
+    let care = false;
     for (const s of this.structures.values()) {
-      for (const part of [s.care, ...s.outline]) {
-        const { uniforms } = part?.material ?? {};
-        if (uniforms?.size) {
-          uniforms.size.value.set(...size);
-          uniforms.ratio.value = ratio;
-        }
-      }
       s.mesh.material.userData.uniforms.ratio.value = ratio;
+      s.name.visible = s.visible && !s.faded;
+      care ||= s.name.visible && s.facts.state === 'check_with_care';
     }
-    this.renderer.render(this.scene, this.camera);
+    this.scene.environmentRotation.setFromQuaternion(this.camera.quaternion);
+    this.picture.draw(this.scene, this.camera, {
+      mask: this.shape.visible ? this.mask : null,
+      names: this.marks && care ? this.names : null,
+    });
     this._drawWatermark(ratio);
     this._drawCompass();
+  }
+
+  /** What is on screen as a picture of its own, with the letters. */
+  snapshot() {
+    this.drawNow();
+    const canvas = document.createElement('canvas');
+    const [w, h] = [this.canvas.width, this.canvas.height];
+    Object.assign(canvas, { width: w, height: h });
+    const g = canvas.getContext('2d');
+    g.drawImage(this.canvas, 0, 0);
+    const size = this.compass.clientWidth * this.renderer.getPixelRatio();
+    g.drawImage(this.compass, size * 0.08, h - size * 1.08, size, size);
+    return canvas;
   }
 
   /** The words over an illustration are part of the picture, so a screenshot has them too. */
@@ -432,6 +710,21 @@ export class Scene3D {
     });
   }
 
+  /** A letter of the compass is also a button for the mouse: the view from that side. */
+  _listenToCompass() {
+    this.compass.addEventListener('click', (e) => {
+      const box = this.compass.getBoundingClientRect();
+      const [x, y] = [e.clientX - box.left - box.width / 2, e.clientY - box.top - box.height / 2];
+      const reach = box.width / 2 - 12;
+      const near = this.directionsOnScreen()
+        .map((d) => [Math.hypot(d.x * reach - x, d.y * reach - y), d.letter])
+        .filter(([far]) => far < 16)
+        .sort((a, b) => a[0] - b[0])[0];
+      const side = { A: 'front', P: 'back', L: 'left', R: 'right', S: 'top', I: 'bottom' };
+      if (near) this.view(side[near[1]], { glide: true });
+    });
+  }
+
   _drawCompass() {
     const size = this.compass.clientWidth;
     if (!size) return;
@@ -439,9 +732,9 @@ export class Scene3D {
     this.compass.width = this.compass.height = Math.round(size * ratio);
     const g = this.compass.getContext('2d');
     g.setTransform(ratio, 0, 0, ratio, size / 2 * ratio, size / 2 * ratio);
-    g.clearRect(-size, -size, 2 * size, 2 * size);
-    const reach = size / 2 - 11;
+    const reach = size / 2 - 12;
     g.strokeStyle = g.fillStyle = this.ink;
+    g.lineCap = 'round';
     g.font = `650 ${this.tokens.scene.side_marker.font_px}px system-ui, sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -450,13 +743,25 @@ export class Scene3D {
       const long = Math.hypot(d.x, d.y);
       // Pointing at the viewer or away: a letter there would cover the centre.
       if (long < 0.3) continue;
-      g.globalAlpha = d.towards < -0.3 ? 0.55 : 1;
+      const near = d.towards >= -0.3;
+      const end = Math.max(0, 1 - 11 / (long * reach));
+      g.globalAlpha = near ? 0.75 : 0.3;
+      g.lineWidth = near ? 1.75 : 1.25;
       g.beginPath();
       g.moveTo(0, 0);
-      g.lineTo(x * (1 - 11 / (long * reach)), y * (1 - 11 / (long * reach)));
+      g.lineTo(x * end, y * end);
       g.stroke();
+      g.globalAlpha = 1;
+      g.lineWidth = 4;
+      g.strokeStyle = this.halo; // the letter stays readable over the model
+      g.strokeText(d.letter, x, y + 1);
+      g.strokeStyle = this.ink;
+      g.globalAlpha = near ? 1 : 0.62;
       g.fillText(d.letter, x, y + 1);
     }
     g.globalAlpha = 1;
+    g.beginPath();
+    g.arc(0, 0, 2, 0, 2 * Math.PI);
+    g.fill();
   }
 }
