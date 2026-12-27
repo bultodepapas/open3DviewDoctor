@@ -32,6 +32,11 @@ class HoldOut(BaseModel):
         "The gaps in this test are twice as wide as in the scan, so the numbers compare the "
         "reaches; they are not the accuracy of the model."
     )
+    other_series_error_mm: float | None = Field(
+        default=None,
+        description="The same error at the reach that was chosen, when the shape between the "
+        "slices came from other series of the study too. None: there was none here.",
+    )
 
 
 class StructureFill(BaseModel):
@@ -57,6 +62,11 @@ class StructureFill(BaseModel):
     hold_out: HoldOut | None = Field(
         default=None, description="The test that chose the reach. None: it was not chosen."
     )
+    other_series: bool = Field(
+        default=False,
+        description="Between the slices the shape comes from other series too, because with them "
+        "the hidden slices were predicted better.",
+    )
     volume_mm3: float
     volume_change_pct: float = Field(
         description="Against repeating each slice (nearest). Report volumes from the label map "
@@ -67,7 +77,7 @@ class StructureFill(BaseModel):
 class InterpolationRecord(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: str = "0.2"
+    schema_version: str = "0.3"
     method: str
     slice_axis: int = Field(description="Index axis along which slices were added.")
     slice_interval_mm: float = Field(description="Between measured slices, along their normal.")
@@ -87,6 +97,19 @@ class InterpolationRecord(BaseModel):
 
 
 @dataclass(frozen=True)
+class SideView:
+    """What another series of the study shows, on the grid the interpolation gives back."""
+
+    labels: Volume
+    outline: Volume
+    """How far each voxel is from the outline next to it, in mm."""
+    weight: Volume
+    """0 to 1: how much this series knows there; 0 where it has no images."""
+
+
+@dataclass(frozen=True)
 class Interpolated:
     volume: Volume
     record: InterpolationRecord
+    outline: Volume | None = None
+    """How far each voxel is from the outline next to it, in mm. Not always asked for."""

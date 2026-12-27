@@ -76,6 +76,7 @@ def build_meshes(
     table: StructureTable,
     display: DisplayParameters | None = None,
     filled: Volume | None = None,
+    outline: Volume | None = None,
 ) -> MeshSet:
     """Mesh every structure of ``table`` that has at least one voxel in ``labels``.
 
@@ -83,13 +84,20 @@ def build_meshes(
     (vtkSurfaceNets3D without smoothing), placed with the volume's own affine. A
     structure cut off by the edge of the scan is closed at the outer face of its
     last voxels and marked with ``touches_scan_edge``. For ``filled`` see the module text.
+    ``outline`` is on the grid of ``filled``, or of ``labels`` without it: how far each voxel
+    centre is from the outline next to it, in mm. The display mesh then runs between the voxel
+    centres instead of starting from the voxels' faces.
     """
+    if outline is not None and not outline.same_grid(labels if filled is None else filled):
+        raise ValueError("the distances to the outline are on another grid than the labels")
     if filled is None:
-        return _build(labels, table, display, None, set())
+        return _build(labels, table, display, None, set(), outline)
     _check_filled(labels, filled)
     stepped: set[int] = set()
     while True:
-        built = _build(labels, table, display, _with_steps(labels, filled, stepped), stepped)
+        now = _with_steps(labels, filled, stepped)
+        near = None if outline is None else _forget(outline, now, stepped)
+        built = _build(labels, table, display, now, stepped, near)
         lost = _outside_volume_limits(built, labels) - stepped
         if not lost:
             return built
@@ -106,6 +114,13 @@ def _with_steps(labels: Volume, filled: Volume, stepped: set[int]) -> Volume:
     chosen = sorted(stepped)
     swap = np.isin(repeated, chosen) | np.isin(filled.data, chosen)
     return filled.with_data(np.where(swap, repeated, filled.data))
+
+
+def _forget(outline: Volume, now: Volume, stepped: set[int]) -> Volume:
+    """``outline`` without the labels in ``stepped``, whose voxels it was not made for."""
+    if not stepped:
+        return outline
+    return outline.with_data(np.where(np.isin(now.data, sorted(stepped)), 0, outline.data))
 
 
 def _outside_volume_limits(built: MeshSet, labels: Volume) -> set[int]:
@@ -131,16 +146,17 @@ def _build(
     display: DisplayParameters | None,
     filled: Volume | None,
     stepped: set[int],
+    outline: Volume | None = None,
 ) -> MeshSet:
     display = display or DisplayParameters()
     compact, present = _compact_labels(labels.data, table)
     empty = [s.key for s in table.structures if s.label not in present]
     grid = labels if filled is None else filled
-    bound = display.bound_mm(grid.affine)
+    bound = display.bound_mm(grid.affine, outline is not None)
     if not present:
         return MeshSet({}, display, bound, empty)
 
-    measured = _crop_to_labels(labels.with_data(compact))
+    measured, window = _crop_to_labels(labels.with_data(compact))
     volumes = np.bincount(measured.data.ravel(), minlength=len(present) + 1)
     volumes = volumes * measured.voxel_volume_mm3
     if filled is None:
@@ -149,10 +165,11 @@ def _build(
         data, kept = _compact_labels(filled.data, table)
         if kept != present:
             raise ValueError("the filled label map does not hold the same structures")
-        part = _crop_to_labels(filled.with_data(data))
+        part, window = _crop_to_labels(filled.with_data(data))
     net = extract_net(part.data)
     exact = part.index_to_patient(net.corners)
-    smooth = smooth_net(net, part.data, part.affine, display, volumes_mm3=volumes)
+    near = None if outline is None else outline.data[window]
+    smooth = smooth_net(net, part.data, part.affine, display, volumes_mm3=volumes, outline=near)
     shared = _as_triangles(net, smooth, part.determinant < 0)
     groups = SideIndex(shared.sides, len(present))
     small = SmallStructures.of(labels.with_data(compact), find_objects(compact))
@@ -236,7 +253,7 @@ def _compact_labels(data: np.ndarray, table: StructureTable) -> tuple[np.ndarray
     return lookup[inverse].reshape(data.shape), present
 
 
-def _crop_to_labels(labels: Volume) -> Volume:
+def _crop_to_labels(labels: Volume) -> tuple[Volume, tuple[slice, ...]]:
     inside = labels.data != 0
     window = []
     for axis in range(3):
@@ -244,7 +261,7 @@ def _crop_to_labels(labels: Volume) -> Volume:
         window.append(slice(int(used[0]), int(used[-1]) + 1))
     affine = labels.affine.copy()
     affine[:3, 3] = labels.index_to_patient(np.array([w.start for w in window]))
-    return Volume(data=labels.data[tuple(window)], affine=affine)
+    return Volume(data=labels.data[tuple(window)], affine=affine), tuple(window)
 
 
 def _start_at_shorter_diagonal(quads: np.ndarray, points: np.ndarray) -> np.ndarray:

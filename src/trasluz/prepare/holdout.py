@@ -60,18 +60,21 @@ def compare_reaches(
     distance: Callable[[int], np.ndarray],
     pitch: tuple[float, float],
     interval_mm: float,
+    aside: Callable[[int, tuple[int, ...], float], np.ndarray] | None = None,
 ) -> HoldOut:
     """The test for one structure.
 
     ``present`` says which slices hold it, ``outline(k)`` is its mask on slice ``k`` and
     ``distance(k)`` the signed distance to its outline there, exact up to twice the largest
-    reach. Slices are asked for in rising order, at most three steps back.
+    reach. Slices are asked for in rising order, at most three steps back. ``aside(k, far, limit)``
+    is what other series add on slice ``k`` to a prediction from the slices ``far``.
     """
     outlines, last = int(present.sum()), len(present) - 1
     hidden = [k for k in range(1, last) if present[k - 1 : k + 2].any()]
     if outlines < MIN_OUTLINES or not hidden:
         return HoldOut(result="too_few_slices", hidden_slices=len(hidden), error_mm={})
     wrong, length = np.zeros(len(REACHES)), 0.0
+    wrong_aside = np.zeros(len(REACHES))
     for k in hidden:
         # Past the end of the scan the pipeline repeats the last slice; so does the test.
         far = (k - 3 if k >= 3 else k - 1, k - 1, k + 1, k + 3 if k + 3 <= last else k + 1)
@@ -82,15 +85,27 @@ def compare_reaches(
                 w * np.clip(f, -limit, limit) for w, f in zip(_HALFWAY, around, strict=True)
             )
             wrong[n] += np.count_nonzero((guess > 0) != truth)
+            if aside is not None:
+                wrong_aside[n] += np.count_nonzero((guess + aside(k, far, limit) > 0) != truth)
         length += outline_length_mm(truth, pitch)
     error = wrong * pitch[0] * pitch[1] / length
     best = int(error.argmin())  # the shortest reach wins a tie
     better = error[best] < (1 - MARGIN) * error[0]
+    with_others = wrong_aside[best if better else 0] * pitch[0] * pitch[1] / length
     return HoldOut(
         result="other_reach_predicts_better" if better else "usual_reach_kept",
         hidden_slices=len(hidden),
         error_mm={f"{r:g}": float(e) for r, e in zip(REACHES, error, strict=True)},
+        other_series_error_mm=None if aside is None else float(with_others),
     )
+
+
+def other_series_help(test: HoldOut) -> bool:
+    """Do the other series predict the hidden slices better, by the same margin as a reach must?"""
+    if test.other_series_error_mm is None or not test.error_mm:
+        return False
+    alone = test.error_mm[f"{chosen_reach(test):g}"]
+    return test.other_series_error_mm < (1 - MARGIN) * alone
 
 
 def chosen_reach(test: HoldOut) -> float:

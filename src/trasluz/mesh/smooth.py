@@ -20,6 +20,13 @@ Three limits hold for every point, by construction:
   outside it, measured through the voxel faces around the point. Two opposite
   walls therefore never come closer than a third of their distance.
 
+Where the outline between the voxel centres is known (``outline``), the first limit counts from
+there and not from the voxel faces: a point stays within half a voxel of the outline along each
+axis, and so within one voxel of the faces. The second limit is then twice as large. The third
+always counts from the voxel faces. It does not hold for a step of one voxel on something at
+least three voxels thick: nothing can fold over there, and holding the step in place would leave
+it standing as a spike.
+
 Smoothing makes slender structures thinner. After every few steps each structure
 is moved outwards (or inwards) by the same small distance everywhere, so that it
 gets back the volume of its voxels, within the same three limits. A structure that
@@ -33,6 +40,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 import numpy as np
+from scipy.ndimage import maximum_filter, minimum_filter
 from scipy.sparse import coo_matrix
 
 from .net import SurfaceNet
@@ -54,6 +62,7 @@ class DisplayParameters:
     max_displacement_mm: float | None = None
     model_resolution_mm: float | None = None
     keep_volume: bool = True
+    outline_iterations: int = 60
 
     def reach_mm(self, affine: np.ndarray) -> np.ndarray:
         """Per grid axis: how far the true surface can be from the voxel boundary."""
@@ -61,10 +70,10 @@ class DisplayParameters:
         model = self.model_resolution_mm or 0.0
         return np.where(model > scan, (scan + model) / 2, scan / 2)
 
-    def bound_mm(self, affine: np.ndarray) -> float:
+    def bound_mm(self, affine: np.ndarray, with_outline: bool = False) -> float:
         if self.max_displacement_mm is not None:
             return self.max_displacement_mm
-        return float(self.reach_mm(affine).max())
+        return float(self.reach_mm(affine).max()) * (2 if with_outline else 1)
 
 
 #: The volume is restored after this many iterations, and at the end.
@@ -83,11 +92,14 @@ def smooth_net(
     affine: np.ndarray,
     parameters: DisplayParameters,
     volumes_mm3: np.ndarray | None = None,
+    outline: np.ndarray | None = None,
 ) -> np.ndarray:
     """Smoothed positions in LPS mm of the net's corners. ``labels`` is the map it came from.
 
     ``volumes_mm3`` gives the volume to keep per label (index 0 is not used). None: the
-    volume the net encloses.
+    volume the net encloses. ``outline`` says how far each voxel centre is from the outline
+    next to it (``trasluz.prepare``): the surface then starts between the voxel centres, where the
+    outline is, and needs ``outline_iterations`` only.
 
     Works on displacements measured in millimetres along the grid axes. Taking a mean
     of neighbours gives the same point there as in patient space.
@@ -96,8 +108,10 @@ def smooth_net(
     spacing = np.linalg.norm(linear, axis=0)
     direction = linear / spacing
     start = net.corners * spacing
-    bound = parameters.bound_mm(affine)
-    walls = _wall_distance_mm(net, labels, linear, bound / _WALL_SHARE)
+    bound = parameters.bound_mm(affine, outline is not None)
+    walls = _wall_distance_mm(
+        net, labels, linear, bound / _WALL_SHARE, None if outline is None else _Solid(labels)
+    )
     limit = _Limit(
         direction.T @ direction,
         parameters.reach_mm(affine).astype(np.float32),
@@ -107,16 +121,49 @@ def smooth_net(
     if parameters.keep_volume:
         shear = abs(np.linalg.det(direction))
         volume = _VolumeKeeper(net, start, None if volumes_mm3 is None else volumes_mm3 / shear)
-    moved = np.zeros(start.shape, dtype=np.float32)
+    moved, iterations = np.zeros(start.shape, dtype=np.float32), parameters.iterations
+    if outline is not None:
+        moved, iterations = _between_centres(net, outline, spacing), parameters.outline_iterations
+        limit.apply(moved, slice(None))
+        limit.centre = moved.copy()
+        if volume is not None:
+            moved += volume.correction(start + moved)
+            limit.apply(moved, slice(None))
     filter_ = _Filter(net.quads, start, (parameters.relaxation, -parameters.inflation), limit)
-    for n in range(1, parameters.iterations + 1):
+    for n in range(1, iterations + 1):
         moved = filter_(moved)
-        if volume is not None and (n % _VOLUME_EVERY == 0 or n == parameters.iterations):
+        if volume is not None and (n % _VOLUME_EVERY == 0 or n == iterations):
             moved += volume.correction(start + moved)
             limit.apply(moved, slice(None))
     if volume is not None:
         moved = volume.give_up_where_lost(start, moved)
     return (start + moved) @ direction.T + affine[:3, 3]
+
+
+def _between_centres(net: SurfaceNet, outline: np.ndarray, spacing: np.ndarray) -> np.ndarray:
+    """Displacement of each corner, in mm along the grid axes, to where the outline runs.
+
+    Each voxel face lies across a line between two voxel centres. The outline crosses that line at
+    the point that divides it like the two distances; halfway where one of them is not known (0).
+    A corner goes to the mean of the crossings around it (naive surface nets).
+    """
+    padded = np.array(outline.shape) + 2
+    inside, outside = (np.stack(np.unravel_index(v, padded), 1) - 1 for v in net.voxels.T)
+
+    def distance(voxel: np.ndarray) -> np.ndarray:
+        known = np.all((voxel >= 0) & (voxel < outline.shape), axis=1)
+        out = np.zeros(len(voxel))
+        out[known] = outline[tuple(voxel[known].T)]
+        return out
+
+    a, b = distance(inside), distance(outside)
+    known = (a > 0) & (b > 0)
+    share = np.where(known, np.clip(a / np.maximum(a + b, 1e-9), 0.02, 0.98), 0.5)
+    crossing = inside + share[:, None] * (outside - inside)
+    corners, n = net.quads.ravel(), len(net.corners)
+    count = np.bincount(corners, minlength=n)
+    mean = [np.bincount(corners, np.repeat(crossing[:, c], 4), n) / count for c in range(3)]
+    return ((np.stack(mean, 1) - net.corners) * spacing).astype(np.float32)
 
 
 class _Limit:
@@ -126,13 +173,20 @@ class _Limit:
     def __init__(self, gram: np.ndarray, reach: np.ndarray, bound: np.ndarray) -> None:
         self._gram = None if np.allclose(gram, np.eye(3), atol=1e-9) else gram.astype(np.float32)
         self._reach, self._bound = reach * _INSIDE, bound * _INSIDE
+        self.centre: np.ndarray | None = None
+        """Where the box of the reach lies, per point; None: at the start."""
 
     def apply(self, moved: np.ndarray, rows: slice) -> None:
         d = moved[rows]
-        np.clip(d, -self._reach, self._reach, out=d)
+        if self.centre is None:
+            np.clip(d, -self._reach, self._reach, out=d)
+        else:
+            middle = self.centre[rows]
+            np.clip(d, middle - self._reach, middle + self._reach, out=d)
         other = d if self._gram is None else d @ self._gram
         length = np.sqrt(np.einsum("ij,ij->i", d, other))
-        # Shrinking towards the start keeps the point inside the box.
+        # Shrinking towards the start keeps the point inside a box around the start. A box around
+        # an outline is left only where the walls are close, and then towards the voxel faces.
         d *= np.minimum(1.0, self._bound[rows] / np.maximum(length, 1e-12))[:, None]
 
 
@@ -175,14 +229,42 @@ class _Filter:
         return moved
 
 
+class _Solid:
+    """Which voxels lie on, or one voxel away from, a part of their label (or of the background)
+    that holds a cube of three voxels a side."""
+
+    def __init__(self, labels: np.ndarray) -> None:
+        value = labels.astype(np.int32) + 1
+        lowest, highest = (f(value, 3, mode="nearest") for f in (minimum_filter, maximum_filter))
+        middle = lowest == highest  # the middle of such a cube
+        # Of the cubes within two voxels the one with the highest and the one with the lowest
+        # label are known. A third one between them is missed; its voxels stay protected.
+        self._highest = maximum_filter(np.where(middle, value, 0), 5, mode="nearest")
+        most = np.iinfo(np.int32).max
+        self._lowest = minimum_filter(np.where(middle, value, most), 5, mode="nearest")
+
+    def holds(self, voxel: np.ndarray, own: np.ndarray) -> np.ndarray:
+        inside = np.all((voxel >= 0) & (voxel < self._highest.shape), axis=1)
+        out = np.zeros(len(voxel), dtype=bool)
+        at = tuple(voxel[inside].T)
+        value = own[inside].astype(np.int32) + 1
+        out[inside] = (self._highest[at] == value) | (self._lowest[at] == value)
+        return out
+
+
 def _wall_distance_mm(
-    net: SurfaceNet, labels: np.ndarray, linear: np.ndarray, stop_mm: float
+    net: SurfaceNet,
+    labels: np.ndarray,
+    linear: np.ndarray,
+    stop_mm: float,
+    solid: _Solid | None = None,
 ) -> np.ndarray:
     """Per corner: the shortest way through one label, straight from a face at that corner.
 
     Walks along the grid axis of each face, into the structure and away from it,
     until the label changes or ``stop_mm`` is passed. Leaving the scan does not
-    count as a change: what lies there is unknown.
+    count as a change: what lies there is unknown. Faces of a voxel that ``solid`` holds are
+    left out.
     """
     spacing = np.linalg.norm(linear, axis=0)
     shape = np.array(labels.shape)
@@ -196,7 +278,9 @@ def _wall_distance_mm(
         (outside, step, net.labels[:, 1]),
     ):
         going = np.arange(len(step))
-        at = origin
+        if solid is not None:
+            going = going[~solid.holds(origin, own)]
+        at = origin[going]
         for n in range(1, int(np.ceil(stop_mm / spacing.min())) + 1):
             at = at + direction[going]
             keep = np.all((at >= 0) & (at < shape), axis=1) & (n * voxel[going] < stop_mm)

@@ -9,12 +9,14 @@ from .holdout import choice_settings
 from .interpolate import (
     METHODS,
     MIN_RATIO,
+    filled_grid,
     interpolate_files,
     interpolate_labels,
     needs_filling,
     slice_axis_of,
 )
-from .records import HoldOut, Interpolated, InterpolationRecord, StructureFill
+from .records import HoldOut, Interpolated, InterpolationRecord, SideView, StructureFill
+from .refine import RefineRecord, can_refine, refine_files, refine_labels
 
 __all__ = [
     "METHODS",
@@ -22,11 +24,17 @@ __all__ = [
     "HoldOut",
     "Interpolated",
     "InterpolationRecord",
+    "RefineRecord",
+    "SideView",
     "StructureFill",
+    "can_refine",
     "check_measured_slices",
     "choice_settings",
+    "filled_grid",
     "interpolate_files",
     "interpolate_labels",
     "needs_filling",
+    "refine_files",
+    "refine_labels",
     "slice_axis_of",
 ]
