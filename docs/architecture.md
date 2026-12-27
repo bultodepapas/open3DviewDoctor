@@ -2,7 +2,7 @@
 
 How a study travels from an uploaded file to a verified model in a browser, which component owns each step, and what was chosen for each layer.
 
-Every choice here comes from the research in [research/](research/) and is recorded with its reasons in [decisions.md](decisions.md). Nothing has been built or measured yet. Phase 1 of the [roadmap](roadmap.md) tests the choices marked "to verify".
+Every choice here comes from the research in [research/](research/) and is recorded with its reasons in [decisions.md](decisions.md). Code started on 2026-12-26 ([decision 20](decisions.md)); figures are published ones unless a page says they were measured. Phase 1 of the [roadmap](roadmap.md) tests the choices marked "to verify".
 
 ## The pipeline
 
@@ -240,21 +240,24 @@ The pipeline language is Python, because every imaging library and model above i
 | Loss of the audit trail | Append-only table of views, exports, shares and deletions |
 | Third-party telemetry | TotalSegmentator's usage statistics switched off in the shipped configuration |
 
-## Planned repository layout
-
-No code exists yet. This is where it will go.
+## Repository layout
 
 ```
 docs/               concept, architecture, roadmap, decisions, research
-pipeline/           one package per stage: ingest, triage, prepare, segment, mesh, verify, export
-studio/             Blender templates and job schema (separate component, GPL-3.0-or-later)
-server/             API, job queue, storage, audit log
-web/                viewer: slice engine, 3D scene, bridge, the two modes
-llm/                provider adapter, tools, prompt versions, output checker
-models/             manifest of models: version, checksum, licence (no weights)
-phantoms/           generators for the G0 test set
-tests/              gates exercised with phantoms and the golden set
-deploy/             LXC notes, Docker Compose
+src/trasluz/        the pipeline (provisional package name, decision 20)
+  core/             shared contracts: coordinates, volume, structure table, gate results, fidelity report
+  phantoms/         generators for the G0 test set
+  ingest/ triage/   find and read DICOM and NIfTI, gate 1, choose the series
+  segment/          runs the segmentation models as subprocesses
+  mesh/ export/     reference mesh, display meshes, GLB
+  verify/           gates 2, 3 and 5
+  explain/          text from the fidelity report: templates, provider interface, output checker
+tests/              one folder per stage; G0 phantoms on every run, `lab` tests in the lab container
+studio/             (planned) Blender templates and job schema, GPL-3.0-or-later
+server/             (planned) API, job queue, storage, audit log
+web/                (planned) viewer
+models/             (planned) manifest of models: version, checksum, licence (no weights)
+deploy/             (planned) LXC notes, Docker Compose
 data/               ignored by git: public datasets and local studies
 ```
 

@@ -81,11 +81,11 @@ An expert with 3D Slicer, TotalSegmentator and OHIF can already do almost everyt
 | A person with no medical training can tell a Tier A structure from a Tier D one without reading the label | To be tested with real users |
 | No text shown to a patient contains a number, side or structure that the pipeline did not produce | Enforced by an automatic checker |
 
-## Open decisions for the owner
+## Decisions the owner has taken, and the one still open
 
-These shape the project and are not technical choices. Each has a recommendation in [decisions.md](decisions.md).
+Recorded in full in [decisions.md](decisions.md).
 
-1. **The name.** "Doctor" suggests a medical purpose, which is the opposite of the positioning the regulation research recommends.
-2. **The licence**, and whether commercial use will ever be wanted. Several of the best models have non-commercial weights.
-3. **Build on 3DScan or stay independent.** It needs a hands-on trial first.
-4. **The memory setting on the lab server**, which gates every benchmark. See [infrastructure.md](infrastructure.md).
+1. **The name: open.** "Doctor" suggests a medical purpose, which is the opposite of the positioning the regulation research recommends. The project will be renamed (decision 19); the shortlist is in [research/06-naming.md](research/06-naming.md).
+2. **The licence: decided.** Apache-2.0 core, with commercial use kept possible (decision 18).
+3. **Build on 3DScan or stay independent: open**, and technical. It needs the hands-on trial in Phase 1.
+4. **The memory setting on the lab server: decided.** It does not gate the work (decision 17).

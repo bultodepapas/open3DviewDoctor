@@ -189,3 +189,37 @@ This is the owner's choice. Nothing in the architecture depends on it.
 **Decision.** "open3DviewDoctor" is a working name. A replacement is being chosen from a researched shortlist; the criteria are no "doctor", "med" or "diagnos", easy in Spanish and English, and free on GitHub, PyPI and npm.
 
 **Until then.** Documents and the lab container keep the working name. Renaming the repository, the container's hostname and the text is one mechanical pass.
+
+## 20. Code starts now; phases 1 and 2 run together
+
+**Decided by the owner on 2026-12-26.** Supersedes the "no code yet" condition of the initial brief and the order in [roadmap.md](roadmap.md) that put all of Phase 1 before Phase 2.
+
+**Decision.** The command-line pipeline of Phase 2 is written now, alongside the Phase 1 measurements. The owner's own studies and public datasets are the test material. Sub-agents write and test separate stages against shared contracts in `src/trasluz/core/`.
+
+**The package is called `trasluz` for now.** That is the recommended name from [research/06-naming.md](research/06-naming.md), used so that the code does not carry "doctor" in its imports. The owner has not confirmed it. The repository, the lab container and the documents keep the working name until the owner chooses; changing the package name is one mechanical pass.
+
+**Testing the language-model layer without a provider key.** For now a sub-agent of the development session plays the provider: the pipeline writes the request to a file and reads the answer from a file. It receives level L1 content only (structured facts from the fidelity report). The checker and the template fallback are the same ones a real provider will meet.
+
+**What does not change.** The seven rules in [CLAUDE.md](../CLAUDE.md). In particular, no expected value in a test is invented: it is computed from a phantom's definition or measured and labelled as measured.
+
+## 21. A structure cut off by the scan is shown as partial, not hidden
+
+**Decided on 2026-12-26**, after the first complete run on a real study. Changes one rule in [accuracy-and-verification.md](accuracy-and-verification.md): "a structure cut off by the scan is not reliable and not shown".
+
+**What happened.** A routine lumbar spine MRI (sagittal T2, 17 slices) went through the pipeline. The rule hid 12 of the 21 structures found, among them the vertebrae, the sacrum and the spinal cord. Every regional scan ends somewhere, and the spine, the cord, the aorta and the long muscles always continue past the end. The rule hid exactly what such a study is about.
+
+**Decision.** A structure that touches the scan's edge is shown, ends in a flat cut where the images end, and has the state "check with care" with the reason "continues beyond the scan". Its volume is reported as "volume within the scan", never as the volume of the organ. It is hidden only when a hard gate fails.
+
+**Why this is still honest.** The danger the old rule guarded against was truncated anatomy shown as whole. A flat cut, a state and a sentence say plainly that it is not whole. Hiding it said nothing, and removed real measured surface from the model.
+
+**Consequences.** The report keeps `touches_scan_edge` per structure. Exports mark such a structure as partial. Measurements that need the whole structure (total volume, length) are not offered for it.
+
+## 22. The first viewer has no build step
+
+**Decided on 2026-12-26.** Narrows the "TypeScript, React" row of [architecture.md](architecture.md) for the prototype only.
+
+**Decision.** The first viewer is plain ES modules served as static files by the pipeline's own command, with three.js and NiiVue copied into the repository at pinned versions. No bundler, no Node.js, no content delivery network.
+
+**Why.** Neither the development machine nor the lab has Node.js, and the product must open with no network. A viewer that is a folder of files is also the easiest thing to self-host and to audit. The linked-view idea, the two modes and the design tokens can all be tested this way.
+
+**When it is revisited.** When the viewer needs a component framework to stay maintainable, or when the bundle size on phones requires tree-shaking. The bridge between the 3D scene and the slices stays behind a small interface, so the move does not touch the pipeline.

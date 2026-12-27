@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+# "trasluz" is a provisional name (docs/decisions.md, decisions 19 and 20).
+name = "trasluz"
+version = "0.0.1"
+description = "Self-hosted 3D models of a person's own anatomy from their imaging study, with a per-structure fidelity report. Research and educational use; not a medical device."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.14",
+    "nibabel>=5.3",
+    "pydicom>=3.0.2",
+    "python-gdcm>=3.0.24",
+    "pylibjpeg>=2.0",
+    "pylibjpeg-openjpeg>=2.4",
+    "SimpleITK>=2.4",
+    "vtk>=9.4",
+    "pydantic>=2.9",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3", "ruff>=0.8"]
+
+[project.scripts]
+trasluz = "trasluz.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+trasluz = ["**/*.json", "**/*.csv", "**/*.txt", "**/*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "lab: needs the lab container (GPU, model weights or local studies); skipped elsewhere",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

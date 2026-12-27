@@ -4,7 +4,7 @@ Guidance for coding agents working in this repository.
 
 ## Where the project stands
 
-Planning phase. The documents under `docs/` are the product so far; no code exists. Start with [README.md](README.md), then [docs/decisions.md](docs/decisions.md) for what is settled and what is open, and [docs/roadmap.md](docs/roadmap.md) for what comes next.
+Early code. The design is in `docs/`; the command-line pipeline is being written under `src/trasluz/` (the package name is provisional, see decision 20). Start with [README.md](README.md), then [docs/decisions.md](docs/decisions.md) for what is settled and what is open, and [docs/roadmap.md](docs/roadmap.md) for what comes next.
 
 ## Rules that do not bend
 
@@ -23,6 +23,16 @@ Planning phase. The documents under `docs/` are the product so far; no code exis
 - The files under `docs/research/` are dated reports with their own sources. Correct an error with a dated note; do not silently revise them.
 - When Phase 1 produces a measurement, replace the published estimate in the main documents and say that it was measured.
 - Plain, precise English. No marketing language.
+
+## Working with the code
+
+- Python 3.12. Local environment: `.venv/` at the repository root (`.venv/bin/python -m pytest`, `.venv/bin/ruff check src tests`). Tests that need the GPU, model weights or a local study carry the `lab` marker and skip themselves elsewhere.
+- `src/trasluz/core/` is the shared contract: `Volume` (voxel index to patient LPS millimetres), the coordinate rule, the structure table, `GateResult`, the fidelity report. Stages import from it and never from each other's internals. Change it deliberately and run every test afterwards.
+- One package per stage under `src/trasluz/`, tests under `tests/<stage>/`. Each stage reads files and writes files.
+- Expected values in tests come from a phantom's definition or from a labelled measurement. Never from a guess.
+- Segmentation models run as a subprocess in their own environment, never imported into the pipeline's process.
+- New dependencies must allow commercial use (decision 18) and go in `pyproject.toml`.
+- Commit only when the owner asks.
 
 ## The lab server
 

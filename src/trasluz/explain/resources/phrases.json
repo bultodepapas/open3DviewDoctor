@@ -1,0 +1,127 @@
+{
+ "_review": "needs clinical and legal review, and review by a native medical translator",
+ "_note": "Approved wording. Tier and state wording in English comes from docs/accuracy-and-verification.md. The Spanish wording was written directly in Spanish and avoids gender agreement with the structure's name.",
+ "tier": {
+  "A": {"en": "Measured from your scan", "es": "Medición a partir de su estudio"},
+  "B": {"en": "Measured, with gaps filled in", "es": "Medición con vacíos rellenados"},
+  "C": {"en": "Estimated from flat images", "es": "Estimación a partir de imágenes planas"},
+  "D": {"en": "Illustration, not your anatomy", "es": "Ilustración, no es su anatomía"}
+ },
+ "state": {
+  "consistent": {"en": "Consistent with the images", "es": "Concuerda con las imágenes"},
+  "check_with_care": {"en": "Check with care", "es": "Revisar con cuidado"},
+  "not_reliable": {"en": "Not reliable, not shown", "es": "No es confiable, no se muestra"}
+ },
+ "side": {
+  "left": {"en": "left side", "es": "lado izquierdo"},
+  "right": {"en": "right side", "es": "lado derecho"}
+ },
+ "gate": {
+  "1": {"en": "geometry", "es": "geometría"},
+  "2": {"en": "orientation", "es": "orientación"},
+  "3": {"en": "anatomical rules", "es": "reglas anatómicas"},
+  "4": {"en": "independent second model", "es": "segundo modelo independiente"},
+  "5": {"en": "mesh round trip", "es": "malla comparada con la máscara"},
+  "6": {"en": "geometry lock", "es": "bloqueo de la geometría"},
+  "7": {"en": "contour overlay", "es": "contornos sobre las imágenes"}
+ },
+ "outcome": {
+  "pass": {"en": "passed", "es": "sin avisos"},
+  "warn": {"en": "warning", "es": "con aviso"},
+  "fail": {"en": "not passed", "es": "sin superar"},
+  "not_run": {"en": "not run", "es": "sin ejecutar"}
+ },
+ "incomplete": {"en": "(some checks not run)", "es": "(algunas comprobaciones sin ejecutar)"},
+ "no_checks": {"en": "no checks were run", "es": "no se ejecutó ninguna comprobación"},
+ "reason_clause": {
+  "scan_edge": {
+   "en": "it reaches the edge of the scan, so part of it may be missing",
+   "es": "llega al borde del estudio, así que puede faltar una parte"
+  },
+  "unchecked": {
+   "en": "no automatic check was run on it",
+   "es": "no se le hizo ninguna comprobación automática"
+  },
+  "in_report": {
+   "en": "the reason is given in the fidelity report",
+   "es": "el motivo está en el informe de fidelidad"
+  }
+ },
+ "reason_subject": {
+  "gate_1": {"en": "the check of the scan's geometry", "es": "la comprobación de la geometría del estudio"},
+  "gate_2": {"en": "the check of its orientation", "es": "la comprobación de su orientación"},
+  "gate_3": {"en": "the check of its shape and position", "es": "la comprobación de su forma y posición"},
+  "gate_4": {"en": "the comparison with another independent model", "es": "la comparación con otro modelo independiente"},
+  "gate_5": {"en": "the comparison of its 3D surface with its outline", "es": "la comparación de su superficie 3D con su contorno"},
+  "gate_6": {"en": "the check for changes made after its surface was built", "es": "la comprobación de cambios posteriores a la creación de su superficie"},
+  "gate_7": {"en": "the review of its outline on the images", "es": "la revisión de su contorno sobre las imágenes"},
+  "pieces": {"en": "the check for separate pieces", "es": "la comprobación de partes separadas"},
+  "min_volume": {"en": "the check for a minimum amount of image data", "es": "la comprobación de la cantidad mínima de datos de imagen"},
+  "laterality": {"en": "the check of its side", "es": "la comprobación de su lado"},
+  "intensity": {"en": "the check of image brightness inside its outline", "es": "la comprobación del brillo de la imagen dentro de su contorno"},
+  "order": {"en": "the check of count and order", "es": "la comprobación del número y el orden"}
+ },
+ "reason_verb": {
+  "warn": {"en": "gave a warning", "es": "dio un aviso"},
+  "fail": {"en": "did not reach the required result", "es": "no dio el resultado exigido"}
+ },
+ "limit": {
+  "small_detail": {
+   "en": "very small details cannot be shown",
+   "es": "los detalles muy pequeños no se pueden mostrar"
+  },
+  "thick_slices": {
+   "en": "the image slices are thick or far apart, so the shape between them was filled in",
+   "es": "los cortes de la imagen son gruesos o están separados, así que la forma entre ellos se rellenó"
+  },
+  "in_report": {
+   "en": "further limits are listed in the fidelity report",
+   "es": "en el informe de fidelidad hay más límites"
+  }
+ },
+ "not_assessed": {
+  "disease": {"en": "disease or injury of any kind", "es": "enfermedades o lesiones de cualquier tipo"},
+  "outside_scan": {"en": "anything outside the scanned area", "es": "todo lo que está fuera de la zona estudiada"},
+  "not_listed": {"en": "any body part not listed here", "es": "toda parte del cuerpo que no aparece en esta lista"},
+  "soft_tissue": {"en": "soft tissue that is not in the model", "es": "los tejidos blandos que no están en el modelo"},
+  "cartilage": {"en": "cartilage", "es": "el cartílago"},
+  "ligaments": {"en": "ligaments", "es": "los ligamentos"},
+  "tendons": {"en": "tendons", "es": "los tendones"},
+  "menisci": {"en": "menisci", "es": "los meniscos"},
+  "vessels": {"en": "blood vessels", "es": "los vasos sanguíneos"},
+  "nerves": {"en": "nerves", "es": "los nervios"},
+  "muscles": {"en": "muscles", "es": "los músculos"},
+  "bone_marrow": {"en": "bone marrow", "es": "la médula ósea"},
+  "function": {"en": "how any body part works or moves", "es": "cómo funciona o se mueve cualquier parte del cuerpo"},
+  "in_report": {"en": "further items listed in the fidelity report", "es": "otros elementos que figuran en el informe de fidelidad"}
+ },
+ "not_assessed_lead": {"en": "Not assessed", "es": "No se evaluó"},
+ "not_assessed_close": {
+  "en": "This model does not look for disease, and the absence of a visible problem does not mean there is none.",
+  "es": "Este modelo no busca enfermedades, y que no se vea un problema no significa que no exista."
+ },
+ "priority": {
+  "patient": {
+   "en": "The original images and your clinician's report always take priority.",
+   "es": "Las imágenes originales y el informe de su médico siempre tienen prioridad."
+  },
+  "clinician": {
+   "en": "The original images and the clinician's report always take priority.",
+   "es": "Las imágenes originales y el informe médico siempre tienen prioridad."
+  }
+ },
+ "review": {
+  "true": {
+   "en": "a person has reviewed the outlines on the source images",
+   "es": "una persona ya revisó los contornos sobre las imágenes originales"
+  },
+  "false": {
+   "en": "nobody has reviewed the outlines on the source images yet",
+   "es": "nadie ha revisado todavía los contornos sobre las imágenes originales"
+  }
+ },
+ "ai_label": {
+  "en": "This text was written by an AI model from the fidelity report and checked automatically.",
+  "es": "Este texto fue escrito por un modelo de IA a partir del informe de fidelidad y se comprobó de forma automática."
+ }
+}

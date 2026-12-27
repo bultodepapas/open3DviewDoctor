@@ -1,0 +1,9 @@
+{
+ "_review": "needs review by a native speaker of each language",
+ "_note": "'negators' may not stand next to a placeholder that states a fact. 'common' tells English from Spanish.",
+ "negators": ["not", "no", "never", "without", "neither", "nor", "cannot", "isn't", "aren't", "doesn't", "don't", "wasn't", "can't", "hardly", "barely", "almost", "nearly", "supposedly", "rather", "instead", "nunca", "sin", "ni", "tampoco", "jamas", "apenas", "casi", "supuestamente"],
+ "common": {
+  "en": ["the", "of", "and", "in", "is", "are", "this", "that", "it", "its", "was", "were", "from", "by", "with", "to", "for", "on", "at", "an", "be", "has", "have", "which", "how", "what", "appears"],
+  "es": ["el", "la", "los", "las", "de", "del", "y", "en", "es", "son", "este", "esta", "esto", "que", "se", "su", "sus", "fue", "por", "con", "para", "al", "un", "una", "ha", "han", "como", "lo"]
+ }
+}

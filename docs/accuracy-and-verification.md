@@ -2,7 +2,7 @@
 
 What "accurate" means in this project, what each kind of input can support, and the checks every model must pass before anyone sees it.
 
-The evidence behind this page is in [research/01](research/01-segmentation-models.md), [research/03](research/03-reconstruction-methods-and-limits.md) and [research/05](research/05-llm-roles-verification-compliance.md). Numbers quoted here are published figures. None has been measured on our hardware yet.
+The evidence behind this page is in [research/01](research/01-segmentation-models.md), [research/03](research/03-reconstruction-methods-and-limits.md) and [research/05](research/05-llm-roles-verification-compliance.md). Numbers quoted here are published figures unless a section says they were measured, with the hardware, data and version.
 
 ## The claim we make
 
@@ -79,6 +79,28 @@ Every study passes these in order. A hard gate stops the pipeline. A soft gate l
 
 Starting limits for gate 5, to be tuned on phantoms: volume change ≤ 2 % (≤ 5 % for thin or small structures); 95th-percentile deviation ≤ 1 voxel; maximum ≤ 2 voxels; no claimed detail below about 2 voxels.
 
+### Gate 5 as built, and what the phantoms showed
+
+Measured on 2026-12-26 with the G0 phantoms (Apple M1, 8 GB, VTK 9.7.3, `trasluz` 0.0.1). These are properties of the meshing code against analytic shapes, not of any segmentation model.
+
+**The reference mesh** is unsmoothed surface nets. It follows the voxel boundary exactly, so its volume equals the mask's volume. **The display mesh** is smoothed with a bounded filter of our own (Taubin steps, each point limited to half the largest voxel side, and to half a voxel along each grid axis). A plain Laplacian filter lost 7–12 % of the volume of a 5 mm sphere on a 1 mm grid, which is why it is not used.
+
+Distance from the mesh to the true surface of a 20 mm sphere, worst of four grid positions, as mean / 95th percentile / maximum in millimetres:
+
+| Voxel size (mm) | Reference mesh | Display mesh |
+| --- | --- | --- |
+| 1.0 isotropic | 0.33 / 0.72 / 0.86 | 0.12 / 0.29 / 0.59 |
+| 0.5 isotropic | 0.16 / 0.36 / 0.43 | 0.06 / 0.14 / 0.26 |
+| 0.5 × 0.5 × 4.4 (thick slices) | 0.80 / 1.90 / 2.22 | 0.51 / 1.52 / 2.56 |
+
+On isotropic grids the error scales with the voxel: about a third of a voxel on average and under one voxel at worst for the reference mesh. With 4.4 mm slices the error along the slice axis dominates, which is the reason such a study is Tier B.
+
+**What "one voxel" means in gate 5.** Deviation is measured in index space, where each voxel is a unit cube, so a 4.4 mm slice counts as one voxel along its axis. Measured in millimetres against the smallest voxel side instead, every thick-slice study would fail. For isotropic grids the two definitions agree.
+
+**Thin structures.** A plate thinner than one voxel can vanish. So can a tube thinner than about 1.4 voxels that runs along a grid axis; a one-voxel oblique tube broke into 21 pieces. The worst volume error of a tube was 36 % at a diameter of 2 voxels, 29 % at 3 and 20 % at 4. The rule "no claimed detail below about 2 voxels" is therefore too generous for volumes of tubular structures: at 2 voxels the shape is present, but its volume is not a measurement.
+
+**Not built yet:** self-intersection testing (reported as "not run"), and error-driven decimation.
+
 ### Two traps the research exposed
 
 **Agreement between models is not proof.** Four models trained on the TotalSegmentator dataset share the same rib and vertebra errors. A second opinion only counts if its training data is independent. The plan therefore uses MOOSE (trained on a separate cohort) as the first comparison for CT, and treats agreement between related models as no information.
@@ -96,8 +118,8 @@ One global accuracy percentage would imply a calibration that does not exist. Ea
 | State | Meaning |
 | --- | --- |
 | Consistent with the images | All checks passed |
-| Check with care | A named check raised a warning |
-| Not reliable, not shown | A hard gate failed, or the structure is cut off by the scan |
+| Check with care | A named check raised a warning. This includes a structure that continues beyond the scan: it is shown as partial, with a flat cut where the images end ([decision 21](decisions.md)) |
+| Not reliable, not shown | A hard gate failed |
 
 Clicking a structure opens the source slices with its outline drawn. The interface sends the user to the images, not to a score.
 

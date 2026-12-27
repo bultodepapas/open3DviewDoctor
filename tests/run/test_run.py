@@ -1,0 +1,97 @@
+"""The whole chain on phantoms, with the phantom's own labels in place of a model."""
+
+import numpy as np
+import pytest
+
+from trasluz import phantoms
+from trasluz.core.report import FidelityReport
+from trasluz.core.structures import State, Tier
+from trasluz.core.volume import save_nifti
+from trasluz.export import read_glb
+from trasluz.phantoms import mirror_without_affine
+from trasluz.run import run_study
+
+
+def _study(tmp_path, phantom):
+    """A folder that holds only the image, and the labels next to it."""
+    source = tmp_path / "study"
+    source.mkdir()
+    save_nifti(phantom.image, source / "image.nii.gz")
+    save_nifti(phantom.labels, tmp_path / "labels.nii.gz")
+    phantom.table.save(tmp_path / "structures.json")
+    return source, tmp_path / "labels.nii.gz", tmp_path / "structures.json"
+
+
+def _run(tmp_path, phantom):
+    source, labels, table = _study(tmp_path, phantom)
+    return run_study(source, tmp_path / "out", labels_path=labels, table_path=table)
+
+
+def test_chiral_block_goes_from_study_to_glb_the_right_way_round(tmp_path):
+    result = _run(tmp_path, phantoms.chiral_block(spacing=(1.0, 1.0, 1.0)))
+    assert result.status == "complete", result.reason
+    report = FidelityReport.load(result.report_path)
+    assert {s.key for s in report.structures} == {
+        "block",
+        "marker_right",
+        "marker_anterior",
+        "marker_superior",
+    }
+    assert report.best_possible_tier is Tier.A
+    states = {s.key: s.state for s in report.structures}
+    # Nothing in this phantom can confirm left and right, so the one sided structure
+    # asks for care; the others pass every check.
+    assert states.pop("marker_right") is State.CARE
+    assert all(state is State.CONSISTENT for state in states.values()), report.structures
+
+    nodes, _ = read_glb(result.glb_path)
+    centre = {name: node.points.mean(axis=0) for name, node in nodes.items()}
+    block = centre["block"]
+    # glTF: +X is the patient's left, +Y the head, +Z the front.
+    assert centre["marker_right"][0] < block[0] - 0.02
+    assert centre["marker_superior"][1] > block[1] + 0.02
+    assert centre["marker_anterior"][2] > block[2] + 0.02
+
+
+def test_thick_slices_cap_the_tier_at_b(tmp_path):
+    result = _run(tmp_path, phantoms.chiral_block(spacing=(0.5, 0.5, 4.4)))
+    assert result.status == "complete", result.reason
+    report = FidelityReport.load(result.report_path)
+    assert report.best_possible_tier is Tier.B
+    assert all(s.tier is Tier.B for s in report.structures)
+    assert "thick_slices" in report.acquisition.limits
+
+
+def test_volumes_in_the_report_match_the_phantom(tmp_path):
+    phantom = phantoms.sphere(spacing=(1.0, 1.0, 1.0))
+    result = _run(tmp_path, phantom)
+    report = FidelityReport.load(result.report_path)
+    for s in report.structures:
+        voxels = np.count_nonzero(phantom.labels.data == s.label)
+        assert s.volume_mm3 == pytest.approx(voxels * phantom.labels.voxel_volume_mm3)
+        assert s.mesh is not None and s.mesh.watertight
+
+
+def test_a_mirror_that_cannot_be_detected_is_never_called_consistent(tmp_path):
+    """Flipping the label array without its affine moves marker_right to the left.
+
+    This phantom has no organ or left/right pair to compare, so gate 2 has no
+    evidence and cannot catch it. The sided structure must then carry a warning:
+    a check that did not run is not a pass.
+    """
+    phantom = phantoms.chiral_block(spacing=(1.0, 1.0, 1.0))
+    source, labels, table = _study(tmp_path, phantom)
+    lateral = int(np.argmax(np.abs(phantom.labels.affine[0, :3])))
+    save_nifti(mirror_without_affine(phantom.labels, lateral), labels)
+    result = run_study(source, tmp_path / "out", labels_path=labels, table_path=table)
+    report = FidelityReport.load(result.report_path)
+    assert all(g.outcome.value == "not_run" for g in report.study_gates if g.gate == 2)
+    marker = report.structure("marker_right")
+    assert marker.state is State.CARE
+    assert any(g.check == "laterality_unverified" for g in marker.gates)
+
+
+def test_explanations_are_written_without_a_model(tmp_path):
+    result = _run(tmp_path, phantoms.sphere(spacing=(1.0, 1.0, 1.0)))
+    for audience in ("patient", "clinician"):
+        assert (result.out_dir / f"explanation-{audience}.json").exists()

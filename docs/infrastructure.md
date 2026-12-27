@@ -6,7 +6,7 @@ Network addresses, SSH aliases and host fingerprints are deliberately not in thi
 
 ## The host, as verified
 
-Read-only check over SSH on 2026-12-26 21:14 (America/Bogota). Nothing was changed on the node.
+Read-only check over SSH on 2026-12-26 21:14 (America/Bogota), before the lab container was created.
 
 | Item | Value | Consequence for this project |
 | --- | --- | --- |
@@ -47,28 +47,34 @@ A headless Blender container was built and accepted on 2026-12-25, one day befor
 2. It shuts itself down when idle and has no service that outlives an SSH session.
 3. It is shared with unrelated agent work.
 
-## The lab container to create (Phase 1)
+## The lab container
 
-A dedicated unprivileged container, following the node's existing pattern. The numbers are a starting point to be corrected by the Phase 1 measurements.
+Created on 2026-12-26 after the owner's go-ahead ([decision 17](decisions.md)), following the node's existing pattern. It is named `viewdoctor-uranio` after the project's working name and will be renamed with it ([decision 19](decisions.md)). Its address, access and change history are in the Homelab repository.
 
-| Field | Proposed value | Reasoning |
+| Field | Value | Reasoning |
 | --- | --- | --- |
-| ID and name | Next free ID in the node's 6xx range, `viewdoctor-uranio` | Confirm the ID is free at creation time |
 | Type | Unprivileged LXC, Debian 13, `nesting=1` | A VM would need the whole GPU, and the other guests would lose it |
 | CPU | 10 vCPU, low `cpuunits` | Home Assistant on the same host must stay responsive |
 | RAM | 24 GiB limit, 4 GiB swap | Full-resolution whole-body segmentation and resampling of a large CT are RAM-hungry. A container limit is a ceiling, not a reservation |
-| Root disk | 60 GiB on `local-lvm` | OS, Python environments, Blender |
-| Data volume | 250 GiB on `local-lvm`, separate mount | Model weights, public datasets, derived artefacts. Separate so the root can be rebuilt |
-| GPU | Same six device nodes and group IDs as CT 611; user-space driver libraries pinned to the host's version | Proven on this node. The driver in the container must be updated together with the host's |
-| Blender | Its own copy of 5.2.6 LTS, same build as CT 611 | Keeps patient-derived geometry inside one container with one egress policy |
+| Root disk | 60 GiB on `local-lvm` | OS and Blender |
+| Data volume | 250 GiB on `local-lvm`, mounted at `/srv/viewdoctor` | Python environments, model weights, public datasets, the owner's studies, derived artefacts. Separate so the root can be rebuilt |
+| GPU | The same six device nodes and group IDs as CT 611; user-space driver libraries 620.70.10, pinned to the host's version | Proven on this node. The driver in the container must be updated together with the host's |
+| User | One unprivileged user, no sudo, no password, key-only SSH with no tunnels | Root only from the host |
+| Blender | Its own copy of 5.2.6 LTS, same build and checksum as CT 611 | Keeps patient-derived geometry inside one container with one egress policy |
+| GPU queue | A `gpu-run` wrapper that takes a file lock | One GPU job at a time inside the container |
 | Start on boot | No | A lab, not a service |
+
+Two things found while building it:
+
+- NVIDIA's `nvidia-smi` package for this driver series is an empty transitional package, and the package that carries the binary also pulls in kernel-side components that do not belong in a container. The container therefore has no `nvidia-smi`. GPU state is read with `nvidia-ml-py` inside the container and with `nvidia-smi` on the host.
+- TotalSegmentator creates its configuration with usage statistics switched on. The configuration file was written by hand, with `send_usage_stats` set to false, before the first run.
 
 ### Network policy
 
 | Phase | Egress | Why |
 | --- | --- | --- |
-| Lab (public data only) | Internet open, private networks blocked | Model weights and datasets must be downloaded |
-| Any real patient study | Deny by default. Allow-list only the LLM provider endpoints the operator has enabled | The local-first rule in [concept.md](concept.md) is enforced by the firewall, not by good intentions in the code |
+| Lab: public data and the owner's own studies (current) | Internet open, private networks blocked. Verified from inside on 2026-12-26 | Model weights and datasets must be downloaded. No external API is configured, so nothing sends a study anywhere |
+| Anyone else's study | Deny by default. Allow-list only the LLM provider endpoints the operator has enabled | The local-first rule in [concept.md](concept.md) is enforced by the firewall, not by good intentions in the code |
 
 ### What never goes into the lab
 
@@ -98,28 +104,42 @@ Why it is still written down: a flipped bit during a long segmentation or a mesh
 
 If an unexplained disagreement appears, the first suspect is the memory, and the logbook entry of 2026-12-24 lists the settings that passed.
 
+## Measured in the lab
+
+First measurements, 2026-12-26. Hardware: the lab container (10 vCPU of a Ryzen 5 5500, 24 GiB limit) with the shared RTX 3060 Ti 8 GiB, driver 620.70.10, no other container using the card. Software: TotalSegmentator 2.18.0, PyTorch 2.16.0 with CUDA 13.2, nnU-Net 2.9.2, Blender 5.2.6 LTS, `trasluz` 0.0.1. Each figure is one run unless it says otherwise; decision 17 asks for a second run before a figure is quoted outside this repository.
+
+| What | Data | Time | Peak GPU memory | Peak RAM | GPU temperature |
+| --- | --- | --- | --- | --- | --- |
+| TotalSegmentator `total`, full resolution (1.5 mm model) | Public CT, chest-abdomen-pelvis, 512 × 512 × 624 at 0.82 × 0.82 × 1.0 mm (CMB-LCA, CC BY 4.0, see [research/07-public-data.md](research/07-public-data.md)) | 100 s | 6.8 GiB | 9.6 GiB | 38 → 55 °C |
+| TotalSegmentator `total_mr` | The owner's lumbar MRI, sagittal T2, 784 × 784 × 17 at 0.38 × 0.38 × 4.4 mm | 21 s | 2.4 GiB | 3.6 GiB | 37 → 43 °C |
+| Whole pipeline, DICOM to GLB and fidelity report | The same MRI study (13 files, 6 image series) | 65 s, of which segmentation 20 s and gate 5 on 21 structures 30 s | — | — | — |
+| Whole pipeline, DICOM to GLB and fidelity report | The same public CT, given as the complete study folder (7 series) | 7 min 24 s: ingest 41 s, segmentation 110 s, gates 2–3 9 s, meshing 64 s, gate 5 on 108 structures 212 s, export 7 s | as above | not measured | — |
+| Blender Cycles with OptiX, 1920 × 1080, 256 samples | A test scene | 11 s | — | — | — |
+
+GPU memory is read for the whole card, so it includes the 0.3 GiB that was in use before the job started.
+
+The CT run produced 108 structures (87 consistent, 20 to check with care, 1 not reliable) and a GLB of 211 MB. The delivery target is 8 MB for the first download, so decimation and levels of detail are the next meshing work; gate 5 is the slowest stage and has not been optimised.
+
+**What this settles.** The published range for TotalSegmentator's default mode is 6.1–11.4 GB. On this card and this CT the full-resolution model ran without any memory-saving option, with about 1.2 GiB to spare. That margin disappears if Frigate or another container is using the card, so the runner still reads free memory first and keeps its fallback order.
+
 ## Capacity planning
 
-Figures to be replaced by measurements in Phase 1. Sources for the estimates are in [research/01-segmentation-models.md](research/01-segmentation-models.md).
+Sources for the remaining estimates are in [research/01-segmentation-models.md](research/01-segmentation-models.md).
 
 | Resource | Budget | Note |
 | --- | --- | --- |
-| VRAM per job | 6 GiB working ceiling | Leaves headroom for a neighbour and for fragmentation |
+| VRAM per job | 7 GiB needed for full-resolution CT (measured above) | The earlier 6 GiB working ceiling was too low for the default mode |
 | GPU concurrency | One GPU job at a time, node-wide where possible | A file lock inside the container is not enough when other containers use the card; check free VRAM as well |
-| Model weights | 20–40 GiB | Several segmentation task models plus one interactive model |
-| Public datasets | 100–150 GiB | A golden set, not full training corpora |
-| Derived artefacts per study | 0.5–3 GiB | Resampled volume, masks, meshes at several levels of detail, renders |
-| GPU temperature | Watch on the first long job | The fan curve was calibrated for Frigate's load, and the Blender test saw the temperature still rising at 57 °C after 59 s at 136 W |
+| Model weights | 1.8 GiB so far (`total` and `total_mr`); 20–40 GiB planned | Several segmentation task models plus one interactive model |
+| Public datasets | 6.5 GiB so far; 100–150 GiB planned | A golden set, not full training corpora |
+| Derived artefacts per study | 0.5–3 GiB (estimate) | Resampled volume, masks, meshes at several levels of detail, renders |
+| GPU temperature | 55 °C after 100 s of segmentation | The fan curve was calibrated for Frigate's load. Watch on the first job that lasts many minutes |
+| Internet at the site | About 1 MB/s on the evening of 2026-12-26, against 526 Mb/s measured two days earlier | Large downloads were routed through another connection that night. Cause not investigated |
 
 ## Running elsewhere
 
 Uranio is the lab, not a requirement. The architecture ([architecture.md](architecture.md)) keeps every stage a plain process with files in and files out, so the same pipeline can run on a workstation with a larger GPU or on a rented GPU for a one-off benchmark of a model that does not fit in 8 GiB. Rented compute is acceptable only for public datasets.
 
-## Procedure when the container is created
+## How the container was created
 
-Creation is a change to the node, so it follows the Homelab repository's rules, not this one's:
-
-1. Write the plan under the Homelab's Proxmox plans, with the live checks repeated on the day.
-2. Create the container and run the acceptance tests (GPU visible, PyTorch sees CUDA, one segmentation on a public CT, one Blender render, egress policy verified from inside).
-3. Record the result in the Homelab logbook and add the guest's asset page.
-4. Record in this repository only what the project needs: versions, measured timings and VRAM peaks.
+Creation was a change to the node, so it followed the Homelab repository's rules, not this one's: a plan with the live checks repeated on the day, the acceptance tests, a logbook entry and an asset page. This repository records only what the project needs: versions, measured timings and memory peaks.

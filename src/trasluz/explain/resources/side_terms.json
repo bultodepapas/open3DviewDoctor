@@ -1,0 +1,7 @@
+{
+ "_review": "needs review by a native medical translator",
+ "_note": "Words that state a side. Whole words after lower-casing and removing accents; a trailing * matches any ending. 'relative' words state a side by comparison and are never allowed.",
+ "left": ["left*", "lt", "lhs", "sinistr*", "izquierd*", "izq", "izqd*", "izdo", "izda", "izdos", "izdas", "zurd*", "siniestr*"],
+ "right": ["right*", "rt", "rhs", "dextr*", "derech*", "der", "dcho", "dcha", "dchos", "dchas", "drcho", "drcha", "diestr*"],
+ "relative": ["contralateral*", "ipsilateral*", "bilateral*", "unilateral*", "mirror*", "espejo*", "homolateral*", "other side", "opposite", "opposite side", "both sides", "either side", "same side", "otro lado", "lado opuesto", "opuest*", "contrari*", "ambos lados", "mismo lado", "swapped", "flipped", "invertid*", "intercambiad*"]
+}

@@ -1,0 +1,727 @@
+{
+ "_review": "needs review by a clinician and a native medical translator",
+ "_scope": "Names for the classes of TotalSegmentator 2.18.0 tasks 'total' and 'total_mr'. Written by a language model during development; not yet reviewed.",
+ "excluded_classes": {
+  "_reason": "The product never names or hints at disease (docs/decisions.md, decision 11). Voxels with these classes are set to background before anything is saved.",
+  "keys": [
+   "kidney_cyst_left",
+   "kidney_cyst_right"
+  ]
+ },
+ "names": {
+  "spleen": {
+   "group": "organ",
+   "clinical_name": "Spleen",
+   "name_en": "spleen",
+   "name_es": "bazo"
+  },
+  "kidney_left": {
+   "group": "organ",
+   "clinical_name": "Left kidney",
+   "name_en": "left kidney",
+   "name_es": "riñón izquierdo"
+  },
+  "kidney_right": {
+   "group": "organ",
+   "clinical_name": "Right kidney",
+   "name_en": "right kidney",
+   "name_es": "riñón derecho"
+  },
+  "gallbladder": {
+   "group": "organ",
+   "clinical_name": "Gallbladder",
+   "name_en": "gallbladder",
+   "name_es": "vesícula biliar"
+  },
+  "liver": {
+   "group": "organ",
+   "clinical_name": "Liver",
+   "name_en": "liver",
+   "name_es": "hígado"
+  },
+  "stomach": {
+   "group": "organ",
+   "clinical_name": "Stomach",
+   "name_en": "stomach",
+   "name_es": "estómago"
+  },
+  "pancreas": {
+   "group": "organ",
+   "clinical_name": "Pancreas",
+   "name_en": "pancreas",
+   "name_es": "páncreas"
+  },
+  "adrenal_gland_left": {
+   "group": "organ",
+   "clinical_name": "Left adrenal gland",
+   "name_en": "left adrenal gland (small gland above the kidney)",
+   "name_es": "glándula suprarrenal izquierda"
+  },
+  "adrenal_gland_right": {
+   "group": "organ",
+   "clinical_name": "Right adrenal gland",
+   "name_en": "right adrenal gland (small gland above the kidney)",
+   "name_es": "glándula suprarrenal derecha"
+  },
+  "lung_left": {
+   "group": "organ",
+   "clinical_name": "Left lung",
+   "name_en": "left lung",
+   "name_es": "pulmón izquierdo"
+  },
+  "lung_right": {
+   "group": "organ",
+   "clinical_name": "Right lung",
+   "name_en": "right lung",
+   "name_es": "pulmón derecho"
+  },
+  "lung_upper_lobe_left": {
+   "group": "organ",
+   "clinical_name": "Upper lobe of left lung",
+   "name_en": "upper part of the left lung",
+   "name_es": "parte superior del pulmón izquierdo"
+  },
+  "lung_lower_lobe_left": {
+   "group": "organ",
+   "clinical_name": "Lower lobe of left lung",
+   "name_en": "lower part of the left lung",
+   "name_es": "parte inferior del pulmón izquierdo"
+  },
+  "lung_upper_lobe_right": {
+   "group": "organ",
+   "clinical_name": "Upper lobe of right lung",
+   "name_en": "upper part of the right lung",
+   "name_es": "parte superior del pulmón derecho"
+  },
+  "lung_middle_lobe_right": {
+   "group": "organ",
+   "clinical_name": "Middle lobe of right lung",
+   "name_en": "middle part of the right lung",
+   "name_es": "parte media del pulmón derecho"
+  },
+  "lung_lower_lobe_right": {
+   "group": "organ",
+   "clinical_name": "Lower lobe of right lung",
+   "name_en": "lower part of the right lung",
+   "name_es": "parte inferior del pulmón derecho"
+  },
+  "esophagus": {
+   "group": "organ",
+   "clinical_name": "Oesophagus",
+   "name_en": "food pipe",
+   "name_es": "esófago"
+  },
+  "trachea": {
+   "group": "organ",
+   "clinical_name": "Trachea",
+   "name_en": "windpipe",
+   "name_es": "tráquea"
+  },
+  "thyroid_gland": {
+   "group": "organ",
+   "clinical_name": "Thyroid gland",
+   "name_en": "thyroid gland",
+   "name_es": "glándula tiroides"
+  },
+  "small_bowel": {
+   "group": "organ",
+   "clinical_name": "Small intestine",
+   "name_en": "small intestine",
+   "name_es": "intestino delgado"
+  },
+  "duodenum": {
+   "group": "organ",
+   "clinical_name": "Duodenum",
+   "name_en": "first part of the small intestine",
+   "name_es": "duodeno (primera parte del intestino delgado)"
+  },
+  "colon": {
+   "group": "organ",
+   "clinical_name": "Colon",
+   "name_en": "large intestine",
+   "name_es": "intestino grueso"
+  },
+  "urinary_bladder": {
+   "group": "organ",
+   "clinical_name": "Urinary bladder",
+   "name_en": "bladder",
+   "name_es": "vejiga"
+  },
+  "prostate": {
+   "group": "organ",
+   "clinical_name": "Prostate",
+   "name_en": "prostate",
+   "name_es": "próstata"
+  },
+  "sacrum": {
+   "group": "bone",
+   "clinical_name": "Sacrum",
+   "name_en": "base of the spine (sacrum)",
+   "name_es": "sacro (base de la columna)"
+  },
+  "vertebrae": {
+   "group": "bone",
+   "clinical_name": "Vertebrae",
+   "name_en": "bones of the spine",
+   "name_es": "vértebras (huesos de la columna)"
+  },
+  "intervertebral_discs": {
+   "group": "disc",
+   "clinical_name": "Intervertebral discs",
+   "name_en": "discs between the spine bones",
+   "name_es": "discos entre las vértebras"
+  },
+  "vertebrae_S1": {
+   "group": "bone",
+   "clinical_name": "First sacral vertebra (S1)",
+   "name_en": "top bone of the sacrum, S1",
+   "name_es": "primera vértebra sacra, S1"
+  },
+  "vertebrae_C1": {
+   "group": "bone",
+   "clinical_name": "Cervical vertebra C1",
+   "name_en": "neck spine bone C1",
+   "name_es": "vértebra cervical C1"
+  },
+  "vertebrae_C2": {
+   "group": "bone",
+   "clinical_name": "Cervical vertebra C2",
+   "name_en": "neck spine bone C2",
+   "name_es": "vértebra cervical C2"
+  },
+  "vertebrae_C3": {
+   "group": "bone",
+   "clinical_name": "Cervical vertebra C3",
+   "name_en": "neck spine bone C3",
+   "name_es": "vértebra cervical C3"
+  },
+  "vertebrae_C4": {
+   "group": "bone",
+   "clinical_name": "Cervical vertebra C4",
+   "name_en": "neck spine bone C4",
+   "name_es": "vértebra cervical C4"
+  },
+  "vertebrae_C5": {
+   "group": "bone",
+   "clinical_name": "Cervical vertebra C5",
+   "name_en": "neck spine bone C5",
+   "name_es": "vértebra cervical C5"
+  },
+  "vertebrae_C6": {
+   "group": "bone",
+   "clinical_name": "Cervical vertebra C6",
+   "name_en": "neck spine bone C6",
+   "name_es": "vértebra cervical C6"
+  },
+  "vertebrae_C7": {
+   "group": "bone",
+   "clinical_name": "Cervical vertebra C7",
+   "name_en": "neck spine bone C7",
+   "name_es": "vértebra cervical C7"
+  },
+  "vertebrae_T1": {
+   "group": "bone",
+   "clinical_name": "Thoracic vertebra T1",
+   "name_en": "upper back spine bone T1",
+   "name_es": "vértebra dorsal T1"
+  },
+  "vertebrae_T2": {
+   "group": "bone",
+   "clinical_name": "Thoracic vertebra T2",
+   "name_en": "upper back spine bone T2",
+   "name_es": "vértebra dorsal T2"
+  },
+  "vertebrae_T3": {
+   "group": "bone",
+   "clinical_name": "Thoracic vertebra T3",
+   "name_en": "upper back spine bone T3",
+   "name_es": "vértebra dorsal T3"
+  },
+  "vertebrae_T4": {
+   "group": "bone",
+   "clinical_name": "Thoracic vertebra T4",
+   "name_en": "upper back spine bone T4",
+   "name_es": "vértebra dorsal T4"
+  },
+  "vertebrae_T5": {
+   "group": "bone",
+   "clinical_name": "Thoracic vertebra T5",
+   "name_en": "upper back spine bone T5",
+   "name_es": "vértebra dorsal T5"
+  },
+  "vertebrae_T6": {
+   "group": "bone",
+   "clinical_name": "Thoracic vertebra T6",
+   "name_en": "upper back spine bone T6",
+   "name_es": "vértebra dorsal T6"
+  },
+  "vertebrae_T7": {
+   "group": "bone",
+   "clinical_name": "Thoracic vertebra T7",
+   "name_en": "upper back spine bone T7",
+   "name_es": "vértebra dorsal T7"
+  },
+  "vertebrae_T8": {
+   "group": "bone",
+   "clinical_name": "Thoracic vertebra T8",
+   "name_en": "upper back spine bone T8",
+   "name_es": "vértebra dorsal T8"
+  },
+  "vertebrae_T9": {
+   "group": "bone",
+   "clinical_name": "Thoracic vertebra T9",
+   "name_en": "upper back spine bone T9",
+   "name_es": "vértebra dorsal T9"
+  },
+  "vertebrae_T10": {
+   "group": "bone",
+   "clinical_name": "Thoracic vertebra T10",
+   "name_en": "upper back spine bone T10",
+   "name_es": "vértebra dorsal T10"
+  },
+  "vertebrae_T11": {
+   "group": "bone",
+   "clinical_name": "Thoracic vertebra T11",
+   "name_en": "upper back spine bone T11",
+   "name_es": "vértebra dorsal T11"
+  },
+  "vertebrae_T12": {
+   "group": "bone",
+   "clinical_name": "Thoracic vertebra T12",
+   "name_en": "upper back spine bone T12",
+   "name_es": "vértebra dorsal T12"
+  },
+  "vertebrae_L1": {
+   "group": "bone",
+   "clinical_name": "Lumbar vertebra L1",
+   "name_en": "lower back spine bone L1",
+   "name_es": "vértebra lumbar L1"
+  },
+  "vertebrae_L2": {
+   "group": "bone",
+   "clinical_name": "Lumbar vertebra L2",
+   "name_en": "lower back spine bone L2",
+   "name_es": "vértebra lumbar L2"
+  },
+  "vertebrae_L3": {
+   "group": "bone",
+   "clinical_name": "Lumbar vertebra L3",
+   "name_en": "lower back spine bone L3",
+   "name_es": "vértebra lumbar L3"
+  },
+  "vertebrae_L4": {
+   "group": "bone",
+   "clinical_name": "Lumbar vertebra L4",
+   "name_en": "lower back spine bone L4",
+   "name_es": "vértebra lumbar L4"
+  },
+  "vertebrae_L5": {
+   "group": "bone",
+   "clinical_name": "Lumbar vertebra L5",
+   "name_en": "lower back spine bone L5",
+   "name_es": "vértebra lumbar L5"
+  },
+  "heart": {
+   "group": "organ",
+   "clinical_name": "Heart",
+   "name_en": "heart",
+   "name_es": "corazón"
+  },
+  "aorta": {
+   "group": "vessel",
+   "clinical_name": "Aorta",
+   "name_en": "aorta (main artery)",
+   "name_es": "aorta (arteria principal)"
+  },
+  "pulmonary_vein": {
+   "group": "vessel",
+   "clinical_name": "Pulmonary veins",
+   "name_en": "veins from the lungs to the heart",
+   "name_es": "venas pulmonares"
+  },
+  "brachiocephalic_trunk": {
+   "group": "vessel",
+   "clinical_name": "Brachiocephalic trunk",
+   "name_en": "first large branch of the aorta, to the arm and head",
+   "name_es": "tronco braquiocefálico (arteria)"
+  },
+  "subclavian_artery_left": {
+   "group": "vessel",
+   "clinical_name": "Left subclavian artery",
+   "name_en": "left artery under the collarbone",
+   "name_es": "arteria subclavia izquierda"
+  },
+  "subclavian_artery_right": {
+   "group": "vessel",
+   "clinical_name": "Right subclavian artery",
+   "name_en": "right artery under the collarbone",
+   "name_es": "arteria subclavia derecha"
+  },
+  "common_carotid_artery_left": {
+   "group": "vessel",
+   "clinical_name": "Left common carotid artery",
+   "name_en": "left main neck artery",
+   "name_es": "arteria carótida común izquierda"
+  },
+  "common_carotid_artery_right": {
+   "group": "vessel",
+   "clinical_name": "Right common carotid artery",
+   "name_en": "right main neck artery",
+   "name_es": "arteria carótida común derecha"
+  },
+  "brachiocephalic_vein_left": {
+   "group": "vessel",
+   "clinical_name": "Left brachiocephalic vein",
+   "name_en": "left large vein at the base of the neck",
+   "name_es": "vena braquiocefálica izquierda"
+  },
+  "brachiocephalic_vein_right": {
+   "group": "vessel",
+   "clinical_name": "Right brachiocephalic vein",
+   "name_en": "right large vein at the base of the neck",
+   "name_es": "vena braquiocefálica derecha"
+  },
+  "atrial_appendage_left": {
+   "group": "organ",
+   "clinical_name": "Left atrial appendage",
+   "name_en": "small pouch of the left upper heart chamber",
+   "name_es": "orejuela de la aurícula izquierda"
+  },
+  "superior_vena_cava": {
+   "group": "vessel",
+   "clinical_name": "Superior vena cava",
+   "name_en": "large vein from the upper body",
+   "name_es": "vena cava superior"
+  },
+  "inferior_vena_cava": {
+   "group": "vessel",
+   "clinical_name": "Inferior vena cava",
+   "name_en": "large vein from the lower body",
+   "name_es": "vena cava inferior"
+  },
+  "portal_vein_and_splenic_vein": {
+   "group": "vessel",
+   "clinical_name": "Portal vein and splenic vein",
+   "name_en": "veins from the bowel and spleen to the liver",
+   "name_es": "vena porta y vena esplénica"
+  },
+  "iliac_artery_left": {
+   "group": "vessel",
+   "clinical_name": "Left common iliac artery",
+   "name_en": "left pelvic artery",
+   "name_es": "arteria ilíaca común izquierda"
+  },
+  "iliac_artery_right": {
+   "group": "vessel",
+   "clinical_name": "Right common iliac artery",
+   "name_en": "right pelvic artery",
+   "name_es": "arteria ilíaca común derecha"
+  },
+  "iliac_vena_left": {
+   "group": "vessel",
+   "clinical_name": "Left common iliac vein",
+   "name_en": "left pelvic vein",
+   "name_es": "vena ilíaca común izquierda"
+  },
+  "iliac_vena_right": {
+   "group": "vessel",
+   "clinical_name": "Right common iliac vein",
+   "name_en": "right pelvic vein",
+   "name_es": "vena ilíaca común derecha"
+  },
+  "humerus_left": {
+   "group": "bone",
+   "clinical_name": "Left humerus",
+   "name_en": "left upper arm bone",
+   "name_es": "húmero izquierdo"
+  },
+  "humerus_right": {
+   "group": "bone",
+   "clinical_name": "Right humerus",
+   "name_en": "right upper arm bone",
+   "name_es": "húmero derecho"
+  },
+  "scapula_left": {
+   "group": "bone",
+   "clinical_name": "Left scapula",
+   "name_en": "left shoulder blade",
+   "name_es": "omóplato izquierdo"
+  },
+  "scapula_right": {
+   "group": "bone",
+   "clinical_name": "Right scapula",
+   "name_en": "right shoulder blade",
+   "name_es": "omóplato derecho"
+  },
+  "clavicula_left": {
+   "group": "bone",
+   "clinical_name": "Left clavicle",
+   "name_en": "left collarbone",
+   "name_es": "clavícula izquierda"
+  },
+  "clavicula_right": {
+   "group": "bone",
+   "clinical_name": "Right clavicle",
+   "name_en": "right collarbone",
+   "name_es": "clavícula derecha"
+  },
+  "femur_left": {
+   "group": "bone",
+   "clinical_name": "Left femur",
+   "name_en": "left thigh bone",
+   "name_es": "fémur izquierdo"
+  },
+  "femur_right": {
+   "group": "bone",
+   "clinical_name": "Right femur",
+   "name_en": "right thigh bone",
+   "name_es": "fémur derecho"
+  },
+  "hip_left": {
+   "group": "bone",
+   "clinical_name": "Left hip bone",
+   "name_en": "left half of the pelvis",
+   "name_es": "hueso de la cadera izquierdo"
+  },
+  "hip_right": {
+   "group": "bone",
+   "clinical_name": "Right hip bone",
+   "name_en": "right half of the pelvis",
+   "name_es": "hueso de la cadera derecho"
+  },
+  "spinal_cord": {
+   "group": "nerve",
+   "clinical_name": "Spinal cord",
+   "name_en": "spinal cord",
+   "name_es": "médula espinal"
+  },
+  "gluteus_maximus_left": {
+   "group": "muscle",
+   "clinical_name": "Left gluteus maximus muscle",
+   "name_en": "left large buttock muscle",
+   "name_es": "músculo glúteo mayor izquierdo"
+  },
+  "gluteus_maximus_right": {
+   "group": "muscle",
+   "clinical_name": "Right gluteus maximus muscle",
+   "name_en": "right large buttock muscle",
+   "name_es": "músculo glúteo mayor derecho"
+  },
+  "gluteus_medius_left": {
+   "group": "muscle",
+   "clinical_name": "Left gluteus medius muscle",
+   "name_en": "left middle buttock muscle",
+   "name_es": "músculo glúteo medio izquierdo"
+  },
+  "gluteus_medius_right": {
+   "group": "muscle",
+   "clinical_name": "Right gluteus medius muscle",
+   "name_en": "right middle buttock muscle",
+   "name_es": "músculo glúteo medio derecho"
+  },
+  "gluteus_minimus_left": {
+   "group": "muscle",
+   "clinical_name": "Left gluteus minimus muscle",
+   "name_en": "left small buttock muscle",
+   "name_es": "músculo glúteo menor izquierdo"
+  },
+  "gluteus_minimus_right": {
+   "group": "muscle",
+   "clinical_name": "Right gluteus minimus muscle",
+   "name_en": "right small buttock muscle",
+   "name_es": "músculo glúteo menor derecho"
+  },
+  "autochthon_left": {
+   "group": "muscle",
+   "clinical_name": "Left deep back muscles",
+   "name_en": "left deep back muscles",
+   "name_es": "músculos profundos de la espalda izquierdos"
+  },
+  "autochthon_right": {
+   "group": "muscle",
+   "clinical_name": "Right deep back muscles",
+   "name_en": "right deep back muscles",
+   "name_es": "músculos profundos de la espalda derechos"
+  },
+  "iliopsoas_left": {
+   "group": "muscle",
+   "clinical_name": "Left iliopsoas muscle",
+   "name_en": "left hip flexor muscle",
+   "name_es": "músculo iliopsoas izquierdo"
+  },
+  "iliopsoas_right": {
+   "group": "muscle",
+   "clinical_name": "Right iliopsoas muscle",
+   "name_en": "right hip flexor muscle",
+   "name_es": "músculo iliopsoas derecho"
+  },
+  "brain": {
+   "group": "organ",
+   "clinical_name": "Brain",
+   "name_en": "brain",
+   "name_es": "cerebro"
+  },
+  "skull": {
+   "group": "bone",
+   "clinical_name": "Skull",
+   "name_en": "skull",
+   "name_es": "cráneo"
+  },
+  "rib_left_1": {
+   "group": "bone",
+   "clinical_name": "First left rib",
+   "name_en": "left rib 1",
+   "name_es": "primera costilla izquierda"
+  },
+  "rib_left_2": {
+   "group": "bone",
+   "clinical_name": "Second left rib",
+   "name_en": "left rib 2",
+   "name_es": "segunda costilla izquierda"
+  },
+  "rib_left_3": {
+   "group": "bone",
+   "clinical_name": "Third left rib",
+   "name_en": "left rib 3",
+   "name_es": "tercera costilla izquierda"
+  },
+  "rib_left_4": {
+   "group": "bone",
+   "clinical_name": "Fourth left rib",
+   "name_en": "left rib 4",
+   "name_es": "cuarta costilla izquierda"
+  },
+  "rib_left_5": {
+   "group": "bone",
+   "clinical_name": "Fifth left rib",
+   "name_en": "left rib 5",
+   "name_es": "quinta costilla izquierda"
+  },
+  "rib_left_6": {
+   "group": "bone",
+   "clinical_name": "Sixth left rib",
+   "name_en": "left rib 6",
+   "name_es": "sexta costilla izquierda"
+  },
+  "rib_left_7": {
+   "group": "bone",
+   "clinical_name": "Seventh left rib",
+   "name_en": "left rib 7",
+   "name_es": "séptima costilla izquierda"
+  },
+  "rib_left_8": {
+   "group": "bone",
+   "clinical_name": "Eighth left rib",
+   "name_en": "left rib 8",
+   "name_es": "octava costilla izquierda"
+  },
+  "rib_left_9": {
+   "group": "bone",
+   "clinical_name": "Ninth left rib",
+   "name_en": "left rib 9",
+   "name_es": "novena costilla izquierda"
+  },
+  "rib_left_10": {
+   "group": "bone",
+   "clinical_name": "Tenth left rib",
+   "name_en": "left rib 10",
+   "name_es": "décima costilla izquierda"
+  },
+  "rib_left_11": {
+   "group": "bone",
+   "clinical_name": "Eleventh left rib",
+   "name_en": "left rib 11",
+   "name_es": "undécima costilla izquierda"
+  },
+  "rib_left_12": {
+   "group": "bone",
+   "clinical_name": "Twelfth left rib",
+   "name_en": "left rib 12",
+   "name_es": "duodécima costilla izquierda"
+  },
+  "rib_right_1": {
+   "group": "bone",
+   "clinical_name": "First right rib",
+   "name_en": "right rib 1",
+   "name_es": "primera costilla derecha"
+  },
+  "rib_right_2": {
+   "group": "bone",
+   "clinical_name": "Second right rib",
+   "name_en": "right rib 2",
+   "name_es": "segunda costilla derecha"
+  },
+  "rib_right_3": {
+   "group": "bone",
+   "clinical_name": "Third right rib",
+   "name_en": "right rib 3",
+   "name_es": "tercera costilla derecha"
+  },
+  "rib_right_4": {
+   "group": "bone",
+   "clinical_name": "Fourth right rib",
+   "name_en": "right rib 4",
+   "name_es": "cuarta costilla derecha"
+  },
+  "rib_right_5": {
+   "group": "bone",
+   "clinical_name": "Fifth right rib",
+   "name_en": "right rib 5",
+   "name_es": "quinta costilla derecha"
+  },
+  "rib_right_6": {
+   "group": "bone",
+   "clinical_name": "Sixth right rib",
+   "name_en": "right rib 6",
+   "name_es": "sexta costilla derecha"
+  },
+  "rib_right_7": {
+   "group": "bone",
+   "clinical_name": "Seventh right rib",
+   "name_en": "right rib 7",
+   "name_es": "séptima costilla derecha"
+  },
+  "rib_right_8": {
+   "group": "bone",
+   "clinical_name": "Eighth right rib",
+   "name_en": "right rib 8",
+   "name_es": "octava costilla derecha"
+  },
+  "rib_right_9": {
+   "group": "bone",
+   "clinical_name": "Ninth right rib",
+   "name_en": "right rib 9",
+   "name_es": "novena costilla derecha"
+  },
+  "rib_right_10": {
+   "group": "bone",
+   "clinical_name": "Tenth right rib",
+   "name_en": "right rib 10",
+   "name_es": "décima costilla derecha"
+  },
+  "rib_right_11": {
+   "group": "bone",
+   "clinical_name": "Eleventh right rib",
+   "name_en": "right rib 11",
+   "name_es": "undécima costilla derecha"
+  },
+  "rib_right_12": {
+   "group": "bone",
+   "clinical_name": "Twelfth right rib",
+   "name_en": "right rib 12",
+   "name_es": "duodécima costilla derecha"
+  },
+  "sternum": {
+   "group": "bone",
+   "clinical_name": "Sternum",
+   "name_en": "breastbone",
+   "name_es": "esternón"
+  },
+  "costal_cartilages": {
+   "group": "cartilage",
+   "clinical_name": "Costal cartilages",
+   "name_en": "rib cartilage",
+   "name_es": "cartílagos de las costillas"
+  }
+ }
+}

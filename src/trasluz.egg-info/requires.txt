@@ -1,0 +1,14 @@
+numpy>=2.0
+scipy>=1.14
+nibabel>=5.3
+pydicom>=3.0.2
+python-gdcm>=3.0.24
+pylibjpeg>=2.0
+pylibjpeg-openjpeg>=2.4
+SimpleITK>=2.4
+vtk>=9.4
+pydantic>=2.9
+
+[dev]
+pytest>=8.3
+ruff>=0.8

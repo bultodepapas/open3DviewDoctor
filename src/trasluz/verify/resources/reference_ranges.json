@@ -1,0 +1,797 @@
+{
+ "source": "Measured on the reference masks of the TotalSegmentator small dataset v2.0.1 (https://doi.org/10.5281/zenodo.10047263, CC BY 4.0): 102 CTs at 1.5 mm for size, pieces and sides, 36 of them for CT values.",
+ "method": {
+  "min_volume_mm3": "half the 5th percentile of the volume, over structures at least 1.5 mm inside the scan (n_volume cases, at least 10); left out for hollow organs, whose size changes with filling, and for the brain, cut in most scans",
+  "hu_low, hu_high": "5th and 95th percentile of the case medians, widened on both sides by half of that range and by at least 20 HU (n_hu cases, at least 5, labels of 0.5 mL or more)",
+  "min_largest_share": "5th percentile of the share of the largest piece, given only where it is below the general limit",
+  "max_share_beyond_middle": "95th percentile of the share of a label beyond the plane between a pair, given only where it is above the general limit"
+ },
+ "limits": "These limits find faulty labels. They are not ranges of healthy anatomy and must never be shown as such. The models were trained on this dataset. Contrast phase and body size are as they happen to be in it.",
+ "structures": {
+  "adrenal_gland_left": {
+   "min_volume_mm3": 530.0,
+   "n_volume": 79,
+   "hu_low": -65,
+   "hu_high": 150,
+   "n_hu": 26
+  },
+  "adrenal_gland_right": {
+   "min_volume_mm3": 760.0,
+   "n_volume": 80,
+   "hu_low": -55,
+   "hu_high": 125,
+   "n_hu": 28
+  },
+  "aorta": {
+   "min_volume_mm3": 92000.0,
+   "n_volume": 54,
+   "hu_low": -215,
+   "hu_high": 785,
+   "n_hu": 35
+  },
+  "atrial_appendage_left": {
+   "min_volume_mm3": 1300.0,
+   "n_volume": 78,
+   "hu_low": -90,
+   "hu_high": 350,
+   "n_hu": 25
+  },
+  "autochthon_left": {
+   "min_volume_mm3": 160000.0,
+   "n_volume": 17,
+   "hu_low": -20,
+   "hu_high": 75,
+   "n_hu": 35,
+   "max_share_beyond_middle": 0.19
+  },
+  "autochthon_right": {
+   "min_volume_mm3": 130000.0,
+   "n_volume": 18,
+   "hu_low": -20,
+   "hu_high": 80,
+   "n_hu": 35,
+   "max_share_beyond_middle": 0.15
+  },
+  "brachiocephalic_trunk": {
+   "min_volume_mm3": 1800.0,
+   "n_volume": 78,
+   "hu_low": -130,
+   "hu_high": 525,
+   "n_hu": 25
+  },
+  "brachiocephalic_vein_left": {
+   "min_volume_mm3": 2800.0,
+   "n_volume": 78,
+   "hu_low": -110,
+   "hu_high": 440,
+   "n_hu": 25,
+   "max_share_beyond_middle": 0.19
+  },
+  "brachiocephalic_vein_right": {
+   "min_volume_mm3": 1300.0,
+   "n_volume": 78,
+   "hu_low": -430,
+   "hu_high": 1410,
+   "n_hu": 25
+  },
+  "brain": {
+   "min_largest_share": 0.77
+  },
+  "clavicula_left": {
+   "min_volume_mm3": 10000.0,
+   "n_volume": 23,
+   "hu_low": 75,
+   "hu_high": 715,
+   "n_hu": 25
+  },
+  "clavicula_right": {
+   "min_volume_mm3": 8400.0,
+   "n_volume": 24,
+   "hu_low": 55,
+   "hu_high": 640,
+   "n_hu": 25
+  },
+  "colon": {
+   "hu_low": -655,
+   "hu_high": 275,
+   "n_hu": 33,
+   "min_largest_share": 0.5
+  },
+  "common_carotid_artery_left": {
+   "min_volume_mm3": 2000.0,
+   "n_volume": 29,
+   "hu_low": -120,
+   "hu_high": 460,
+   "n_hu": 25,
+   "max_share_beyond_middle": 0.11
+  },
+  "common_carotid_artery_right": {
+   "min_volume_mm3": 670.0,
+   "n_volume": 26,
+   "hu_low": -125,
+   "hu_high": 485,
+   "n_hu": 25,
+   "max_share_beyond_middle": 0.11
+  },
+  "costal_cartilages": {
+   "min_volume_mm3": 44000.0,
+   "n_volume": 62,
+   "hu_low": 65,
+   "hu_high": 135,
+   "n_hu": 31,
+   "min_largest_share": 0.33
+  },
+  "duodenum": {
+   "hu_low": -40,
+   "hu_high": 135,
+   "n_hu": 26,
+   "min_largest_share": 0.84
+  },
+  "esophagus": {
+   "hu_low": -60,
+   "hu_high": 105,
+   "n_hu": 30
+  },
+  "femur_left": {
+   "hu_low": -235,
+   "hu_high": 1195,
+   "n_hu": 18
+  },
+  "femur_right": {
+   "hu_low": -90,
+   "hu_high": 765,
+   "n_hu": 19
+  },
+  "gallbladder": {
+   "hu_low": -15,
+   "hu_high": 65,
+   "n_hu": 20
+  },
+  "gluteus_maximus_left": {
+   "hu_low": -15,
+   "hu_high": 65,
+   "n_hu": 19
+  },
+  "gluteus_maximus_right": {
+   "hu_low": -25,
+   "hu_high": 70,
+   "n_hu": 19
+  },
+  "gluteus_medius_left": {
+   "min_volume_mm3": 76000.0,
+   "n_volume": 65,
+   "hu_low": 0,
+   "hu_high": 70,
+   "n_hu": 18
+  },
+  "gluteus_medius_right": {
+   "min_volume_mm3": 77000.0,
+   "n_volume": 64,
+   "hu_low": 5,
+   "hu_high": 70,
+   "n_hu": 19
+  },
+  "gluteus_minimus_left": {
+   "min_volume_mm3": 20000.0,
+   "n_volume": 66,
+   "hu_low": -65,
+   "hu_high": 90,
+   "n_hu": 18
+  },
+  "gluteus_minimus_right": {
+   "min_volume_mm3": 20000.0,
+   "n_volume": 66,
+   "hu_low": -50,
+   "hu_high": 85,
+   "n_hu": 19
+  },
+  "heart": {
+   "min_volume_mm3": 210000.0,
+   "n_volume": 79,
+   "hu_low": -80,
+   "hu_high": 380,
+   "n_hu": 28
+  },
+  "hip_left": {
+   "min_volume_mm3": 140000.0,
+   "n_volume": 54,
+   "hu_low": 45,
+   "hu_high": 435,
+   "n_hu": 19
+  },
+  "hip_right": {
+   "min_volume_mm3": 140000.0,
+   "n_volume": 53,
+   "hu_low": 40,
+   "hu_high": 430,
+   "n_hu": 19
+  },
+  "humerus_left": {
+   "hu_low": -45,
+   "hu_high": 335,
+   "n_hu": 24
+  },
+  "humerus_right": {
+   "hu_low": -80,
+   "hu_high": 440,
+   "n_hu": 24
+  },
+  "iliac_artery_left": {
+   "min_volume_mm3": 5800.0,
+   "n_volume": 60,
+   "hu_low": -200,
+   "hu_high": 755,
+   "n_hu": 18,
+   "min_largest_share": 0.87,
+   "max_share_beyond_middle": 0.19
+  },
+  "iliac_artery_right": {
+   "min_volume_mm3": 5300.0,
+   "n_volume": 62,
+   "hu_low": -205,
+   "hu_high": 755,
+   "n_hu": 19,
+   "max_share_beyond_middle": 0.1
+  },
+  "iliac_vena_left": {
+   "min_volume_mm3": 9700.0,
+   "n_volume": 62,
+   "hu_low": -5,
+   "hu_high": 130,
+   "n_hu": 18,
+   "max_share_beyond_middle": 0.14
+  },
+  "iliac_vena_right": {
+   "min_volume_mm3": 6500.0,
+   "n_volume": 63,
+   "hu_low": 0,
+   "hu_high": 130,
+   "n_hu": 19
+  },
+  "iliopsoas_left": {
+   "min_volume_mm3": 80000.0,
+   "n_volume": 48,
+   "hu_low": 15,
+   "hu_high": 80,
+   "n_hu": 28
+  },
+  "iliopsoas_right": {
+   "min_volume_mm3": 68000.0,
+   "n_volume": 53,
+   "hu_low": 15,
+   "hu_high": 80,
+   "n_hu": 30
+  },
+  "inferior_vena_cava": {
+   "min_volume_mm3": 12000.0,
+   "n_volume": 64,
+   "hu_low": -50,
+   "hu_high": 265,
+   "n_hu": 35,
+   "min_largest_share": 0.6
+  },
+  "kidney_left": {
+   "min_volume_mm3": 35000.0,
+   "n_volume": 66,
+   "hu_low": -90,
+   "hu_high": 320,
+   "n_hu": 31
+  },
+  "kidney_right": {
+   "min_volume_mm3": 43000.0,
+   "n_volume": 67,
+   "hu_low": -85,
+   "hu_high": 325,
+   "n_hu": 29
+  },
+  "liver": {
+   "min_volume_mm3": 540000.0,
+   "n_volume": 69,
+   "hu_low": 0,
+   "hu_high": 175,
+   "n_hu": 34
+  },
+  "lung_lower_lobe_left": {
+   "min_volume_mm3": 53000.0,
+   "n_volume": 81,
+   "hu_low": -970,
+   "hu_high": -585,
+   "n_hu": 29
+  },
+  "lung_lower_lobe_right": {
+   "min_volume_mm3": 170000.0,
+   "n_volume": 78,
+   "hu_low": -1015,
+   "hu_high": -530,
+   "n_hu": 30
+  },
+  "lung_middle_lobe_right": {
+   "min_volume_mm3": 46000.0,
+   "n_volume": 79,
+   "hu_low": -1010,
+   "hu_high": -655,
+   "n_hu": 30
+  },
+  "lung_upper_lobe_left": {
+   "min_volume_mm3": 250000.0,
+   "n_volume": 79,
+   "hu_low": -995,
+   "hu_high": -640,
+   "n_hu": 30
+  },
+  "lung_upper_lobe_right": {
+   "min_volume_mm3": 220000.0,
+   "n_volume": 78,
+   "hu_low": -1005,
+   "hu_high": -640,
+   "n_hu": 26
+  },
+  "pancreas": {
+   "min_volume_mm3": 13000.0,
+   "n_volume": 70,
+   "hu_low": -65,
+   "hu_high": 225,
+   "n_hu": 31
+  },
+  "portal_vein_and_splenic_vein": {
+   "min_volume_mm3": 1600.0,
+   "n_volume": 76,
+   "hu_low": -80,
+   "hu_high": 325,
+   "n_hu": 28,
+   "min_largest_share": 0.57
+  },
+  "prostate": {
+   "min_volume_mm3": 7400.0,
+   "n_volume": 39,
+   "hu_low": 15,
+   "hu_high": 75,
+   "n_hu": 7
+  },
+  "pulmonary_vein": {
+   "min_volume_mm3": 7600.0,
+   "n_volume": 78,
+   "hu_low": -145,
+   "hu_high": 550,
+   "n_hu": 28,
+   "min_largest_share": 0.29
+  },
+  "rib_left_1": {
+   "min_volume_mm3": 2900.0,
+   "n_volume": 47,
+   "hu_low": 85,
+   "hu_high": 695,
+   "n_hu": 25
+  },
+  "rib_left_10": {
+   "min_volume_mm3": 4400.0,
+   "n_volume": 66,
+   "hu_low": 110,
+   "hu_high": 740,
+   "n_hu": 30
+  },
+  "rib_left_11": {
+   "min_volume_mm3": 2700.0,
+   "n_volume": 72,
+   "hu_low": 155,
+   "hu_high": 705,
+   "n_hu": 30
+  },
+  "rib_left_12": {
+   "min_volume_mm3": 440.0,
+   "n_volume": 70,
+   "hu_low": 120,
+   "hu_high": 715,
+   "n_hu": 29
+  },
+  "rib_left_2": {
+   "min_volume_mm3": 4200.0,
+   "n_volume": 73,
+   "hu_low": 115,
+   "hu_high": 575,
+   "n_hu": 25
+  },
+  "rib_left_3": {
+   "min_volume_mm3": 4600.0,
+   "n_volume": 79,
+   "hu_low": 60,
+   "hu_high": 535,
+   "n_hu": 25
+  },
+  "rib_left_4": {
+   "min_volume_mm3": 5500.0,
+   "n_volume": 77,
+   "hu_low": 110,
+   "hu_high": 535,
+   "n_hu": 26
+  },
+  "rib_left_5": {
+   "min_volume_mm3": 6600.0,
+   "n_volume": 78,
+   "hu_low": 90,
+   "hu_high": 540,
+   "n_hu": 28
+  },
+  "rib_left_6": {
+   "min_volume_mm3": 7700.0,
+   "n_volume": 78,
+   "hu_low": 65,
+   "hu_high": 575,
+   "n_hu": 30
+  },
+  "rib_left_7": {
+   "min_volume_mm3": 7400.0,
+   "n_volume": 78,
+   "hu_low": 85,
+   "hu_high": 585,
+   "n_hu": 30
+  },
+  "rib_left_8": {
+   "min_volume_mm3": 6600.0,
+   "n_volume": 78,
+   "hu_low": 115,
+   "hu_high": 610,
+   "n_hu": 30
+  },
+  "rib_left_9": {
+   "min_volume_mm3": 5900.0,
+   "n_volume": 75,
+   "hu_low": 120,
+   "hu_high": 625,
+   "n_hu": 30
+  },
+  "rib_right_1": {
+   "min_volume_mm3": 2100.0,
+   "n_volume": 55,
+   "hu_low": 80,
+   "hu_high": 715,
+   "n_hu": 25
+  },
+  "rib_right_10": {
+   "min_volume_mm3": 4400.0,
+   "n_volume": 72,
+   "hu_low": 90,
+   "hu_high": 725,
+   "n_hu": 31
+  },
+  "rib_right_11": {
+   "min_volume_mm3": 1300.0,
+   "n_volume": 74,
+   "hu_low": 130,
+   "hu_high": 720,
+   "n_hu": 31
+  },
+  "rib_right_12": {
+   "min_volume_mm3": 250.0,
+   "n_volume": 68,
+   "hu_low": 95,
+   "hu_high": 730,
+   "n_hu": 29
+  },
+  "rib_right_2": {
+   "min_volume_mm3": 4100.0,
+   "n_volume": 78,
+   "hu_low": 115,
+   "hu_high": 580,
+   "n_hu": 25
+  },
+  "rib_right_3": {
+   "min_volume_mm3": 4600.0,
+   "n_volume": 77,
+   "hu_low": 70,
+   "hu_high": 550,
+   "n_hu": 25
+  },
+  "rib_right_4": {
+   "min_volume_mm3": 5800.0,
+   "n_volume": 78,
+   "hu_low": 50,
+   "hu_high": 550,
+   "n_hu": 26
+  },
+  "rib_right_5": {
+   "min_volume_mm3": 6900.0,
+   "n_volume": 77,
+   "hu_low": 45,
+   "hu_high": 575,
+   "n_hu": 28
+  },
+  "rib_right_6": {
+   "min_volume_mm3": 7600.0,
+   "n_volume": 77,
+   "hu_low": 50,
+   "hu_high": 570,
+   "n_hu": 29
+  },
+  "rib_right_7": {
+   "min_volume_mm3": 7400.0,
+   "n_volume": 78,
+   "hu_low": 90,
+   "hu_high": 600,
+   "n_hu": 30
+  },
+  "rib_right_8": {
+   "min_volume_mm3": 7100.0,
+   "n_volume": 76,
+   "hu_low": 85,
+   "hu_high": 630,
+   "n_hu": 30
+  },
+  "rib_right_9": {
+   "min_volume_mm3": 6300.0,
+   "n_volume": 75,
+   "hu_low": 100,
+   "hu_high": 645,
+   "n_hu": 30
+  },
+  "sacrum": {
+   "min_volume_mm3": 72000.0,
+   "n_volume": 64,
+   "hu_low": 5,
+   "hu_high": 295,
+   "n_hu": 19
+  },
+  "scapula_left": {
+   "min_volume_mm3": 36000.0,
+   "n_volume": 21,
+   "hu_low": 120,
+   "hu_high": 485,
+   "n_hu": 25
+  },
+  "scapula_right": {
+   "min_volume_mm3": 5500.0,
+   "n_volume": 24,
+   "hu_low": 130,
+   "hu_high": 500,
+   "n_hu": 25
+  },
+  "skull": {
+   "min_volume_mm3": 230000.0,
+   "n_volume": 14,
+   "hu_low": -1035,
+   "hu_high": 3400,
+   "n_hu": 9,
+   "min_largest_share": 0.81
+  },
+  "small_bowel": {
+   "hu_low": -20,
+   "hu_high": 80,
+   "n_hu": 28,
+   "min_largest_share": 0.76
+  },
+  "spinal_cord": {
+   "min_volume_mm3": 38000.0,
+   "n_volume": 15,
+   "hu_low": -10,
+   "hu_high": 60,
+   "n_hu": 35
+  },
+  "spleen": {
+   "min_volume_mm3": 38000.0,
+   "n_volume": 74,
+   "hu_low": -35,
+   "hu_high": 250,
+   "n_hu": 30
+  },
+  "sternum": {
+   "min_volume_mm3": 24000.0,
+   "n_volume": 78,
+   "hu_low": 0,
+   "hu_high": 360,
+   "n_hu": 29
+  },
+  "stomach": {
+   "hu_low": -130,
+   "hu_high": 155,
+   "n_hu": 33
+  },
+  "subclavian_artery_left": {
+   "min_volume_mm3": 2500.0,
+   "n_volume": 78,
+   "hu_low": -110,
+   "hu_high": 420,
+   "n_hu": 25,
+   "min_largest_share": 0.77
+  },
+  "subclavian_artery_right": {
+   "min_volume_mm3": 2200.0,
+   "n_volume": 77,
+   "hu_low": -120,
+   "hu_high": 430,
+   "n_hu": 25,
+   "min_largest_share": 0.86
+  },
+  "superior_vena_cava": {
+   "min_volume_mm3": 5600.0,
+   "n_volume": 78,
+   "hu_low": -225,
+   "hu_high": 810,
+   "n_hu": 25
+  },
+  "thyroid_gland": {
+   "min_volume_mm3": 3100.0,
+   "n_volume": 42,
+   "hu_low": -25,
+   "hu_high": 270,
+   "n_hu": 24,
+   "min_largest_share": 0.53
+  },
+  "trachea": {
+   "min_volume_mm3": 13000.0,
+   "n_volume": 70,
+   "hu_low": -1025,
+   "hu_high": -890,
+   "n_hu": 25
+  },
+  "urinary_bladder": {
+   "hu_low": -25,
+   "hu_high": 65,
+   "n_hu": 18
+  },
+  "vertebrae_C1": {
+   "min_volume_mm3": 4200.0,
+   "n_volume": 18
+  },
+  "vertebrae_C2": {
+   "min_volume_mm3": 6900.0,
+   "n_volume": 17
+  },
+  "vertebrae_C3": {
+   "min_volume_mm3": 4900.0,
+   "n_volume": 18
+  },
+  "vertebrae_C4": {
+   "min_volume_mm3": 4200.0,
+   "n_volume": 19
+  },
+  "vertebrae_C5": {
+   "min_volume_mm3": 5000.0,
+   "n_volume": 18,
+   "hu_low": 175,
+   "hu_high": 610,
+   "n_hu": 5,
+   "min_largest_share": 0.89
+  },
+  "vertebrae_C6": {
+   "min_volume_mm3": 3.4,
+   "n_volume": 21,
+   "hu_low": 110,
+   "hu_high": 610,
+   "n_hu": 9
+  },
+  "vertebrae_C7": {
+   "min_volume_mm3": 6900.0,
+   "n_volume": 23,
+   "hu_low": 120,
+   "hu_high": 520,
+   "n_hu": 24
+  },
+  "vertebrae_L1": {
+   "min_volume_mm3": 19000.0,
+   "n_volume": 71,
+   "hu_low": 35,
+   "hu_high": 555,
+   "n_hu": 30
+  },
+  "vertebrae_L2": {
+   "min_volume_mm3": 20000.0,
+   "n_volume": 69,
+   "hu_low": 85,
+   "hu_high": 485,
+   "n_hu": 25,
+   "min_largest_share": 0.83
+  },
+  "vertebrae_L3": {
+   "min_volume_mm3": 24000.0,
+   "n_volume": 69,
+   "hu_low": 95,
+   "hu_high": 480,
+   "n_hu": 19
+  },
+  "vertebrae_L4": {
+   "min_volume_mm3": 24000.0,
+   "n_volume": 70,
+   "hu_low": 90,
+   "hu_high": 450,
+   "n_hu": 18
+  },
+  "vertebrae_L5": {
+   "min_volume_mm3": 25000.0,
+   "n_volume": 70,
+   "hu_low": 70,
+   "hu_high": 550,
+   "n_hu": 17
+  },
+  "vertebrae_S1": {
+   "min_volume_mm3": 16000.0,
+   "n_volume": 73,
+   "hu_low": 45,
+   "hu_high": 450,
+   "n_hu": 18
+  },
+  "vertebrae_T1": {
+   "min_volume_mm3": 8900.0,
+   "n_volume": 34,
+   "hu_low": 120,
+   "hu_high": 445,
+   "n_hu": 25
+  },
+  "vertebrae_T10": {
+   "min_volume_mm3": 14000.0,
+   "n_volume": 85,
+   "hu_low": 75,
+   "hu_high": 495,
+   "n_hu": 30
+  },
+  "vertebrae_T11": {
+   "min_volume_mm3": 15000.0,
+   "n_volume": 92,
+   "hu_low": 90,
+   "hu_high": 430,
+   "n_hu": 30
+  },
+  "vertebrae_T12": {
+   "min_volume_mm3": 16000.0,
+   "n_volume": 86,
+   "hu_low": 95,
+   "hu_high": 385,
+   "n_hu": 30
+  },
+  "vertebrae_T2": {
+   "min_volume_mm3": 8500.0,
+   "n_volume": 65,
+   "hu_low": 110,
+   "hu_high": 460,
+   "n_hu": 25
+  },
+  "vertebrae_T3": {
+   "min_volume_mm3": 8100.0,
+   "n_volume": 78,
+   "hu_low": 125,
+   "hu_high": 450,
+   "n_hu": 25
+  },
+  "vertebrae_T4": {
+   "min_volume_mm3": 8700.0,
+   "n_volume": 78,
+   "hu_low": 105,
+   "hu_high": 475,
+   "n_hu": 25
+  },
+  "vertebrae_T5": {
+   "min_volume_mm3": 9400.0,
+   "n_volume": 78,
+   "hu_low": 110,
+   "hu_high": 460,
+   "n_hu": 25
+  },
+  "vertebrae_T6": {
+   "min_volume_mm3": 9800.0,
+   "n_volume": 78,
+   "hu_low": 65,
+   "hu_high": 490,
+   "n_hu": 25
+  },
+  "vertebrae_T7": {
+   "min_volume_mm3": 11000.0,
+   "n_volume": 78,
+   "hu_low": 100,
+   "hu_high": 495,
+   "n_hu": 25
+  },
+  "vertebrae_T8": {
+   "min_volume_mm3": 12000.0,
+   "n_volume": 80,
+   "hu_low": 75,
+   "hu_high": 485,
+   "n_hu": 25
+  },
+  "vertebrae_T9": {
+   "min_volume_mm3": 13000.0,
+   "n_volume": 83,
+   "hu_low": 40,
+   "hu_high": 575,
+   "n_hu": 30
+  }
+ }
+}

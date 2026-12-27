@@ -1,0 +1,148 @@
+"""Command line. Exit codes: 0 complete, 2 stopped by a hard gate, 3 refused, 1 error."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+
+def _run(args: argparse.Namespace) -> int:
+    from .run import run_study
+
+    result = run_study(
+        args.source,
+        args.out,
+        task=args.task,
+        labels_path=args.labels,
+        table_path=args.table,
+        stack_id=args.stack,
+        second_reader=not args.no_second_reader,
+        allow_preview=not args.no_preview,
+    )
+    print(
+        json.dumps(
+            {
+                "status": result.status,
+                "reason": result.reason,
+                "stack": result.stack_id,
+                "structures_by_state": result.states,
+                "report": str(result.report_path) if result.report_path else None,
+                "model": str(result.glb_path) if result.glb_path else None,
+                "seconds": result.seconds,
+            },
+            indent=2,
+        )
+    )
+    return result.exit_code
+
+
+def _ingest(args: argparse.Namespace) -> int:
+    from .ingest import ingest_study
+    from .triage import triage
+
+    study = ingest_study(args.source, args.out, second_reader=not args.no_second_reader)
+    choice = triage(study)
+    (Path(args.out) / "triage.json").write_text(
+        choice.model_dump_json(indent=2) + "\n", encoding="utf-8"
+    )
+    for series in study.series:
+        for stack in series.stacks:
+            print(
+                f"{stack.stack_id:8} {series.modality:3} {series.sequence or '-':6} {stack.orientation or '-':9} "
+                f"{stack.n_slices:4} slices  {'usable' if stack.usable else 'NOT usable'}"
+            )
+    print(
+        f"primary: {choice.primary}  best tier: {choice.best_possible_tier.value if choice.best_possible_tier else '-'}"
+    )
+    print(choice.reason)
+    return 0 if choice.primary else 3
+
+
+def _phantom(args: argparse.Namespace) -> int:
+    from . import phantoms
+
+    maker = getattr(phantoms, args.name, None)
+    if maker is None or args.name.startswith("_"):
+        print(f"unknown phantom {args.name!r}", file=sys.stderr)
+        return 1
+    maker(spacing=tuple(args.spacing)).save(args.out)
+    print(f"wrote {args.out}/image.nii.gz, labels.nii.gz, structures.json, truth.json")
+    return 0
+
+
+def _explain_prepare(args: argparse.Namespace) -> int:
+    from .explain import prepare_exchange
+
+    path = prepare_exchange(
+        args.report, args.exchange, languages=("en", "es"), audience=args.audience
+    )
+    print(f"request written to {path}. Whoever plays the provider reads INSTRUCTIONS.md there.")
+    return 0
+
+
+def _explain_finish(args: argparse.Namespace) -> int:
+    from .explain import finish_exchange
+
+    result = finish_exchange(args.report, args.exchange)
+    result.save(Path(args.exchange) / "explanation.json")
+    print(f"writer: {result.provider} ({result.model}); fallback to templates: {result.fallback}")
+    for violation in result.violations:
+        print(f"  rejected: {violation}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="trasluz",
+        description="Verified 3D models from an imaging study. Research and educational use; not a medical device.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    run = sub.add_parser("run", help="study to verified model and fidelity report")
+    run.add_argument("source", help="folder, ZIP or NIfTI file")
+    run.add_argument("out", help="output folder")
+    run.add_argument("--task", help="segmentation task (default: by modality)")
+    run.add_argument("--labels", help="a label map made elsewhere, on the grid of the chosen stack")
+    run.add_argument("--table", help="the structure table of --labels")
+    run.add_argument("--stack", help="build from this stack instead of the triage choice")
+    run.add_argument("--no-second-reader", action="store_true")
+    run.add_argument(
+        "--no-preview", action="store_true", help="never fall back to the low-resolution model"
+    )
+    run.set_defaults(func=_run)
+
+    ingest = sub.add_parser("ingest", help="read a study, check its geometry, list its stacks")
+    ingest.add_argument("source")
+    ingest.add_argument("out")
+    ingest.add_argument("--no-second-reader", action="store_true")
+    ingest.set_defaults(func=_ingest)
+
+    phantom = sub.add_parser("phantom", help="write a test phantom with known geometry")
+    phantom.add_argument(
+        "name", help="sphere, cube, thin_plates, tubes, nested_shells or chiral_block"
+    )
+    phantom.add_argument("out")
+    phantom.add_argument("--spacing", type=float, nargs=3, default=(1.0, 1.0, 1.0), metavar="MM")
+    phantom.set_defaults(func=_phantom)
+
+    prepare = sub.add_parser("explain-prepare", help="write a request for a text provider")
+    prepare.add_argument("report")
+    prepare.add_argument("exchange")
+    prepare.add_argument("--audience", choices=("patient", "clinician"), default="patient")
+    prepare.set_defaults(func=_explain_prepare)
+
+    finish = sub.add_parser(
+        "explain-finish", help="check a provider's answer and keep it or fall back"
+    )
+    finish.add_argument("report")
+    finish.add_argument("exchange")
+    finish.set_defaults(func=_explain_finish)
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

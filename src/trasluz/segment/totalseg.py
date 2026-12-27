@@ -1,0 +1,492 @@
+"""Runs TotalSegmentator as a subprocess and turns its output into the stage's artefacts.
+
+One job at a time (the ``gpu-run`` lock), usage statistics off, open tasks only, and no
+network: weights are fetched beforehand with :func:`download_weights`.
+
+When memory runs out the next step of the plan is tried, in the order of
+docs/architecture.md: split at full quality, a region subset, the CPU, and last the
+low-resolution model, whose result is marked as a preview.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+import nibabel as nib
+import numpy as np
+
+from trasluz import __version__
+from trasluz.core.gates import GateResult, Outcome
+from trasluz.core.hashing import sha256_bytes, sha256_file, write_sidecar
+from trasluz.core.report import ToolRecord
+from trasluz.core.structures import StructureTable
+from trasluz.core.volume import Volume, load_nifti, save_nifti
+
+from .settings import SegmentationError, Settings, require_usage_stats_off
+from .table import build_table, excluded_classes, names_review_status, unnamed_classes
+
+OPEN_TASKS = ("total", "total_mr")
+LICENCE = "Apache-2.0 (code); weights of the open tasks need no licence key"
+
+#: GPU memory a job needs: a fixed part and a part per million voxels of the resampled image.
+#: Measured on the lab's RTX 3060 Ti with TotalSegmentator 2.18.0, above what the card already
+#: held: 6458 MB (``total``, 32.4 Mvoxel), 6448 MB (``total``, 32.2), 2092 MB (``total_mr``, 2.0),
+#: and 3402 MB for the first one split. Other cards and larger images may differ.
+VRAM_FIXED_MB = 1900
+VRAM_PER_MVOXEL_MB = 141
+VRAM_RESERVE = 1.05
+#: The size of the region is not known beforehand.
+VRAM_REGION_MB = 3500
+
+#: TotalSegmentator splits by itself only above this many slices along the body axis;
+#: with fewer, the three overlapping parts are too short to be useful.
+MIN_SPLIT_SLICES = 200
+
+STEP_ORDER = ("default", "split", "roi_subset", "cpu", "fast")
+
+_HERE = Path(__file__).parent
+_INSUFFICIENT_VRAM = 75
+_OUT_OF_MEMORY = re.compile(
+    r"out of memory|OutOfMemoryError|MemoryError|Unable to allocate"
+    r"|background worker|Cannot allocate memory",
+    re.IGNORECASE,
+)
+
+
+class LicenceRequired(SegmentationError):
+    """The task needs a TotalSegmentator licence key. This project does not use such tasks."""
+
+
+class WeightsMissing(SegmentationError):
+    """Weights are not installed. A segmentation job never downloads anything."""
+
+
+class GridMismatch(SegmentationError):
+    """The label map did not come back on the grid of the input image."""
+
+
+@dataclass(frozen=True)
+class Step:
+    name: str
+    arguments: tuple[str, ...]
+    weights: tuple[str, ...]
+    min_free_mb: int = 0
+    preview: bool = False
+
+
+@dataclass
+class SegmentationResult:
+    label_map: Volume
+    table: StructureTable
+    tool: ToolRecord
+    provenance: dict
+    label_map_path: Path
+    table_path: Path
+    provenance_path: Path
+    preview: bool
+    not_found: list[str] = field(default_factory=list)
+    """Classes the model was asked for and did not label. Not evidence of absence."""
+
+    def preview_gates(self) -> list[GateResult]:
+        """One warning per structure when the low-resolution model produced the result."""
+        if not self.preview:
+            return []
+        mm = self.provenance["model_resolution_mm"]
+        return [
+            GateResult(
+                gate=3,
+                check="segmentation_preview",
+                kind="soft",
+                outcome=Outcome.WARN,
+                structure=s.key,
+                message=f"Preview: made with the low-resolution model ({mm} mm).",
+                values={"model_resolution_mm": mm},
+            )
+            for s in self.table.structures
+        ]
+
+
+# -- what is installed ----------------------------------------------------
+
+
+def introspect(settings: Settings, task: str) -> dict:
+    """Versions, classes, codes and weight folders, as the installed package reports them."""
+    # The package creates its configuration file on some imports, so check first.
+    require_usage_stats_off(settings.totalseg_home)
+    run = subprocess.run(
+        [str(settings.seg_python), "-I", str(_HERE / "_introspect.py"), task],
+        capture_output=True,
+        text=True,
+        timeout=300,
+        env=_child_env(settings),
+        check=False,
+    )
+    if run.returncode != 0:
+        raise SegmentationError(f"cannot query TotalSegmentator: {run.stderr.strip()[-500:]}")
+    info = json.loads(run.stdout.strip().splitlines()[-1])
+    info["classes"] = {int(k): v for k, v in info["classes"].items()}
+    return info
+
+
+def _child_env(settings: Settings, tmp: Path | None = None) -> dict[str, str]:
+    env = dict(os.environ, TOTALSEG_HOME_DIR=str(settings.totalseg_home))
+    if tmp is not None:
+        env["TMPDIR"] = str(tmp)  # /tmp may be held in RAM
+    return env
+
+
+def _installed(info: dict, folders: Sequence[str]) -> bool:
+    """True when every folder holds a trained model. An interrupted download leaves none."""
+    root = Path(info["weights_dir"])
+    return all(any((root / f).rglob("checkpoint_final.pth")) for f in folders)
+
+
+def download_weights(settings: Settings, task: str, timeout_s: float = 6 * 3600) -> None:
+    """Fetch the weights of an open task. Needs the network; no patient data is involved."""
+    _require_open(task)
+    require_usage_stats_off(settings.totalseg_home)
+    tool = settings.totalseg_bin.with_name("totalseg_download_weights")
+    subprocess.run([str(tool), "-t", task], check=True, timeout=timeout_s, env=_child_env(settings))
+    require_usage_stats_off(settings.totalseg_home)
+
+
+def _require_open(task: str) -> None:
+    if task not in OPEN_TASKS:
+        raise LicenceRequired(f"task {task!r} is not one of the open tasks {OPEN_TASKS}")
+
+
+# -- the plan -------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ModelGrid:
+    """Size of the image once resampled to the resolution of the model."""
+
+    mvoxels: float
+    body_slices: int  # along the axis TotalSegmentator splits
+
+    @classmethod
+    def of(cls, volume_path: Path, model_mm: float) -> ModelGrid:
+        img = nib.load(str(volume_path))
+        axis = int(np.where(nib.orientations.io_orientation(img.affine)[:, 0] == 2)[0][0])
+        size = np.array(img.shape[:3]) * np.linalg.norm(img.affine[:3, :3], axis=0) / model_mm
+        return cls(float(np.prod(size)) / 1e6, math.floor(size[axis]))
+
+    def vram_mb(self, share: float = 1.0) -> int:
+        """Free memory to ask for when ``share`` of the image is processed at once."""
+        return round((VRAM_FIXED_MB + VRAM_PER_MVOXEL_MB * self.mvoxels * share) * VRAM_RESERVE)
+
+
+def plan_steps(
+    info: dict,
+    grid: ModelGrid,
+    only: Sequence[str] | None = None,
+    fallback_subset: Sequence[str] | None = None,
+) -> tuple[list[Step], list[str]]:
+    """The steps to try, in order, and why any step was left out."""
+    w = info["weights"]
+    notes: list[str] = []
+
+    def weights_for(subset: Sequence[str] | None) -> tuple[str, ...]:
+        if not subset:
+            return tuple(p["folder"] for p in w["full"])
+        parts = [p["folder"] for p in w["full"] if set(p["classes"]) & set(subset)]
+        return (*parts, w["region"])
+
+    want = ("--roi_subset", *only) if only else ()
+    full = weights_for(only)
+    steps = [Step("default", want, full, VRAM_REGION_MB if only else grid.vram_mb())]
+
+    if only:
+        notes.append("split: left out, the image is already cropped to the requested classes")
+    elif grid.body_slices < MIN_SPLIT_SLICES:
+        notes.append(f"split: left out, only {grid.body_slices} slices along the body axis")
+    else:
+        arguments, folders = ("--force_split",), full
+        if w["body"] and _installed(info, [w["body"]]):
+            arguments, folders = ("--force_split", "--body_seg"), (*full, w["body"])
+        # Each part is a third of the image plus an overlap of 20 slices on both sides.
+        share = 1 / 3 + 40 / grid.body_slices
+        steps.append(Step("split", arguments, folders, grid.vram_mb(share)))
+
+    if fallback_subset:
+        arguments = ("--roi_subset", *fallback_subset)
+        steps.append(Step("roi_subset", arguments, weights_for(fallback_subset), VRAM_REGION_MB))
+    else:
+        notes.append("roi_subset: left out, the caller named no smaller region")
+
+    steps.append(Step("cpu", ("--device", "cpu", *want), full))
+
+    if _installed(info, [w["fast"]]):
+        share = (w["full_mm"] / w["fast_mm"]) ** 3
+        steps.append(Step("fast", ("--fast", *want), (w["fast"],), grid.vram_mb(share), preview=True))
+    else:
+        notes.append("fast: left out, its weights are not installed")
+    return steps, notes
+
+
+# -- one attempt ----------------------------------------------------------
+
+
+@dataclass
+class _Attempt:
+    record: dict
+    log: str
+
+    @property
+    def ok(self) -> bool:
+        return self.record["returncode"] == 0
+
+    @property
+    def out_of_memory(self) -> bool:
+        code = self.record["returncode"]
+        # 137 and -9: the kernel killed the job, which on this host means system memory.
+        return code in (_INSUFFICIENT_VRAM, 137, -9) or bool(_OUT_OF_MEMORY.search(self.log))
+
+
+def _attempt(settings: Settings, task: str, step: Step, work: Path, timeout_s: float) -> _Attempt:
+    require_usage_stats_off(settings.totalseg_home)
+    metrics, log, output = work / "metrics.json", work / "run.log", work / "output.nii.gz"
+    for f in (metrics, log, output):
+        f.unlink(missing_ok=True)
+
+    model = [str(settings.totalseg_bin), "-i", str(work / "input.nii.gz"), "-o", str(output)]
+    # One thread for resampling and one for export: a multilabel run writes one file, and
+    # more workers only hold more copies of the image in memory.
+    model += ["--ml", "--task", task, "--nr_thr_resamp", "1", "--nr_thr_saving", "1", *step.arguments]
+    command = [str(settings.seg_python), "-I", str(_HERE / "_monitor.py")]
+    command += ["--metrics", str(metrics), "--log", str(log)]
+    command += ["--min-free-mb", str(step.min_free_mb), "--timeout", str(timeout_s), "--", *model]
+    # The CPU step takes the lock too: two jobs would compete for the same system memory.
+    if settings.gpu_run:
+        command.insert(0, settings.gpu_run)
+
+    run = subprocess.run(command, capture_output=True, text=True, env=_child_env(settings, work), check=False)
+    if not metrics.is_file():
+        raise SegmentationError(f"the job did not start: {run.stderr.strip()[-500:]}")
+    record = {"step": step.name, "preview": step.preview, "min_free_mb": step.min_free_mb}
+    record |= json.loads(metrics.read_text(encoding="utf-8"))
+    record["command"] = [a.replace(str(work), "<work>") for a in model]
+    text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+    # TotalSegmentator goes on without a word in its exit code when it finds no usable GPU.
+    record["device"] = "cpu" if step.name == "cpu" or "Running on CPU" in text else "gpu"
+    require_usage_stats_off(settings.totalseg_home)
+    return _Attempt(record, text)
+
+
+def _failure_text(attempt: _Attempt, work: Path) -> str:
+    return attempt.log.replace(str(work), "<work>").strip()[-800:]
+
+
+# -- the stage ------------------------------------------------------------
+
+
+def _weights_identity(info: dict, folders: Sequence[str]) -> tuple[list[dict], str]:
+    """Hash every file of the weight folders used, and one hash over the list."""
+    root = Path(info["weights_dir"])
+    files = [
+        {"path": str(p.relative_to(root)), "sha256": sha256_file(p)}
+        for f in sorted(set(folders))
+        for p in sorted((root / f).rglob("*"))
+        if p.is_file()
+    ]
+    return files, sha256_bytes(json.dumps(files, sort_keys=True).encode())
+
+
+def _read_output(path: Path, reference: Volume, classes: dict[int, str]) -> np.ndarray:
+    out = load_nifti(path)
+    if not out.same_grid(reference):
+        raise GridMismatch(f"the label map has shape {out.shape}, the image {reference.shape}, or their affines differ")
+    if np.sign(out.determinant) != np.sign(reference.determinant):
+        raise GridMismatch("the label map has the opposite handedness of the image")
+    data = np.asarray(out.data)
+    labels = data.astype(np.uint8)
+    if not np.array_equal(labels, data):
+        raise SegmentationError("the label map holds values that are not label integers")
+    unknown = sorted(set(np.unique(labels).tolist()) - {0} - set(classes))
+    if unknown:
+        raise SegmentationError(f"labels {unknown} are not classes of this task")
+    return labels
+
+
+def segment(
+    volume_path: str | Path,
+    out_dir: str | Path,
+    task: str,
+    *,
+    only: Sequence[str] | None = None,
+    fallback_subset: Sequence[str] | None = None,
+    first_step: str = "default",
+    allow_preview: bool = True,
+    timeout_s: float = 2 * 3600,
+    settings: Settings | None = None,
+) -> SegmentationResult:
+    """Segment a NIfTI volume and write ``labels.nii.gz``, ``structures.json``, ``provenance.json``.
+
+    ``only`` asks for some classes from the start. ``fallback_subset`` names the classes to
+    fall back to when memory runs out. ``first_step`` skips earlier steps of the plan.
+    Raises :class:`SegmentationError` when no step gives a usable label map.
+    """
+    settings = settings or Settings.from_env()
+    volume_path, out_dir = Path(volume_path), Path(out_dir)
+    _require_open(task)
+    info = introspect(settings, task)
+    if info["licence_required"]:
+        raise LicenceRequired(f"the installed TotalSegmentator asks for a licence key for {task!r}")
+    offered = set(info["classes"].values()) - excluded_classes()
+    if bad := sorted((set(only or ()) | set(fallback_subset or ())) - offered):
+        raise ValueError(f"not classes offered for task {task!r}: {bad}")
+
+    grid = ModelGrid.of(volume_path, info["weights"]["full_mm"])
+    steps, notes = plan_steps(info, grid, only, fallback_subset)
+    if first_step not in STEP_ORDER:
+        raise ValueError(f"unknown step {first_step!r}")
+    steps = [s for s in steps if STEP_ORDER.index(s.name) >= STEP_ORDER.index(first_step)]
+    if not allow_preview:
+        steps = [s for s in steps if not s.preview]
+    if not steps:
+        raise SegmentationError(f"no step can run: {'; '.join(notes)}")
+    if not _installed(info, steps[0].weights):
+        raise WeightsMissing(f"install the weights first: download_weights(settings, {task!r})")
+
+    reference = load_nifti(volume_path)
+    if settings.work_dir:
+        settings.work_dir.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="ts_", dir=settings.work_dir))
+    attempts: list[dict] = []
+    try:
+        # A fixed name, so that no path of a study appears in a log or a record.
+        if volume_path.suffix == ".gz":
+            shutil.copyfile(volume_path, work / "input.nii.gz")
+        else:
+            nib.save(nib.load(str(volume_path)), str(work / "input.nii.gz"))
+        used: Step | None = None
+        for step in steps:
+            if not _installed(info, step.weights):
+                notes.append(f"{step.name}: left out, its weights are not installed")
+                continue
+            attempt = _attempt(settings, task, step, work, timeout_s)
+            attempts.append(attempt.record)
+            if attempt.ok and (work / "output.nii.gz").is_file():
+                used = step
+                break
+            if not attempt.out_of_memory:
+                raise SegmentationError(
+                    f"step {step.name!r} ended with code {attempt.record['returncode']}: "
+                    + _failure_text(attempt, work)
+                )
+            attempt.record["failure"] = "out of memory"
+        if used is None:
+            raise SegmentationError(f"every step ran out of memory: {[a['step'] for a in attempts]}")
+        labels = _read_output(work / "output.nii.gz", reference, info["classes"])
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+    drop = [i for i, k in info["classes"].items() if k in excluded_classes()]
+    labels[np.isin(labels, drop)] = 0
+    label_map = reference.with_data(labels)
+    return _write(label_map, info, used, attempts, notes, volume_path, out_dir, only, fallback_subset)
+
+
+def _write(
+    label_map: Volume,
+    info: dict,
+    used: Step,
+    attempts: list[dict],
+    notes: list[str],
+    volume_path: Path,
+    out_dir: Path,
+    only: Sequence[str] | None,
+    fallback_subset: Sequence[str] | None,
+) -> SegmentationResult:
+    versions, task = info["versions"], info["task"]
+    present = [i for i in np.unique(label_map.data).tolist() if i != 0]
+    model = f"TotalSegmentator {versions['TotalSegmentator']} {task}" + (" (fast)" if used.preview else "")
+    table = build_table(info["classes"], info["snomed"], model, present)
+
+    asked = set(only or info["classes"].values())
+    if used.name == "roi_subset":
+        asked = set(fallback_subset or ())
+    not_found = sorted(asked - excluded_classes() - {s.key for s in table.structures})
+    weights, weights_hash = _weights_identity(info, used.weights)
+    resolution = info["weights"]["fast_mm" if used.preview else "full_mm"]
+    final = attempts[-1]
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    label_path, table_path = out_dir / "labels.nii.gz", out_dir / "structures.json"
+    provenance_path = out_dir / "provenance.json"
+    save_nifti(label_map, label_path)
+    label_hash = write_sidecar(label_path)
+    table.save(table_path)
+    table_hash = write_sidecar(table_path)
+
+    tool = ToolRecord(
+        name="TotalSegmentator",
+        version=versions["TotalSegmentator"],
+        role=f"segmentation ({info['modality']})",
+        licence=LICENCE,
+        commercial_use=True,
+        checksum=weights_hash,
+        parameters={
+            "task": task,
+            "step": used.name,
+            "preview": used.preview,
+            "model_resolution_mm": resolution,
+            "arguments": " ".join(used.arguments),
+            "torch": versions["torch"],
+            "nnunetv2": versions["nnunetv2"],
+        },
+    )
+    provenance = {
+        "stage": "segment",
+        "pipeline_version": __version__,
+        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "input_sha256": sha256_file(volume_path),
+        "outputs": {label_path.name: label_hash, table_path.name: table_hash},
+        "task": task,
+        "step": used.name,
+        "preview": used.preview,
+        "model_resolution_mm": resolution,
+        "versions": versions,
+        "gpu": info["gpu"],
+        "weights_sha256": weights_hash,
+        "weights": weights,
+        "device": final["device"],
+        "wall_s": final["wall_s"],
+        "attempts": attempts,
+        "steps_left_out": notes,
+        "not_labelled": not_found,
+        "classes_never_kept": sorted(excluded_classes()),
+        "classes_without_authored_name": unnamed_classes(info["classes"].values()),
+        "names_status": names_review_status(),
+        "tasks_that_need_a_licence_and_are_not_used": info["licensed_tasks"],
+        "usage_statistics": "off",
+        "tool": tool.model_dump(),
+    }
+    provenance_path.write_text(json.dumps(provenance, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_sidecar(provenance_path)
+    return SegmentationResult(
+        label_map, table, tool, provenance, label_path, table_path, provenance_path, used.preview, not_found
+    )
+
+
+__all__ = [
+    "GridMismatch",
+    "LicenceRequired",
+    "SegmentationResult",
+    "WeightsMissing",
+    "download_weights",
+    "introspect",
+    "plan_steps",
+    "segment",
+]

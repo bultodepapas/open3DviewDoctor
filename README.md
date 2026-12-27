@@ -2,7 +2,7 @@
 
 A self-hosted tool that turns a medical imaging study into a 3D model of the patient's own anatomy, shows it in a browser next to the original images, and says for every structure how far it can be trusted.
 
-**Status: planning.** Research and technical direction are complete. No code exists yet.
+**Status: early code.** The design and research are written. A first command-line pipeline (ingest, checks, segmentation runner, meshes, GLB, fidelity report, template explanations) runs on test phantoms and on real studies in the lab. No viewer yet. The package name `trasluz` is provisional.
 
 > open3DviewDoctor is research and educational software. It is not a medical device, has not been cleared or approved by any authority, and must not be used for diagnosis, treatment or any clinical decision.
 
@@ -37,6 +37,8 @@ Each report was compiled on 2026-12-26 from primary sources and lists them. Figu
 | [03](docs/research/03-reconstruction-methods-and-limits.md) | What CT, MRI, X-ray and degraded inputs can honestly support |
 | [04](docs/research/04-pipeline-blender-and-viewers.md) | Ingestion, meshing, Blender, export formats and web viewers |
 | [05](docs/research/05-llm-roles-verification-compliance.md) | What language models can do here, verification, datasets, privacy and regulation |
+| [06](docs/research/06-naming.md) | A new name for the project: shortlist and collision checks |
+| [07](docs/research/07-public-data.md) | Public exams for testing: what exists, licences, what was fetched |
 
 ## Medical images never enter this repository
 

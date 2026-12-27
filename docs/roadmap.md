@@ -45,7 +45,7 @@ Everything here uses public data only.
 - A table of measured VRAM, RAM and time for every model in the shortlist, replacing the published figures in the documents.
 - The tier thresholds and smoothing limits set from data.
 - The decisions marked "open" in [decisions.md](decisions.md) closed, or explicitly deferred with a reason.
-- The host's memory validated, or every result marked as provisional. See [infrastructure.md](infrastructure.md).
+- Every quoted measurement run twice, because the host's memory is an accepted risk ([decision 17](decisions.md)). See [infrastructure.md](infrastructure.md).
 
 ## Phase 2 — CT core
 
@@ -157,10 +157,9 @@ The two-view X-ray item is research with an uncertain outcome. No validated open
 
 ## What happens next
 
-In order. Items 1–3 need the owner.
+The owner's decisions of 2026-12-26 (decisions 17 to 19) cleared the first three items of the original list. The lab container exists; see [infrastructure.md](infrastructure.md).
 
-1. **Decide the open questions** in [decisions.md](decisions.md): the name, the licence, and whether commercial use is ever intended.
-2. **Settle the host's memory**: an overnight Memtest86+ at the current setting, or back to the speed that passed.
-3. **Approve creating the lab container** on Uranio.
-4. Write the plan and logbook entry in the Homelab repository, create the container, run its acceptance tests.
-5. Fetch the golden set and start work items 1.3 to 1.9.
+1. **Choose the name** from the shortlist in [research/06-naming.md](research/06-naming.md). This is the owner's choice.
+2. Finish the container's acceptance tests and record the measured figures.
+3. Fetch the golden set and start work items 1.3 to 1.9.
+4. Run the owner's own lumbar spine MRI through the MRI models as an early look at Phase 5. It stays inside the lab.
