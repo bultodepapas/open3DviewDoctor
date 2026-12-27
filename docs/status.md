@@ -20,7 +20,8 @@ One version number, `0.0.1`; a build is identified by its commit.
 | Viewer | `trasluz serve`, and inside the application | Works. Levels of detail, slices beside the model |
 | Pictures | Blender templates under `studio/`, ordered through a validated job | Stills and a turntable. Two templates still want a person's review |
 | Application: upload, queue, model, pictures, chat | `trasluz app` ([app.md](app.md)) | Works end to end in the lab container. Password, one installation. An inbox folder takes studies that are already on the server |
-| Tool layer, skills and chat loop for an AI agent | `src/trasluz/tools`, `skills/`, `src/trasluz/agent` ([agent.md](agent.md), [skills.md](skills.md)) | Works with a stand-in provider. Providers: Anthropic and any chat-completions endpoint. No session with a real provider key has been run yet |
+| Tool layer, skills and chat loop for an AI agent | `src/trasluz/tools`, `skills/`, `src/trasluz/agent` ([agent.md](agent.md), [skills.md](skills.md)) | Works with a stand-in provider and with DeepSeek (three modelling sessions through the application on a public study). Skills come in layers since decision 33: always, kind of image, part of the body, the pair, reader, work, work on a part; the agent first identifies the study. The texts are being split and completed |
+| The modeller's bench: recipes, witnesses, held-back verdict | `src/trasluz/bench`, `experiments/agent-bench` ([bench.md](bench.md)) | Works on prepared public cases, not yet in the application or the tool layer. It builds on the outline and fusion code (`prepare/refine.py`, `src/trasluz/fuse`), which the pipeline's own run does not use yet |
 | The agent as modeller, with a second agent as auditor | [modeller.md](modeller.md) | Works as an option per study. Measured: it adds about 1 % to the pipeline's accuracy, so it is an option, not the default (decision 30) |
 | Output check on what a model writes in the modelling chat | `src/trasluz/agent/modelling_check.py` | Works, still noisy: in the second live session 6 of 34 honest texts were marked or withheld |
 
@@ -35,6 +36,8 @@ On public data only; hardware and data are named where each figure is first repo
 - Red team of the modeller's checks: 0 of 720 invented lumps or dents of 1.5 pixels or more passed as measured; one pixel can pass.
 - Application in the lab: a public CT can be opened after about 12 minutes, a public lumbar MRI after about 1 minute (before the levels were made 3 to 4 times faster).
 - Two live sessions with stand-in language models as modeller and auditor: the files on disk matched what the modeller said in both; the output check's false alarms are being worked on.
+- The same modelling session with an Opus 5.6 stand-in, deepseek-v4-pro and deepseek-flash through the application on a public lumbar MRI: 34, 28 and 44 tool calls, the same kinds of result, no failed hand-in. The four texts withheld from deepseek-v4-pro were all true (false alarms on Spanish words).
+- Agents at the bench on three development cases of a public lumbar MR collection: a fixed recipe takes 8 to 17 % off the vertebrae's error against a fine truth segmentation, agents end within a few hundredths of a millimetre of it, and twice an agent that searched for a high witness number kept discs worse than the measured model ([experiments/agent-bench/README.md](../experiments/agent-bench/README.md)).
 
 ## Where things run
 
@@ -53,10 +56,13 @@ One lead and several sub-agents, each with its own files so that they can work a
 | Anatomy | `src/trasluz/segment`, the structure table, spine skills | Spine MRI: individual vertebrae, discs, sacrum, canal; a survey of usable models, measured in the lab |
 | Resolution | `src/trasluz/prepare`, `src/trasluz/mesh`, a new `src/trasluz/fuse` | Outlines refined on the image's own grid; sagittal, axial and coronal series fused; surfaces without voxel steps; a first number that compares the surface with the image |
 | Modeller with eyes | `src/trasluz/modeler`, `studio/modeler`, a new `src/trasluz/simulate` | Simulated slices and radiographs of the model compared with the originals; pictures the agent can look at; reference shapes fitted to the scan, with supported, in-between and inferred surface kept apart |
-| Application | `src/trasluz/app`, `web/app`, `tests/app`, [app.md](app.md) | Two kinds of user (own exams, professional with patients), names for studies. Next: every processing run kept and comparable in the page |
+| Application | `src/trasluz/app`, `web/app`, `tests/app`, [app.md](app.md) | Done and deployed: two kinds of user, names for studies, every processing run of an exam kept, shown and comparable, choice of the AI model. Open: the viewer opening on the AI version; the agent's pictures (`model_look`) with a consent per study |
 | Runs and comparison | `src/trasluz/run.py`, `src/trasluz/compare`, `src/trasluz/core` | Done ([runs.md](runs.md)): a run records how it was made; `trasluz compare` measures two runs against each other. Now: the record of which provider and model worked on an AI version |
 | Modelling chat | `src/trasluz/agent`, `src/trasluz/tools/modelling.py`, `skills/`, [agent.md](agent.md), [modeller.md](modeller.md) | Round six done: the six false alarms of the second live session are gone on the recorded texts. These files now belong to "Modeller with eyes" |
 | Stand-ins | Nothing in the repository: they play a provider's model in a live session | Started per session, then end |
+| Bench | `src/trasluz/bench`, `tests/bench`, `experiments/agent-bench`, [bench.md](bench.md) | The lead's own work: what a modeller would want on the bench, and what agents do with it |
+| Skills | `skills/`, `src/trasluz/skills`, `tests/skills`, `experiments/skill-evals`, [skills.md](skills.md) | The layers and the first texts are the lead's; an agent splits the pair skills, writes the missing parts and tries them on readers |
+| Research | [research/13-outlines-surfaces-and-agent-tools.md](research/13-outlines-surfaces-and-agent-tools.md) | Done: five topics, a reading list with verdicts |
 
 Rules for sub-agents: they do not commit, do not touch the lab's system, never read `data/` or key files, and report what they could not do. The lead reads the changes, runs the tests, commits and deploys. An agent that has reported is finished; nothing is left running without a task.
 
@@ -64,7 +70,7 @@ Rules for sub-agents: they do not commit, do not touch the lab's system, never r
 
 1. Quality first: finish the four quality workstreams, measure each against truth on public data, and show the result in the lab instance on real spine MRI. Then the other three pieces in the table.
 2. In the application: keep every processing run of a study; show for each run how it was made (tool build, settings, and for an AI version which provider and model modelled and which audited); compare two runs side by side with `trasluz compare`.
-3. Compare AI agents on the same studies: the same modelling task given to different models (first stand-ins of different strength, then real providers once a key is entered in the settings), judged by the scripts, never by the models themselves.
+3. Compare AI agents on the same studies, judged by the scripts, never by the models themselves. First results are in: with the old operations the models did the same thing; with real choices at the bench they differ, and the differences are not gains. So the next step is better material for them, not more freedom alone: confidence per outline point, a check of how far the planes disagree, one surface fitted to the outlines of all series, recipes for one region (research 13, items 1 to 8).
 4. Accuracy: the next measured gains are expected from thick-slice MRI (the fill between slices) and from flagging structures seen on a single slice. A 2D view for radiographs (decision 12) so that such a study shows something instead of being refused.
 5. Speed: gate 5 on the mesh levels rebuilds each mask's surface; reusing it is the next saving.
 
