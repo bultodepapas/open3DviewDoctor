@@ -44,11 +44,12 @@ The images are a second witness, and only ever a sceptical one: if they show a w
 | `measured` | Like the pipeline's own surface | Unchanged | Unchanged, or lowered |
 | `modelled` | "Modelled by the AI", marked | C | `check_with_care` |
 | `illustration` | Beyond the scan, marked, a separate object | D | `check_with_care` |
+| `inferred` | Inside the scan, not confirmed by it, marked with what it rests on, a separate object ([below](#inferred-parts)) | D | `check_with_care` |
 | `rejected` | Not shown. The measured surface stays | – | – |
 
 ### The table of limits
 
-In `modeler/rules.py`, version 1. `tests/modeler/test_modeler_rules.py` tries each limit just inside and just outside.
+In `modeler/rules.py`, version 3 (3 added the inferred parts and changed no other limit). `tests/modeler/test_modeler_rules.py` tries each limit just inside and just outside.
 
 | Number | To count as measured | To be shown at all | Where the limit comes from |
 | --- | --- | --- | --- |
@@ -85,6 +86,67 @@ A lump or dent of 1.5 pixels or more never counted as measured. Up to 2 pixels i
 The first of these is what the auditor is pointed at, see [below](#what-a-script-says-about-a-change).
 
 A number that could not be measured counts as not passed. Sizes and sides in the report never come from a candidate.
+
+## Inferred parts
+
+[Decision 34](decisions.md#34-anatomy-the-images-do-not-show-may-be-added-as-inferred). A process that thick slices miss can be added as a part of its own: `inferred`, tier D, in the file of the illustrations, never merged into a measured or modelled surface. Sizes, counts and sides in the report never come from it.
+
+| `basis.kind` | Made by | Taken from | Refused when |
+| --- | --- | --- | --- |
+| `reference_shape` | `infer_reference` | The part of the fitted reference shape that the measured surface has not | It lies more than 2.5 mm from the outlines on average |
+| `symmetry` | `infer_symmetry` | The structure's own mirror image. The mid-plane is found from the measured surface | The two sides lie more than 1.0 mm apart, or the structure is itself the left or right one of a pair |
+| `neighbour` | `infer_neighbour` | The next vertebra above or below, turned, moved and scaled by 0.8 to 1.25 | The two lie more than 1.5 mm apart, or the next one is of another kind (neck C3–C7, chest, lower back) |
+| `drawn` | `model_script` with `role="inferred"` | Nothing. A script that changes one of the others makes it `drawn` too | – |
+
+The distances are means over the closest three quarters of the points: the rest may belong to what is missing.
+
+**What a part must pass.** Every limit is one row of `INFERRED` and `INFERRED_BY` in `rules.py`.
+
+| Number | Limit | Where it comes from |
+| --- | --- | --- |
+| Closed, one body, facing outwards | required | – |
+| Gap to its own structure; depth inside the measured surface | 0.05 mm; 1.5 mm | Choice; the operations go 0.7 mm in |
+| Depth in another structure; share on another | 1 pixel; 2 % | Choice |
+| Past the edge of the images | 0.05 mm | Choice |
+| Share that another inferred part holds already | 10 % | Choice |
+| Volume against the measured structure, by basis in the order above | 20, 15, 15, 10 % | On three public cases the largest single process was 9 % of its vertebra and the largest right piece 11 % |
+| Reach from the measured surface, likewise | 40, 30, 25, 15 mm | Choice |
+| All inferred parts of a structure together | 30 % | Choice |
+| Residual | 2.5, 1.0, 1.5 mm | Just above the largest of 15 public vertebrae (2.17, 0.92, 1.29 mm) |
+| `unlike`: grey values inside the part, 0 as in the structure, 1 as around it | 0.8; 0.65 if no other basis can be asked | Three public cases, below |
+| `other_unlike`: the same in another series that covers the part | 0.8 | As above |
+| Share that the best and the second best agreeing other basis has not | 50 %, 75 % | Three public cases, below |
+
+**Who agrees.** For every inferred part, a drawn one too, the library lays all bases over the structure that it can and asks how much of the part each would put there (`basis.agrees`). The mirror image is not asked about a part on the mid-plane. If no other basis can be asked, the images stand alone and have to say more; if neither can speak, the part is refused. Agreement is **not evidence from the scan**: all bases are shapes of vertebrae. It says that a part is not an accident of one of them.
+
+**What the images can say.** On the slices that cut the part, only where the label map shows no structure, the grey values are compared with those inside the structure nearby and those around the part. On MR this is often a weak witness, above all at a thin rim: cortical bone, ligament, air and flowing blood can all be dark, marrow and fat both bright. It refuses, it never confirms.
+
+**A second series.** Where the run registered another series (`fuse/`), the same comparison is made there. If that series, outlined on its own, holds at least half of the part as the same structure, the part says so (`outlined_in_another_series`) and stays inferred.
+
+**Measured on 2026-12-27** on public lumbar scans ([method, all tables](../experiments/agent-modeller/README.md#inferred-parts)). The limits were set on three people and then frozen; the figures are from five others. *Right* is a part with more than half of its new volume inside the true vertebra, *wrong* one with less than a quarter.
+
+| Outlines | Pieces offered | Right, shown | Between, shown | Wrong, shown | Right, refused |
+| --- | --- | --- | --- | --- | --- |
+| Perfect, but one whole process was taken away | 508 | 105 | 17 | 8 | 71 |
+| The segmentation's own, on simulated thick slices and on real T2 and T1 series | 403 | 5 | 5 | 4 | 46 |
+
+- **A missing process comes back.** With one process taken away from each of 75 vertebrae, at least a quarter of it came back in 49 and at least half in 27. The median part shown had 69 % of its new volume inside the true vertebra; its surface lay 1.0 mm from the true one (95th percentile 2.3 mm).
+- **Deliberately wrong parts are refused.** Of 2,133 parts that were moved, enlarged, mirrored or put anywhere, and were less than a quarter right, none was shown; with the segmentation's own outlines none of 1,930.
+- **With real outlines little is shown, and about 3 in 10 of that is wrong.** The pieces are small there, and their numbers too: 4 of 14 is anything from 12 to 55 %. Wrong parts lay 1.8 mm from the true surface, right ones 0.6 mm (medians).
+- **With real outlines the images hardly help.** Where a whole process is missing, grey values and the other bases tell right from wrong pieces equally well (area under the curve 0.89 each). At the thin pieces that a real segmentation misses, the grey values are close to chance (0.54) and the best other basis is worth something (0.71).
+- **Most of what a segmentation misses is not a piece.** On these scans it missed 10 % of the vertebrae's volume, but only 3 % lay further than 1.5 mm from its outline. The rest is an outline that runs a little too far in. That is work for the measured surface and not for inferred parts.
+
+The basis `drawn` is not in these figures. No language model drew anything here: its stand-in was a copy of the reference shape's piece, with which the reference shape agrees by construction.
+
+What other rules would show instead is a [table](../experiments/agent-modeller/README.md#other-rules-for-inferred-parts) from which a person can choose. The limits above are unchanged until somebody does. Without moving any, asking for every piece (`which` up to 6) and not only the two largest shows more right ones: the right pieces are the small ones.
+
+**What the checks do not see.**
+
+- Anatomy that is unusual. A vertebra without a process, with a very short one or an asymmetric one is what every basis gets wrong in the same way, and then they agree.
+- A part that is right in place and wrong in form by a few millimetres. The limits are wide enough to let that through, and the figures above say by how much.
+- Where a drawn part came from. A script that takes a piece from the reference shape and changes it counts as drawn, and the reference shape then agrees with it. It still needs a second basis.
+- Whether something is really missing. A piece can be offered because the outlines are a little too narrow everywhere.
+- The neck and the chest as well as the lower back: there is no reference shape for them, so one basis fewer can be asked. Nothing was measured there.
 
 ## Two agents
 
@@ -177,13 +239,13 @@ The box of one step holds, under neutral ids: the measured surface, the mask of 
 
 ```text
 RUN/agent/model-agent.glb                  every structure; accepted parts of the agent, measured surface elsewhere
-RUN/agent/model-agent-illustrations.glb    what continues past the scan (tier D); only if there is any
+RUN/agent/model-agent-illustrations.glb    tier D: what continues past the scan, and inferred parts; only if there is any
 RUN/agent/agent-model.json                 what each part counts as and why, with ready text in English and Spanish
 ```
 
 `RUN` is the folder with `model.glb`, which is not touched. Every file has a `.sha256` sidecar. Illustrations have a file of their own, as [design.md](design.md) asks: whoever opens a downloaded model in another program sees neither the words over an illustration nor that it is off by default. `AgentModel.load(folder)` reads and checks them.
 
-In `agent-model.json` (schema 0.2):
+In `agent-model.json` (schema 0.5; older files still load):
 
 | Field | Use |
 | --- | --- |
@@ -191,9 +253,24 @@ In `agent-model.json` (schema 0.2):
 | `note`, `audit_text` | Always show them with this version |
 | `illustrations` | `file` and `sha256` of the file with the illustrations; `null` if there are none |
 | `structures[].shown` | `measured` or `agent`: where the structure's own surface comes from |
-| `structures[].parts[]` | Everything handed in, the rejected parts too: `node` (name in the GLB; `null` if the part is not used), `file` (which of the two GLB files holds it, or `null`), `decision`, `tier`, `state`, `modelled_by_ai`, `text`, `reasons`, `cautions`, `history`, `numbers` |
+| `structures[].parts[]` | Everything handed in, the rejected parts too: `node` (name in the GLB; `null` if the part is not used), `file` (which of the two GLB files holds it, or `null`), `decision`, `tier`, `state`, `modelled_by_ai`, `text`, `reasons`, `cautions`, `history`, `held_out`, `reference`, `basis` (of an inferred part: `kind`, `residual_mm`, `from_structure`, `people`, `source`, `licence`, `agrees`), `numbers` |
 
-Each node of the GLB carries in `extras`, besides the fields of `model.glb`: `source` (`measured` or `agent`), `part_of` (key of the structure), `part`, `role`, `decision`, `modelled_by_ai`.
+Each node of the GLB carries in `extras`, besides the fields of `model.glb`: `source` (`measured` or `agent`), `part_of` (key of the structure), `part`, `role`, `decision`, `modelled_by_ai`. An inferred part also carries `basis` (its kind) and the ready sentences `text_en` and `text_es`. A viewer must show it apart from an illustration, which lies beyond the scan; one that does not know `inferred` still finds `tier: "D"` and `modelled_by_ai: true` in the file that is off by default.
+
+### Loading the two models together
+
+For whatever draws the agent's version: a viewer or a picture job.
+
+1. Read `agent-model.json`. If `changed` is `false`, draw the measured model and stop.
+2. `model-agent.glb` is the model. It holds every structure and is complete without the second file.
+3. If `illustrations` is not `null`, the second file is `illustrations.file`. Check it against `illustrations.sha256`, as the first against `model_sha256`. In a job of the studio these are `more` and `more_sha256`, beside `model` and `model_sha256` ([studio/README.md](../studio/README.md)).
+4. Both files share one frame: the same units and axes and no node transforms of their own. Put the nodes of the second beside those of the first. Never move, scale or join them. Names do not collide: a part is called `KEY__PART`, a structure `KEY`.
+5. For every node of the second file, `extras.decision` says how to draw it: `inferred` (inside the scan) or `illustration` (past its edge). Treat any other value as `illustration`. Tier and state are in the extras too. In both, every point has the value 2 (nothing seen) in the attribute `_EVIDENCE`.
+6. A picture with an inferred part carries its mark. Its sentence is `extras.text_en` or `text_es`; `extras.basis` is for a finer distinction.
+7. If the second file is missing or its hash differs, leave it out and say so. Do not draw the picture as if the version had no such parts.
+8. Choosing `part_of` chooses the structure. Sizes come from the report by that key, and never from a node of the second file.
+
+A picture that leaves the second file out must say so when `counts.inferred` is not 0: "Without the inferred parts".
 
 ## By hand
 
@@ -210,10 +287,19 @@ TRASLUZ_LAB=1 .venv/bin/python -m pytest tests/modeler/test_modeler_sandbox.py  
 3. Test it against a shape whose answer is known, and that it keeps the bound it states.
 4. Try it with `experiments/agent-modeller/sweep.py` before the skill recommends it.
 
-A new operation needs no change to the checks: they look at the result, never at how it was made.
+A new operation needs no change to the checks: they look at the result, never at how it was made. The exceptions are operations that take a shape from elsewhere: they must be known to have done so (`REFERENCE_OPERATIONS`, and `basis` for those that make an inferred part).
+
+## What the agents can look at in 3D
+
+`model_look` and `audit_look` give a picture of a slice, and since 2026-12-27 also five of the [looks](design.md#looks) of the candidate they work on: `lantern`, `crystal`, `clay`, `apart` and `cutaway`, framed on the structures they name. Which one answers which question is in the skill `blender-modeller`.
+
+- The agent picks from lists. The picture is made by the reviewed template, outside the sandbox and in the program's own turn at the graphics card. No script of an agent takes part.
+- What is drawn is what a person would get if the candidate were handed in now: `merge` puts it together, so modelled, inferred and illustrated parts carry the marks that the scripts gave them, and a part that is not accepted is not drawn. The answer names it.
+- The pictures hold no pixel of the scan. The one that does, `cutaway`, exists only if the person agreed to send pictures of the study to the provider.
+- Nothing can be decided from such a picture. The answer says so, as it does for the others.
 
 ## Not built
 
 - **Pictures for the agent.** Both agents work from numbers. A picture path (outline over slice) would send pixels of a study to a provider, so it stays an explicit choice of the person (level L2 of the [tools](../src/trasluz/tools/README.md)) and is not implemented.
-- **Looks for tiers C and D in the studio templates.** They refuse such a model. The viewer has to mark them.
+- **Looks for tiers C and D in the older studio templates.** `still`, `turntable` and `context` have none. `look` and `compare` do.
 - **Review.** The sentences in `modeler/resources/phrases.json` await clinical, legal and translation review.

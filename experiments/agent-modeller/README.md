@@ -217,6 +217,85 @@ In the same session the discs lost 1.44 % of their enclosed volume, although the
 
 Slices 5.5 mm apart. The descriptions of these numbers now say so, and `volume_from_measured_pct` compares with the measured surface directly.
 
+## Inferred parts
+
+Run on 2026-12-27 for [decision 34](../../docs/decisions.md#34-anatomy-the-images-do-not-show-may-be-added-as-inferred); limits and meaning in [docs/modeller.md](../../docs/modeller.md#inferred-parts). Scripts: `inferred.py` makes, spoils and judges the parts, `inferred_rules.py` tries other rules on the same parts.
+
+**Data.** Lumbar vertebrae L1 to L5 of SPIDER [1]; the truth is the mask of the thin T2 SPACE series. Limits and rules were chosen on cases 142, 162 and 209. Cases 5, 7, 11, 18 and 22 are held out. None of the eight is among the 33 people of the reference shape.
+
+| Runs | Images | Outlines |
+| --- | --- | --- |
+| `cut0` to `cut2` | Simulated sagittal stack, slices 4.5 mm apart and 4 mm thick | Perfect, but one process of every vertebra was taken away (spinous, left and right in turn) |
+| `model` | The same stack | The segmentation's |
+| `t2`, `t1` | The real thick series of the same person, about 3.3 mm apart, laid over the thin one by registration | The segmentation's |
+
+A part's *new* volume is what lies outside the measured surface. **Right**: more than half of it is inside the true vertebra. **Wrong**: less than a quarter. The pieces of one vertebra that different bases offer overlap, so they are not independent.
+
+**Hardware and software.** AMD Ryzen 5 5500 in the lab container, and an Apple M1 for part of the runs; this repository's working tree on top of commit 4934108; table of limits version 3. No language model took part.
+
+### With the limits as they are
+
+Two largest pieces of every basis, held-out cases:
+
+| Runs | Offered | Right, shown of all | Between, shown of all | Wrong, shown of all | Made wrong on purpose, shown |
+| --- | --- | --- | --- | --- | --- |
+| One process taken away (75 vertebrae) | 508 | 105 of 176 | 17 of 101 | 8 of 231 | 0 of 2,133 |
+| The segmentation's outlines (75 vertebrae in three series) | 403 | 5 of 51 | 5 of 71 | 4 of 281 | 0 of 1,930 |
+
+*Made wrong on purpose* counts only parts that were less than a quarter right afterwards: moved by 6 or 10 mm, half as large again, mirrored to the other side, or a lump at a random place. One vertebra has at most one process taken away.
+
+### Why right pieces are refused with real outlines
+
+46 of the 51 right pieces were refused on the held-out cases, every one of them because the other bases disagree; for 20 the images spoke against it too.
+
+- **By how much.** The best other basis would not put 73 % of such a piece there (median; the limit is 50 %), and the second best not a single cell (limit 75 %). These are not near misses.
+- **Partly it is the rule.** Agreement is counted cell by cell, 1 mm wide. The missing pieces are thin, 170 mm³ in the median, and a basis that lies half a millimetre further in then disagrees with half of the piece. With 0.5 to 1.5 mm of room more right pieces pass, and wrong ones in the same proportion or worse.
+- **Mostly it is the evidence.** Of everything offered 70 % is wrong. The grey values cannot tell which (area under the curve 0.54, against 0.89 where a whole process is missing): what a segmentation leaves out is mostly the dark cortical rim, which looks like what is around it. The best other basis reaches 0.71 (0.89).
+- **And most of what is missing was never a piece.** The outlines miss 10 % of the vertebrae's volume, but only 3 % lies further than 1.5 mm from them. Even everything on offer together, six pieces of every basis, would bring back 13 % of those 3 %.
+
+### Other rules for inferred parts
+
+The rules were written down after the development cases and before the held-out ones were opened. All need the part to be in place, as now, and all but the last two rows ask the images (limit 0.8). Segmentation's outlines, two largest pieces of every basis:
+
+| Rule | Right, shown | Between | Wrong, shown | Right, refused | Wrong of all shown | The same on the development cases |
+| --- | --- | --- | --- | --- | --- | --- |
+| **As it is**: best other basis 50 %, second 25 % | 5 | 5 | 4 | 46 | 29 % | 5 right, 0 wrong |
+| The same with 0.5 mm of room | 8 | 13 | 11 | 43 | 34 % | 8, 1 |
+| The same with 1 mm | 16 | 26 | 25 | 35 | 37 % | 13, 6 |
+| The same with 1.5 mm | 23 | 35 | 44 | 28 | 43 % | 20, 19 |
+| Room by how well the bases fit the outline nearby | 15 | 24 | 24 | 36 | 38 % | 10, 6 |
+| One basis of another kind, 50 % | 15 | 18 | 12 | 36 | 27 % | 8, 6 |
+| The images alone | 31 | 57 | 140 | 20 | 61 % | 29, 78 |
+| Second level: images not against it, bases do not agree | 26 | 52 | 136 | 25 | 64 % | 24, 78 |
+| Second level: nothing could be checked | 2 | 1 | 1 | 49 | 25 % of 4 | 2, 1 |
+
+- **Limits that follow the outline's quality do not hold up.** How far the bases lie from the outline beside a part says little about how good that outline is there (correlation 0.19 on the held-out cases, 0.59 on the development ones). The rule is no better than a fixed room.
+- **A second level does not hold up.** Where the images are not against a part but the bases disagree, almost two thirds are wrong. Parts about which nothing can be asked hardly exist (4 of 403).
+- **Two kinds of bases that agree do hold up**, best when they *make* the part together, below.
+
+**Parts that several kinds of bases share.** Instead of the whole piece of one basis, only what two or three kinds have in common becomes the part; the two neighbours count as one kind. Up to six pieces each, so the first two rows differ from the table above:
+
+| Way | Real outlines: right, between, wrong | Wrong of all shown (95 %) | Right, refused | Vertebrae with a part | A process taken away: right, between, wrong | Wrong of all shown | Development cases, real outlines: right, between, wrong |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A. One basis, limits as they are | 18, 10, 8 | 22 % (12–38) | 92 | 13 of 75 | 82, 22, 6 | 5 % | 10, 3, 1 (7 %) |
+| B. One basis, one other *kind* of 50 % | 34, 28, 18 | 22 % (15–33) | 76 | 38 of 75 | 102, 34, 13 | 9 % | 14, 11, 11 (31 %) |
+| C. Shared by three kinds within 1 mm | 17, 13, 5 | 14 % (6–29) | 4 | 27 of 75 | 54, 25, 9 | 10 % | 8, 4, 5 (29 %) |
+| D. Shared by two kinds, exactly | 22, 12, 12 | 26 % (16–40) | 3 | 31 of 75 | 65, 22, 12 | 12 % | 8, 6, 9 (39 %) |
+| E. Shared by two kinds within 0.5 mm | 31, 37, 27 | 28 % (20–38) | 9 | 53 of 75 | 76, 32, 21 | 16 % | 16, 11, 18 (40 %) |
+| Everything in place, one basis | 108, 149, 462 | 64 % (61–68) | 2 | 74 of 75 | 174, 130, 269 | 47 % | 77, 102, 298 (62 %) |
+
+*Right, refused* counts among the pieces of the same way, so it cannot be compared between the ways of one basis and the shared ones. A process was taken away in `cut0` and `cut1` only.
+
+How to read it:
+
+- **Asking for all pieces and not only the two largest is the first gain, and it moves no limit**: 18 right parts in 12 different places instead of 5 in 5, with 8 wrong ones instead of 4. The right pieces are the small ones (170 mm³ in the median, the wrong ones 430).
+- **B shows about twice as many right parts as A** at the same share of wrong ones on the held-out cases, and at a larger one on the development cases. It let 3 of 3,347 deliberately wrong parts through, A none.
+- **C has the fewest wrong ones with real outlines on the held-out cases** and reaches twice as many vertebrae as A, but it brings back less of a missing process. Shared pieces were not spoiled on purpose; that remains to be done before they are used.
+- **The order between A, B and C is not certain.** The numbers are small, pieces of one person depend on each other, and on the development cases A was clearly the cleanest.
+- These eight people are now used up. Whatever is chosen has to be confirmed on others.
+
+**What this cannot show.** The segmentation model was trained with SPIDER, so its outlines may be better here than elsewhere. Lumbar vertebrae only, and nobody was chosen for unusual anatomy, where the bases would agree on something wrong. The real series were laid over the thin one by registration, whose error is part of every distance. `drawn` parts were not tested.
+
 ## Pictures
 
 SPIDER 5, L3 and the disc below it, drawn before and after by `studio/templates/context.py` from the left and from behind. Side by side the two are nearly the same. The outline, the pieces and the posterior parts are equal; the fine contour lines between slices run a little differently. Nobody would choose one over the other by eye. The pictures are not in the repository. Parts that count as modelled cannot be drawn yet: the templates refuse tier C.
@@ -240,6 +319,13 @@ python policy.py WORK --name policy               # acts through the tools only
 python evaluate.py WORK policy evaluation.jsonl   # opens the truth
 python sweep.py WORK sweep.jsonl                  # development patients: which ways are worth offering
 echo 'model_operations {}' | python play.py WORK 0 NAME       # one tool call per line
+
+# Inferred parts. FOLDER/CASE holds what thick-slice/series.py makes, with the segmentation in spine/;
+# TRASLUZ_REFERENCE_SHAPES names the folder with the reference shape.
+python inferred.py FOLDER held.jsonl --cases 5 7 11 18 22 --kinds cut0 cut1 cut2 --jobs 5
+python inferred.py FOLDER held2.jsonl --cases 5 7 11 18 22 --kinds model t2 t1 --jobs 5
+python inferred.py FOLDER held3.jsonl --cases 5 7 11 18 22 --kinds model t2 t1 --jobs 5 --offers
+python inferred_rules.py held2.jsonl              # other rules on the same parts; held3 for shared pieces
 ```
 
 ## Sources

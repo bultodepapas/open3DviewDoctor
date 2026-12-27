@@ -412,3 +412,25 @@ Until now there was one skill for each pair of scan and region (`mr-spine`, `ct-
 
 The texts of the first new skills were written with this change; the pair skills were then split into kind, part and pair, and every part got its skill. [skills.md](skills.md) lists what exists.
 
+
+## 34. Anatomy the images do not show may be added, as inferred
+
+**Decided 2026-12-27**, on the owner's wish that the agents make biologically, anatomically and physically informed assumptions about what the scans do not fully capture, as long as they stay clearly distinguishable.
+
+Until now everything inside the scan that lay further than 1.5 pixels from the outlines was rejected. A process that thick slices and the segmentation miss could therefore not be shown at all, not even as an estimate.
+
+**Decision.** There is a further kind of part, `inferred`: anatomy inside the scanned volume that the images do not show well enough to confirm, added from a stated basis.
+
+- **It is never measured.** Tier D, state `check_with_care`, marked as made by the AI, an object of its own that is never merged into a measured or modelled surface. It lies in the file of the illustrations and not in the model. Sizes, counts and sides in the report never come from it. Nothing raises it to another kind, neither a second series nor an auditor. Rule 3 of [CLAUDE.md](../CLAUDE.md) stands unchanged.
+- **What it rests on is always recorded** and is part of its sentence: a fitted reference shape, the mirror image of the same structure, the next vertebra, or nothing (`drawn`). Whatever a script of the agent made counts as drawn.
+- **Scripts decide whether it is shown.** It must be attached to its own structure, keep out of every other one, stay within a size that depends on its basis, not look like its surroundings on the slices that cut it nor in another registered series, and agree with the other bases that can be asked. A part that fails is rejected with the reasons and the numbers.
+- **Only on request.** It is kept only with `keep_modelled`, like every estimate.
+- **The auditor** sees basis, residual, agreement and the comparison with the images, and can only take away.
+
+**Why the bases have to agree.** Where a whole process is missing, the images and the other bases tell right from wrong parts equally well. At the small pieces that a real segmentation misses, the images are close to chance and only the other bases help. Agreement between shapes of vertebrae is plausibility and not evidence from the scan, which is one more reason for tier D.
+
+**What was measured** on five public scans that had no part in setting the limits ([figures](modeller.md#inferred-parts)): where one process had been taken away, 105 parts shown were mostly right and 8 mostly wrong, and none of 2,133 deliberately wrong parts was shown. With the outlines of the real segmentation the limits let very little through, 5 mostly right parts and 4 mostly wrong ones of 403 offered. Whether they should be looser is open: the [table](../experiments/agent-modeller/README.md#other-rules-for-inferred-parts) shows the price of each choice.
+
+**What this does not settle.** A part can be plausible and still not be this person's: an unusual vertebra is exactly what every basis would get wrong. The checks cannot see that. Whether people read "inferred" as intended has not been tested. There is a reference shape for the lower back only.
+
+**Rejected.** Widening the limit for `modelled`: such a part would no longer mean "no slice contradicts it". Adding the missing piece to the surface of the vertebra: nobody could tell afterwards which half was seen. Letting a drawn part in on the images' word alone wherever another basis can be asked.
