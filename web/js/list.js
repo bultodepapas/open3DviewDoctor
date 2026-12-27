@@ -51,7 +51,7 @@ export class StructureList {
   }
 
   _row(s, { language, selected, wording, clinician }) {
-    const state = wording.state(s.state, language);
+    const state = s.state && wording.state(s.state, language);
     const row = el(
       'div',
       {
@@ -67,9 +67,11 @@ export class StructureList {
       el('span', { role: 'rowheader', class: 'row-name' }, this._swatch(s),
         el('span', { class: 'name' }, s.name)),
       el('span', { role: 'gridcell', class: 'row-marks' },
-        el('span', { class: 'mark', 'data-state': s.state }, icon(`state-${s.state.replaceAll('_', '-')}`), state),
+        s.ai && el('span', { class: s.ai.modelled_by_ai ? 'mark ai' : 'mark' },
+          s.ai.modelled_by_ai && icon(`tier-${s.tier.toLowerCase()}`), ui(aiMark(s), language)),
+        state && el('span', { class: 'mark', 'data-state': s.state }, icon(`state-${s.state.replaceAll('_', '-')}`), state),
         s.partial && el('span', { class: 'mark' }, icon('partial'), ui('partial', language)),
-        clinician && el('span', { class: 'mark tier', title: wording.tier(s.tier, language) },
+        clinician && el('span', { class: 'mark tier', title: s.ai?.modelled_by_ai ? null : wording.tier(s.tier, language) },
           icon(`tier-${s.tier.toLowerCase()}`), ui('tier', language, { t: s.tier }))),
       s.drawn
         ? this._check(ui('show', language, { name: s.name }), String(s.visible), () => this.onToggle(s.key))
@@ -121,6 +123,10 @@ export class StructureList {
     e.preventDefault();
   }
 }
+
+/** What the list and the panel say of a surface that an agent worked on. */
+export const aiMark = (s) =>
+  !s.ai.modelled_by_ai ? 'ai_reworked' : s.tier === 'D' ? 'ai_illustration' : 'ai_modelled';
 
 /** Structures whose names have a word that begins with each word typed, in either language. */
 export function matching(structures, query) {

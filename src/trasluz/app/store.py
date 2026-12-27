@@ -52,6 +52,20 @@ CHAT_TOOLS = (
     "get_skills",
 )
 
+#: Added while a person lets the agent work on the model of this study (decision 30).
+MODEL_TOOLS = (
+    "model_open",
+    "model_operations",
+    "model_apply",
+    "model_script",
+    "model_verify",
+    "model_undo",
+    "model_submit",
+    "model_status",
+)
+#: All that the second agent gets, in a session of its own.
+AUDIT_TOOLS = ("audit_get", "audit_decide")
+
 _ID = re.compile(r"[0-9a-f]{16}")
 RECORD = "study.json"
 
@@ -77,6 +91,12 @@ class Study(BaseModel):
     orders: bool = Field(default=False, description="Pictures ordered in the chat are waiting.")
     consent: str | None = Field(
         default=None, description="Who may receive facts about this study, as a person allowed it."
+    )
+    modelling: bool = Field(
+        default=False, description="A person lets the agent work on copies of this model."
+    )
+    audit: dict[str, str] | None = Field(
+        default=None, description="Of the second agent: 'state' (running, done, failed), 'reason'."
     )
 
 
@@ -165,6 +185,8 @@ class Store:
                 cut.append(study.id)
             elif (study.pictures or {}).get("state") == "running":
                 self.update(study.id, pictures={"state": "failed", "reason": "interrupted"})
+            if (study.audit or {}).get("state") == "running":
+                self.update(study.id, audit={"state": "failed", "reason": "interrupted"})
         return cut
 
     # -- the workspace of the tool layer ----------------------------------------

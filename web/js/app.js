@@ -3,12 +3,14 @@
 import { byId, el, icon } from './dom.js';
 import { detail } from './detail.js';
 import { LabelMap } from './labelmap.js';
-import { StructureList, matching } from './list.js';
+import { StructureList, aiMark, matching } from './list.js';
 import { Scene3D } from './scene.js';
 import { Slices } from './slices.js';
 import { ui } from './strings.js';
 import { formatNumber } from './wording.js';
-import { BIG_FILE_MB, MB, firstFew, getFile, openStudy } from './study.js';
+import {
+  BIG_FILE_MB, MB, firstFew, getFile, getJson, openStudy, readAgent, withAgent,
+} from './study.js';
 
 /** docs/architecture.md, "Delivery targets". */
 const MANY_TRIANGLES = 400_000;
@@ -20,6 +22,7 @@ const state = {
   hidden: new Set(),
   opacity: new Map(),
   isolated: null, // what was hidden before "show only this"
+  version: 'measured', // or 'agent': the model that is drawn. Never remembered: measured is first
   wholeList: false,
   query: '',
   warnings: new Map(),
@@ -29,7 +32,8 @@ let scene = null;
 let slices = null;
 let labels = null;
 let list;
-let level = null; // the version of the model that is drawn
+let level = null; // the level of detail that is drawn
+let switching = false; // to or from the version an agent worked on
 
 /** Only view settings are kept in the browser. Nothing about the study is. */
 function remembered(name, allowed, otherwise = allowed[0]) {
@@ -47,9 +51,11 @@ function describe(s) {
   const everyday = state.language === 'es' ? s.name_es : s.name_en;
   const name = state.mode === 'clinician' && state.language === 'en' ? s.clinical_name : everyday;
   const drawn = isDrawn(s);
+  const whole = name.charAt(0).toUpperCase() + name.slice(1);
+  const kind = s.part_of && (['bridge', 'ghost'].includes(s.ai.role) ? s.ai.role : 'other');
   return {
     ...s,
-    name: name.charAt(0).toUpperCase() + name.slice(1),
+    name: kind ? `${whole}: ${say(`part_${kind}`)}` : whole,
     drawn,
     visible: drawn && !state.hidden.has(s.key),
     colour: scene?.colourOf(s.key) ?? s.colour,
@@ -67,10 +73,10 @@ function select(key, { jump = true } = {}) {
   state.selected = s?.key ?? null;
   if (s) {
     if (state.hidden.has(key)) setVisible([key], true);
-    if (jump && isDrawn(s)) goToCentre(s);
+    if (jump && isDrawn(s) && s.tier !== 'D') goToCentre(s);
     const { name } = describe(s);
-    byId('live').textContent =
-      `${say('selected', { name })}. ${study.wording.state(s.state, state.language)}`;
+    byId('live').textContent = `${say('selected', { name })}. ${
+      s.ai?.modelled_by_ai ? say(aiMark(s)) : study.wording.state(s.state, state.language)}`;
   }
   scene?.select(state.selected);
   render();
@@ -125,12 +131,21 @@ function setMode(mode) {
   state.mode = mode;
   state.isolated = null;
   remember('mode', mode);
-  const few = firstFew(study.structures);
-  showOnly(mode === 'patient' ? few : new Set(study.structures.map((s) => s.key)));
+  showOnly(shownAtFirst(mode));
   if (state.selected) setVisible([state.selected], true);
   setPlanes(mode === 'patient' ? acquiredPlane() : 'multi');
   render();
   scene?.fit();
+}
+
+/** An illustration is off until someone turns it on. What the AI modelled is never left out
+ * without a word, so it is shown with the structure it belongs to. */
+function shownAtFirst(mode) {
+  const few = firstFew(study.structures);
+  const modelled = new Set(study.structures.filter((s) => s.ai?.modelled_by_ai && s.tier !== 'D')
+    .flatMap((s) => [s.key, s.part_of ?? s.key]));
+  return new Set(study.structures.filter((s) => s.tier !== 'D')
+    .filter((s) => mode !== 'patient' || few.has(s.key) || modelled.has(s.key)).map((s) => s.key));
 }
 
 /** The plane the scan was made in: its images are measured, not put together from others. */
@@ -163,6 +178,7 @@ function render() {
   renderScan();
   renderList();
   renderDetail();
+  renderVersion();
   renderLevels();
   renderOverlay();
   renderMessages();
@@ -182,7 +198,8 @@ function renderList() {
   const found = matching(study.structures, state.query);
   const few = firstFew(study.structures);
   const short = state.mode === 'patient' && !state.wholeList && !state.query;
-  const listed = short ? found.filter((s) => few.has(s.key) || s.key === state.selected) : found;
+  const listed = short
+    ? found.filter((s) => few.has(s.key) || s.key === state.selected || s.ai?.modelled_by_ai) : found;
   const { systems } = study.tokens.anatomy;
   const groups = [...Object.keys(systems), 'phantom'].map((system) => ({
     system,
@@ -203,7 +220,7 @@ function renderList() {
 function renderDetail() {
   const s = find(state.selected);
   byId('detail').replaceChildren(...detail(s && describe(s), {
-    study, language: state.language, mode: state.mode,
+    study, language: state.language, mode: state.mode, version: state.version,
     opacity: state.opacity.get(state.selected) ?? 1,
     only: Boolean(state.isolated),
     actions: {
@@ -225,14 +242,15 @@ function renderOverlay() {
   if (!slices?.ready) return;
   const everything = state.mode === 'clinician' && byId('outlines').checked;
   const outlines = study.structures.map(describe)
-    .filter((s) => s.visible && scene?.structures.has(s.key))
+    .filter((s) => s.visible && s.tier !== 'D' && scene?.structures.has(s.key))
     .filter((s) => everything || s.key === state.selected)
     .map((s) => ({
       key: s.key, colour: s.colour, dashed: s.state === 'check_with_care',
       selected: s.key === state.selected, surface: surfaceOf(s.key),
     }));
   const chosen = outlines.find((o) => o.selected);
-  slices.setOverlay(outlines, chosen ? { label: find(chosen.key).label, colour: chosen.colour } : null);
+  const label = chosen && find(chosen.key).label;
+  slices.setOverlay(outlines, label ? { label, colour: chosen.colour } : null);
 }
 
 const surfaces = new Map();
@@ -399,11 +417,12 @@ function suitedLevel() {
 
 /** Swaps the surfaces for another version of the same model. The view stays as it is. */
 async function useLevel(wanted) {
-  if (!scene || wanted === level) return;
+  if (!scene || switching || wanted === level || state.version !== 'measured') return;
   const choice = byId('surface');
   choice.disabled = true;
   try {
     const buffers = await getFiles(wanted.files);
+    if (switching || state.version !== 'measured') return; // another model was chosen meanwhile
     await scene.load(buffers, (facts) => find(facts.key)?.colour);
     level = wanted;
     surfaces.clear();
@@ -413,14 +432,15 @@ async function useLevel(wanted) {
   } catch (error) {
     console.warn(error);
     warn('level', 'level_failed');
+  } finally {
+    choice.disabled = false;
   }
-  choice.disabled = false;
   render();
 }
 
 /** The choice between the versions, with their size, and what a lighter one gives up. */
 function renderLevels() {
-  const several = study.levels.length > 1 && scene;
+  const several = study.levels.length > 1 && scene && state.version === 'measured';
   byId('surface-choice').hidden = !several;
   if (!several) return;
   const names = ['level_light', 'level_medium', 'level_full'];
@@ -431,6 +451,92 @@ function renderLevels() {
   }));
   byId('surface-note').textContent = level?.bound_mm > 0
     ? say('level_bound', { mm: formatNumber(level.bound_mm, state.language) }) : '';
+}
+
+// ---- The version an agent worked on (docs/decisions.md, 28 and 30) ----------------------------
+
+/** Swaps the whole model: the measured one, or the one with the agent's accepted changes. */
+async function useVersion(wanted) {
+  if (!scene || switching) return;
+  switching = true;
+  renderVersion();
+  try {
+    const { agent } = study;
+    const theirs = wanted === 'agent';
+    const structures = theirs ? withAgent(study.measured, agent.record, study.tokens) : study.measured;
+    const next = theirs ? null : suitedLevel();
+    const buffers = await getFiles(theirs ? [agent.file] : next.files);
+    const colourOf = (facts) => structures.find((s) => s.key === facts.key)?.colour;
+    if (theirs) await fits(buffers[0], agent.record);
+    await scene.load(buffers, colourOf, { fresh: true });
+    const before = new Set(study.structures.map((s) => s.key));
+    level = next;
+    state.version = wanted;
+    study.structures = structures;
+    state.isolated = null;
+    surfaces.clear();
+    const first = shownAtFirst(state.mode);
+    for (const s of structures) {
+      if (s.tier === 'D' && !before.has(s.key)) state.hidden.add(s.key);
+      else if (s.ai?.modelled_by_ai && first.has(s.key)) {
+        state.hidden.delete(s.key);
+        state.hidden.delete(s.part_of);
+      }
+    }
+    for (const s of structures) {
+      scene.setVisible(s.key, !state.hidden.has(s.key));
+      scene.setOpacity(s.key, state.opacity.get(s.key) ?? 1);
+    }
+    if (!find(state.selected)) state.selected = null;
+    scene.select(state.selected);
+    useGrid();
+    warn('version', null);
+  } catch (error) {
+    console.warn(error);
+    warn('version', 'version_failed');
+  }
+  switching = false;
+  render();
+}
+/** The model and its record were written together. While the second agent works they change. */
+async function fits(buffer, record) {
+  const digest = globalThis.crypto?.subtle && await crypto.subtle.digest('SHA-256', buffer);
+  if (!digest) return; // only where the page is not from this machine and not over HTTPS
+  const found = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (found !== record.model_sha256) throw new Error('the version changed while it was read');
+}
+
+/** The application says that the agent's version is new, was changed by the audit, or is gone. */
+async function lookForAgent() {
+  try {
+    study.manifest = await getJson('study/manifest.json');
+    study.agent = await readAgent(study.manifest);
+  } catch (error) {
+    console.warn(error);
+    return;
+  }
+  if (state.version === 'agent') await useVersion(study.agent ? 'agent' : 'measured');
+  else render();
+}
+
+/** The choice, and with the agent's version always what it is and what its audit said. */
+function renderVersion() {
+  byId('version').hidden = !study.agent || !scene;
+  for (const input of document.querySelectorAll('input[name=version]')) {
+    input.checked = input.value === state.version;
+    input.disabled = switching;
+  }
+  const { language } = state;
+  const theirs = state.version === 'agent' && study.agent;
+  const shapes = study.structures.filter((s) => s.ai?.modelled_by_ai);
+  const legend = (tier, key) => shapes.some((s) => (s.tier === 'D') === (tier === 'd'))
+    && el('p', { class: 'mark ai' }, icon(`tier-${tier}`), say(key));
+  byId('version-note').replaceChildren(...(theirs ? [
+    el('p', {}, theirs.record.note[language]),
+    el('p', {}, theirs.record.audit_text[language]),
+    legend('c', 'legend_modelled'), legend('d', 'legend_illustration'),
+  ].filter(Boolean) : []));
+  scene?.setWatermark(study.wording.tier('D', language));
 }
 
 async function loadImages() {
@@ -552,7 +658,7 @@ function setUpControls() {
     renderList();
   });
   byId('show-all').addEventListener('click', () => {
-    setVisible(study.structures.map((s) => s.key), true);
+    setVisible(study.structures.filter((s) => s.tier !== 'D').map((s) => s.key), true);
     scene?.fit();
     render();
   });
@@ -571,6 +677,10 @@ function setUpControls() {
   byId('fade').addEventListener('change', (e) => scene?.setFade(e.target.checked));
   byId('planes').addEventListener('change', (e) => slices?.setPlanes(e.target.value));
   byId('outlines').addEventListener('change', renderOverlay);
+  for (const input of document.querySelectorAll('input[name=version]')) {
+    input.addEventListener('change', () => useVersion(input.value));
+  }
+  addEventListener('agent-version', lookForAgent);
   byId('surface').addEventListener('change', (e) =>
     useLevel(study.levels.find((l) => l.name === e.target.value)));
 }

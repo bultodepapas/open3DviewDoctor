@@ -3,6 +3,7 @@
 import http.client
 import io
 import json
+import re
 import sys
 import threading
 import time
@@ -175,7 +176,8 @@ class Model(threading.Thread):
         while self.steps and time.monotonic() < end:
             time.sleep(0.02)
             for path in sorted(self.folder.glob("request-????.json")):
-                if path.name not in answered and self.steps:
+                over = path.with_name(path.name.replace("request", "response")).exists()
+                if path.name not in answered and not over and self.steps:
                     self._answer(path)
                     answered.add(path.name)
 
@@ -216,3 +218,5 @@ def _collect(value, seen):
             _collect(json.loads(value), seen)
         except ValueError:
             return
+    elif isinstance(value, str):  # as the application writes it to the second agent
+        seen.update(re.findall(r"The (\w+_id) is (\w+)", value))

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from trasluz.core.hashing import HashMismatch, sha256_file, sidecar_path, verify_sidecar
 from trasluz.tools.wording import draft_note
@@ -28,6 +29,9 @@ FIXED_FILES = {
     "labels.nii.gz": "segment/labels.nii.gz",
 }
 VOLUME = "volume.nii.gz"
+#: A version of the model that an agent worked on, beside the measured one (decision 30).
+AGENT = "agent"
+AGENT_FILES = tuple(f"{AGENT}/{name}" for name in ("model-agent.glb", "agent-model.json"))
 
 
 @dataclass
@@ -39,6 +43,8 @@ class StudyFiles:
     reasons: list[str] = field(default_factory=list)
     """Messages of the hard checks that failed, for a run that has no model."""
     report_sha256: str | None = None
+    agent: Any | None = None
+    """The record of the agent's version (``AgentModel``), if there is one that is whole."""
 
     def open_path(self, name: str) -> Path | None:
         """The file for a served name, or None. Checked again on every request."""
@@ -97,9 +103,39 @@ def study_files(run_dir: str | Path) -> StudyFiles:
         study.files[name] = path
     if "model.glb" in study.files:
         _add_levels(study)
+        add_agent_version(study)
     if "report.json" in study.files:
         study.report_sha256 = sha256_file(study.files["report.json"])
     return study
+
+
+def add_agent_version(study: StudyFiles) -> None:
+    """Look for the agent's version again: it changes while the study is open. Its files are
+    served only if a change was accepted, and only if they were made from this very model."""
+    study.agent = None
+    study.withheld = [name for name in study.withheld if name != AGENT]
+    for name in AGENT_FILES:
+        study.files.pop(name, None)
+    folder = study.root / AGENT
+    found = [study.root / name for name in AGENT_FILES]
+    if "model.glb" not in study.files or inside(study.root, found[1]) is None:
+        return
+    # The modeller is an optional part, so it is asked for only where it left something.
+    from trasluz.modeler.merge import AgentModel
+
+    try:
+        parts = [*found, *(sidecar_path(p) for p in found)]
+        if any(inside(study.root, p) is None for p in parts):
+            raise HashMismatch(f"{AGENT} is not whole")
+        record = AgentModel.load(folder)
+        if record.measured_model_sha256 != sha256_file(study.files["model.glb"]):
+            raise HashMismatch(f"{AGENT} belongs to another model")
+    except (HashMismatch, OSError, ValueError):
+        study.withheld.append(AGENT)
+        return
+    study.agent = record
+    if record.changed:
+        study.files |= dict(zip(AGENT_FILES, found, strict=True))
 
 
 def _add_levels(study: StudyFiles) -> None:

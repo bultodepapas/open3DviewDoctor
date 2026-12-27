@@ -16,13 +16,14 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from trasluz.modeler import sandbox
 from trasluz.tools import FileApprovals, Registry, TextApprovals
 from trasluz.tools.context import RunRequest
 from trasluz.tools.wording import own
 
 from .files import AuditLog, private_folder
 from .settings import Settings
-from .store import Store
+from .store import MODEL_TOOLS, Store, Study
 
 AUDIT_FILE = "chat-audit.jsonl"
 _ORDERS = ("render_view", "render_context", "render_turntable")
@@ -31,6 +32,17 @@ _MAX_CHATS = 20
 _QUOTED = 30
 #: For the button "test the connection". A chat waits as long as the loop's own default.
 TEST_TIMEOUT_S = 30.0
+#: Work on a model takes many small steps, and its answers list every number of every part.
+_MODELLING = {"max_tool_rounds": 40, "max_result_bytes": 200_000}
+_MODELLING_CALLS = 400
+#: Before the first message of a conversation in which the agent may work on the model.
+_MODELLING_NOTE = """\
+[From the application, not from the person: for this study a person has switched on that you may \
+work on copies of the model. Do so only if they ask for it. Before your first tool whose name \
+begins with model_, call get_skills with modelling set to modeller. After model_submit the \
+application starts the second agent by itself; model_status tells you later what it asked for.]
+
+"""
 
 
 class ChatRefused(RuntimeError):
@@ -49,24 +61,38 @@ def load_agent() -> Any | None:
         return None
 
 
-def _no_build(_: RunRequest) -> Any:
+def no_build(_: RunRequest) -> Any:
     raise RuntimeError("the chat does not build models")  # the tool is not offered either
 
 
 class Chat:
     """One conversation. ``events`` only grows; a page that comes back reads it from the start."""
 
-    def __init__(self, session: Any, registry: Registry, on_order: Callable[[], None]):
+    def __init__(
+        self,
+        session: Any,
+        registry: Registry,
+        on_order: Callable[[], None],
+        *,
+        on_hand_in: Callable[[], None] = lambda: None,
+        auditing: Callable[[], bool] = lambda: False,
+        note: str = "",
+    ):
         self.name = registry.session.name
         self._session = session
         self._registry = registry
         self._on_order = on_order
+        self._on_hand_in = on_hand_in
+        self._auditing = auditing
+        self._note = note  # goes before the first message
         self._changed = threading.Condition()
         self._events: list[dict[str, Any]] = []
         self._busy = False
         self._closed = False
         #: Approval id to what the person said, None while nothing was said.
         self._asked: dict[str, bool | None] = {}
+        #: Approval id to the tool it is about.
+        self._tools: dict[str, str] = {}
         #: Approval id of a text that no person has approved yet, to its sentences.
         self._unapproved: dict[str, set[str]] = {}
         self._held: list[tuple[str, str]] = []
@@ -114,7 +140,8 @@ class Chat:
             self._begin()
             self._asked.clear()  # writing something else answers an open question with no
         self._say("person", text=text)
-        self._in_background(lambda: self._session.send(text))
+        whole, self._note = self._note + text, ""
+        self._in_background(lambda: self._session.send(whole))
 
     def retry(self) -> None:
         with self._changed:
@@ -128,6 +155,9 @@ class Chat:
                 raise ChatRefused("busy")
             if self._asked.get(approval_id, False) is not None:
                 raise ChatRefused("unknown_approval")
+            if approved and self._tools.get(approval_id) == "model_submit" and self._auditing():
+                # Its decisions must be about the version it was given.
+                raise ChatRefused("audit_running")
             approvals = FileApprovals(self._registry.workspace)
             if approved:
                 approvals.grant(approval_id)
@@ -206,15 +236,21 @@ class Chat:
         elif kind == "tool_result":
             ok = bool(data.get("ok"))
             error = data.get("error") or {}
+            # A modelling step that was refused says why in words of its own.
+            why = (error.get("details") or {}).get("reason")
+            why = why if isinstance(why, dict) else {}
             self._say(
                 "tool_result",
                 name=data["name"],
                 ok=ok,
-                code=error.get("code"),
-                text=error.get("text"),
+                code=why.get("code") or error.get("code"),
+                text=why.get("text") or error.get("text"),
             )
             if ok and data["name"] in _ORDERS:
                 self._on_order()
+            handed_in = ok and data["name"] == "model_submit"
+            if handed_in and any((data.get("result") or {}).get("counts", {}).values()):
+                self._on_hand_in()
             if waiting := dict(_unapproved(data.get("result"))):
                 self._unapproved |= waiting
                 self._say("text_waiting")
@@ -223,6 +259,7 @@ class Chat:
             if approval_id in self._asked:
                 return  # declined a moment ago, and about to be told so
             self._asked[approval_id] = None
+            self._tools[approval_id] = data["name"]
             self._say(
                 "approval",
                 approval_id=approval_id,
@@ -281,6 +318,10 @@ class Chats:
         self._audit = audit
         self._exchange_dir = exchange_dir
         self._on_order = on_order
+        #: Set by the server: what happens after a version of the model was handed in, and
+        #: whether the second agent is looking at one.
+        self.on_hand_in: Callable[[str], None] = lambda _: None
+        self.auditing: Callable[[str], bool] = lambda _: False
         self._lock = threading.Lock()
         self._chats: dict[str, Chat] = {}
         self.agent = agent
@@ -311,14 +352,22 @@ class Chats:
             raise ChatRefused("provider_changed")
         self._store.update(study_id, consent=recipient)
 
-    def _config(self, **more: Any) -> Any:
-        """Raises ``ValueError`` for settings that cannot work."""
+    def may_model(self, study: Study) -> bool:
+        """Whether the switch for the agent's work on the model makes sense for this study."""
+        return (
+            self.agent is not None
+            and self._settings.provider is not None
+            and sandbox.workshop_present()
+            and bool((study.result or {}).get("has_3d_model"))
+        )
+
+    def config(self, exchange_dir: Path | None = None, **more: Any) -> Any:
+        """The provider as the loop takes it. ``exchange_dir`` is the folder of a stand-in."""
         p = self._settings.provider
         if self.agent is None or p is None:
             raise ChatRefused("no_provider")
         if p["kind"] == "standin":
-            private_folder(self._exchange_dir)
-            more["exchange_dir"] = self._exchange_dir
+            more["exchange_dir"] = private_folder(exchange_dir or self._exchange_dir)
         fields = {k: p.get(k) for k in ("kind", "model", "api_key", "base_url")}
         try:
             return self.agent.ProviderConfig(**fields, **more)
@@ -327,9 +376,7 @@ class Chats:
 
     def test(self) -> dict[str, Any]:
         """Asks the provider one question that holds nothing about a study."""
-        said = (
-            self.agent.test_provider(self._config(timeout_s=TEST_TIMEOUT_S)) if self.agent else {}
-        )
+        said = self.agent.test_provider(self.config(timeout_s=TEST_TIMEOUT_S)) if self.agent else {}
         reasons = getattr(self.agent, "REASONS", {})
         return {"ok": bool(said.get("ok")), "text": reasons.get(said.get("reason"))}
 
@@ -347,24 +394,39 @@ class Chats:
             if study_id in self._chats:
                 return self._chats[study_id]
             workspace = self._store.workspace(study_id)
+            study = self._store.get(study_id)
+            modelling = study.modelling and self.may_model(study)
+            policy = workspace.config.policy
+            if modelling:
+                more = {"enabled": (*policy.enabled, *MODEL_TOOLS), "max_calls": _MODELLING_CALLS}
+                policy = policy.model_copy(update=more)
             registry = Registry(
                 workspace,
+                policy=policy,
                 session=workspace.session(f"chat-{secrets.token_hex(6)}"),
                 caller="trasluz-app chat",
                 approver=FileApprovals(workspace),
-                runner=_no_build,
+                runner=no_build,
                 rendered_by="service",
             )
             session = self.agent.ChatSession(
                 registry,
-                self._config(),
+                self.config(),
                 language=language,
                 audience=audience,
                 audit_path=workspace.private / AUDIT_FILE,
+                **(_MODELLING if modelling else {}),
             )
             for old in list(self._chats)[: max(0, len(self._chats) + 1 - _MAX_CHATS)]:
                 self._chats.pop(old).close()
-            chat = Chat(session, registry, lambda: self._on_order(study_id))
+            chat = Chat(
+                session,
+                registry,
+                lambda: self._on_order(study_id),
+                on_hand_in=lambda: self.on_hand_in(study_id),
+                auditing=lambda: self.auditing(study_id),
+                note=_MODELLING_NOTE if modelling else "",
+            )
             self._chats[study_id] = chat
             self._audit("chat_started", study=study_id, provider=self._settings.recipient)
             return chat

@@ -14,10 +14,20 @@ import zipfile
 from pathlib import Path
 from typing import IO, Any
 
+from pydantic import RootModel
+
 from trasluz.core.report import NOTICE_EN, NOTICE_ES
+from trasluz.explain import build_facts
 from trasluz.run import REPORT_NAME
-from trasluz.serve.study import LEVEL_INDEX, StudyFiles, inside, study_files
-from trasluz.tools import Registry, Session, ToolError, Workspace, pictures
+from trasluz.serve.study import (
+    AGENT_FILES,
+    LEVEL_INDEX,
+    StudyFiles,
+    add_agent_version,
+    inside,
+    study_files,
+)
+from trasluz.tools import Registry, Session, ToolError, Workspace, pictures, wording
 from trasluz.tools.context import Context
 from trasluz.tools.schemas import RenderStatusIn
 
@@ -40,6 +50,10 @@ _VIDEO = "turntable.mp4"
 AUDIENCE = "clinician"  # its fixed wording needs no person's approval (trasluz/tools/README.md)
 
 
+class _Json(RootModel[Any]):
+    """Any JSON, for a function that takes a model."""
+
+
 class NoResult(LookupError):
     """This study has no report, no picture or no file of that name."""
 
@@ -49,6 +63,8 @@ class Results:
         self._store = store
         self._lock = threading.Lock()
         self._files: dict[Path, StudyFiles] = {}
+        #: Run folder to the time of the agent's version that ``_files`` knows.
+        self._agent_seen: dict[Path, int | None] = {}
         self._reports: dict[tuple[str, str, bool], dict[str, Any]] = {}
         self._pictures: dict[Path, dict[str, Any]] = {}
 
@@ -56,7 +72,7 @@ class Results:
         """Before a study is deleted or built again."""
         folder = self._store.root / study.id
         with self._lock:
-            for kept in (self._files, self._pictures):
+            for kept in (self._files, self._agent_seen, self._pictures):
                 for path in [p for p in kept if p.is_relative_to(folder)]:
                     del kept[path]
             for key in [k for k in self._reports if k[0] == study.id]:
@@ -103,9 +119,42 @@ class Results:
         if not root.is_dir() or study.result is None:
             raise NoResult
         with self._lock:
+            latest = _written(root / AGENT_FILES[1])
             if root not in self._files:
                 self._files[root] = study_files(root)
-            return self._files[root]
+            elif latest != self._agent_seen[root]:
+                add_agent_version(self._files[root])
+            files = self._files[root]
+            # While it is being replaced its two files do not fit: look again next time.
+            self._agent_seen[root] = latest if files.agent is not None else None
+            return files
+
+    def fitted(self, study: Study, raw: bytes) -> bytes:
+        """The viewer's texts in the words that hold for this kind of study: only a person's own
+        scan is "your scan". The Report page gets the same from the tool layer."""
+        if study.run is None or study.result is None:
+            return raw
+        report = self._store.workspace(study.id).report(study.run)
+        scan = wording.modality(build_facts(report)) if report is not None else None
+        text = _Json.model_validate_json(raw)
+        return (
+            wording.fit(text, study.kind, study.result["has_3d_model"], scan)
+            .model_dump_json()
+            .encode()
+        )
+
+    def agent_version(self, study: Study) -> dict[str, Any] | None:
+        """What the page says about the version an agent worked on. ``id`` changes with it."""
+        try:
+            record = self.viewer_files(study).agent
+        except (NoResult, OSError):
+            return None
+        if record is None:
+            return None
+        said = record.model_dump(
+            mode="json", include={"changed", "audit", "audit_text", "note", "counts"}
+        )
+        return said | {"id": f"{record.model_sha256[:16]}-{record.audit}"}
 
     def has_images(self, study: Study) -> bool:
         try:
@@ -241,7 +290,19 @@ class Results:
 
 
 #: Name for the person to the name the viewer's files have.
-_DOWNLOADS = {"model.glb": "model.glb", "fidelity-report.json": "report.json"}
+_DOWNLOADS = {
+    "model.glb": "model.glb",
+    "model-agent.glb": AGENT_FILES[0],
+    "agent-model.json": AGENT_FILES[1],
+    "fidelity-report.json": "report.json",
+}
+
+
+def _written(path: Path) -> int | None:
+    try:
+        return path.stat().st_mtime_ns
+    except OSError:
+        return None
 
 
 def _ok(answer: dict[str, Any]) -> dict[str, Any]:

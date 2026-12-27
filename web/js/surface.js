@@ -17,6 +17,7 @@ uniform vec4 screenPattern;  // width px, pitch px, lightness shift, opacity
 uniform vec4 cutPattern;     // width px, pitch px, lightness shift, opacity
 uniform vec4 cutFace;  // lightness shift, chroma scale, tolerance voxels, cosine of tolerance
 uniform float chroma;
+uniform bool unlit;
 varying vec3 vPlace;
 
 vec3 shiftLightness(vec3 c, float by) {
@@ -104,6 +105,7 @@ export function surfaceMaterial(colour, facts, tokens) {
       ),
     },
     chroma: { value: look.chroma_scale ?? 1 },
+    unlit: { value: look.shading === 'unlit' },
   };
   const material = new THREE.MeshStandardMaterial({
     color: colour,
@@ -119,10 +121,11 @@ export function surfaceMaterial(colour, facts, tokens) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${MARKS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${COLOUR}`)
-      // A cut face is where the images end, not a surface of the body: it takes no light.
+      // A cut face is where the images end, not a surface of the body: it takes no light. Nor
+      // does an illustration, which is no surface of this body either.
       .replace(
         '#include <opaque_fragment>',
-        'if (cut) outgoingLight = diffuseColor.rgb;\n#include <opaque_fragment>',
+        'if (cut || unlit) outgoingLight = diffuseColor.rgb;\n#include <opaque_fragment>',
       );
   };
   return material;

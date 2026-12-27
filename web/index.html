@@ -49,6 +49,14 @@
 
     <section id="scene" aria-labelledby="scene-title">
       <h2 id="scene-title" class="hidden" data-ui="view3d"></h2>
+      <div id="version" hidden>
+        <fieldset class="segmented">
+          <legend class="hidden" data-ui="version"></legend>
+          <label><input type="radio" name="version" value="measured" checked><span data-ui="version_measured"></span></label>
+          <label><input type="radio" name="version" value="agent"><span data-ui="version_agent"></span></label>
+        </fieldset>
+        <div id="version-note"></div>
+      </div>
       <div class="stage">
         <canvas id="model" role="img" data-ui-label="view3d_help"></canvas>
         <canvas id="compass" role="img" data-ui-label="gizmo"></canvas>

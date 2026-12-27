@@ -7,6 +7,7 @@ import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from '../vendor/three/addons/controls/OrbitControls.js';
 import { DIRECTIONS, gltfToLps, lpsDirectionToGltf, lpsToGltf } from './bridge.js';
 import { hullMaterial, maskMaterial, setGrid, surfaceMaterial } from './surface.js';
+import { Watermark } from './watermark.js';
 
 const FIELD_OF_VIEW = 30;
 
@@ -59,6 +60,7 @@ export class Scene3D {
     // Until the person moves the camera, a change of size keeps everything in the frame.
     this.controls.addEventListener('start', () => (this.framed = false));
     this.cursor = this._makeCursor();
+    this.watermark = new Watermark(tokens.watermark);
     this._listenForPicks(onPick);
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
     this.resize();
@@ -99,25 +101,40 @@ export class Scene3D {
 
   /**
    * Reads the GLB files of one level of detail. A structure that is already drawn gets the new
-   * surface in place, all in one step. Returns what the first file says about itself.
+   * surface in place, all in one step. `fresh`: the files are another model, which takes the
+   * place of the one drawn, and may hold illustrations. The camera stays. Returns what the first
+   * file says about itself.
    */
-  async load(buffers, colourOf) {
+  async load(buffers, colourOf, { fresh = false } = {}) {
     const files = [];
     for (const buffer of buffers) files.push(await new GLTFLoader().parseAsync(buffer, ''));
+    // Tier D is not this person's anatomy. It is only expected in the version an agent worked on,
+    // where the page keeps it hidden until someone turns it on.
+    const nodes = files.flatMap((file) => [...file.scene.children]).filter((node) =>
+      node.isMesh && node.userData.key && (node.userData.tier !== 'D' || fresh));
+    for (const node of nodes) metres(node, node.userData.key); // before anything is taken away
     const first = this.structures.size === 0;
-    for (const file of files) {
-      for (const node of [...file.scene.children]) {
-        const facts = node.userData;
-        // Tier D is not this person's anatomy and never shares a scene with it.
-        if (!node.isMesh || !facts.key || facts.tier === 'D') continue;
-        metres(node, facts.key);
-        if (this.structures.has(facts.key)) this._replace(node, facts);
-        else this._add(node, facts, colourOf(facts));
-      }
+    if (fresh) this._clear();
+    for (const node of nodes) {
+      const facts = node.userData;
+      if (this.structures.has(facts.key)) this._replace(node, facts);
+      else this._add(node, facts, colourOf(facts));
     }
     if (first) this.view('front');
-    this.draw();
+    this._refresh();
     return files[0].asset.extras ?? {};
+  }
+
+  _clear() {
+    for (const s of this.structures.values()) {
+      s.mesh.geometry.dispose();
+      for (const part of [s.mesh, s.care, ...s.outline]) {
+        if (!part) continue;
+        part.material.dispose();
+        this.scene.remove(part);
+      }
+    }
+    this.structures.clear();
   }
 
   _replace(node, facts) {
@@ -136,9 +153,12 @@ export class Scene3D {
     const mesh = new THREE.Mesh(geometry, surfaceMaterial(own, facts, this.tokens));
     mesh.userData = { key: facts.key };
     const parts = { mesh, care: null, outline: [] };
+    const base = this.tokens.tier[facts.tier]?.surface.opacity ?? 1;
     const look = this.tokens.state[facts.state]?.silhouette;
     if (look) {
-      parts.care = new THREE.Mesh(geometry, hullMaterial({ width: look.width_px, dash: look.dash_px }));
+      parts.care = new THREE.Mesh(geometry, hullMaterial({
+        width: look.width_px, dash: look.dash_px, colour: this.ink ?? '#000000',
+      }));
     }
     const { width_px: line, casing_px: casing, line: ink, casing: edge } = this.tokens.scene.selection;
     parts.outline = [
@@ -159,6 +179,7 @@ export class Scene3D {
       colour: `#${own.getHexString()}`,
       triangles: geometry.index.count / 3,
       visible: true,
+      base, // of its tier; the person's own choice is multiplied with it
       opacity: 1,
     });
   }
@@ -195,7 +216,8 @@ export class Scene3D {
     const focus = this.structures.get(this.selected)?.visible ? this.selected : null;
     for (const [key, s] of this.structures) {
       const faded = this.fade && focus !== null && key !== focus;
-      const opacity = faded ? Math.min(s.opacity, this.tokens.scene.context_opacity) : s.opacity;
+      const wanted = s.opacity * s.base;
+      const opacity = faded ? Math.min(wanted, this.tokens.scene.context_opacity) : wanted;
       const { mesh } = s;
       mesh.visible = s.visible;
       const see = opacity < 1;
@@ -345,6 +367,12 @@ export class Scene3D {
     this.draw();
   }
 
+  /** What stands across the picture while an illustration is visible. */
+  setWatermark(text) {
+    this.watermark.text = text;
+    this.draw();
+  }
+
   /** Draws on the next frame. Nothing is drawn while nothing changes. */
   draw() {
     if (this.pending) return;
@@ -369,7 +397,22 @@ export class Scene3D {
       s.mesh.material.userData.uniforms.ratio.value = ratio;
     }
     this.renderer.render(this.scene, this.camera);
+    this._drawWatermark(ratio);
     this._drawCompass();
+  }
+
+  /** The words over an illustration are part of the picture, so a screenshot has them too. */
+  _drawWatermark(ratio) {
+    const box = new THREE.Box3();
+    for (const s of this.structures.values()) {
+      if (s.visible && s.facts.tier === 'D') box.union(s.mesh.geometry.boundingBox);
+    }
+    if (box.isEmpty()) return;
+    const at = box.getCenter(new THREE.Vector3()).project(this.camera);
+    this.watermark.draw(this.renderer, {
+      width: this.width, height: this.height, ratio,
+      at: [(at.x + 1) / 2 * this.width, (at.y + 1) / 2 * this.height],
+    });
   }
 
   /**

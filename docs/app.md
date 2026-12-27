@@ -67,6 +67,7 @@ DIR/
   audit.jsonl        what was done, one line each
   work/              temporary files of the running job
   standin/           requests to a stand-in provider, for tests only
+  standin-auditor/   the same for the second agent
   studies/<id>/
     study.json       the record; together these are the queue
     upload/          the files as they arrived, numbered
@@ -93,18 +94,19 @@ All under `/api/`, JSON in and out, and all but the first three need a session.
 | `PUT studies/<id>/files/<n>`, `POST studies/<id>/finish` | One file as the raw body; then the number of files |
 | `POST studies/<id>/cancel`, `POST studies/<id>/again` | |
 | `GET studies/<id>/report`, `…/pictures`, `…/pictures/<job>/<file>`, `…/download/<file>` | |
+| `POST studies/<id>/modelling`, `POST studies/<id>/audit` | The switch for the agent's work on the model; an audit that did not finish, once more |
 | `GET`, `POST`, `DELETE studies/<id>/chat`; `GET …/chat/events` | State, a message, the end; events as they happen (server-sent events) |
 | `GET …/chat/preview`, `POST …/chat/consent` | What is sent first, and the person's consent |
 | `POST …/chat/approvals/<id>`, `POST …/chat/texts/<id>`, `POST …/chat/retry` | A person's decision on an order or a text |
 
-`/view/<id>/` is the [viewer](../web/) of `trasluz serve` on that study, shown in a frame.
+`/view/<id>/` is the [viewer](../web/) of `trasluz serve` on that study, shown in a frame. Its texts are fitted to the kind of study on the way out, by the function that fits the report: only a person's own scan is "your scan". `trasluz serve` on a run folder cannot do this, because the folder does not say whose study it is.
 
 ## The chat
 
 The loop, the providers and the check of what a model writes are described in [agent.md](agent.md). The application adds:
 
 - **Consent.** Nothing is sent until a person has allowed it for this study and this receiver, in a box that is not ticked beforehand, with the facts shown that are sent first. Another provider needs a new consent and ends every conversation.
-- **One study.** The model works in a workspace that holds only the study on the page. It can read facts at level L1 and order pictures. It cannot start a build.
+- **One study.** The model works in a workspace that holds only the study on the page. It can read facts at level L1 and order pictures. It cannot start a build. It can work on the model only where a person switched that on (next section).
 - **Orders.** Every picture it orders waits until a person approves it on the page.
 - **Words.** An answer with the verdict `withhold` is not sent to the browser; a fixed sentence says so. One marked `mark` carries a caution. What the model says beside an order stands before the question about that order.
 - **A text the model wrote.** It waits on the page, whole, with what to do and the button to approve it beside it. A message in the chat approves nothing ([decision 29](decisions.md)). An answer that quotes such a text waits with it. Fixed wording needs no approval.
@@ -112,6 +114,21 @@ The loop, the providers and the check of what a model writes are described in [a
 - **DeepSeek.** Its hosted service is refused for studies marked as the person's own ([decision 6](decisions.md)).
 
 A conversation is kept in memory and ends with the service.
+
+## The agent's work on the model
+
+[Decision 30](decisions.md): an option, off for every study until a person switches it on, and not a way to a more accurate model. The switch stands under the title of a finished study and says so, with what it is for and what is then sent. The rules, the tools and the files are described in [modeller.md](modeller.md). The application adds:
+
+1. **The switch.** On, the chat offers the `model_…` tools for this study; off, they do not exist there. Changing it ends the conversation. The first message of a new one carries a note of the application that the agent may work on copies if the person asks, and where its instructions are.
+2. **Two approvals.** A script that the agent wrote is shown whole, with the structures it works on, before a person lets it run. Handing in a version needs an approval too. The operations of the library need none.
+3. **The second agent.** Handing in starts it: a session of its own at the same provider, with `audit_get`, `audit_decide` and the skill `model-auditor`, and no word of the conversation. No text of it is shown; only its decisions count, and they can only take away. The page says that it is at work, then what the tool layer says of the outcome. An audit that decided nothing, left parts out after two reminders, or was stopped is called unfinished, and can be started again. No new version can be handed in while one is being checked.
+4. **The AI version.** The viewer offers it beside the measured model if a change was accepted. The measured model is always the one shown first. With the AI version stand its note and what became of its audit. A shape that counts as modelled is paler, has slanted lines, and says "Modelled by the AI" in the list and in its panel, with the reasons. An illustration beyond the scan is grey, has words drawn across the picture, and is off until someone turns it on in the list. A change that was not used is named in the panel of its structure. Sizes and sides stay those of the report.
+5. **Files.** The measured model and the AI version are separate downloads under names that say which is which.
+6. **Pictures** show the measured model only, and the page says so beside the AI version.
+
+An agent's script runs in the sandbox or not at all. Where the sandbox cannot be built, as on macOS, the page says so and the script is refused; the library works without it. The service removes `TRASLUZ_UNSAFE_SCRIPTS` from its environment.
+
+`docs/design.md` keeps illustrations out of files with patient structures. The AI version holds them in one file, marked as separate objects of tier D. The viewer applies the other rules of that tier.
 
 ## Security
 
@@ -121,7 +138,7 @@ Made for one person on their own server.
 - One password, stored as a scrypt hash. Wrong guesses are slowed down. The session cookie is `HttpOnly` and `SameSite=Strict`; a session ends after 12 hours without use, after 7 days, or with the service.
 - Every change needs the session's token in a header and must come from our own page.
 - The provider's key is in `settings.json` (0600) and nowhere else. It is kept only while the same receiver gets it. The page shows that there is one and its last four characters.
-- Pages load nothing from elsewhere, which the content policy enforces. Files are looked up in tables; no address is joined to a folder. Blender runs reviewed templates only, offline, without automatic scripts, and with none of the service's settings in its environment.
+- Pages load nothing from elsewhere, which the content policy enforces. Files are looked up in tables; no address is joined to a folder. For pictures Blender runs reviewed templates only, offline, without automatic scripts, and with none of the service's settings in its environment.
 
 ### What is not protected
 
@@ -175,3 +192,24 @@ The levels are more than half of the time to a model for the CT. An earlier run 
 The viewer was ready with the model, the images and the label map 15 seconds after the page opened for the CT and 1 second for the MRI, on a Mac through the SSH tunnel. In a window of 1440 × 790 the 3D view is 535 pixels high in the simple view, and 497 in the full view with the chat open.
 
 A picture ordered in the chat was ready 43 seconds after its approval, in an earlier run of the CT.
+
+### The agent's work on the model
+
+One whole round on the MRI above on 2026-12-27, through the page's addresses, in the same container. Version 0.0.1: commit `95bc3b5` with the changes that came into the repository together with this section. Both roles were played by a script that answers at once, so the time of a language model is not in the figures. Blender 5.2.6 and the closed space for scripts were in use. The machine was busy with other work: the one-minute load average was between 22 and 29 when it was read. This is a single run.
+
+| Step | Seconds |
+| --- | ---: |
+| Open the workspace, 18 structures | 54 |
+| Test on left-out slices, 3 structures | 34 |
+| Rebuild and restore the volume, 6 structures | 65 |
+| New mesh with Blender, 1 structure | 19 |
+| Join pieces, 4 structures | 73 |
+| Continue past the scan, 3 structures | 15 |
+| A script of the agent's own, 2 structures | 17 |
+| Verify, 9 parts | 46 |
+| Hand in | 49 |
+| Audit: read the parts | 47 |
+| Audit: decide, and build the version again | 40 |
+| **From the question to the audited version** | **460** |
+
+What the scripts and the auditor left in the version: four parts counted as measured, two as modelled and two as illustrations; the auditor, told to do so, took one away. Of the four structures with pieces to join, one was joined, two had gaps longer than the limit, and one job was stopped by the limits of the closed space. The largest request to the provider was 111 kB.

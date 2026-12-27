@@ -7,6 +7,7 @@ import pytest
 from app_helpers import PASSWORD, Page, stop
 
 from trasluz.app import make_app
+from trasluz.modeler import sandbox
 
 
 @pytest.fixture
@@ -15,6 +16,8 @@ def start(tmp_path, monkeypatch):
     for name in ("TRASLUZ_BLENDER", "TRASLUZ_GPU_RUN", "TRASLUZ_TOTALSEG_BIN"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("TRASLUZ_BLENDER", str(tmp_path / "there-is-no-blender"))
+    for found in (sandbox.blender, sandbox.obstacle):
+        found.cache_clear()
     before = os.umask(0o077)  # as the command does
     running = []
 

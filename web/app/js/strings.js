@@ -180,11 +180,66 @@ const STRINGS = {
   drawing_context: ['Chosen structures in context', 'Estructuras elegidas en contexto'],
   drawing_turntable: ['The model turning', 'El modelo girando'],
 
+  // -- the agent's work on the model (decision 30)
+  modelling_is_off: ['AI work on the model: off', 'Trabajo de la IA en el modelo: desactivado'],
+  modelling_is_on: ['AI work on the model: on', 'Trabajo de la IA en el modelo: activado'],
+  modelling_switch: ['Let the AI agent work on copies of this model', 'Permitir que el agente de IA trabaje en copias de este modelo'],
+  modelling_not_better: [
+    'This is not a way to a more accurate model. In our tests on public scans, the AI version was practically as close to the truth as the measured model.',
+    'Esto no es un camino hacia un modelo más exacto. En nuestras pruebas con estudios públicos, la versión de la IA quedó prácticamente igual de cerca de la realidad que el modelo medido.',
+  ],
+  modelling_for: [
+    'It is for joining the pieces of one structure, drawing a tube or a continuation when you ask for it, and cleaner surfaces.',
+    'Sirve para unir las piezas de una misma estructura, dibujar un tubo o una continuación cuando usted lo pida y obtener superficies más limpias.',
+  ],
+  modelling_marked: [
+    'Scripts compare every change with the scan. A shape that they do not confirm as measured is marked as modelled by the AI, or is not used. The measured model stays as it is and is shown first.',
+    'Unos programas comparan cada cambio con el estudio. Una forma que no confirman como medida se marca como modelada por la IA, o no se usa. El modelo medido no cambia y se muestra primero.',
+  ],
+  modelling_sent: [
+    'The provider of the chat then also receives numbers about the shapes, such as distances between slices and the results of the checks. A second agent at the same provider looks at the result. It can only take changes away.',
+    'El proveedor del chat recibe entonces también números sobre las formas, como distancias entre cortes y resultados de las comprobaciones. Un segundo agente del mismo proveedor revisa el resultado. Solo puede quitar cambios.',
+  ],
+  modelling_no_scripts: [
+    'Scripts that the AI writes itself cannot run on this machine, because the closed space for them cannot be made here. They are refused. The ready-made operations work.',
+    'Los programas que escribe la propia IA no se pueden ejecutar en esta máquina, porque aquí no se puede crear el espacio cerrado que necesitan. Se rechazan. Las operaciones ya preparadas sí funcionan.',
+  ],
+  modelling_new_chat: ['Changing this ends the present conversation.', 'Al cambiar esto termina la conversación actual.'],
+  version: ['AI version', 'Versión de la IA'],
+  version_pictures: [
+    'The pictures and the video show the measured model, not the AI version.',
+    'Las vistas y el video muestran el modelo medido, no la versión de la IA.',
+  ],
+  version_correct: ['Ask the AI for the corrections', 'Pedir las correcciones a la IA'],
+  version_correct_ask: [
+    'The second agent asked for corrections. Please look at what it asked for, make the corrections and hand in again.',
+    'El segundo agente pidió correcciones. Mire qué pidió, haga las correcciones y entregue de nuevo.',
+  ],
+  audit_running: ['A second agent is checking the AI version…', 'Un segundo agente está revisando la versión de la IA…'],
+  audit_not_finished: [
+    'The check by the second agent did not finish.',
+    'La revisión del segundo agente no terminó.',
+  ],
+  audit_stopped: ['The check by the second agent was stopped.', 'Se detuvo la revisión del segundo agente.'],
+  audit_interrupted: [
+    'The application was stopped during the check by the second agent.',
+    'La aplicación se detuvo durante la revisión del segundo agente.',
+  ],
+  audit_again: ['Check it again', 'Revisarla de nuevo'],
+
   files_help: [
     'These files hold facts about the study. Whoever has them can see it.',
     'Estos archivos contienen datos del estudio. Quien los tenga podrá verlo.',
   ],
-  'file_model.glb': ['3D model (GLB)', 'Modelo 3D (GLB)'],
+  'file_model.glb': ['Measured 3D model (GLB)', 'Modelo 3D medido (GLB)'],
+  'file_model-agent.glb': [
+    'AI version of the 3D model, with parts that may be modelled and not measured (GLB)',
+    'Versión de la IA del modelo 3D, con partes que pueden ser modeladas y no medidas (GLB)',
+  ],
+  'file_agent-model.json': [
+    'What the AI changed in its version, and what the checks said (JSON)',
+    'Qué cambió la IA en su versión y qué dijeron las comprobaciones (JSON)',
+  ],
   'file_fidelity-report.json': ['Fidelity report (JSON)', 'Informe de fidelidad (JSON)'],
   'file_pictures.zip': ['Pictures (ZIP)', 'Vistas (ZIP)'],
   save_file: ['Download', 'Descargar'],
@@ -271,8 +326,30 @@ const STRINGS = {
   tool_explain_request: ['the rules for a text', 'las reglas para un texto'],
   tool_explain_submit: ['the check of a text', 'la comprobación de un texto'],
   tool_get_skills: ['its instructions', 'sus instrucciones'],
+  tool_worked: ['On copies of the model: {what}', 'En copias del modelo: {what}'],
+  tool_model_open: ['opened its workspace', 'abrió su espacio de trabajo'],
+  tool_model_operations: ['read the list of operations', 'leyó la lista de operaciones'],
+  tool_model_apply: ['tried an operation, and the scripts checked it', 'probó una operación y los programas la comprobaron'],
+  tool_model_script: ['a script of its own', 'un programa propio'],
+  tool_model_verify: ['had every change measured again', 'pidió medir de nuevo cada cambio'],
+  tool_model_undo: ['took a change back', 'deshizo un cambio'],
+  tool_model_submit: ['handed in its version', 'entregó su versión'],
+  tool_model_status: ['looked at the state of its work', 'miró el estado de su trabajo'],
   tool_other: ['another tool', 'otra herramienta'],
   approval_title: ['May this be made?', '¿Se puede crear esto?'],
+  approval_script: ['May this script of the AI run?', '¿Puede ejecutarse este programa de la IA?'],
+  approval_script_help: [
+    'It runs in a closed space without a network. It gets the outlines and surfaces of these structures, not the images. Its result is checked like any other change.',
+    'Se ejecuta en un espacio cerrado y sin red. Recibe los contornos y las superficies de estas estructuras, no las imágenes. Su resultado se comprueba como cualquier otro cambio.',
+  ],
+  approval_script_code: ['The script', 'El programa'],
+  approval_on: ['Works on: {what}', 'Trabaja en: {what}'],
+  approval_only_test: ['Only a test: it changes nothing.', 'Solo una prueba: no cambia nada.'],
+  approval_submit: ['May this version be handed in?', '¿Se puede entregar esta versión?'],
+  approval_submit_help: [
+    'An AI version of the model is written beside the measured one, and a second agent checks it. The measured model does not change.',
+    'Se guarda una versión de la IA junto al modelo medido, y un segundo agente la revisa. El modelo medido no cambia.',
+  ],
   approval_views: ['From: {what}', 'Desde: {what}'],
   approval_focus: ['Drawn solid: {what}', 'En primer plano: {what}'],
   approval_hide: ['Left out: {what}', 'Sin mostrar: {what}'],
@@ -368,6 +445,10 @@ const STRINGS = {
   error_provider_changed: ['The provider has changed. Look at what it says now.', 'El proveedor cambió. Mire lo que dice ahora.'],
   error_busy: ['The last question is still being answered.', 'Todavía se está respondiendo la pregunta anterior.'],
   error_unknown_approval: ['This question is no longer open.', 'Esta pregunta ya no está pendiente.'],
+  error_audit_running: [
+    'The second agent is still checking the last version. Approve this once it has finished.',
+    'El segundo agente todavía revisa la última versión. Apruebe esto cuando termine.',
+  ],
   error_no_chat: ['The conversation has ended. Start a new one.', 'La conversación terminó. Empiece otra.'],
 
   // -- why a job ended without a model

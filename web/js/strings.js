@@ -59,6 +59,30 @@ const STRINGS = {
     'Direcciones. R: derecha del paciente. L: izquierda. A: delante. P: atrás. S: cabeza. I: pies.',
   ],
 
+  version: ['Which model', 'Qué modelo'],
+  version_measured: ['Measured model', 'Modelo medido'],
+  version_agent: ['AI version', 'Versión de la IA'],
+  version_failed: [
+    'The other version of the model could not be loaded. The one on screen stays.',
+    'No se pudo cargar la otra versión del modelo. Se mantiene la que está en pantalla.',
+  ],
+  legend_modelled: [
+    'Paler, with slanted lines: modelled by the AI, not measured.',
+    'Más pálido, con líneas inclinadas: modelado por la IA, no medido.',
+  ],
+  legend_illustration: [
+    'There is an illustration by the AI. It is off until you turn it on in the list.',
+    'Hay una ilustración de la IA. Está desactivada hasta que la active en la lista.',
+  ],
+  ai_modelled: ['Modelled by the AI', 'Modelado por la IA'],
+  ai_illustration: ['Illustration by the AI', 'Ilustración de la IA'],
+  ai_reworked: ['Surface reworked by the AI', 'Superficie retocada por la IA'],
+  ai_unused: ['A change by the AI that is not used', 'Un cambio de la IA que no se usa'],
+  about_measured: ['The text below is about the measured model.', 'El texto siguiente trata del modelo medido.'],
+  part_bridge: ['added joining piece', 'pieza de unión añadida'],
+  part_ghost: ['added continuation', 'continuación añadida'],
+  part_other: ['added piece', 'pieza añadida'],
+
   slices: ['Images', 'Imágenes'],
   source: ['Where this came from', 'De dónde sale'],
   slices_help: [

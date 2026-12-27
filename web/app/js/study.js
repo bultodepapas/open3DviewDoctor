@@ -32,6 +32,7 @@ export function studyPage(id, { readNotice }) {
   let clock = null;
   let closed = false;
   let withNumbers = false;
+  let version = null; // the agent's version that the viewer knows
   const unfolded = new Set(); // stays open when the next picture arrives
 
   async function look() {
@@ -44,8 +45,14 @@ export function studyPage(id, { readNotice }) {
       if (closed) return;
       if (before !== JSON.stringify(study)) draw();
       if (last && last !== study.state) announce(t(`state_${study.state}`));
+      const now = study.modelling.version?.id ?? null;
+      if (last && now !== version) {
+        frame?.contentWindow?.dispatchEvent(new Event('agent-version'));
+        if (now) announce(said(study.modelling.version.audit_text));
+      }
+      version = now;
       if (tab === 'pictures' || orders) await lookAtPictures();
-      const waiting = study.pictures?.state === 'running' || orders?.some((o) => o.status === 'queued');
+      const waiting = study.pictures?.state === 'running' || study.modelling.audit?.state === 'running' || orders?.some((o) => o.status === 'queued');
       if (!ACTIVE.includes(study.state) && !waiting) again = null;
     } catch (error) {
       if (closed) return;
@@ -164,7 +171,8 @@ export function studyPage(id, { readNotice }) {
       return el('div', { class: 'known' },
         el('p', {}, said(result.status_text), result.kind_note && ` ${said(result.kind_note)}`),
         result.warnings.length > 0 && el('details', {},
-          el('summary', {}, t('know_first', { n: result.warnings.length })), sentences(result.warnings)));
+          el('summary', {}, t('know_first', { n: result.warnings.length })), sentences(result.warnings)),
+        modelling());
     }
     const code = error?.kind;
     const words = result ? said(result.status_text)
@@ -184,6 +192,58 @@ export function studyPage(id, { readNotice }) {
         && el('button', { type: 'button', class: 'main', onclick: act('again') }, t('job_again')),
       ['stopped', 'refused'].includes(state)
         && el('button', { type: 'button', onclick: lookPastStop }, t('after_stop')));
+  }
+
+  // -- the agent's work on the model (decision 30) -------------------------------------------------
+
+  function modelling() {
+    const { possible, on, scripts, audit, version: made } = study.modelling;
+    if (!possible && !on && !made) return [];
+    const tick = el('input', {
+      type: 'checkbox', id: 'modelling', checked: on, disabled: !possible && !on,
+      onchange: async () => {
+        try { await post(`studies/${id}/modelling`, { on: tick.checked }); }
+        catch (error) { if (error.code !== 'wrong_state') throw error; }
+        chat?.restart();
+        look();
+      },
+    });
+    return [
+      el('details', {
+        open: unfolded.has('modelling'),
+        ontoggle: (e) => { if (e.target.open) unfolded.add('modelling'); else if (e.target.isConnected) unfolded.delete('modelling'); },
+      }, el('summary', {}, t(on ? 'modelling_is_on' : 'modelling_is_off')),
+        el('div', { class: 'modelling' },
+          el('label', { class: 'tick' }, tick, el('span', {}, t('modelling_switch'))),
+          ['modelling_not_better', 'modelling_for', 'modelling_marked', 'modelling_sent'].map((key) => el('p', {}, t(key))),
+          on && scripts === false && el('p', {}, t('modelling_no_scripts')),
+          el('p', { class: 'note' }, t('modelling_new_chat')))),
+      (audit || made) && el('div', { id: 'version' }, ...versionSays(on, audit, made)),
+    ];
+  }
+
+  /** What there is beside the measured model, and what became of its audit. */
+  function versionSays(on, audit, made) {
+    const message = el('span', { class: 'problem', role: 'alert' });
+    const again = el('button', {
+      type: 'button',
+      onclick: async () => {
+        try { await post(`studies/${id}/audit`); look(); } catch (error) { report(message, error); }
+      },
+    }, t('audit_again'));
+    const failed = audit?.state === 'failed';
+    const reason = failed && has(`audit_${audit.reason}`) ? `audit_${audit.reason}` : 'audit_not_finished';
+    return [
+      // The viewer shows the whole note with the version itself.
+      audit?.state === 'running'
+        ? el('label', { class: 'checking' }, el('strong', {}, t('audit_running')), el('progress', {}))
+        : made && el('p', {}, el('strong', {}, `${t('version')}: `), said(made.changed ? made.audit_text : made.note)),
+      made?.changed && el('p', { class: 'note' }, t('version_pictures')),
+      failed && el('p', {}, t(reason), ' ', on && made && again, message),
+      on && audit?.state === 'done' && made?.audit === 'correction_wanted' && el('button', {
+        type: 'button', onclick: () => { if (chatSide.hidden) toggleChat(); chat.ask(t('version_correct_ask')); },
+      }, t('version_correct')),
+    ].filter(Boolean);
   }
 
   /** Belongs with every fixed text about a result until its wording was reviewed. */
@@ -237,6 +297,7 @@ export function studyPage(id, { readNotice }) {
       }))));
     return [
       about && has(about) && el('p', {}, t(about)),
+      study.modelling.version?.changed && el('p', {}, t('version_pictures')),
       ...ready,
       draft(ready.length),
       !ready.length && !about && el('p', { class: 'note' }, t('pictures_none')),
@@ -274,7 +335,10 @@ export function studyPage(id, { readNotice }) {
     chatSide.hidden = !chatSide.hidden;
     node.classList.toggle('with-chat', !chatSide.hidden);
     if (!chatSide.hidden && !chat) {
-      chat = chatPanel(chatSide, id, { onOrder: () => { orders ??= []; look(); }, onClose: toggleChat });
+      chat = chatPanel(chatSide, id, {
+        onOrder: () => { orders ??= []; look(); }, onHandIn: look, onClose: toggleChat,
+        mayScript: () => study.modelling.scripts !== false,
+      });
     }
     draw();
     if (chatSide.hidden) document.getElementById('ask')?.focus(); else chat.focus();

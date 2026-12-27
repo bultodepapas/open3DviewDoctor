@@ -6,7 +6,7 @@ import { get, post, remove } from './api.js';
 import { announce, report } from './parts.js';
 import { has, languageName, said, t } from './strings.js';
 
-export function chatPanel(node, study, { onOrder, onClose }) {
+export function chatPanel(node, study, { onOrder, onHandIn, onClose, mayScript }) {
   const path = `studies/${study}/chat`;
   const log = el('div', { class: 'log', role: 'log', tabindex: '0' });
   const message = el('p', { class: 'problem', role: 'alert' });
@@ -123,7 +123,7 @@ export function chatPanel(node, study, { onOrder, onClose }) {
     }
     if (e.kind === 'tool') {
       const name = has(`tool_${e.name}`) ? e.name : 'other';
-      return el('p', { class: 'note' }, t('tool_looked', { what: t(`tool_${name}`) }));
+      return el('p', { class: 'note' }, t(e.name.startsWith('model_') ? 'tool_worked' : 'tool_looked', { what: t(`tool_${name}`) }));
     }
     // What went wrong with a call, in the words of the tool. The loop's own errors have none.
     if (e.kind === 'tool_result') return e.text ? el('p', { class: 'note' }, said(e.text)) : null;
@@ -140,12 +140,19 @@ export function chatPanel(node, study, { onOrder, onClose }) {
     const a = e.arguments ?? {};
     const sides = a.views ?? [a.preset, a.start].filter(Boolean);
     const list = (ids) => ids.map((s) => names.get(s) ?? s).join(', ');
+    const script = e.tool === 'model_script';
+    const title = { model_script: 'approval_script', model_submit: 'approval_submit' }[e.tool] ?? 'approval_title';
     const decide = (approved) => () => act(() => post(`${path}/approvals/${e.approval_id}`, { approved }));
     return el('div', { class: 'said approval' },
-      el('strong', {}, t('approval_title')),
-      el('p', {}, t(`tool_${has(`tool_${e.tool}`) ? e.tool : 'other'}`)),
+      el('strong', {}, t(title)),
+      e.tool === 'model_submit' ? el('p', {}, t('approval_submit_help')) : script ? el('p', {}, t('approval_script_help'))
+        : el('p', {}, t(`tool_${has(`tool_${e.tool}`) ? e.tool : 'other'}`)),
       sides.length > 0 && el('p', { class: 'note' }, t('approval_views', { what: sides.map((v) => t(`view_${v}`)).join(', ') })),
       a.focus?.length > 0 && el('p', { class: 'note' }, t('approval_focus', { what: list(a.focus) })),
+      script && !mayScript() && el('p', {}, t('modelling_no_scripts')),
+      script && a.structure_ids?.length > 0 && el('p', { class: 'note' }, t('approval_on', { what: list(a.structure_ids) })),
+      script && a.hold_out && el('p', { class: 'note' }, t('approval_only_test')),
+      script && el('pre', { class: 'code', tabindex: '0', 'aria-label': t('approval_script_code') }, a.code),
       a.hide?.length > 0 && el('p', { class: 'note' }, t('approval_hide', { what: list(a.hide) })),
       answer !== undefined ? el('p', {}, t(answer ? 'approval_approved' : 'approval_declined'))
         : !current ? el('p', {}, t('approval_over'))
@@ -197,6 +204,7 @@ export function chatPanel(node, study, { onOrder, onClose }) {
       events.push(event);
       busy = working();
       if (event.kind === 'approval') { announce(t('approval_title')); nameStructures(); }
+      if (event.kind === 'tool_result' && event.ok && event.name === 'model_submit') onHandIn();
       if (event.kind === 'assistant' && event.text) announce(event.text);
       if (event.kind === 'tool_result' && event.ok && event.name.startsWith('render_')) onOrder();
       if (['done', 'text_waiting'].includes(event.kind)) lookAtTexts();
@@ -243,6 +251,9 @@ export function chatPanel(node, study, { onOrder, onClose }) {
   look();
   return {
     redraw: () => { names = new Map(); draw(); },
+    /** The server has ended the conversation. */
+    restart: () => { stop(); look(); },
+    ask: async (text) => { if (!state) await look(); send(text); },
     focus: () => (input ?? node.querySelector('button, input'))?.focus(),
     close: () => { source?.close(); source = null; },
   };

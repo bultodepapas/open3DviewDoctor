@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import os
 import re
 import shutil
 import threading
@@ -26,6 +27,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from trasluz import __version__
 from trasluz.core.report import NOTICE_EN, NOTICE_ES
 from trasluz.ingest.discover import DEFAULT_LIMITS, Limits
+from trasluz.modeler import sandbox
 from trasluz.phantoms import chiral_block
 from trasluz.segment.settings import SegmentationError, require_usage_stats_off
 from trasluz.segment.settings import Settings as SegmentSettings
@@ -34,6 +36,7 @@ from trasluz.tools import ToolError
 from trasluz.tools.admin import add_phantom
 from trasluz.tools.wording import draft_note
 
+from .auditor import EXCHANGE_FOLDER, Auditors
 from .auth import Auth, LoginSession, PasswordRefused, TooManyTries, cookie
 from .blender import find_blender
 from .chat import ChatRefused, Chats, load_agent
@@ -89,6 +92,8 @@ _ROUTES: tuple[Route, ...] = (
         "send_picture",
     ),
     _route("GET", r"/api/studies/<study>/download/(?P<name>[a-z-]+\.[a-z]+)", "download"),
+    _route("POST", "/api/studies/<study>/modelling", "switch_modelling"),
+    _route("POST", "/api/studies/<study>/audit", "audit_again"),
     _route("GET", "/api/studies/<study>/chat", "read_chat"),
     _route("POST", "/api/studies/<study>/chat", "write_chat"),
     _route("DELETE", "/api/studies/<study>/chat", "end_chat"),
@@ -147,6 +152,11 @@ class AppServer(ThreadingHTTPServer):
             self.chats = Chats(
                 self.store, self.settings, self.audit, self.data / "standin", self._ordered, agent
             )
+            self.auditors = Auditors(
+                self.store, self.chats, self.audit, self.data / EXCHANGE_FOLDER
+            )
+            self.chats.on_hand_in = self.auditors.handed_in
+            self.chats.auditing = self.auditors.running
             self.behind_https = behind_https
             self.allowed_hosts = {h.lower() for h in allowed_hosts} | {"localhost"}
             self.compressed = viewer.Compressed()
@@ -174,6 +184,7 @@ class AppServer(ThreadingHTTPServer):
     def close(self) -> None:
         """Stops the job that is running, then lets go of the address and the data directory."""
         self.chats.end_all()
+        self.auditors.stop_all()
         self.worker.close()
         self.server_close()
         self._lock_file.close()
@@ -438,6 +449,7 @@ class _Handler(viewer.Answering):
 
     def _provider_changed(self) -> None:
         self.server.chats.end_all()
+        self.server.auditors.stop_all()
         self.server.audit("settings_changed", provider=self.server.settings.recipient)
         self.read_settings()
 
@@ -468,6 +480,19 @@ class _Handler(viewer.Answering):
             "waiting_for": waiting_for,
             "viewer": study.result is not None and results.has_images(study),
             "draft_note": draft_note() if study.result else None,
+            "modelling": self._modelling(study),
+        }
+
+    def _modelling(self, study: Study) -> dict[str, Any]:
+        """The switch for the agent's work on the model, and what came of it."""
+        possible = self.server.chats.may_model(study)
+        return {
+            "possible": possible,
+            "on": study.modelling,
+            # Without the sandbox an agent's own script is refused; the library still works.
+            "scripts": sandbox.contained() if possible and study.modelling else None,
+            "audit": study.audit,
+            "version": self.server.results.agent_version(study),
         }
 
     def list_studies(self) -> None:
@@ -542,8 +567,10 @@ class _Handler(viewer.Answering):
                 state="queued",
                 queued=now(),
                 orders=False,
+                audit=None,
             )
         self.server.chats.end(study_id)
+        self.server.auditors.stop(study_id)
         self.server.results.forget(study)
         self.server.audit("job_again", study=study_id, after=before)
         self.server.worker.wake()
@@ -556,11 +583,38 @@ class _Handler(viewer.Answering):
         ):
             raise WrongState(study.state)
         self.server.chats.end(study_id)
+        self.server.auditors.stop(study_id)
         self.server.uploads.forget(study_id)
         self.server.store.delete(study_id)
         self.server.results.forget(study)
         self.server.audit("study_deleted", study=study_id)
         self._send({})
+
+    # -- the agent's work on a model (decision 30) ------------------------------------------------------
+
+    def switch_modelling(self, study_id: str) -> None:
+        """Off for every study until a person switches it on. The conversation ends, because the
+        tools it was started with no longer hold. A version that exists stays."""
+        on = self._json_body().get("on")
+        if not isinstance(on, bool):
+            raise Refused(HTTPStatus.BAD_REQUEST, "malformed", field="on")
+        if on and not self.server.chats.may_model(self.server.store.get(study_id)):
+            raise WrongState
+        self.server.store.update(study_id, modelling=on)
+        self.server.chats.end(study_id)
+        if not on:
+            self.server.auditors.stop(study_id)
+        self.server.audit("modelling_switched", study=study_id, on=on)
+        self._send(self._study(self.server.store.get(study_id)))
+
+    def audit_again(self, study_id: str) -> None:
+        """For an audit that did not finish."""
+        self._json_body()
+        study = self.server.store.get(study_id)
+        if not study.modelling or self.server.results.agent_version(study) is None:
+            raise WrongState(study.state)
+        self.server.auditors.start(study_id)
+        self._send(self._study(self.server.store.get(study_id)))
 
     # -- results --------------------------------------------------------------------------------------
 
@@ -600,16 +654,18 @@ class _Handler(viewer.Answering):
     def _viewer(self, study_id: str, path: str) -> None:
         """The viewer as ``trasluz serve`` shows it, on one study of this installation."""
         self.csp = VIEWER_CSP
-        if path == "/phrases.json":
-            return self._bytes(self.server.phrases, ".json", self._with_body)
-        if not path.startswith("/study/"):
+        if not path.startswith("/study/") and path != "/phrases.json":
             page = self.server.viewer_pages.get(path)
             if page is None:
                 return self._error(HTTPStatus.NOT_FOUND, self._with_body)
             return self._static(page, self._with_body)
         if self.server.auth.session(self.headers.get("Cookie")) is None:
             raise Refused(HTTPStatus.UNAUTHORIZED, "login_needed")
-        files = self.server.results.viewer_files(self.server.store.get(study_id))
+        study = self.server.store.get(study_id)
+        if path == "/phrases.json":
+            words = self.server.results.fitted(study, self.server.phrases)
+            return self._bytes(words, ".json", self._with_body, store=False)
+        files = self.server.results.viewer_files(study)
         if path == "/study/manifest.json":
             self.server.audit("viewed", study=study_id)
             data = json.dumps(files.manifest()).encode()
@@ -617,6 +673,9 @@ class _Handler(viewer.Answering):
         file = files.open_path(path.removeprefix("/study/"))
         if file is None:
             return self._error(HTTPStatus.NOT_FOUND, self._with_body)
+        if path.startswith("/study/explanation-"):
+            words = self.server.results.fitted(study, file.read_bytes())
+            return self._bytes(words, ".json", self._with_body, store=False)
         return self._file(file, self._with_body)
 
     # -- the chat ----------------------------------------------------------------------------------------
@@ -757,6 +816,8 @@ def run_app(
     """Runs until interrupted or asked to end (SIGTERM). Prints the address to open."""
     import signal
 
+    # A setting for development, which would let an agent's script run outside its sandbox.
+    os.environ.pop(sandbox.UNSAFE, None)
     server = make_app(data, host, port, allowed_hosts=allowed_hosts, behind_https=behind_https)
 
     def stop(*_: Any) -> None:

@@ -48,16 +48,53 @@ export async function openStudy() {
     read('levels/levels.json'),
   ]);
   const wording = new Wording({ phrases, explanations: { patient, clinician }, report });
+  const agent = await readAgent(manifest);
   const structures = (report?.structures ?? []).map((s) => {
     const group = table?.structures.find((t) => t.key === s.key)?.group ?? null;
     return { ...s, group, partial: Boolean(s.touches_scan_edge), ...lookOf(s.key, group, tokens) };
   });
   return {
     manifest, tokens, report, wording, structures, has,
+    measured: structures, // what `structures` goes back to after the agent's version
+    agent,
     levels: levelsOf(levels, manifest),
     stopReasons: stopReasons(report, manifest),
     sidesUnsure: failed(report).some((g) => g.gate === 2),
   };
+}
+
+const AGENT_MODEL = 'agent/model-agent.glb';
+const AGENT_RECORD = 'agent/agent-model.json';
+
+/** The version an agent worked on, or null. The server offers it only if a change was accepted. */
+export async function readAgent(manifest) {
+  if (!(AGENT_MODEL in manifest.files)) return null;
+  const record = await getJson(`study/${AGENT_RECORD}`);
+  return record.changed ? { record, file: AGENT_MODEL, bytes: manifest.files[AGENT_MODEL] } : null;
+}
+
+/**
+ * The structures as the agent's version shows them. Names, sides, sizes and checks stay those of
+ * the report; tier and state are what the scripts gave the agent's surface. A part it added is an
+ * entry of its own, without a size.
+ */
+export function withAgent(structures, record, tokens) {
+  return structures.flatMap((s) => {
+    const parts = record.structures.find((r) => r.key === s.key)?.parts ?? [];
+    const own = parts.find((p) => p.node === s.key) ?? null;
+    const unused = parts.filter((p) => p.node === null);
+    const main = {
+      ...s, ...(own && { tier: own.tier, state: own.state }), ai: own, unused, measured: s,
+    };
+    const added = parts.filter((p) => p.node !== null && p !== own).map((p) => ({
+      ...s, key: p.node, part_of: s.key, ai: p, unused: [], tier: p.tier,
+      // No image can speak for or against what lies outside the scan.
+      state: p.tier === 'D' ? null : p.state,
+      label: null, volume_mm3: null, gates: [], reasons: [], partial: false,
+      colour: p.tier === 'D' ? tokens.tier.D.surface.colour : s.colour,
+    }));
+    return [main, ...added];
+  });
 }
 
 /**
@@ -103,7 +140,7 @@ export function firstFew(structures) {
   const queues = new Map();
   const bySize = [...structures].sort((a, b) => (b.volume_mm3 ?? 0) - (a.volume_mm3 ?? 0));
   for (const s of bySize) {
-    if (s.state === 'not_reliable') continue;
+    if (s.state === 'not_reliable' || s.part_of) continue;
     queues.set(s.system, [...(queues.get(s.system) ?? []), s.key]);
   }
   const chosen = [];
