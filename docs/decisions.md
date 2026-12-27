@@ -387,3 +387,15 @@ This is the owner's choice. Nothing in the architecture depends on it.
 **What this changes.** In [roadmap.md](roadmap.md), "What happens next" of the same day listed the audit items, de-identification and the wording review as items 3 to 5; they now wait for the release decision, except that de-identification is still required before any study that is not the owner's enters the lab (decision 17). The order of work is in [status.md](status.md). In [app.md](app.md), running a study again deleted the earlier run; that is replaced.
 
 **Rejected.** Dropping the safeguards for the phase: a private tool still holds health data, and habits formed now are the ones a release would inherit.
+
+## 32. The fidelity state is not drawn over the model by default
+
+**Decided 2026-12-27, after the owner saw real studies in the viewer.**
+
+Until now every structure that was "check with care" or partial carried a dashed outline and stripes on the model itself, on the principle that a state must be impossible to overlook. On real thick-slice studies most structures are in that state, so the whole model was covered in marks and looked broken; the owner called it ugly and took the dashes for a fault.
+
+- The state of each structure stays in the list, in the detail panel, in a count over the model and beside the pointer. A switch, off at opening and not remembered, brings the explicit marks back on the model.
+- A part modelled by an AI and an illustration are the exception: they look different on the model at all times, whatever the switch says (decision 28, rule 3).
+- The light is computed from surface directions averaged over a few millimetres, so the shading is smoother than the mesh. The geometry, the silhouettes and the lines on the slices are not changed, and the marks switch turns the averaging off. A model must not look more finely measured than it is by geometry; shading alone was judged acceptable because the slices beside it show the real outline. This is to be looked at again when the surfaces themselves are smooth.
+
+Details in [design.md](design.md).

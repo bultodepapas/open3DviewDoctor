@@ -49,13 +49,13 @@ One lead and several sub-agents, each with its own files so that they can work a
 | Role | Owns | Now |
 | --- | --- | --- |
 | Lead | Review, commits, deployment to the lab, anything that needs root there, [decisions.md](decisions.md), this file | |
-| Viewer | `web/js`, `web/css/viewer.css`, `web/index.html`, colours | The look of the 3D model: no dashes and stripes over everything, materials, light, framing |
+| Viewer | `web/js`, `web/css/viewer.css`, `web/index.html`, colours | Done and deployed (decision 32): no dashes and stripes over everything, materials, light, framing. Open: a level of detail between 0.2 and 7 million triangles for CT |
 | Anatomy | `src/trasluz/segment`, the structure table, spine skills | Spine MRI: individual vertebrae, discs, sacrum, canal; a survey of usable models, measured in the lab |
 | Resolution | `src/trasluz/prepare`, `src/trasluz/mesh`, a new `src/trasluz/fuse` | Outlines refined on the image's own grid; sagittal, axial and coronal series fused; surfaces without voxel steps; a first number that compares the surface with the image |
 | Modeller with eyes | `src/trasluz/modeler`, `studio/modeler`, a new `src/trasluz/simulate` | Simulated slices and radiographs of the model compared with the originals; pictures the agent can look at; reference shapes fitted to the scan, with supported, in-between and inferred surface kept apart |
 | Application | `src/trasluz/app`, `web/app`, `tests/app`, [app.md](app.md) | Two kinds of user (own exams, professional with patients), names for studies. Next: every processing run kept and comparable in the page |
-| Runs and comparison | `src/trasluz/run.py`, `src/trasluz/compare`, `src/trasluz/core` | A run records how it was made; `trasluz compare` measures two runs against each other |
-| Modelling chat | `src/trasluz/agent`, `src/trasluz/tools/modelling.py`, `skills/`, [agent.md](agent.md), [modeller.md](modeller.md) | Round six: the false alarms and unclear instructions of the second live session |
+| Runs and comparison | `src/trasluz/run.py`, `src/trasluz/compare`, `src/trasluz/core` | Done ([runs.md](runs.md)): a run records how it was made; `trasluz compare` measures two runs against each other. Now: the record of which provider and model worked on an AI version |
+| Modelling chat | `src/trasluz/agent`, `src/trasluz/tools/modelling.py`, `skills/`, [agent.md](agent.md), [modeller.md](modeller.md) | Round six done: the six false alarms of the second live session are gone on the recorded texts. These files now belong to "Modeller with eyes" |
 | Stand-ins | Nothing in the repository: they play a provider's model in a live session | Started per session, then end |
 
 Rules for sub-agents: they do not commit, do not touch the lab's system, never read `data/` or key files, and report what they could not do. The lead reads the changes, runs the tests, commits and deploys. An agent that has reported is finished; nothing is left running without a task.
