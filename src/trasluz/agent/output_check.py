@@ -44,6 +44,7 @@ from trasluz.tools import wording
 from trasluz.tools.schemas import PRESETS
 
 from .modelling_check import KEEPS, NOT_SIZES, ModellingCheck, Piece
+from .named import Named
 
 #: Results that hold instructions for the agent. Their words are no statement about a study.
 _INSTRUCTIONS = frozenset({"get_skills", "explain_request"})
@@ -66,6 +67,7 @@ _SPOKEN = frozenset(
 )
 _RANKS = frozenset({"rank_by_model_volume", "largest_by_model_volume"})
 _ID_KEYS = re.compile(r"id|.*_id")
+_SHORT_ID = re.compile(r"[a-z]\d+")
 
 #: Rules of the explain checker that make sense for free text. The first group is what
 #: CLAUDE.md, rules 3 and 4, forbids: an application should not show such a text as it is.
@@ -145,7 +147,13 @@ _CAMERA_PATH = _CAMERAS | frozenset(
 _AFTER_A_SIDE = _CAMERAS | frozenset(
     {
         *("side", "and", "y", "as", "como", "then", "luego", "para", "so", "with"),
-        *("con", "front", "back", "frente", "from", "desde"),
+        *("con", "front", "back", "frente", "from", "desde", "here", "aqui", "now", "ahora"),
+    }
+)
+#: "From the left to view here", "from the left for you to look at".
+_TO_LOOK = frozenset(
+    {
+        *(("to", "view"), ("to", "see"), ("to", "look"), ("to", "show"), ("for", "you")),
     }
 )
 _OF = frozenset(("of", "de", "del"))
@@ -159,6 +167,25 @@ _VIEW_OF = {
     **dict.fromkeys(("left", "izquierda", "izquierdo"), "left"),
     **dict.fromkeys(("right", "derecha", "derecho"), "right"),
 }
+#: Between the noun and "from": "a picture of the model from the left". Names of structures as well.
+_PICTURE_OF = _OF | {"model", "modelo", "3d", "this", "that", "este", "ese", "esa", "esta"}
+_PICTURE_REACH = 9
+#: "Named as of the right side: right upper arm bone, …": what stands before the side, and after it.
+_ON_THE_SIDE = (
+    *((("del", "lado"), ()), (("en", "el", "lado"), ()), (("de", "lado"), ())),
+    *(((p, "the"), ("side",)) for p in ("on", "of")),
+    *((("as",), ()), (("as",), ("sided",)), (("como",), ())),
+)
+_NAMED_SO = ["nombr*", "etiquet*", "label*", "name", "names", "named", "llama*"]
+_LIST_WORDS = frozenset(("y", "e", "and", "the", "el", "la", "los", "las"))
+#: "Were left out", and not "left out of place".
+_LEAVES = frozenset(
+    {
+        *("was", "were", "is", "are", "be", "been", "being", "have", "has", "had", "not", "also"),
+        *("i", "we", "it", "they", "software", "program", "both", "all", "deliberately"),
+    }
+)
+_OUT_OF = frozenset(("place", "line", "joint", "position", "alignment", "shape", "socket"))
 _STRUCTURES = ("structure", "structures", "estructura", "estructuras")
 
 _TERM = " {{given}} "
@@ -256,6 +283,19 @@ def _words(text: str) -> Words:
     return tuple(_number(fold(m[0])) for m in _WORD.finditer(text))
 
 
+def _parts(text: str) -> Iterator[Words]:
+    """The sentences and clauses of a tool's text."""
+    for sentence in _SENTENCE.split(text.strip()):
+        yield _words(sentence)
+        yield from (p for p in map(_words, _CLAUSE.split(sentence)) if len(p) > 1)
+
+
+def _sentence_begin(text: str, tokens: list[_Token], i: int) -> int:
+    while i and not _SENTENCE_ENDS.search(text, tokens[i - 1].end, tokens[i].start):
+        i -= 1
+    return i
+
+
 def _leaves(value: Any, key: str = "") -> Iterator[tuple[str, Any]]:
     if isinstance(value, dict):
         for k, v in value.items():
@@ -329,6 +369,9 @@ class OutputCheck:
         self._numbers: set[str] = set()
         self._counts: set[str] = set()  # of structures
         self._ids: set[str] = set()
+        self._named = Named()
+        self._said_of: dict[Words, set[Words]] = {}  # a sentence, and the names it was said of
+        self._questions: set[Words] = set()
         self._ranked = False
         # The name of a view says where the camera stands, also when the model offers one.
         for view in PRESETS["all"]:
@@ -356,6 +399,8 @@ class OutputCheck:
             (self._labels if label else self._terms).add(words)
         for sentence in _SENTENCE.split(text):
             whole = _words(sentence)
+            if whole and sentence[-1] == "?":
+                self._questions.add(whole)
             if len(whole) > 1 and sentence[-1] in ".!?":
                 self._sentences.add(whole)
             for clause in _CLAUSE.split(sentence):
@@ -368,8 +413,9 @@ class OutputCheck:
             self._add(sentence)
 
     def add_person(self, text: str) -> None:
-        """What the person wrote. It gives no fact: only a word for the look of a surface may be
-        said back, to say that nobody here can judge it."""
+        """What the person wrote. It gives no fact: a word for the look of a surface may be said
+        back, to say that nobody here can judge it, and a body part as ``Named`` describes."""
+        self._named.add_person(_words(text))
         if self._modelling:
             self._modelling.add_person(_words(text))
 
@@ -379,6 +425,13 @@ class OutputCheck:
             self._modelling.add(tool, answer, _words)
         if tool.startswith("model_"):
             answer = _without_readings(answer)
+        for names, entry in self._named.add(answer, _words):
+            for name in names:
+                if len(name) > 1 or not sides_in(list(name)):
+                    self._terms.add(name)
+            for _, value in _leaves(entry):
+                for said in _parts(value) if isinstance(value, str) else ():
+                    self._said_of.setdefault(said, set()).update(names)
         instructions = tool in _INSTRUCTIONS
         labels = set() if instructions else _labels(answer)
         for key, value in _leaves(answer):
@@ -401,15 +454,26 @@ class OutputCheck:
     @staticmethod
     def _as_a_reason(text: str, tokens: list[_Token], i: int, length: int) -> bool:
         """Whether those words stand in quotation marks after "I chose it because"."""
-        begin = i
-        while begin and not _SENTENCE_ENDS.search(text, tokens[begin - 1].end, tokens[begin].start):
-            begin -= 1
+        begin = _sentence_begin(text, tokens, i)
         return bool(
             i
             and _CHOSE.fullmatch(" ".join(t.word for t in tokens[begin:i]))
             and _OPENING.fullmatch(text, tokens[i - 1].end, tokens[i].start)
             and _CLOSING.match(text, tokens[i + length - 1].end)
         )
+
+    def _of_the_named(self, text: str, tokens: list[_Token], i: int, length: int) -> bool:
+        """Whether those words follow the name of a structure and "which", and a tool said them of
+        that structure: "the sacrum, which reaches the edge of the scan"."""
+        if i < 2 or tokens[i - 1].word not in ("que", "which"):
+            return False
+        words = [t.word for t in tokens[: i - 1]]
+        said_of = self._said_of.get(tuple(t.word for t in tokens[i : i + length]), ())
+        names = [n for n in said_of if tuple(words[-len(n) :]) == n]
+        if not names or "," not in text[tokens[i - 2].end : tokens[i - 1].start]:
+            return False
+        begin = _sentence_begin(text, tokens, i)
+        return _POLAR.isdisjoint(words[begin:])
 
     def _restated(self, text: str, tokens: list[_Token], i: int) -> tuple[int, Piece] | None:
         """A whole sentence that says a decision of the tools again, see ``ModellingCheck``."""
@@ -438,6 +502,8 @@ class OutputCheck:
                 return False
             if self._as_a_reason(text, tokens, i, length):
                 return True
+            if self._of_the_named(text, tokens, i, length):
+                return True
             begin = i
             while begin > 0 and not tokens[begin].opens and i - begin < 4:
                 begin -= 1
@@ -452,13 +518,26 @@ class OutputCheck:
         found += [(n, _NAME) for n in self._terms.lengths(tokens, i)]
         return max(found, key=lambda x: x[0], default=(0, ""))
 
-    @staticmethod
-    def _camera(text: str, tokens: list[_Token], i: int, views: Collection[str]) -> int:
+    def _of_a_picture(self, text: str, tokens: list[_Token], i: int) -> bool:
+        """Whether the "from" at ``i`` belongs to a picture: "a picture of the model from"."""
+        for j in range(i - 1, max(-1, i - 1 - _PICTURE_REACH), -1):
+            if re.search(r"[.!?;:\n]", text[tokens[j].end : tokens[j + 1].start]):
+                return False
+            word = tokens[j].word
+            if word in _CAMERAS | _PICTURES:
+                return True
+            if word not in _CAMERA_PATH | _PICTURE_OF and not self._named.knows(word):
+                return False
+        return False
+
+    def _camera(self, text: str, tokens: list[_Token], i: int, views: Collection[str]) -> int:
         """How many words from ``i`` on say that a camera stands where this answer orders it."""
-        if not views or tokens[i].word not in _CAMERAS | _PICTURES:
+        if not views or tokens[i].word not in _CAMERAS | _PICTURES | _FROM:
+            return 0
+        if tokens[i].word in _FROM and not self._of_a_picture(text, tokens, i):
             return 0
         length = 0
-        started = tokens[i].word in _CAMERAS
+        started = tokens[i].word in _CAMERAS | _FROM
         for j in range(i + 1, len(tokens)):
             word = tokens[j].word
             if re.search(r"[.!?\n]", text[tokens[j - 1].end : tokens[j].start]):
@@ -472,12 +551,73 @@ class OutputCheck:
             ends = tokens[j].closes or text[tokens[j].end : tokens[j].end + 1] == ","
             goes_on = not ends and (
                 after[0] in _AFTER_A_SIDE
+                or tuple(after[:2]) in _TO_LOOK
                 or (after[0] in _OF and not _OF_WHAT.isdisjoint(after[1:]))
             )
             if not started or _VIEW_OF[word] not in views or not (ends or goes_on):
                 break
             length = j - i + 1
         return length
+
+    def _side_of_the_names(
+        self, text: str, tokens: list[_Token], i: int, pieces: list[Piece]
+    ) -> int:
+        """How many words from ``i`` on say the side that the names behind them carry: "the report
+        names them as of the right side: right upper arm bone, right shoulder blade". Only after a
+        tool's warning about the sides in the same answer, only if every name that the tools gave
+        with a side has this one, and only with nothing but such names up to the end."""
+        words = [t.word for t in tokens]
+        for lead, tail in _ON_THE_SIDE:
+            at = i + len(lead)
+            end = at + 1 + len(tail)
+            fits = tuple(words[i:at]) == lead and tuple(words[at + 1 : end]) == tail
+            if fits and end < len(tokens) and text[tokens[end - 1].end :].lstrip()[:1] == ":":
+                break
+        else:
+            return 0
+        side = next((s for s in ("left", "right") if s in sides_in([words[at]])), "")
+        before = words[_sentence_begin(text, tokens, i) : i]
+        warned = any(
+            p.kind == "quote"
+            and {"left", "right"} <= sides_in(list(p.words))
+            and not _POLAR.isdisjoint(p.words)
+            for p in pieces
+        )
+        if not (
+            side and warned and self._named.all_on(side) and find_terms(_NAMED_SO, before)
+        ) or not _POLAR.isdisjoint(before):
+            return 0
+        listed = 0
+        j = end
+        while j < len(tokens):
+            names = [n for n in self._named.names if tuple(words[j : j + len(n)]) == n]
+            if names:
+                name = max(names, key=len)
+                if sides_in(list(name)) != {side}:
+                    return 0
+                listed += 1
+                j += len(name)
+            elif words[j] in _LIST_WORDS:
+                j += 1
+            else:
+                return 0
+            if j < len(tokens) and _SENTENCE_ENDS.search(text, tokens[j - 1].end, tokens[j].start):
+                break
+        return end - i if listed else 0
+
+    @staticmethod
+    def _left_out(tokens: list[_Token], i: int) -> int:
+        """ "The ribs were left out": no side."""
+        words = [t.word for t in tokens[i : i + 4]]
+        if words[:2] != ["left", "out"] or not i or tokens[i - 1].word not in _LEAVES:
+            return 0
+        return 0 if words[2:3] == ["of"] and not _OUT_OF.isdisjoint(words[3:]) else 2
+
+    def _level(self, text: str, tokens: list[_Token], i: int) -> int:
+        """Whether a level of the spine is in the name of a structure."""
+        gap = text[tokens[i - 1].end : tokens[i].start] if i else ""
+        begin = _sentence_begin(text, tokens, i)
+        return int(self._named.level_given([t.word for t in tokens[begin : i + 1]], gap))
 
     def _set_aside(
         self, text: str, views: Collection[str]
@@ -508,8 +648,14 @@ class OutputCheck:
                 continue
             length, stands_for = self._match(text, tokens, i, since_lead <= _LEAD_REACH)
             camera = self._camera(text, tokens, i, views)
-            if stands_for != _QUOTED and camera > length:
-                length, stands_for = camera, _NAME
+            own = max(
+                camera,
+                self._side_of_the_names(text, tokens, i, pieces),
+                self._left_out(tokens, i),
+                self._level(text, tokens, i),
+            )
+            if stands_for != _QUOTED and own > length:
+                length, stands_for = own, _NAME
             following = tokens[i + 1].word if i + 1 < len(tokens) else ""
             kind = "term" if length else "word"
             if not length and any(c.isdigit() for c in t.word) and t.word not in ("2d", "3d"):
@@ -589,6 +735,8 @@ class OutputCheck:
                 or any(w[0].isdigit() or w in _values(self._language) for w in changed)
                 or (self._modelling is not None and self._modelling.turns_a_decision(changed))
             )
+            if not turned and source in self._questions:
+                continue  # a question states nothing: "you can tell me if you know which part"
             if not turned and not b - a:
                 continue  # a shortened quotation that leaves out nothing that turns it round
             shown = f"'{' '.join(sentence)[:80]}': changed {', '.join(changed[:6]) or 'the order'}"
@@ -634,7 +782,9 @@ class OutputCheck:
         text = "".join(c for c in text if unicodedata.category(c) != "Cf")  # invisible characters
         for identity in sorted(self._ids, key=len, reverse=True):
             whole = rf"(?<![^\W_]){re.escape(identity)}(?![^\W_])"
-            text = re.sub(whole, " ", text, flags=re.IGNORECASE)
+            # "S1" is a level of the spine, and "s1" the first structure of a report.
+            case = 0 if _SHORT_ID.fullmatch(identity) else re.IGNORECASE
+            text = re.sub(whole, " ", text, flags=case)
         text = re.sub(r"[*`#{}]", "", _LIST_MARK.sub("", text))
         text = re.sub(r"(?<=\w)['’]ll\b", " will", text)  # or "I'll" is read as "ill"
         text = _NO_JUDGEMENT.sub(" ", text)
@@ -659,6 +809,10 @@ class OutputCheck:
                 continue
             if self._modelling and self._judged_there(v.rule, v.detail, excused, before_call):
                 continue
+            if v.rule == "unknown_structure":
+                part = v.detail.rpartition(": ")[2].strip("'")
+                if self._named.allows(part, pieces, before_call):
+                    continue
             if not self._is_plain(v.rule, v.detail, own):
                 detail = v.detail.replace(_TERM.strip(), "a quoted label")
                 problems.append((v.rule, detail, "withhold" if v.rule in _WITHHOLD else "mark"))

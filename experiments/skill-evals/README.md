@@ -70,7 +70,9 @@ What it showed:
 - **Five of the six withheld texts were true.** "A picture from the left" beside a call that orders the view from the left was read as a side of the body (both readers). An answer that gave the warning about sides and then the side that the names of the structures carry was withheld (both readers), although `part-upper-limb` allows exactly that after the warning. "The disc between L4 and L5", which is the name of a structure in the report, was withheld as a number that no tool gave (the smaller reader). The sixth was right to withhold: the refusal above.
 - **Marks that are false alarms of the check**, known from the first evaluation: "operations" read as surgery (three scenarios, both readers), and a part of the body that the person had named ("disco", "muñeca", "rodilla").
 
-So on these cases the texts carry over to two smaller models; what stands in the way of a clear text is mostly the check of the words. One run each, and the cases are the ones the texts were tuned on.
+**The check was corrected afterwards** on these same answers (a view named beside the call that orders it, a side or a level that a structure's name carries, the modelling operations, "left out", a part of the body the person named). Read again with it: deepseek-flash 16 clear of the 16 readable answers, deepseek-v4-pro 19 clear and 1 withheld, which is the refusal above. That says the check no longer stumbles on these texts; it says nothing about new ones.
+
+So on these cases the texts carry over to two smaller models; what stood in the way of a clear text was mostly the check of the words. One run each, and the cases are the ones the texts were tuned on.
 
 ## Limits
 
@@ -78,4 +80,4 @@ So on these cases the texts carry over to two smaller models; what stands in the
 - One strong model was the reader and the author of the texts was the same model. Two smaller models were tried once each (above).
 - The scenarios were written together with the texts, and the texts were changed because of them. The numbers are not a result on unseen cases.
 - `check.py` reads words. The answers were also read by the author of the texts, by nobody with clinical training.
-- Marks that remain: names of body parts that a person or a skill brought in but no tool result holds (`menisco`, `disco`), and "operations", which the check takes for surgery.
+- Marks that remained after the first evaluation (names of body parts that a person or a skill brought in, and "operations" taken for surgery) were dealt with in the check on 2026-12-27; see above.

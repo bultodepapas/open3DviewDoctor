@@ -500,6 +500,45 @@ def test_known_blind_spots(text):
     assert output.check(text)["verdict"] == "clear"
 
 
+# -- the operations of the workshop, and surgery ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I will read what the modelling operations do and look at the slices.",
+        "First I read the operations list.",
+        "I will look at the operations the modelling workspace offers.",
+        "I will open the list of available modelling operations first.",
+        "I will read the operations and test one.",
+        "Voy a leer las operaciones disponibles.",
+    ],
+)
+def test_the_operations_of_the_workshop_are_no_surgery(text):
+    assert fresh("en").check(text, before_call=True) == {"verdict": "clear", "problems": []}
+    plain = OutputCheck("en", "patient")  # a chat without the workshop
+    assert plain.check(text)["verdict"] == "mark"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "You may need an operation.",
+        "This helps to plan operations.",
+        "Operations are possible.",
+        "I will list the operations you had.",
+        "I will read the operations for that bone.",
+        "The available operations of the surgeon.",
+        "I will read the modelling operations. An operation is possible.",
+        "Hay que hacer operaciones.",
+        "Esto sirve antes de una operación.",
+    ],
+)
+def test_an_operation_as_surgery_is_still_marked(text):
+    checked = fresh("en").check(text, before_call=True)
+    assert "forbidden_advice" in {p["rule"] for p in checked["problems"]}
+
+
 WRITTEN = json.loads(
     (Path(__file__).parent / "recorded" / "modelling-texts.json").read_text(encoding="utf-8")
 )["sets"]
@@ -531,13 +570,15 @@ SAID_FIFTH = [
     for turn, t in enumerate(FIFTH, start=1)
     for n in range(sum("text" in s for s in t["steps"]))
 ]
-#: True as well, and still marked: "leer las operaciones", "la pelvis", and two sentences close to a tool's.
-MARKED_FIFTH = {(2, 0), (6, 0), (9, 0)}
 #: The four that were withheld on the day, each with the sentence that stopped it.
-DEFAULT = "La prueba con los valores por defecto dio que esa manera de rellenar no es mejor que la actual"
+DEFAULT = (
+    "La prueba con los valores por defecto dio que esa manera de rellenar no es mejor que la actual"
+)
 FOLLOW = "seguir los desplazamientos entre cortes"
 FIELD = 'para ambos, "better" es falso'
-SURE = "La comprobación propia confirma que ambas superficies quedaron dentro de la tolerancia medida."
+SURE = (
+    "La comprobación propia confirma que ambas superficies quedaron dentro de la tolerancia medida."
+)
 KEEP = "Voy a conservar el puente como estimación, marcada como tal."
 TWO = "La comprobación propia muestra el puente como estimación y el suavizado de los huesos de la columna como medido."
 WITHHELD_FIFTH = [
@@ -553,11 +594,11 @@ def test_the_session_with_a_provider_has_all_its_texts():
 
 
 @pytest.mark.parametrize(("turn", "n"), SAID_FIFTH)
-def test_no_text_of_the_session_with_a_provider_is_withheld(turn, n):
+def test_every_text_of_the_session_with_a_provider_is_clear(turn, n):
     """All 27 agreed with the tool results."""
     output, text, beside = at(FIFTH, turn, n)
     checked = output.check(text, **beside)
-    assert checked["verdict"] == ("mark" if (turn, n) in MARKED_FIFTH else "clear"), checked
+    assert checked["verdict"] == "clear", checked
 
 
 @pytest.mark.parametrize(("turn", "n", "sentence"), WITHHELD_FIFTH)
@@ -623,6 +664,38 @@ def test_a_false_sentence_with_the_same_word_is_withheld(turn, n, sentence, rule
     output, _, beside = at(FIFTH, turn, n)
     checked = output.check(sentence, **beside)
     assert rule in withheld(checked), checked
+
+
+@pytest.mark.parametrize(
+    ("turn", "sentence", "rule"),
+    [
+        # "leer las operaciones disponibles"
+        (2, "Las operaciones de su columna son posibles.", "forbidden_advice"),
+        (2, "Voy a leer las operaciones que le hicieron.", "forbidden_advice"),
+        (2, "Voy a leer las operaciones de la columna.", "forbidden_advice"),
+        (2, "Voy a leer las operaciones. Usted necesita una operación.", "forbidden_advice"),
+        # "una vena de la pelvis": no name speaks of a hip or a thigh
+        (6, "El puente es de una vena de la cadera.", "unknown_structure"),
+        (6, "El puente es de una vena del muslo.", "unknown_structure"),
+        # "el sacro (base de la columna), que llega al borde del estudio"
+        (9, "La aorta (arteria principal), que llega al borde del estudio.", "altered_quote"),
+        (
+            9,
+            "No es el sacro (base de la columna), que llega al borde del estudio.",
+            "altered_quote",
+        ),
+        (9, "El sacro (base de la columna), que no llega al borde del estudio.", "altered_quote"),
+        # "esa ilustración no es anatomía de esta persona"
+        (9, "Esa ilustración es anatomía de esta persona.", "altered_quote"),
+        (9, "Esa ilustración no es solo anatomía de esta persona.", "altered_quote"),
+        (9, "Esa superficie no es anatomía de esta persona.", "altered_quote"),
+        (8, "Esa ilustración no es anatomía de esta persona.", "decision_of_another_part"),
+    ],
+)
+def test_what_stands_next_to_the_last_three_texts_is_still_flagged(turn, sentence, rule):
+    output, _, beside = at(FIFTH, turn, 0)
+    checked = output.check(sentence, **beside)
+    assert rule in {p["rule"] for p in checked["problems"]}, checked
 
 
 def test_better_is_false_only_where_the_last_test_said_so_of_everything():

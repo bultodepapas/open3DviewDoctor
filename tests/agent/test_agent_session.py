@@ -465,14 +465,21 @@ def test_wrong_settings_are_refused(ws):
 
 
 @pytest.mark.parametrize(("view", "verdict"), [("left", "clear"), ("anterior", "withhold")])
-def test_a_text_may_place_the_camera_where_the_call_beside_it_does(ws, view, verdict):
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Pido una vista con la cámara a la izquierda.",
+        "Voy a pedir una imagen del modelo desde la izquierda.",
+    ],
+)
+def test_a_text_may_place_the_camera_where_the_call_beside_it_does(ws, view, verdict, text):
     seen = {}
 
     def report(body):
         seen["report_id"] = from_result("report_id")(body)
         arguments = {"report_id": seen["report_id"], "views": [view]}
         native = [
-            {"type": "text", "text": "Pido una vista con la cámara a la izquierda."},
+            {"type": "text", "text": text},
             {"type": "tool_use", "id": "toolu_x", "name": "render_view", "input": arguments},
         ]
         call = ToolCall("toolu_x", "render_view", json.dumps(arguments))

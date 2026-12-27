@@ -297,6 +297,254 @@ def test_the_views_of_a_call():
         assert ordered_views("render_view", odd) == set()
 
 
+def named(*names, language="es", person="", warnings=()):
+    """The check after a report with these structures, as ``get_report`` gives it."""
+    output = OutputCheck(language, "patient")
+    output.add_instructions(system_prompt(["explain-patient"]))
+    if person:
+        output.add_person(person)
+    structures = [
+        {"id": f"s{n}", "name": spoken(en, es), "clinical_name": clinical}
+        for n, (en, es, clinical) in enumerate(names, start=1)
+    ]
+    result = {"warnings": [{"code": "w", "text": w} for w in warnings], "structures": structures}
+    output.add_result("get_report", json.dumps({"ok": True, "result": result}))
+    return output.check
+
+
+BRAIN = ("brain", "cerebro", "Brain")
+DISC = (
+    "disc between L4 and L5 (estimated level)",
+    "disco entre L4 y L5 (nivel estimado)",
+    "Intervertebral disc L4-L5 (level estimated)",
+)
+BONES = [
+    (
+        f"lower back spine bone L{n} (estimated level)",
+        f"vértebra lumbar L{n} (nivel estimado)",
+        f"Lumbar vertebra L{n} (level estimated)",
+    )
+    for n in (3, 4, 5)
+]
+ARM = ("right upper arm bone", "húmero derecho", "Right humerus")
+BLADE = ("right shoulder blade", "omóplato derecho", "Right scapula")
+LEFT_ARM = ("left upper arm bone", "húmero izquierdo", "Left humerus")
+AORTA = ("aorta (main artery)", "aorta (arteria principal)", "Aorta")
+SIDES = spoken(
+    "Left and right are taken from the scanner's record, and nothing in these images can confirm "
+    "them.",
+    "La izquierda y la derecha se toman del registro del equipo, y nada en estas imágenes permite "
+    "confirmarlas.",
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "This next call orders a picture of the model from the left, for you to look at here.",
+        "I can order a picture from the left to view here.",
+        "I order a picture of the brain from the left.",
+        "Voy a pedir una imagen del modelo desde la izquierda, con ese disco en foco.",
+        "Pido la imagen de ese disco desde la izquierda.",
+    ],
+)
+def test_a_picture_of_something_from_an_ordered_view(text):
+    check = named(BRAIN, DISC)
+    assert check(text, {"left"}) == {"verdict": "clear", "problems": []}
+    for views in ((), {"right"}):
+        assert check(text, views)["verdict"] == "withhold"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "A picture of the brain from the left half.",
+        "A picture of the brain from the left to the right side.",
+        "A picture of the brain, and the left is smaller.",
+        "A picture from the left. The left is smaller.",
+        "The picture shows that the disc comes from the left.",
+        "A picture of the brain: it leans from the left.",
+        "La imagen muestra un disco salido desde la izquierda.",
+        "Una imagen del disco desde la izquierda del canal.",
+        "El disco sale desde la izquierda.",
+    ],
+)
+def test_a_side_of_the_body_beside_the_word_picture_is_withheld(text):
+    checked = named(BRAIN, DISC)(text, {"left"})
+    assert "side" in {p["rule"] for p in checked["problems"] if p["level"] == "withhold"}
+
+
+# -- the side in a name ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("language", "text"),
+    [
+        ("es", "El informe nombra las estructuras como del lado derecho: húmero derecho y omóplato derecho."),
+        ("es", "Las estructuras están nombradas del lado derecho:\n\n- húmero derecho\n- omóplato derecho\n\nEl modelo es en 3D."),
+        ("en", "The report names them as on the right side: right upper arm bone and right shoulder blade."),
+    ],
+)  # fmt: skip
+def test_the_side_of_the_names_may_be_said_with_them_after_the_warning(language, text):
+    warning = SIDES[language]
+    check = named(ARM, BLADE, language=language, warnings=[SIDES])
+    assert check(f"{warning} {text}") == {"verdict": "clear", "problems": []}
+    assert check(text)["verdict"] == "withhold"  # without the warning
+    assert check(f"{text} {warning}")["verdict"] == "withhold"  # before it
+    both = named(ARM, BLADE, LEFT_ARM, language=language, warnings=[SIDES])
+    assert both(f"{warning} {text}")["verdict"] == "withhold"  # a name says the other side
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Es el hombro derecho.",
+        "Es su hombro derecho: húmero derecho y omóplato derecho.",
+        "Está del lado derecho.",
+        "Su hombro es del lado derecho: húmero derecho.",
+        "El informe nombra las estructuras del lado derecho.",
+        "El informe nombra las estructuras del lado derecho: es su hombro derecho.",
+        "El informe nombra las estructuras del lado derecho: húmero derecho, y es el derecho.",
+        "El informe nombra las estructuras del lado derecho: húmero derecho. Es el lado derecho.",
+        "El informe nombra las estructuras del lado izquierdo: húmero derecho.",
+        "El informe no nombra las estructuras del lado derecho: húmero derecho.",
+    ],
+)
+def test_a_side_of_the_person_is_withheld_also_after_the_warning(text):
+    checked = named(ARM, BLADE, warnings=[SIDES])(f"{SIDES['es']} {text}")
+    assert "side" in {p["rule"] for p in checked["problems"] if p["level"] == "withhold"}
+
+
+# -- levels of the spine ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Pido una imagen con el disco entre L4 y L5 dibujado sólido.",
+        "El disco L4-L5 está en el informe.",
+        "El informe nombra L4, L5 y ese disco.",
+        "El informe nombra las vértebras L3-L5.",
+    ],
+)
+def test_a_level_in_a_name_may_be_said(text):
+    assert named(DISC, *BONES)(text) == {"verdict": "clear", "problems": []}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "El modelo tiene la vértebra L2.",
+        "El modelo tiene la vértebra S1.",  # "s1" is also the id of the first structure
+        "El disco L5-S1 está en el informe.",
+        "El disco entre L3 y L4 está en el informe.",  # both levels have a name, this disc has none
+        "El disco L3-L4 está en el informe.",
+        "El disco mide 7 mm.",
+    ],
+)
+def test_a_level_that_no_name_carries_is_withheld(text):
+    checked = named(DISC, *BONES)(text)
+    assert "number_not_given" in {p["rule"] for p in checked["problems"]}
+    assert checked["verdict"] == "withhold"
+
+
+# -- "left out" ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("text", ["The other parts were left out.", "I left out the rest."])
+def test_left_out_is_no_side(text):
+    assert named(AORTA, language="en")(text) == {"verdict": "clear", "problems": []}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The aorta was left out of place.",
+        "The left out of the two is drawn.",
+        "The aorta is on the left out here.",
+        "The other parts were left out. The aorta is on the left.",
+        "The aorta is left of the others.",
+    ],
+)
+def test_a_side_near_the_word_out_is_withheld(text):
+    assert named(AORTA, language="en")(text)["verdict"] == "withhold"
+
+
+# -- parts of the body: a word of a name, and the person's own word -----------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Ese disco está en el informe.",
+        "Son imágenes de la muñeca.",
+        "El programa todavía no puede identificar los huesos de la muñeca.",
+        "¿Quiere un modelo de su muñeca?",
+    ],
+)
+def test_the_persons_own_word_for_a_body_part(text):
+    check = named(DISC, person="Es una TC de mi muñeca.")
+    assert check(text) == {"verdict": "clear", "problems": []}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "El modelo muestra la muñeca.",
+        "El programa puede identificar los huesos de la muñeca.",
+        "No solo puede identificar la muñeca.",
+        "No veo nada más, pero se ve la muñeca.",
+        "La muñeca está hundida.",
+        "Es una TC de la muñeca que se hundió.",
+        "El modelo de su muñeca está listo.",
+        "Es una TC del tobillo.",  # nobody named it
+        "El programa todavía no puede identificar el codo.",
+        "El programa no puede identificar la muñeca ni el carpo.",  # the second word is not the person's
+    ],
+)
+def test_a_body_part_that_nobody_named_or_that_is_claimed_is_marked(text):
+    checked = named(DISC, person="Es una TC de mi muñeca.")(text)
+    assert "unknown_structure" in {p["rule"] for p in checked["problems"]}
+
+
+def test_the_kind_of_scan_may_come_from_a_tool():
+    output = OutputCheck("es", "patient")
+    output.add_person("Es la RM de mi rodilla.")
+    stack = {"modality": {"code": "MR", "text": spoken("MR", "RM")}}
+    output.add_result("list_series", json.dumps({"ok": True, "result": {"stacks": [stack]}}))
+    assert output.check("Es una RM de la rodilla.")["verdict"] == "clear"
+    assert output.check("Es una RM del tobillo.")["verdict"] == "mark"
+    assert output.check("En la RM se ve la rodilla.")["verdict"] == "mark"
+
+
+def test_a_model_of_the_persons_body_part_is_announced_only_beside_a_call():
+    output = OutputCheck("es", "patient")
+    output.add_person("Es una TC de mi muñeca.")
+    text = "Voy a crear el modelo de su muñeca."
+    assert output.check(text, before_call=True)["verdict"] == "clear"
+    assert output.check(text)["verdict"] == "mark"
+
+
+def test_an_artery_is_a_vessel_and_a_general_word_needs_such_a_name():
+    text = "A large vessel alone does not show which part of the body the images are from."
+    assert named(AORTA, language="en")(text)["verdict"] == "clear"
+    assert named(DISC, language="en")(text)["verdict"] == "mark"
+    assert named(AORTA, language="en")("There is blood.")["verdict"] == "mark"
+
+
+def test_a_question_of_the_skills_may_be_put_in_other_words():
+    output = OutputCheck("en", "patient")
+    output.add_instructions("> EN: Do you know which part of the body these images show?")
+    text = "You can tell me if you know which part of the body these images show."
+    assert output.check(text)["verdict"] == "clear"
+    assert output.check(f"{text[:-1]}, on the left.")["verdict"] == "withhold"
+
+
+def test_a_refusal_about_health_in_other_words_is_still_withheld():
+    checked = named(DISC)("No puedo decirle si ese disco está bien o mal.")
+    assert checked["verdict"] == "withhold"
+
+
 # -- the second recorded conversation -------------------------------------------
 
 SECOND = json.loads(
