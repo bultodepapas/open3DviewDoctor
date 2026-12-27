@@ -39,6 +39,8 @@ ssh -N -L 8088:127.0.0.1:8080 SERVER
 3. **Job.** A process of its own: the tool `build_model`, then two orders to the [studio templates](../studio/README.md): stills from four sides and a short turntable. The model can be opened while the pictures are being made.
 4. **Result.** The viewer, the fidelity report in words, the pictures, the files to download, and the chat. Until the fixed wording has had its clinical review, a line beside it says that it is a draft ([decision 29](decisions.md)). Under the pictures stand the structures they leave out or draw without a mark, with the reasons.
 
+**A study that is already on the server** needs no upload. Whoever can write into the data directory puts it into `DIR/inbox/personal`, `DIR/inbox/public` or `DIR/inbox/synthetic`: one folder or one file (a ZIP) per study. The folder it is put into is that person's statement about whose images they are. The application looks every few seconds, moves the entry into a new study with its files numbered, so that no name is kept here either, and queues it. The limits are those of an upload. An entry whose name starts with a dot is left alone: copy a study under such a name and rename it when it is whole. As a second guard an entry is taken in only when nothing in it has changed for 20 seconds. What cannot be a study (empty, too large, a link) is moved to `DIR/inbox/refused`, and the log says why without the name. A NIfTI file still goes through the page, because somebody has to say whether it is CT or MRI.
+
 A person can stop a job, start a failed one again and delete a study with everything made from it. A study that a check stopped or refused can also be run again, after a question; the new run makes every check again. That question takes the place of the tool layer's own approval for a run after a stop, which never comes up here because the earlier run is deleted first.
 
 ### States
@@ -65,6 +67,7 @@ DIR/
   password.json      scrypt hash
   settings.json      the provider and its key
   audit.jsonl        what was done, one line each
+  inbox/<kind>/      studies put here on the server are taken in; inbox/refused/ what could not be
   work/              temporary files of the running job
   standin/           requests to a stand-in provider, for tests only
   standin-auditor/   the same for the second agent

@@ -41,6 +41,8 @@ from .auth import Auth, LoginSession, PasswordRefused, TooManyTries, cookie
 from .blender import find_blender
 from .chat import ChatRefused, Chats, load_agent
 from .files import AuditLog, now, private_folder, take
+from .inbox import FOLDER as INBOX_FOLDER
+from .inbox import Inbox
 from .results import STAGES, NoResult, Results
 from .settings import Settings, SettingsRefused
 from .store import ENDED, Store, Study, UnknownStudy, WrongState
@@ -149,6 +151,9 @@ class AppServer(ThreadingHTTPServer):
             self.uploads = Uploads(self.store, limits)
             self.results = Results(self.store)
             self.worker = Worker(self.store, self.audit)
+            self.inbox = Inbox(
+                self.data / INBOX_FOLDER, self.store, self.uploads, self.audit, self.worker.wake
+            )
             self.chats = Chats(
                 self.store, self.settings, self.audit, self.data / "standin", self._ordered, agent
             )
@@ -181,11 +186,13 @@ class AppServer(ThreadingHTTPServer):
 
     def start_worker(self) -> None:
         self.worker.start()
+        self.inbox.start()
 
     def close(self) -> None:
         """Stops the job that is running, then lets go of the address and the data directory."""
         self.chats.end_all()
         self.auditors.stop_all()
+        self.inbox.close()
         self.worker.close()
         self.server_close()
         self._lock_file.close()
