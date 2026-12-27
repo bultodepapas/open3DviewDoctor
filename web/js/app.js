@@ -1,0 +1,544 @@
+// Puts the page together: one state, two linked views, one list.
+
+import { byId, el, icon } from './dom.js';
+import { detail } from './detail.js';
+import { LabelMap } from './labelmap.js';
+import { StructureList, matching } from './list.js';
+import { Scene3D } from './scene.js';
+import { Slices } from './slices.js';
+import { ui } from './strings.js';
+import { BIG_FILE_MB, firstFew, getFile, openStudy } from './study.js';
+
+/** docs/architecture.md, "Delivery targets". */
+const MANY_TRIANGLES = 400_000;
+
+const state = {
+  mode: remembered('mode', ['patient', 'clinician']),
+  language: remembered('language', ['en', 'es'], navigator.language.startsWith('es') ? 'es' : 'en'),
+  selected: null,
+  hidden: new Set(),
+  opacity: new Map(),
+  isolated: null, // what was hidden before "show only this"
+  wholeList: false,
+  query: '',
+  warnings: new Map(),
+};
+let study;
+let scene = null;
+let slices = null;
+let labels = null;
+let list;
+
+/** Only view settings are kept in the browser. Nothing about the study is. */
+function remembered(name, allowed, otherwise = allowed[0]) {
+  const value = localStorage.getItem(`viewer.${name}`);
+  return allowed.includes(value) ? value : otherwise;
+}
+const remember = (name, value) => localStorage.setItem(`viewer.${name}`, value);
+
+const say = (key, values) => ui(key, state.language, values);
+const find = (key) => study.structures.find((s) => s.key === key) ?? null;
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+/** A structure with everything the views need to know about it now. */
+function describe(s) {
+  const everyday = state.language === 'es' ? s.name_es : s.name_en;
+  const name = state.mode === 'clinician' && state.language === 'en' ? s.clinical_name : everyday;
+  const drawn = isDrawn(s);
+  return {
+    ...s,
+    name: name.charAt(0).toUpperCase() + name.slice(1),
+    drawn,
+    visible: drawn && !state.hidden.has(s.key),
+    colour: scene?.colourOf(s.key) ?? s.colour,
+  };
+}
+
+const isDrawn = (s) =>
+  s.state !== 'not_reliable' && study.has('model.glb') &&
+  (!scene?.structures.size || scene.structures.has(s.key));
+
+// ---- What the person does ------------------------------------------------------------------
+
+function select(key, { jump = true } = {}) {
+  const s = find(key);
+  state.selected = s?.key ?? null;
+  if (s) {
+    if (state.hidden.has(key)) setVisible([key], true);
+    if (jump && isDrawn(s)) goToCentre(s);
+    const { name } = describe(s);
+    byId('live').textContent =
+      `${say('selected', { name })}. ${study.wording.state(s.state, state.language)}`;
+  }
+  scene?.select(state.selected);
+  render();
+}
+
+function goToCentre(s) {
+  const centre = labels?.centreOf(s.label) ?? scene?.centreOf(s.key);
+  if (centre) slices?.goTo(centre);
+}
+
+/** A click on an image: the label map says which structure is there. */
+function pickAt(point) {
+  const label = labels?.labelAt(point);
+  const s = label ? study.structures.find((x) => x.label === label) : null;
+  // A structure that is not reliable is not shown, so it is not pointed at here either.
+  select(s && isDrawn(s) ? s.key : null, { jump: false });
+}
+
+function setVisible(keys, visible) {
+  for (const key of keys) {
+    if (visible) state.hidden.delete(key);
+    else state.hidden.add(key);
+    scene?.setVisible(key, visible);
+  }
+  state.isolated = null;
+}
+
+function showOnly(keys) {
+  for (const s of study.structures) {
+    if (keys.has(s.key)) state.hidden.delete(s.key);
+    else state.hidden.add(s.key);
+    scene?.setVisible(s.key, keys.has(s.key));
+  }
+}
+
+function toggleIsolate() {
+  if (state.isolated) {
+    const before = state.isolated;
+    state.isolated = null;
+    showOnly(new Set(study.structures.map((s) => s.key).filter((k) => !before.has(k))));
+  } else {
+    const before = new Set(state.hidden);
+    showOnly(new Set([state.selected]));
+    state.isolated = before;
+  }
+  scene?.fit();
+  render();
+  byId('detail').querySelector('[aria-pressed]')?.focus();
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  state.isolated = null;
+  remember('mode', mode);
+  const few = firstFew(study.structures);
+  showOnly(mode === 'patient' ? few : new Set(study.structures.map((s) => s.key)));
+  if (state.selected) setVisible([state.selected], true);
+  setPlanes(mode === 'patient' ? acquiredPlane() : 'multi');
+  render();
+  scene?.fit();
+}
+
+/** The plane the scan was made in: its images are measured, not put together from others. */
+function acquiredPlane() {
+  const plane = study.report?.source[0]?.orientation;
+  return ['axial', 'coronal', 'sagittal'].includes(plane) ? plane : 'axial';
+}
+
+function setPlanes(planes) {
+  byId('planes').value = planes;
+  if (slices?.ready) slices.setPlanes(planes);
+}
+
+// ---- Drawing the page ----------------------------------------------------------------------
+
+function render() {
+  const { language, mode } = state;
+  document.documentElement.lang = language;
+  document.body.dataset.mode = mode;
+  document.title = say('title');
+  for (const node of document.querySelectorAll('[data-ui]')) node.textContent = say(node.dataset.ui);
+  for (const node of document.querySelectorAll('[data-ui-label]')) {
+    const text = say(node.dataset.uiLabel);
+    node.setAttribute('aria-label', text);
+    if (node.tagName === 'BUTTON') node.title = text;
+  }
+  byId('slices-title').textContent = say(mode === 'patient' ? 'source' : 'slices');
+  byId('notice').textContent = study.wording.notice(language);
+  setSheet(document.body.classList.contains('sheet-open'));
+  renderScan();
+  renderList();
+  renderDetail();
+  renderOverlay();
+  renderMessages();
+}
+
+function renderScan() {
+  const source = study.report?.source[0];
+  const words = [
+    source?.modality === 'OTHER' ? null : source?.modality,
+    source?.sequence,
+    source?.orientation && source.orientation !== 'oblique' && say(source.orientation).toLowerCase(),
+  ];
+  byId('scan').textContent = state.mode === 'clinician' ? words.filter(Boolean).join(' · ') : '';
+}
+
+function renderList() {
+  const found = matching(study.structures, state.query);
+  const few = firstFew(study.structures);
+  const short = state.mode === 'patient' && !state.wholeList && !state.query;
+  const listed = short ? found.filter((s) => few.has(s.key) || s.key === state.selected) : found;
+  const { systems } = study.tokens.anatomy;
+  const groups = [...Object.keys(systems), 'phantom'].map((system) => ({
+    system,
+    name: systems[system]?.label[state.language] ?? say('test_shapes'),
+    items: listed.filter((s) => s.system === system).map(describe),
+  })).filter((g) => g.items.length);
+  list.render(groups, {
+    language: state.language, selected: state.selected, wording: study.wording,
+    clinician: state.mode === 'clinician',
+  });
+  byId('no-match').hidden = found.length > 0;
+  const more = byId('more');
+  more.hidden = state.mode !== 'patient' || Boolean(state.query) ||
+    study.structures.length <= few.size;
+  more.textContent = short ? say('show_more', { n: study.structures.length }) : say('show_fewer');
+}
+
+function renderDetail() {
+  const s = find(state.selected);
+  byId('detail').replaceChildren(...detail(s && describe(s), {
+    study, language: state.language, mode: state.mode,
+    opacity: state.opacity.get(state.selected) ?? 1,
+    only: Boolean(state.isolated),
+    actions: {
+      close: () => {
+        select(null);
+        byId('grid').querySelector('[tabindex="0"]')?.focus();
+      },
+      isolate: toggleIsolate,
+      opacity: (value) => {
+        state.opacity.set(state.selected, value);
+        scene?.setOpacity(state.selected, value);
+      },
+    },
+  }));
+}
+
+/** Outlines of the final 3D surface on the images, and a tint of the label map. */
+function renderOverlay() {
+  if (!slices?.ready) return;
+  const everything = state.mode === 'clinician' && byId('outlines').checked;
+  const outlines = study.structures.map(describe)
+    .filter((s) => s.visible && scene?.structures.has(s.key))
+    .filter((s) => everything || s.key === state.selected)
+    .map((s) => ({
+      key: s.key, colour: s.colour, dashed: s.state === 'check_with_care',
+      selected: s.key === state.selected, surface: surfaceOf(s.key),
+    }));
+  const chosen = outlines.find((o) => o.selected);
+  slices.setOverlay(outlines, chosen ? { label: find(chosen.key).label, colour: chosen.colour } : null);
+}
+
+const surfaces = new Map();
+function surfaceOf(key) {
+  if (!surfaces.has(key)) surfaces.set(key, scene.surface(key));
+  return surfaces.get(key);
+}
+
+function warn(id, key, values) {
+  if (key) state.warnings.set(id, () => say(key, values));
+  else state.warnings.delete(id);
+}
+
+function renderMessages() {
+  const triangles = scene?.visibleTriangles ?? 0;
+  const count = (n) => n.toLocaleString(state.language);
+  warn('heavy', triangles > MANY_TRIANGLES && 'heavy',
+    { n: count(triangles), max: count(MANY_TRIANGLES) });
+  const texts = [...state.warnings.values()].map((text) => text());
+  const box = byId('messages');
+  const now = [...box.children].map((p) => p.textContent);
+  if (texts.join('\n') !== now.join('\n')) box.replaceChildren(...texts.map((t) => el('p', {}, t)));
+}
+
+/** Letters, plane names and buttons, placed on the image they belong to. */
+function layoutTiles(tiles) {
+  const clinician = state.mode === 'clinician';
+  const unsure = (letters) =>
+    study.sidesUnsure ? letters.replace(/[RL]/g, '$&?') : letters;
+  const box = byId('tiles');
+  while (box.children.length > tiles.length) box.lastChild.remove();
+  while (box.children.length < tiles.length) box.append(makeTile());
+  tiles.forEach((tile, n) => {
+    const node = box.children[n];
+    Object.assign(node.style, {
+      left: `${tile.x}px`, top: `${tile.y}px`, width: `${tile.w}px`, height: `${tile.h}px`,
+    });
+    node.dataset.plane = tile.plane;
+    node.classList.toggle('small', tile.w < 240 || tile.h < 160);
+    node.classList.toggle('narrow', tile.w < 130);
+    for (const side of ['left', 'right', 'top', 'bottom']) {
+      node.querySelector(`.letter.${side}`).textContent = unsure(tile.letters[side]);
+    }
+    const name = say(tile.plane);
+    node.querySelector('.plane').textContent = clinician ? `${name} ${tile.image}/${tile.images}` : '';
+    for (const button of node.querySelectorAll('button')) {
+      const text = `${name}: ${say(button.dataset.step === '1' ? 'next' : 'previous')}`;
+      button.title = text;
+      button.setAttribute('aria-label', text);
+    }
+  });
+}
+
+function makeTile() {
+  const step = (by, sign) => el('button', {
+    type: 'button', 'data-step': by,
+    onclick: (e) => slices.step(e.target.closest('.tile').dataset.plane, Number(by)),
+  }, sign);
+  return el('div', { class: 'tile' },
+    ['left', 'right', 'top', 'bottom'].map((side) => el('span', { class: `letter ${side}` })),
+    el('span', { class: 'plane' }),
+    el('div', { class: 'tile-tools' }, step('-1', '−'), step('1', '+')));
+}
+
+// ---- Covers: loading, failure, no model ------------------------------------------------------
+
+/** Lays a message over one of the two views. The other keeps working. */
+function cover(id, ...content) {
+  const node = byId(id);
+  node.replaceChildren(...content);
+  node.hidden = content.length === 0;
+}
+
+function loading(id, what, name) {
+  const bar = el('progress', { max: '1', 'aria-label': say('loading', { what }) });
+  const text = el('p', {}, say('loading', { what }));
+  const amount = el('p', { class: 'note' });
+  cover(id, text, bar, amount);
+  return getFile(name, study.manifest.files[name], (got, all) => {
+    bar.value = got / all;
+    const mb = (n) => (n / 1048576).toLocaleString(state.language, { maximumFractionDigits: 1 });
+    amount.textContent = say('loading_mb', { got: mb(got), all: mb(all) });
+  });
+}
+
+function failure(id, error, key = 'failed') {
+  console.warn(error);
+  cover(id, el('p', { role: 'alert' }, say(key)));
+}
+
+const hasWebGL = () => Boolean(document.createElement('canvas').getContext('webgl2'));
+
+function showNoModel() {
+  document.body.classList.add('no-model');
+  const reasons = study.stopReasons;
+  cover('scene-cover',
+    el('div', { class: 'refusal', role: 'alert' },
+      icon('state-not-reliable'),
+      el('h2', {}, say('no_model')),
+      el('p', {}, say(reasons.length ? 'no_model_reason' : 'no_model_unknown')),
+      reasons.length > 0 && el('ul', { lang: 'en' }, reasons.map((r) => el('li', {}, r)))));
+}
+
+// ---- Loading -------------------------------------------------------------------------------
+
+async function loadModel() {
+  if (!study.has('model.glb')) return;
+  const mb = study.megabytes('model.glb');
+  if (mb > BIG_FILE_MB) {
+    await new Promise((resolve) => {
+      cover('scene-cover', el('p', {}, say('big_file', { mb: Math.round(mb) })),
+        el('button', { type: 'button', onclick: resolve }, say('load_anyway')));
+    });
+  }
+  try {
+    if (!hasWebGL()) return failure('scene-cover', new Error('no WebGL 2'), 'no_webgl');
+    const buffer = await loading('scene-cover', say('view3d'), 'model.glb');
+    scene = new Scene3D({
+      canvas: byId('model'), compass: byId('compass'), tokens: study.tokens,
+      onPick: (key) => select(key),
+    });
+    const about = await scene.load(buffer, (facts) => find(facts.key)?.colour);
+    if (about.fidelity_report_sha256 && about.fidelity_report_sha256 !== study.manifest.report_sha256) {
+      warn('report', 'other_report');
+    }
+    scene.setTheme(css);
+    for (const key of state.hidden) scene.setVisible(key, false);
+    scene.select(state.selected);
+    scene.fit();
+    if (slices?.ready) scene.setCursor(slices.crosshair());
+    useGrid();
+    cover('scene-cover');
+    render();
+  } catch (error) {
+    scene = null;
+    failure('scene-cover', error);
+  }
+}
+
+async function loadImages() {
+  if (!study.has('volume.nii.gz')) return cover('slices-cover', el('p', {}, say('no_volume')));
+  try {
+    if (!hasWebGL()) return failure('slices-cover', new Error('no WebGL 2'), 'no_webgl');
+    const buffer = await loading('slices-cover', say('slices'), 'volume.nii.gz');
+    slices = new Slices({
+      canvas: byId('images'), overlay: byId('overlay'), tokens: study.tokens,
+      onMove: (point) => scene?.setCursor(point), onPick: pickAt, onLayout: layoutTiles,
+    });
+    await slices.load(buffer);
+    setPlanes(state.mode === 'patient' ? acquiredPlane() : 'multi');
+    setUpContrast();
+    if (labels) slices.setLabels(labels);
+    cover('slices-cover');
+    if (state.selected) goToCentre(find(state.selected));
+    renderOverlay();
+  } catch (error) {
+    slices = null;
+    failure('slices-cover', error);
+  }
+}
+
+async function loadLabels() {
+  // Without a model the study was stopped. Its outlines did not pass, so they are not drawn.
+  if (!study.has('model.glb')) return;
+  if (!study.has('labels.nii.gz')) return warn('labels', 'no_labels');
+  try {
+    labels = await LabelMap.read(await getFile('labels.nii.gz', 0, () => {}));
+    slices?.setLabels(labels);
+    useGrid();
+    if (state.selected) goToCentre(find(state.selected));
+    renderOverlay();
+  } catch (error) {
+    console.warn(error);
+    warn('labels', 'no_labels');
+  }
+}
+
+/** The grid is the label map's, the one the surfaces were built on. */
+function useGrid() {
+  if (scene?.structures.size && labels) {
+    scene.setGrid(labels.toIndex, labels.shape, study.report?.acquisition.slice_axis);
+  }
+}
+
+// ---- Controls ------------------------------------------------------------------------------
+
+function setUpContrast() {
+  const { low, high, robustLow, robustHigh } = slices.contrast;
+  const span = Math.max(robustHigh - robustLow, high - low, 1e-6);
+  const level = byId('level');
+  const width = byId('window');
+  Object.assign(level, { min: robustLow - span / 2, max: robustHigh + span / 2, step: span / 200 });
+  Object.assign(width, { min: span / 50, max: span * 2, step: span / 200 });
+  level.value = (low + high) / 2;
+  width.value = high - low;
+  const apply = () => {
+    const [centre, half] = [Number(level.value), Number(width.value) / 2];
+    slices.setContrast(centre - half, centre + half);
+  };
+  level.oninput = apply;
+  width.oninput = apply;
+}
+
+function setSheet(open) {
+  document.body.classList.toggle('sheet-open', open);
+  const button = byId('sheet');
+  button.setAttribute('aria-expanded', String(open));
+  button.textContent = say(open ? 'close_list' : 'open_list');
+}
+
+function setTheme(theme) {
+  if (theme) document.documentElement.dataset.theme = theme;
+  scene?.setTheme(css);
+}
+
+function setUpControls() {
+  const radios = (name, act) => {
+    for (const input of document.querySelectorAll(`input[name=${name}]`)) {
+      input.checked = input.value === state[name];
+      input.addEventListener('change', () => act(input.value));
+    }
+  };
+  radios('mode', setMode);
+  radios('language', (language) => {
+    state.language = language;
+    remember('language', language);
+    render();
+    slices?.redraw();
+    if (!study.has('model.glb')) showNoModel();
+  });
+  setTheme(remembered('theme', ['light', 'dark'], null));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTheme(null));
+  byId('theme').addEventListener('click', () => {
+    const theme = getComputedStyle(document.documentElement).colorScheme === 'dark' ? 'light' : 'dark';
+    remember('theme', theme);
+    setTheme(theme);
+  });
+  byId('sheet').addEventListener('click', () =>
+    setSheet(!document.body.classList.contains('sheet-open')));
+  byId('search').addEventListener('input', (e) => {
+    state.query = e.target.value;
+    renderList();
+  });
+  byId('more').addEventListener('click', () => {
+    state.wholeList = !state.wholeList;
+    renderList();
+  });
+  byId('show-all').addEventListener('click', () => {
+    setVisible(study.structures.map((s) => s.key), true);
+    scene?.fit();
+    render();
+  });
+  byId('from').addEventListener('change', (e) => {
+    scene?.view(e.target.value);
+    e.target.value = '';
+  });
+  for (const button of document.querySelectorAll('[data-turn]')) {
+    const [sideways, up] = button.dataset.turn.split(',').map(Number);
+    button.addEventListener('click', () => scene?.turn(sideways, up));
+  }
+  for (const button of document.querySelectorAll('[data-zoom]')) {
+    button.addEventListener('click', () => scene?.zoom(Number(button.dataset.zoom)));
+  }
+  byId('fit').addEventListener('click', () => scene?.fit());
+  byId('fade').addEventListener('change', (e) => scene?.setFade(e.target.checked));
+  byId('planes').addEventListener('change', (e) => slices?.setPlanes(e.target.value));
+  byId('outlines').addEventListener('change', renderOverlay);
+}
+
+async function start() {
+  try {
+    study = await openStudy();
+  } catch (error) {
+    console.warn(error);
+    byId('messages').append(el('p', { role: 'alert' }, ui('failed_all', state.language)));
+    return;
+  }
+  list = new StructureList({
+    grid: byId('grid'),
+    onSelect: (key) => {
+      select(key);
+      setSheet(false);
+    },
+    onToggle: (key) => {
+      setVisible([key], state.hidden.has(key));
+      render();
+    },
+    onToggleGroup: (keys, visible) => {
+      setVisible(keys, visible);
+      render();
+    },
+  });
+  setUpControls();
+  if (study.manifest.withheld.length) warn('withheld', 'withheld', { what: study.manifest.withheld.join(', ') });
+  if (study.sidesUnsure) warn('sides', 'side_unsure');
+  setMode(state.mode);
+  if (!study.has('model.glb')) showNoModel();
+  await Promise.all([loadModel(), loadImages(), loadLabels()]);
+  renderMessages();
+  document.body.dataset.ready = 'true';
+}
+
+// For tests and for a developer's console. Read-only use: the page never reads it.
+window.viewer = {
+  state,
+  get study() { return study; },
+  get scene() { return scene; },
+  get slices() { return slices; },
+  get labels() { return labels; },
+};
+
+start();

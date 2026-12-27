@@ -93,10 +93,17 @@ def _explain_finish(args: argparse.Namespace) -> int:
     return 0
 
 
+def _serve(args: argparse.Namespace) -> int:
+    from trasluz.serve import serve
+
+    serve(args.run_dir, host=args.host, port=args.port)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="trasluz",
-        description="Verified 3D models from an imaging study. Research and educational use; not a medical device.",
+        description="3D models from an imaging study, each structure with its measured fidelity. Research and educational use; not a medical device.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -139,6 +146,12 @@ def main(argv: list[str] | None = None) -> int:
     finish.add_argument("report")
     finish.add_argument("exchange")
     finish.set_defaults(func=_explain_finish)
+
+    view = sub.add_parser("serve", help="open the viewer on a finished run folder, on this machine")
+    view.add_argument("run_dir", type=Path, help="the folder that `run` wrote")
+    view.add_argument("--host", default="127.0.0.1", help="address to listen on; there is no login")
+    view.add_argument("--port", type=int, default=8000, help="0 picks a free port")
+    view.set_defaults(func=_serve)
 
     args = parser.parse_args(argv)
     return args.func(args)

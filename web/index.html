@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>3D model and images</title>
+  <link rel="icon" href="design/icons.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="design/tokens.css">
+  <link rel="stylesheet" href="css/viewer.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body data-mode="patient">
+  <a class="skip" href="#grid" data-ui="skip"></a>
+
+  <header>
+    <h1 data-ui="title"></h1>
+    <p id="scan"></p>
+    <fieldset class="segmented" id="modes">
+      <legend class="hidden" data-ui="mode"></legend>
+      <label><input type="radio" name="mode" value="patient" checked><span data-ui="patient"></span></label>
+      <label><input type="radio" name="mode" value="clinician"><span data-ui="clinician"></span></label>
+    </fieldset>
+    <fieldset class="segmented" id="languages">
+      <legend class="hidden" data-ui="language"></legend>
+      <label lang="en"><input type="radio" name="language" value="en" checked><span>English</span></label>
+      <label lang="es"><input type="radio" name="language" value="es"><span>Español</span></label>
+    </fieldset>
+    <button type="button" id="theme" class="quiet" data-ui="theme"></button>
+  </header>
+
+  <div id="messages" role="status"></div>
+
+  <main>
+    <section id="list" aria-labelledby="list-title">
+      <button type="button" id="sheet" aria-expanded="false" aria-controls="list-body" data-ui="open_list"></button>
+      <div id="list-body">
+        <h2 id="list-title" data-ui="list"></h2>
+        <label class="search"><span data-ui="search"></span>
+          <input type="search" id="search" autocomplete="off" spellcheck="false"></label>
+        <p id="list-help" class="note" data-ui="list_help"></p>
+        <div id="grid" role="grid" tabindex="-1" aria-labelledby="list-title" aria-describedby="list-help"></div>
+        <p id="no-match" class="note" data-ui="no_match" hidden></p>
+        <div class="actions">
+          <button type="button" id="more" hidden></button>
+          <button type="button" id="show-all" data-ui="show_all"></button>
+        </div>
+      </div>
+    </section>
+
+    <section id="scene" aria-labelledby="scene-title">
+      <h2 id="scene-title" class="hidden" data-ui="view3d"></h2>
+      <div class="stage">
+        <canvas id="model" role="img" data-ui-label="view3d_help"></canvas>
+        <canvas id="compass" role="img" data-ui-label="gizmo"></canvas>
+        <div class="cover" id="scene-cover"></div>
+      </div>
+      <div class="toolbar" id="scene-tools" role="group" data-ui-label="view3d">
+        <label><span class="hidden" data-ui="from"></span>
+          <select id="from">
+            <option value="" disabled selected data-ui="from"></option>
+            <option value="front" data-ui="front"></option>
+            <option value="back" data-ui="back"></option>
+            <option value="right" data-ui="right"></option>
+            <option value="left" data-ui="left"></option>
+            <option value="top" data-ui="top"></option>
+            <option value="bottom" data-ui="bottom"></option>
+          </select></label>
+        <button type="button" data-turn="-15,0" data-ui-label="turn_left">←</button>
+        <button type="button" data-turn="15,0" data-ui-label="turn_right">→</button>
+        <button type="button" data-turn="0,15" data-ui-label="tilt_up">↑</button>
+        <button type="button" data-turn="0,-15" data-ui-label="tilt_down">↓</button>
+        <button type="button" data-zoom="0.8" data-ui-label="zoom_in">+</button>
+        <button type="button" data-zoom="1.25" data-ui-label="zoom_out">−</button>
+        <button type="button" id="fit" data-ui="fit"></button>
+        <label class="tick"><input type="checkbox" id="fade" checked><span data-ui="fade"></span></label>
+      </div>
+    </section>
+
+    <section id="slices" aria-labelledby="slices-title">
+      <h2 id="slices-title"></h2>
+      <div class="stage">
+        <canvas id="images" data-ui-label="slices_help"></canvas>
+        <canvas id="overlay" aria-hidden="true"></canvas>
+        <div id="tiles"></div>
+        <div class="cover" id="slices-cover"></div>
+      </div>
+      <p class="note" id="legend" data-ui="legend"></p>
+      <div class="toolbar clinician-only" id="slice-tools" role="group" data-ui-label="slices">
+        <label><span class="hidden" data-ui="planes"></span>
+          <select id="planes">
+            <option value="multi" data-ui="multi"></option>
+            <option value="axial" data-ui="axial"></option>
+            <option value="coronal" data-ui="coronal"></option>
+            <option value="sagittal" data-ui="sagittal"></option>
+          </select></label>
+        <label class="slider"><span data-ui="level"></span><input type="range" id="level"></label>
+        <label class="slider"><span data-ui="window"></span><input type="range" id="window"></label>
+        <label class="tick"><input type="checkbox" id="outlines" checked><span data-ui="all_outlines"></span></label>
+      </div>
+    </section>
+
+    <section id="detail" tabindex="-1"></section>
+  </main>
+
+  <footer id="notice" role="note"></footer>
+  <div id="live" class="hidden" aria-live="polite"></div>
+</body>
+</html>
