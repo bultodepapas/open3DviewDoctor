@@ -60,6 +60,12 @@ class StudyEntry(BaseModel):
         description="Set by a person to tell studies apart. An agent and its provider see it.",
     )
 
+    pictures_to_provider: bool = Field(
+        default=False,
+        description="A person agreed that pictures with pixels of this study's images go to the "
+        "agent's provider. Asked for apart from every other consent (decision 6).",
+    )
+
     @field_validator("alias")
     @classmethod
     def _no_date_or_number(cls, value: str | None) -> str | None:
@@ -150,6 +156,10 @@ class Session:
         self.name = name
         #: Which model calls, set by the loop that talks with it. None: not known.
         self.worker: Worker | None = None
+        #: Set by the same loop: whether that model can be shown a picture, and the PNG files that
+        #: the last call made for it. They are taken out at once and are never on disk.
+        self.sees_pictures = False
+        self.pictures: list[bytes] = []
         self._path = path
         self._lock = threading.Lock()
         self._state: dict[str, Any] = {"calls": 0, "builds": 0, "ids": {}, "sent": []}
@@ -170,7 +180,7 @@ class Session:
                 _write(self._path, json.dumps(state, indent=1) + "\n")
 
     def spend(
-        self, what: Literal["calls", "builds", "frames"], limit: int, amount: int = 1
+        self, what: Literal["calls", "builds", "frames", "pictures"], limit: int, amount: int = 1
     ) -> bool:
         """Take ``amount`` from a budget. False, and nothing taken, if not that much is left."""
         with self._open() as state:

@@ -208,7 +208,7 @@ def test_no_sentence_names_or_hints_at_disease():
 
 def test_a_call_is_checked_against_the_catalogue():
     filled = checked([{"name": "rebuild", "parameters": {"reach": 1}}])[0]["parameters"]
-    assert filled["reach"] == 1 and filled["curve"] == 1.0 and len(filled) == 7
+    assert filled["reach"] == 1 and filled["curve"] == 1.0 and len(filled) == 8
     for bad in ({"reach": 9}, {"reach": "1"}, {"reach": True}, {"speed": 1}):
         with pytest.raises(StepRefused) as error:
             checked([{"name": "rebuild", "parameters": bad}])

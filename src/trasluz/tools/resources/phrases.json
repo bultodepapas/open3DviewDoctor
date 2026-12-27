@@ -849,6 +849,10 @@
       "en": "This modelling step did not run or gave nothing.",
       "es": "Este paso de modelado no se ejecutó o no dio nada."
     },
+    "no_look": {
+      "en": "This cannot be looked at in this way.",
+      "es": "Esto no se puede mirar de esta manera."
+    },
     "step_budget_exhausted": {
       "en": "The steps for work on this model are used up.",
       "es": "Ya se usaron todos los pasos para trabajar en este modelo."

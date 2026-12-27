@@ -6,7 +6,7 @@ A workspace belongs to one report. Its files live in the run's private folder:
     runs/KEY/out/agent/           the agent's version, see trasluz.modeler.merge
     runs/KEY/out/agent-versions/  every version handed in, see trasluz.modeler.versions
 
-Neither agent ever gets a path, a picture or a mesh. What counts as measured is decided by
+Neither agent ever gets a path or a mesh; the pictures are in trasluz.tools.looking. What counts as measured is decided by
 trasluz.modeler.rules alone; an audit can only take away.
 """
 
@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from trasluz.explain import build_facts
 from trasluz.explain.facts import structure_ids
-from trasluz.modeler import phrases, rules, sandbox
+from trasluz.modeler import phrases, references, rules, sandbox
 from trasluz.modeler.merge import AgentModel, AuditDecision, InForce, audit_state, merge
 from trasluz.modeler.records import MAIN, CandidateManifest, PartVerdict, Step, Worker
 from trasluz.modeler.rundir import RunFolder
@@ -64,7 +64,7 @@ PartName = Annotated[
     str,
     Field(
         pattern=r"^[a-z][a-z0-9]{0,19}$",
-        description="'main' is the structure itself. A bridge or a ghost needs a name of its own, "
+        description="'main' is the structure itself. A bridge, a ghost or a completion needs a name of its own, "
         "for example 'bridge1'.",
     ),
 ]
@@ -105,12 +105,12 @@ class ModelApplyIn(_Model):
     hold_out: bool = Field(
         default=False,
         description="true only tests this way of filling the gaps against hidden slices. Nothing "
-        "is changed. The first operation must then be 'rebuild' or 'tube'.",
+        "is changed. The first operation must then be 'rebuild', 'fit_reference' or 'tube'.",
     )
     keep_modelled: bool = Field(
         default=False,
-        description="true also keeps a result that does not count as measured, such as a bridge or a "
-        "ghost. Only when a person wants that estimate in the model. Without it the result is judged "
+        description="true also keeps a result that does not count as measured, such as a bridge, a "
+        "ghost or a completion. Only when a person wants that estimate in the model. Without it the result is judged "
         "and not kept.",
     )
 
@@ -205,7 +205,7 @@ class HeldOut(_Model):
 class PartSaid(_Model):
     structure_id: str
     part: str
-    kind: Literal["surface", "estimate", "bridge", "ghost"]
+    kind: Literal["surface", "estimate", "bridge", "ghost", "completion"]
     decision: Coded
     reasons: list[Coded] = Field(default_factory=list)
     cautions: list[Coded] = Field(default_factory=list)
@@ -257,6 +257,9 @@ class OpenStructure(_Model):
         description="It reaches the first or the last slice, so a ghost can go on from there. false "
         "does not mean that it is whole: 'partial' in get_report is also true where it reaches the "
         "edge of the picture within a slice."
+    )
+    has_reference: bool = Field(
+        description="There is a mean shape of many people for it, for 'fit_reference' and 'complete'."
     )
 
 
@@ -506,7 +509,7 @@ def _round(value: float | None) -> float | None:
 _ALSO = {
     "surface": (
         "roughness_deg", "changed_area_pct", "volume_from_measured_pct", "triangles",
-        "crossing_triangles",
+        "crossing_triangles", "seen_pct", "between_pct", "inferred_pct",
     ),
     "bridge": ("gap_empty_slices", "smaller_piece_voxels"),
 }  # fmt: skip
@@ -612,6 +615,7 @@ def model_open(ctx: Context, args: ModelOpenIn) -> ModelOpenOut:
                     pieces=int(m.run.numbers(key)["pieces"]),
                     triangles=len(m.run.measured(key).triangles),
                     cut_by_scan=bool(shown[0] <= first or shown[-1] >= last),
+                    has_reference=references.source_of(key) is not None,
                 )
             )  # fmt: skip
         return ModelOpenOut(
@@ -647,7 +651,8 @@ own and limited time and memory. Units are millimetres in patient LPS axes.
 on each slice in mm, positive inside; 'affine' takes an index to millimetres; 'pixel_mm' is \
 reading_pixel_mm from model_open, not the spacing of the voxels. In a hold-out test \
 every second slice is taken away and load() gives no surface, so start from the outlines. Roles: \
-surface, estimate, bridge, ghost; the last two need a part name of their own."""
+surface, estimate, bridge, ghost; the last two need a part name of their own. A script never gets the \
+reference shape: that is for 'fit_reference' and 'complete' alone."""
 
 
 def model_operations(ctx: Context, _: ModelOperationsIn) -> ModelOperationsOut:

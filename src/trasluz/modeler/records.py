@@ -21,7 +21,8 @@ _PART = re.compile(r"[a-z][a-z0-9_]{0,19}")
 #: What the modeller says a part is. The checks decide what it counts as.
 #: ``surface``: the structure's own surface. ``estimate``: the whole structure rebuilt from
 #: features. ``bridge``: a piece that joins two measured pieces. ``ghost``: beyond the scan.
-Role = Literal["surface", "estimate", "bridge", "ghost"]
+#: ``completion``: beyond the scan as well, with the form of a fitted reference shape.
+Role = Literal["surface", "estimate", "bridge", "ghost", "completion"]
 #: What a part counts as after the checks.
 Decision = Literal["measured", "modelled", "illustration", "rejected"]
 MAIN = "main"
@@ -37,6 +38,18 @@ class Step(_Model):
     script: str = Field(description="Name of the library operation, or 'script' for free code.")
     sha256: str = Field(description="Of the operation's source file, or of the script itself.")
     parameters: dict[str, float | int | str | bool | None] = Field(default_factory=dict)
+
+
+class HeldOut(_Model):
+    """The hold-out test of the way a part was filled: mean errors at slices hidden from both."""
+
+    error_mm: float
+    pipeline_error_mm: float | None = None
+
+    @property
+    def as_good(self) -> bool:
+        """Whether the way came at least as close to the hidden slices as the pipeline's own."""
+        return self.pipeline_error_mm is not None and self.error_mm <= self.pipeline_error_mm
 
 
 class Worker(_Model):
@@ -70,6 +83,10 @@ class CandidatePart(_Model):
     file: str
     sha256: str
     history: list[Step] = Field(default_factory=list)
+    held_out: HeldOut | None = Field(default=None, description="Of its way to fill the gaps, if tested.")
+    reference: dict[str, str | int | None] | None = Field(
+        default=None, description="Source and licence of the reference shape, if one was used."
+    )
 
     @field_validator("key")
     @classmethod

@@ -21,7 +21,48 @@
         "outline_smooth_px": {"type": "number", "low": 0.0, "high": 1.5, "default": 0.5, "unit": "pixels", "does": "Smooths the pixel steps of each outline."},
         "between_smooth_px": {"type": "number", "low": 0.0, "high": 4.0, "default": 0.0, "unit": "pixels", "does": "Extra smoothing that grows towards the middle between two slices and is zero on a slice."},
         "swell": {"type": "number", "low": 0.0, "high": 0.2, "default": 0.0, "unit": "slice intervals", "does": "Moves the surface outwards halfway between slices by this much, to make up for lost volume. Zero on a slice."},
-        "step_mm": {"type": "number", "low": 0.3, "high": 2.0, "default": 0.8, "unit": "mm", "does": "Size of the steps between slices in the new surface."}
+        "step_mm": {"type": "number", "low": 0.3, "high": 2.0, "default": 0.8, "unit": "mm", "does": "Size of the steps between slices in the new surface."},
+        "edges": {"type": "number", "low": 0.0, "high": 1.0, "default": 0.0, "does": "0: the outlines of the label map. 1: moved to the image's own edges, by at most a pixel. Needs an image."}
+      }
+    },
+    "fit_reference": {
+      "does": "Fit a reference shape of this kind of structure to the outlines and let it fill the gaps between the slices. A slice always wins over the reference: what it shows stays, also where it differs. Only for structures that have a reference.",
+      "bound": "On a slice: the outline, to a fraction of a pixel. Between slices: the fitted reference, corrected by what both slices show. What no slice cuts is inferred, and the scripts mark it so.",
+      "makes": "surface",
+      "needs_blender": false,
+      "holdout": true,
+      "reference": true,
+      "parameters": {
+        "modes": {"type": "integer", "low": 0, "high": 24, "default": 12, "does": "How many of the ways in which people differ the reference may use."},
+        "reach": {"type": "number", "low": 0.25, "high": 2.0, "default": 0.5, "unit": "slice intervals", "does": "As in rebuild."},
+        "share": {"type": "number", "low": 0.0, "high": 1.0, "default": 0.4, "does": "How much of the reference's correction is used between the slices. 0: none, the outlines alone fill the gap."},
+        "tolerance_mm": {"type": "number", "low": 0.2, "high": 5.0, "default": 1.0, "unit": "mm", "does": "Where the fitted reference is further than this from what the slices show, its correction is not used."},
+        "outline_smooth_px": {"type": "number", "low": 0.0, "high": 1.5, "default": 0.5, "unit": "pixels", "does": "As in rebuild."},
+        "step_mm": {"type": "number", "low": 0.3, "high": 2.0, "default": 0.8, "unit": "mm", "does": "Size of the steps between slices in the new surface."},
+        "edges": {"type": "number", "low": 0.0, "high": 1.0, "default": 0.0, "does": "As in rebuild."}
+      }
+    },
+    "complete": {
+      "does": "Add a separate part that goes on past the first or the last slice of the scan as the fitted reference shape does, from the cut face on. Only for structures that have a reference and are cut by that end.",
+      "bound": "Lies wholly outside the scan. All of it is inferred, is an illustration and is marked, however well the reference fits.",
+      "makes": "completion",
+      "needs_blender": false,
+      "reference": true,
+      "parameters": {
+        "end": {"type": "choice", "of": ["first", "last"], "default": "last", "does": "Which end of the scan: that of the first or of the last slice."},
+        "length_mm": {"type": "number", "low": 3.0, "high": 60.0, "default": 40.0, "unit": "mm", "does": "How far to go at most. It ends where the reference ends."},
+        "modes": {"type": "integer", "low": 0, "high": 24, "default": 12, "does": "As in fit_reference."}
+      }
+    },
+    "sharpen": {
+      "does": "Move the surface towards the image's own edges, read on the slices that show the structure. Nothing moves where the image has no clear edge.",
+      "bound": "No point moves more than {limit_px} pixels.",
+      "makes": "surface",
+      "needs_blender": false,
+      "needs_image": true,
+      "parameters": {
+        "share": {"type": "number", "low": 0.1, "high": 1.0, "default": 1.0, "does": "How much of the way to the edge."},
+        "limit_px": {"type": "number", "low": 0.1, "high": 1.0, "default": 1.0, "unit": "pixels", "does": "The most any point may move."}
       }
     },
     "smooth": {

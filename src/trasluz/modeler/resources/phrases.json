@@ -140,6 +140,22 @@
     "auditor_rejected_before": {
       "en": "The second agent rejected an earlier form of this change and has not looked at the new one yet, so the change is not used.",
       "es": "El segundo agente rechazó una forma anterior de este cambio y todavía no ha revisado la nueva, por lo que el cambio no se usa."
+    },
+    "reference_not_tested": {
+      "en": "A reference shape filled the gaps between the slices, and this way of filling them has not been tested on hidden slices of this scan.",
+      "es": "Una forma de referencia rellenó los huecos entre los cortes, y esta manera de rellenarlos no se ha probado con cortes ocultos de esta exploración."
+    },
+    "reference_predicts_worse": {
+      "en": "A reference shape filled the gaps between the slices, and it came less close to hidden slices of this scan than the way of the measured model.",
+      "es": "Una forma de referencia rellenó los huecos entre los cortes, y se acercó menos a cortes ocultos de esta exploración que la manera del modelo medido."
+    },
+    "completion": {
+      "en": "This piece has the form that a reference shape has past the edge of the scan, after it was fitted to the part that the scan shows.",
+      "es": "Esta pieza tiene la forma que una forma de referencia tiene más allá del borde de la exploración, después de ajustarla a la parte que la exploración muestra."
+    },
+    "does_not_meet_the_cut": {
+      "en": "The added piece does not begin with the outline of the cut face.",
+      "es": "La pieza añadida no empieza con el contorno de la cara cortada."
     }
   },
   "caution": {
@@ -170,8 +186,8 @@
       "es": "Esta estructura no tiene esa parte."
     },
     "needs_own_part": {
-      "en": "A bridge or a ghost is a part of its own, made in one step. The part 'main' is the structure itself.",
-      "es": "Un puente o una prolongación es una parte propia, hecha en un solo paso. La parte 'main' es la estructura misma."
+      "en": "A bridge, a ghost or a completion is a part of its own, made in one step. The part 'main' is the structure itself.",
+      "es": "Un puente, una prolongación o un complemento es una parte propia, hecha en un solo paso. La parte 'main' es la estructura misma."
     },
     "operation_refused": {
       "en": "The operation cannot be done on this structure.",
@@ -214,8 +230,8 @@
       "es": "Esto no se puede ejecutar en esta máquina: falta Blender o un lugar cerrado para ejecutar un script."
     },
     "start_with_rebuild": {
-      "en": "A hold-out test starts from the outlines, so the first operation must be 'rebuild' or 'tube'.",
-      "es": "Una prueba con cortes ocultos parte de los contornos, por lo que la primera operación debe ser 'rebuild' o 'tube'."
+      "en": "A hold-out test starts from the outlines, so the first operation must be 'rebuild', 'fit_reference' or 'tube'.",
+      "es": "Una prueba con cortes ocultos parte de los contornos, por lo que la primera operación debe ser 'rebuild', 'fit_reference' o 'tube'."
     },
     "too_few_slices": {
       "en": "Too few slices show this structure for a hold-out test.",
@@ -228,6 +244,10 @@
     "submission_changed": {
       "en": "Another version was handed in after you read this one. Call audit_get again before you decide.",
       "es": "Se entregó otra versión después de que leyera esta. Llame otra vez a audit_get antes de decidir."
+    },
+    "only_from_reference": {
+      "en": "A completion comes only from the operation 'complete', not from a script.",
+      "es": "Un complemento solo sale de la operación 'complete', no de un script."
     }
   },
   "audit": {
@@ -394,6 +414,22 @@
     "smaller_piece_voxels": {
       "en": "Size of the smaller of the two pieces that are joined, in voxels.",
       "es": "Tamaño de la menor de las dos piezas que se unen, en vóxeles."
+    },
+    "face_off_px": {
+      "en": "How far the piece differs from the outline of the cut face where it begins, in pixels.",
+      "es": "Cuánto difiere la pieza del contorno de la cara cortada donde empieza, en píxeles."
+    },
+    "seen_pct": {
+      "en": "Share of the surface that lies on a slice, at the outline that the slice shows, in percent.",
+      "es": "Parte de la superficie que está en un corte, en el contorno que ese corte muestra, en porcentaje."
+    },
+    "between_pct": {
+      "en": "Share of the surface between two slices, where neither of them speaks against it, in percent.",
+      "es": "Parte de la superficie entre dos cortes, donde ninguno de los dos la contradice, en porcentaje."
+    },
+    "inferred_pct": {
+      "en": "Share of the surface that no slice supports, in percent.",
+      "es": "Parte de la superficie que ningún corte respalda, en porcentaje."
     }
   },
   "audit_reason": {
@@ -446,6 +482,68 @@
     "joins_pieces": {
       "en": "Two pieces that the scan shows apart are joined by an estimate.",
       "es": "Dos piezas que la exploración muestra separadas quedan unidas por una estimación."
+    }
+  },
+  "look": {
+    "with_scan": {
+      "en": "A picture comes with this answer. It holds a part of the original image.",
+      "es": "Con esta respuesta viene una imagen. Contiene una parte de la imagen original."
+    },
+    "without_scan": {
+      "en": "A picture comes with this answer. It holds nothing of the original images, because nobody has agreed to send them. The contours stand on black, beside the outline that was found.",
+      "es": "Con esta respuesta viene una imagen. No contiene nada de las imágenes originales, porque nadie ha aceptado enviarlas. Los contornos están sobre negro, junto al contorno encontrado."
+    },
+    "drawing_only": {
+      "en": "A picture comes with this answer. It shows the model alone.",
+      "es": "Con esta respuesta viene una imagen. Muestra solo el modelo."
+    },
+    "cannot_see": {
+      "en": "No picture came with this answer, because pictures cannot be passed on here. The numbers are complete.",
+      "es": "Esta respuesta no trae ninguna imagen, porque aquí no se pueden enviar imágenes. Los números están completos."
+    },
+    "no_more_pictures": {
+      "en": "No picture came with this answer: the pictures of this session are used up. The numbers are complete.",
+      "es": "Esta respuesta no trae ninguna imagen: las imágenes de esta sesión se han agotado. Los números están completos."
+    },
+    "what_it_is": {
+      "en": "This compares a drawing with the images it was made from. It is not the accuracy of the model.",
+      "es": "Esto compara un dibujo con las imágenes a partir de las que se hizo. No es la precisión del modelo."
+    },
+    "no_images": {
+      "en": "The images of this model are not stored with it, so nothing can be laid over them.",
+      "es": "Las imágenes de este modelo no están guardadas con él, así que no se puede superponer nada."
+    },
+    "unknown_series": {
+      "en": "There is no such series. 'series' of an earlier answer lists them.",
+      "es": "No existe esa serie. 'series' de una respuesta anterior las enumera."
+    },
+    "no_such_slice": {
+      "en": "The series has no slice with that number.",
+      "es": "La serie no tiene ningún corte con ese número."
+    },
+    "not_on_a_slice": {
+      "en": "No slice of that series meets these parts.",
+      "es": "Ningún corte de esa serie corta estas partes."
+    },
+    "no_such_part": {
+      "en": "Your workspace has no such added part.",
+      "es": "Su espacio de trabajo no tiene esa parte añadida."
+    },
+    "one_slice": {
+      "en": "This look takes one slice. For several use 'montage'.",
+      "es": "Esta vista admite un solo corte. Para varios use 'montage'."
+    },
+    "one_structure": {
+      "en": "'surface' takes one structure.",
+      "es": "'surface' admite una sola estructura."
+    },
+    "needs_scan": {
+      "en": "'simulated' stands beside the original slice, which may not be sent. Use 'slice'.",
+      "es": "'simulated' se muestra junto al corte original, que no se puede enviar. Use 'slice'."
+    },
+    "shadow_side": {
+      "en": "A 'shadow' is seen from 'front' or 'right_side'.",
+      "es": "Una 'shadow' se ve desde 'front' o 'right_side'."
     }
   }
 }

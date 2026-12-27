@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -17,8 +18,23 @@ from trasluz.core.hashing import HashMismatch
 from trasluz.mesh import TriangleMesh
 
 from . import rules
-from .measures import bridge_numbers, edge_agreement, ghost_numbers, surface_numbers
-from .records import MAIN, CandidateManifest, PartVerdict, Role, Verdict, read_mesh
+from .measures import (
+    bridge_numbers,
+    completion_numbers,
+    edge_agreement,
+    ghost_numbers,
+    surface_numbers,
+)
+from .records import (
+    MAIN,
+    CandidateManifest,
+    HeldOut,
+    PartVerdict,
+    Role,
+    Step,
+    Verdict,
+    read_mesh,
+)
 from .rundir import RunFolder
 
 #: How much weaker the image's edge may be at the candidate than at the measured surface before
@@ -34,16 +50,25 @@ def judge_mesh(
     mesh: TriangleMesh,
     *,
     images: bool = True,
+    history: Sequence[Step] = (),
+    held_out: HeldOut | None = None,
 ) -> PartVerdict:
-    """Measure one mesh and apply the rules."""
+    """Measure one mesh and apply the rules. ``history``: the steps that made it."""
+    verdict = _judge(run, key, part, role, mesh, images)
+    return rules.with_reference(verdict, [s.script for s in history], held_out)
+
+
+def _judge(
+    run: RunFolder, key: str, part: str, role: Role, mesh: TriangleMesh, images: bool
+) -> PartVerdict:
     said, evidence = run.said(key), run.evidence(key)
     if (part == MAIN) != (role in ("surface", "estimate")):
         raise ValueError("the part 'main' is the structure itself; a bridge or ghost is another part")
     if role == "bridge":
         numbers = bridge_numbers(mesh, evidence)
         return rules.judge(key, part, role, numbers, tier=said.tier, state=said.state)
-    if role == "ghost":
-        numbers = ghost_numbers(mesh, evidence)
+    if role in ("ghost", "completion"):
+        numbers = (ghost_numbers if role == "ghost" else completion_numbers)(mesh, evidence)
         return rules.judge(key, part, role, numbers, tier=said.tier, state=said.state)
     measured, own = run.measured(key), run.numbers(key)
     same = np.array_equal(mesh.triangles, measured.triangles) and np.allclose(
@@ -109,7 +134,9 @@ def verify(run: RunFolder, candidate: str | Path) -> Verdict:
             raise ValueError("the candidate names a part twice")
         seen.add((p.key, p.part))
         mesh = read_mesh(folder / p.file, p.sha256)
-        parts.append(judge_mesh(run, p.key, p.part, p.role, mesh))
+        parts.append(
+            judge_mesh(run, p.key, p.part, p.role, mesh, history=p.history, held_out=p.held_out)
+        )
     return Verdict(
         rules_version=rules.VERSION,
         labels_sha256=run.labels_sha256,

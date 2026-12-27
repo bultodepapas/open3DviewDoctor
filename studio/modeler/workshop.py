@@ -18,14 +18,16 @@ from pathlib import Path
 
 import numpy as np
 
-from . import meshes, operations
+from . import meshes, operations, reference
 from .operations import Piece, Refused
 
 BOX = Path("/work")
 case = "full"
 _made = {}
-_KINDS = ("surface", "estimate", "bridge", "ghost")
-_LOWEST = {"surface": 0, "estimate": 1, "bridge": 1, "ghost": 2}
+_KINDS = ("surface", "estimate", "bridge", "ghost", "completion")
+#: What makes a surface from the outlines alone.
+STARTS = ("rebuild", "fit_reference", "tube", "bridge", "ghost", "complete")
+_LOWEST = {"surface": 0, "estimate": 1, "bridge": 1, "ghost": 2, "completion": 2}
 
 
 def structures():
@@ -38,6 +40,7 @@ def load(name, part="main"):
     with np.load(BOX / "in" / f"{name}.npz", allow_pickle=False) as d:
         data = {k: d[k] for k in d.files}
     now = BOX / "now" / f"{name}.{part}.npz"
+    guide = BOX / "in" / f"{name}.reference.npz"
     points, triangles = data["points"], data["triangles"].astype(np.int64)
     if case == "full" and now.is_file():
         with np.load(now, allow_pickle=False) as d:
@@ -52,6 +55,8 @@ def load(name, part="main"):
         affine=data["affine"],
         pixel_mm=float(data["pixel_mm"]),
         scan_ends=tuple(int(v) for v in data["scan_ends"]),
+        edge_shift=data["edge_shift"].astype(np.float64) if "edge_shift" in data else None,
+        shape=reference.read(guide) if guide.is_file() else None,
     )
     return piece if case == "full" else _held_out(piece, int(case[-1]))
 
@@ -73,13 +78,15 @@ def _held_out(piece, phase):
         affine=affine,
         pixel_mm=piece.pixel_mm,
         scan_ends=(int(np.ceil((first - phase) / 2)), int(np.floor((last - phase) / 2))),
+        edge_shift=None if piece.edge_shift is None else piece.edge_shift[:, :, phase::2],
+        shape=piece.shape,
     )
 
 
 def run(piece, name, **parameters):
     """One library operation. Returns points and triangles, and leaves ``piece`` as it was."""
     parameters = operations.check_parameters(name, parameters)
-    if not len(piece.triangles) and name not in ("rebuild", "tube", "bridge", "ghost"):
+    if not len(piece.triangles) and name not in STARTS:
         raise Refused(f"{name} needs a surface; start with rebuild")
     if name in operations.NUMPY_OPERATIONS:
         points, triangles = operations.NUMPY_OPERATIONS[name](piece, **parameters)

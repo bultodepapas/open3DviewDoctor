@@ -37,8 +37,8 @@ def _run_operations(job):
             points, triangles = workshop.run(piece, step["name"], **step["parameters"])
             piece.points, piece.triangles = points, triangles
             made = operations.CATALOGUE[step["name"]]["makes"]
-            role = "surface" if step["name"] in ("reset", "rebuild") else workshop.lowest(role, made)
-            if made in ("bridge", "ghost"):
+            role = "surface" if step["name"] in ("reset", "rebuild", "fit_reference") else workshop.lowest(role, made)
+            if made in ("bridge", "ghost", "completion"):
                 role = made
             log.append(
                 {

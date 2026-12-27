@@ -3,7 +3,13 @@
 The pipeline needs none of this: it finishes with no language model.
 """
 
-from .adapters import anthropic_result, anthropic_tools, openai_result, openai_tools
+from .adapters import (
+    anthropic_result,
+    anthropic_tools,
+    openai_pictures,
+    openai_result,
+    openai_tools,
+)
 from .errors import ToolError
 from .handlers import (
     AUDITOR_INSTRUCTIONS,
@@ -44,6 +50,7 @@ __all__ = [
     "anthropic_tools",
     "deny",
     "instructions",
+    "openai_pictures",
     "openai_result",
     "openai_tools",
 ]

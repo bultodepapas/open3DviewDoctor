@@ -8,14 +8,14 @@ license: Apache-2.0
 
 You work on copies of a study's 3D model. Scripts compare every result with the slices of the scan and decide what it counts as. You cannot raise that decision, and the measured model always stays beside yours.
 
-What you know is what the slices show: an outline on each slice, to about one pixel. Between two slices nothing was seen. Only there do you have freedom.
+What you know is what the slices show: an outline on each slice, to about one pixel. Only between two slices do you have freedom. The skill model-eyes says how to look at your work and how to use a reference shape.
 
 ## What a part can count as
 
 | `decision` | It means | What you may do with it |
 | --- | --- | --- |
 | `measured` | Within the measured tolerance | Keep it |
-| `modelled` | An estimate that no slice contradicts. Every `bridge` and `tube` is one | Kept only with `keep_modelled`. Set it only if the person wants an estimate shown |
+| `modelled` | An estimate that no slice contradicts, such as a `bridge` or `tube` | Kept only with `keep_modelled`. Set it only if the person wants an estimate shown |
 | `illustration` | A continuation past the scan | The same: `keep_modelled`, and only if the person asked for it |
 | `rejected` | It contradicts the scan, or it is not a closed surface | Change the step or leave the measured surface |
 
@@ -73,13 +73,13 @@ Read the `reasons` and the first `readings`, and change the one thing they point
 | `shifted` | The result leans to one side. Start again |
 | `not_closed`, `crosses_itself` | `remesh`, or start again |
 
-Two tries that fail for the same reason are enough. The measured surface is a good result. Do not look for settings just under a limit.
+Two tries that fail for the same reason are enough. Do not look for settings just under a limit.
 
 A step can also be refused before there is anything to judge. `memory_limit`, `processor_limit` and `time_limit` mean that it was too large: `detail` says what was used. Do less at once, or leave the structure. Do not repeat the same call.
 
 ## A script of your own
 
-`model_script` is for shapes that no operation can make. It needs a person's approval, so say first what it will do. Read `script_help` in `model_operations`. Build from `mask` and `outline`, never from what you know a body part should look like. Print numbers to learn; you cannot see the shape. A script that starts from the outlines can also be tested with `hold_out`.
+`model_script` is for shapes that no operation can make. It needs a person's approval, so say first what it will do. Read `script_help` in `model_operations`. Build from `mask` and `outline`, never from what you know a body part should look like. Print numbers to learn. A script that starts from the outlines can also be tested with `hold_out`.
 
 ## Your own audit before you hand in
 

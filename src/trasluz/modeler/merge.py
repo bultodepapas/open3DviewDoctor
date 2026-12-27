@@ -18,6 +18,7 @@ import tempfile
 from pathlib import Path
 from typing import Literal
 
+import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
 from trasluz.core.hashing import (
@@ -32,7 +33,18 @@ from trasluz.export import GlbStructure, write_glb
 from trasluz.run import GLB_NAME, REPORT_NAME
 
 from . import phrases, rules
-from .records import MAIN, CandidateManifest, Decision, PartVerdict, Role, Step, Worker, read_mesh
+from .classes import INFERRED, classify
+from .records import (
+    MAIN,
+    CandidateManifest,
+    Decision,
+    HeldOut,
+    PartVerdict,
+    Role,
+    Step,
+    Worker,
+    read_mesh,
+)
 from .rundir import RunFolder
 from .verify import verify
 
@@ -72,6 +84,10 @@ class PartRecord(_Model):
     reasons: list[Said]
     cautions: list[Said]
     history: list[Step]
+    held_out: HeldOut | None = Field(default=None, description="From 0.4 on.")
+    reference: dict[str, str | int | None] | None = Field(
+        default=None, description="From 0.4 on. Source and licence of the reference shape, if any."
+    )
     numbers: dict[str, float | int | bool | str | None]
 
 
@@ -89,7 +105,7 @@ class Illustrations(_Model):
 
 
 class AgentModel(_Model):
-    schema_version: str = "0.3"
+    schema_version: str = "0.4"
     rules_version: str
     made_by: str
     measured_model: str = GLB_NAME
@@ -222,7 +238,8 @@ def merge(
                     tier=v.tier,
                     state=v.state, modelled_by_ai=v.modelled_by_ai,
                     text=phrases.decision(v.decision, v.reasons), reasons=_said("reason", v.reasons),
-                    cautions=_said("caution", v.cautions), history=given.history, numbers=v.numbers,
+                    cautions=_said("caution", v.cautions), history=given.history, held_out=given.held_out,
+                    reference=given.reference, numbers=v.numbers,
                 )
             )  # fmt: skip
         if own.shown == "measured":
@@ -257,7 +274,7 @@ def merge(
     for some, name in ((items, AGENT_GLB), (drawn, ILLUSTRATIONS_GLB)):
         if some:
             write_glb(some, out / name, asset_extras=extras | {"illustrations": name != AGENT_GLB})
-            add_node_extras(out / name, marks)
+            add_node_extras(out / name, marks, _classes(run, some, marks))
             write_sidecar(out / name)
     record = AgentModel(
         rules_version=rules.VERSION,
@@ -305,16 +322,50 @@ def _named(structure: Structure, node: str) -> Structure:
     return structure if node == structure.key else structure.model_copy(update={"key": node})
 
 
-def add_node_extras(path: Path, extras: dict[str, dict]) -> None:
-    """Add fields to ``extras`` of named nodes in a GLB. The binary chunk is copied unchanged."""
+def _classes(
+    run: RunFolder, items: list[GlbStructure], marks: dict[str, dict]
+) -> dict[str, np.ndarray]:
+    """What each point of each surface rests on, by ``classes.classify``. Past the scan: nothing."""
+    found = {}
+    for item in items:
+        name, mesh = item.structure.key, item.mesh
+        if marks[name]["role"] in ("ghost", "completion"):
+            found[name] = np.full(len(mesh.points), INFERRED)
+        else:
+            found[name] = classify(mesh.points, [run.evidence(marks[name]["part_of"])]).of
+    return found
+
+
+def add_node_extras(
+    path: Path, extras: dict[str, dict], classes: dict[str, np.ndarray] | None = None
+) -> None:
+    """Add fields to ``extras`` of named nodes in a GLB, and the class of every point as the
+    attribute ``_EVIDENCE``: 0 seen, 1 between, 2 inferred (``classes.py``). What the file holds
+    already is copied unchanged."""
     raw = path.read_bytes()
     size = struct.unpack_from("<I", raw, 12)[0]
     doc = json.loads(raw[20 : 20 + size])
+    binary = raw[28 + size : 28 + size + struct.unpack_from("<I", raw, 20 + size)[0]]
     for node in doc["nodes"]:
         node.setdefault("extras", {}).update(extras.get(node["name"], {}))
+        of = (classes or {}).get(node["name"])
+        if of is None:
+            continue
+        binary += b"\0" * (-len(binary) % 4)
+        data = of.astype("<f4").tobytes()
+        doc["bufferViews"].append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(data), "target": 34962})
+        doc["accessors"].append(
+            {"bufferView": len(doc["bufferViews"]) - 1, "componentType": 5126, "count": len(of),
+             "type": "SCALAR"}
+        )  # fmt: skip
+        attributes = doc["meshes"][node["mesh"]]["primitives"][0]["attributes"]
+        attributes["_EVIDENCE"] = len(doc["accessors"]) - 1
+        binary += data
+    binary += b"\0" * (-len(binary) % 4)
+    doc["buffers"][0]["byteLength"] = len(binary)
     text = json.dumps(doc, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
     text += b" " * (-len(text) % 4)
-    rest = raw[20 + size :]
+    rest = struct.pack("<I", len(binary)) + b"BIN\0" + binary
     head = struct.pack("<4sII", raw[:4], 2, 20 + len(text) + len(rest))
     path.write_bytes(head + struct.pack("<I", len(text)) + raw[16:20] + text + rest)
 

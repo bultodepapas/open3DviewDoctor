@@ -26,11 +26,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from trasluz.core.hashing import sha256_bytes, sha256_file
 
-from . import holdout, sandbox
+from . import holdout, references, sandbox
+from .edges import edge_shift
 from .records import (
     MAIN,
     CandidateManifest,
     CandidatePart,
+    HeldOut,
     PartVerdict,
     Role,
     Step,
@@ -38,10 +40,15 @@ from .records import (
     read_mesh,
     write_mesh,
 )
+from .rules import REFERENCE_OPERATIONS
 from .rundir import RunFolder
-from .verify import judge_mesh
+from .verify import judge_mesh, run_image
 
 STATE = "workspace.json"
+#: Operations that build the surface from the outlines alone.
+STARTS = ("rebuild", "fit_reference", "tube")
+#: What is a part of its own beside the structure.
+SEPARATE = ("bridge", "ghost", "completion")
 CATALOGUE = sandbox.STUDIO / "operations.json"
 
 
@@ -116,8 +123,12 @@ def operations() -> dict[str, dict[str, Any]]:
 
 @cache
 def _source_hash() -> str:
-    names = ("operations.py", "meshes.py", "blender.py")
+    names = ("operations.py", "reference.py", "meshes.py", "blender.py")
     return sha256_bytes("".join(sha256_file(sandbox.STUDIO / n) for n in names).encode())
+
+
+def _reads_edges(step: dict[str, Any]) -> bool:
+    return bool(operations()[step["name"]].get("needs_image") or step["parameters"].get("edges"))
 
 
 def _history(steps: list[dict[str, Any]]) -> list[Step]:
@@ -210,6 +221,14 @@ class Modelling:
         for s in structures:
             key = self.key(s)
             e, mesh = self.run.evidence(key), self.run.measured(key)
+            wants = [o for o in job.get("operations", []) if isinstance(o, dict)]
+            more = {}
+            if any(_reads_edges(o) for o in wants) and (shift := self._edge_shift(key)) is not None:
+                more["edge_shift"] = shift
+            shape = references.shape_for(key)
+            # A script never gets the reference: what comes from it must be known to have done so.
+            if shape and any(o["name"] in REFERENCE_OPERATIONS for o in wants):
+                shutil.copyfile(shape, box / "in" / f"{s}.reference.npz")
             np.savez(
                 box / "in" / f"{s}.npz",
                 points=mesh.points,
@@ -219,6 +238,7 @@ class Modelling:
                 affine=e.mask.affine,
                 pixel_mm=e.pixel_mm,
                 scan_ends=np.array(e.scan_ends),
+                **more,
             )
             for part, kept in self.state.parts.get(s, {}).items():
                 shutil.copyfile(self.folder / kept.file, box / "now" / f"{s}.{part}.npz")
@@ -226,6 +246,20 @@ class Modelling:
         text = json.dumps({"structures": scene, "units": "patient LPS mm"})
         (box / "in" / "scene.json").write_text(text, encoding="utf-8")
         (box / "job.json").write_text(json.dumps(job), encoding="utf-8")
+
+    def _edge_shift(self, key: str) -> np.ndarray | None:
+        """Distances from the outlines to the image's edges. The picture itself stays outside."""
+        path = self.folder / "edges" / f"{key}.npy"
+        if path.is_file():
+            return np.load(path, allow_pickle=False)
+        image = run_image(self.run)
+        found = None if image is None else edge_shift(
+            self.run.evidence(key), image, self.run.slice_axis
+        )
+        if found is not None:
+            path.parent.mkdir(exist_ok=True)
+            np.save(path, found)
+        return found
 
     def _run(self, structures: list[str], job: dict[str, Any], script: str | None = None):
         """Run one job in a fresh box. Returns the box's results; the caller removes the folder."""
@@ -265,7 +299,7 @@ class Modelling:
         """Run library operations on one structure, judge the result, keep it or not."""
         steps = checked(steps)
         makes = [operations()[s["name"]]["makes"] for s in steps]
-        separate = [m for m in makes if m in ("bridge", "ghost")]
+        separate = [m for m in makes if m in SEPARATE]
         if separate and (len(steps) > 1 or part == MAIN):
             raise StepRefused("needs_own_part", steps[makes.index(separate[0])]["name"])
         before = self.state.parts.get(structure, {}).get(part)
@@ -280,7 +314,7 @@ class Modelling:
         with folder:
             made = result["made"][0]
             mesh = read_mesh(box / "out" / f"{structure}.{part}.npz")
-            history = [] if steps[0]["name"] in ("reset", "rebuild", "tube") else (
+            history = [] if steps[0]["name"] in ("reset", *STARTS) else (
                 list(before.history) if before else []
             )  # fmt: skip
             history += _history(steps)
@@ -311,7 +345,10 @@ class Modelling:
     def _settle(
         self, kind, structure, part, role, mesh, history, keep_modelled, code=None
     ) -> tuple[PartVerdict, bool]:
-        verdict = judge_mesh(self.run, self.key(structure), part, role, mesh)
+        verdict = judge_mesh(
+            self.run, self.key(structure), part, role, mesh,
+            history=history, held_out=self._held_out(structure, part, history),
+        )  # fmt: skip
         # What is not measured is an estimate, a bridge too: it stays only if somebody asked for it.
         kept = verdict.decision == "measured" or (keep_modelled and verdict.decision != "rejected")
         number = len(self.state.steps) + 1
@@ -370,7 +407,7 @@ class Modelling:
         cases = [f"hold{p}" for p in holdout.PHASES]
         if code is None:
             steps = checked(steps or [])
-            if not steps or steps[0]["name"] not in ("rebuild", "tube"):
+            if not steps or steps[0]["name"] not in STARTS:
                 raise StepRefused("start_with_rebuild")
             job = {
                 "kind": "operations", "structure": structure, "part": MAIN, "save_as": MAIN,
@@ -413,6 +450,10 @@ class Modelling:
         ]  # fmt: skip
         return max(reversed(fitting), key=lambda t: len(t.steps), default=None)
 
+    def _held_out(self, structure: str, part: str, history: list[Step]) -> HeldOut | None:
+        test = self.tested(structure, history) if part == MAIN else None
+        return test and HeldOut(error_mm=test.error_mm, pipeline_error_mm=test.pipeline_error_mm)
+
     def _pipeline_score(self, structure: str) -> holdout.Score | None:
         path = self.folder / "holdout.json"
         known = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
@@ -445,6 +486,9 @@ class Modelling:
                     CandidatePart(
                         key=self.key(structure), part=part, role=item.role, file=file,
                         sha256=item.sha256, history=item.history,
+                        held_out=self._held_out(structure, part, item.history),
+                        reference=references.source_of(self.key(structure))
+                        if {s.script for s in item.history} & set(REFERENCE_OPERATIONS) else None,
                     )
                 )  # fmt: skip
         judged = [s.kept for s in self.state.steps if s.kind != "undo"]
@@ -481,6 +525,8 @@ def _made(result: dict[str, Any], structures: list[str]) -> list[dict[str, str]]
             part = CandidatePart(key="x", part=m["part"], role=m["role"], file="x", sha256="x")
         except (KeyError, TypeError, ValueError):
             raise StepRefused("workshop_failed") from None
+        if part.role == "completion":
+            raise StepRefused("only_from_reference")
         if m.get("structure") not in structures:
             raise StepRefused("unknown_structure", "a structure this script was not given")
         if (part.part == MAIN) != (part.role in ("surface", "estimate")):

@@ -32,7 +32,7 @@ def message_body(model: str, request: Request) -> dict[str, Any]:
             messages.append({"role": "assistant", "content": turn.native})
             continue
         # The API wants the results before any text.
-        content = [anthropic_result(i, text) for i, text in turn.results]
+        content = [anthropic_result(i, text, turn.pictures_of(i)) for i, text in turn.results]
         content += [{"type": "text", "text": text} for text in turn.texts]
         messages.append({"role": "user", "content": content})
     return {

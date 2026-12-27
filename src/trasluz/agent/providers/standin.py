@@ -6,7 +6,9 @@ follows STANDIN.md.
 
 from __future__ import annotations
 
+import base64
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -29,11 +31,11 @@ FINISHED = "SESSION-FINISHED"
 _NUMBER = re.compile(r"(?:request|response)-(\d{4,})\b.*")
 
 
-def _write(path: Path, text: str) -> None:
+def _write(path: Path, content: str | bytes) -> None:
     """In one step, readable by its owner only: a reader never sees half a file."""
     descriptor, name = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
-    with os.fdopen(descriptor, "w", encoding="utf-8") as f:
-        f.write(text)
+    with os.fdopen(descriptor, "wb") as f:
+        f.write(content if isinstance(content, bytes) else content.encode())
     os.replace(name, path)
 
 
@@ -111,6 +113,7 @@ class StandIn:
         request_file = self.folder / f"request-{number:04d}.json"
         response_file = self.folder / f"response-{number:04d}.json"
         (self.folder / FINISHED).unlink(missing_ok=True)  # of an earlier session in this folder
+        self._pictures_as_files(body)
         record = {"request_id": request_id, "answer_in": response_file.name, "request": body}
         _write(request_file, json.dumps(record, ensure_ascii=False, indent=1) + "\n")
         try:
@@ -120,6 +123,20 @@ class StandIn:
                 # Out of the way, so that nobody answers a request that is no longer waited for.
                 os.replace(request_file, self.folder / f"request-{number:04d}.expired.json")
             raise
+
+    def _pictures_as_files(self, body: dict[str, Any]) -> None:
+        """A picture beside the request, named in its place: base64 text cannot be looked at."""
+        for message in body.get("messages", []):
+            for block in message["content"] if message["role"] == "user" else []:
+                parts = block.get("content")
+                for part in parts if isinstance(parts, list) else []:
+                    if part.get("type") != "image":
+                        continue
+                    png = base64.b64decode(part["source"]["data"])
+                    name = f"picture-{hashlib.sha256(png).hexdigest()[:12]}.png"
+                    if not (self.folder / name).is_file():
+                        _write(self.folder / name, png)
+                    part["source"] = {"type": "file", "name": name}
 
     def _await(self, path: Path) -> bytes:
         deadline = time.monotonic() + self._timeout_s

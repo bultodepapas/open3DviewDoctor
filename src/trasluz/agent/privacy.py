@@ -6,7 +6,9 @@ registry, and typed text). This is a second barrier behind that and behind the r
 
 from __future__ import annotations
 
+import base64
 import json
+from collections.abc import Iterable
 
 from trasluz.tools import Workspace
 
@@ -14,6 +16,14 @@ from .config import ProviderConfig
 
 #: Shorter strings ("/" as a home folder) are in every text.
 _MIN_LENGTH = 5
+
+
+def without_pictures(body: bytes, pictures: Iterable[bytes]) -> bytes:
+    """The body with the pictures that were put into it taken out again: the rest is text. A few
+    letters of a path can stand in a million letters of base64 by chance."""
+    for png in pictures:
+        body = body.replace(base64.b64encode(png), b"")
+    return body
 
 
 def holds_private_text(body: bytes, workspace: Workspace, config: ProviderConfig) -> bool:

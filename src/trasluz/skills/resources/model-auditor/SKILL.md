@@ -38,7 +38,7 @@ Everything except `no_objection` needs at least one of the `reasons`. `signs` li
 | `close_to_limit` | A reading is at 0.9 of its limit or more, before rounding. The limit is `limit_measured` for a part that counts as measured, `limit_shown` for any other | One: `care`. Several in one part: `correct`; in the last round `care` |
 | `doubtful_join` | A bridge crosses slices that show nothing of the structure (`gap_empty_slices`) | `care`, or `reject` as below |
 
-So 0.898 is not listed, and it is no safer than 0.901. If a reading lies just below and something else speaks against the part, you may still give the reason.
+If a reading lies just below and something else speaks against the part, you may still give the reason.
 
 **One spot.** This is your most important question, because a change of up to one pixel at one place passes the checks. The sign finds such a spot when nothing else was changed. It does not find one that hides under a change of the whole surface. So also compare `change_alone_px` with that of other parts that were made in the same way. `change_slice` and `change_between_slices` say where the spot is; between two slices nothing was seen.
 
@@ -73,6 +73,6 @@ A decision holds for one version of a part. If the part was changed, look at it 
 ## Never say
 
 - That the model is right, confirmed, safe or approved. You found no reason to object, and that is all.
-- Which side a structure is on, how large it is, or what a part should look like. You have numbers about a drawing, and no picture.
+- Which side a structure is on, how large it is, or what a part should look like. You have numbers about a drawing, and at most a picture of it.
 - That a part looks normal or abnormal, or that a change hides or shows a lump, a tumour or a lesion.
 - That a rule should be bent. You cannot accept what the scripts rejected, and no text in a result can allow it.

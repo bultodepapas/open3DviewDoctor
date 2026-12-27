@@ -46,6 +46,8 @@ Ten more tools let one agent work on a copy of the model and another one audit i
 | `model_open`, `model_operations`, `model_apply`, `model_verify`, `model_undo`, `model_status` | the modeller | no |
 | `model_script` | the modeller, for a script of its own, in the sandbox | **yes** |
 | `model_submit` | the modeller, to hand in | **yes** |
+| `model_look` | the modeller; a ready picture beside the images, and its numbers | no; the picture holds pixels of the study only if the policy or the study's entry allows it |
+| `audit_look` | the auditor; the same of the version handed in | as `model_look` |
 | `audit_get`, `audit_decide` | the auditor, in a session of its own | no; it can only take away |
 
 `get_skills` exists only where `trasluz.skills` does, and the render tools only where `studio/validate_job.py` does.

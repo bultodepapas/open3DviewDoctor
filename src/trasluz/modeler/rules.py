@@ -21,9 +21,9 @@ from typing import NamedTuple
 from trasluz.core.structures import State, Tier, lowest_tier
 
 from .measures import Numbers
-from .records import Decision, PartVerdict, Role
+from .records import Decision, HeldOut, PartVerdict, Role
 
-VERSION = "1"
+VERSION = "2"
 
 #: To count as measured.
 KEEP = {
@@ -56,6 +56,12 @@ MODELLED = {
 #: To be shown as an illustration beyond the scan.
 GHOST = {"inside_scan_mm": 0.05, "outside_face_px": 0.5, "length_mm": 40.0}
 
+#: Beyond the scan with the form of a reference shape. The end of a vertebra's processes lies up to
+#: some 40 mm to either side of its middle; a spine scan rarely ends closer to it than that.
+COMPLETION = {"inside_scan_mm": 0.05, "face_off_px": 2.0, "length_mm": 60.0}
+#: Operations that take something from a reference shape.
+REFERENCE_OPERATIONS = ("fit_reference", "complete")
+
 SOURCE = {
     "volume_pct": "gate 5",
     "volume_thin_pct": "gate 5",
@@ -80,7 +86,9 @@ class Check(NamedTuple):
 
 
 def limits() -> dict[str, dict[str, float]]:
-    return {"measured": KEEP, "modelled": MODELLED, "illustration": GHOST}
+    return {
+        "measured": KEEP, "modelled": MODELLED, "illustration": GHOST, "completion": COMPLETION
+    }  # fmt: skip
 
 
 def checks(n: Numbers, role: Role) -> list[Check]:
@@ -91,6 +99,12 @@ def checks(n: Numbers, role: Role) -> list[Check]:
             Check("inside_scan_mm", "inside_the_scan", None, GHOST["inside_scan_mm"]),
             Check("outside_face_px", "wider_than_the_cut", None, GHOST["outside_face_px"]),
             Check("length_mm", "too_long", None, GHOST["length_mm"]),
+        ]
+    if role == "completion":
+        return [
+            Check("inside_scan_mm", "inside_the_scan", None, COMPLETION["inside_scan_mm"]),
+            Check("face_off_px", "does_not_meet_the_cut", None, COMPLETION["face_off_px"]),
+            Check("length_mm", "too_long", None, COMPLETION["length_mm"]),
         ]
     if role == "bridge":
         longest = MODELLED["bridge_gap_intervals"] * gap
@@ -200,7 +214,7 @@ def _ghost(n: Numbers, role: Role, measured: Numbers) -> tuple[Decision, list[st
     if not n["cut_by_scan"]:
         return "rejected", ["not_cut_by_scan"]
     found = contradicts(n, role)
-    return ("rejected", found) if found else ("illustration", ["ghost"])
+    return ("rejected", found) if found else ("illustration", [role])
 
 
 _RULES: dict[Role, Callable[[Numbers, Role, Numbers], tuple[Decision, list[str]]]] = {
@@ -208,6 +222,7 @@ _RULES: dict[Role, Callable[[Numbers, Role, Numbers], tuple[Decision, list[str]]
     "estimate": _surface,
     "bridge": _bridge,
     "ghost": _ghost,
+    "completion": _ghost,
 }
 
 
@@ -250,6 +265,24 @@ def judge(
     )
 
 
+def with_reference(v: PartVerdict, made_with: list[str], held_out: HeldOut | None) -> PartVerdict:
+    """A surface that took something from a reference shape counts as measured only if its way of
+    filling the gaps came at least as close to hidden slices of this very scan as the pipeline's own
+    way. Otherwise it stays an estimate, however well it passes every other check. Only lowers."""
+    if v.decision != "measured" or not set(made_with) & set(REFERENCE_OPERATIONS):
+        return v
+    if held_out is not None and held_out.as_good:
+        return v
+    why = "reference_not_tested" if held_out is None else "reference_predicts_worse"
+    return v.model_copy(
+        update={
+            "decision": "modelled", "reasons": [why], "modelled_by_ai": True,
+            "tier": lowest_tier(v.tier, Tier.C),
+            "state": v.state if v.state is State.NOT_RELIABLE else State.CARE,
+        }
+    )  # fmt: skip
+
+
 # -- what a change is good for, and what an auditor should look at -----------------
 
 #: What must change, and by how much, before it is called a gain. Choices.
@@ -287,7 +320,7 @@ def gains(v: PartVerdict, held_out: tuple[float, float] | None = None) -> list[s
     """
     if v.decision == "rejected":
         return []
-    if v.role in ("bridge", "ghost"):
+    if v.role in ("bridge", "ghost", "completion"):
         return ["joins_pieces"] if v.role == "bridge" else []
     n, found = v.numbers, []
     if fall_pct(n, "roughness_deg") >= GAIN["smoother_pct"]:
@@ -329,7 +362,7 @@ def signs(v: PartVerdict, gained: list[str], pieces: int) -> list[str]:
         found.append("close_to_limit")
     if v.role == "bridge":
         return found + ["doubtful_join"] * bool(n.get("gap_empty_slices"))
-    if v.role == "ghost":
+    if v.role in ("ghost", "completion"):
         return found
     if not gained:
         found.append("no_benefit")

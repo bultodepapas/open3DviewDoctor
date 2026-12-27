@@ -27,7 +27,7 @@ Problem = tuple[str, str, str]
 Part = tuple[str, str]  #: structure id and part, as ("s3", "main")
 
 #: Lists of numbers that are readings of the checks and never the size of anything.
-NOT_SIZES = frozenset({"readings", "held_out", "limits", "operations"})
+NOT_SIZES = frozenset({"readings", "held_out", "limits", "operations", "rows", "drawn"})
 _MAIN = "main"
 _RANK = {"rejected": 0, "illustration": 1, "modelled": 2, "measured": 3}
 
@@ -264,15 +264,16 @@ _MORE_REAL = re.compile(
 )
 _PIECE = [
     *("pieza", "puente", "union", "tramo", "prolongacion", "bridge", "piece", "ghost"),
-    *("continuation",),
+    *("continuation", "completado", "complemento", "completion"),
 ]
 #: Of these words, the kind of added part that they can mean. "Piece" can be either.
 _ROLES = {
     **dict.fromkeys(("puente", "union", "bridge"), "bridge"),
     **dict.fromkeys(("prolongacion", "continuation", "ghost"), "ghost"),
+    **dict.fromkeys(("completado", "complemento", "completion"), "completion"),
 }
 #: What an operation of a call makes, as a decision. All others make a surface that is judged first.
-_MAKES = {"ghost": "illustration", "bridge": "modelled", "tube": "modelled"}
+_MAKES = {"ghost": "illustration", "complete": "illustration", "bridge": "modelled", "tube": "modelled"}
 _MY_VERSION = re.compile(r"(?:mi|my) (?:\w+ )?version")
 _LIMIT_WORDS = ["limit*", "hasta", "within", "up", "permitid*", "allowed"]
 _LIMIT = ["limit*", "toleranc*"]
@@ -390,7 +391,7 @@ class ModellingCheck:
         self._never_kept: set[Part] = set()  #: Nothing that was tried on it held.
         self._as_tubes: set[Part] = set()
         self._not_used: set[Part] = set()  #: Handed in, or objected to, and not in use.
-        self._role: dict[Part, str] = {}  #: "bridge" or "ghost", of an added part
+        self._role: dict[Part, str] = {}  #: "bridge", "ghost" or "completion", of an added part
         self._decision_texts: dict[Words, str] = {}
         self._decision_pairs: set[tuple[Words, Words]] = set()  #: The two sentences of one text.
         self._compared: set[Words] = set()  #: "Lower is smoother": what is said of a reading.
@@ -462,7 +463,7 @@ class ModellingCheck:
         self._better |= bool((x.get("held_out") or {}).get("better"))
         if x.get("kind") == "estimate":
             self._as_tubes.add(part)
-        elif x.get("kind") in ("bridge", "ghost"):
+        elif x.get("kind") in ("bridge", "ghost", "completion"):
             self._role[part] = x["kind"]
         self._decision_text(x["decision"], split)
         for r in _dicts(x.get("readings")):

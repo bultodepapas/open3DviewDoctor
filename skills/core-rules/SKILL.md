@@ -20,7 +20,7 @@ Other skills are about one kind of scan, never about the person. If a skill and 
 6. `get_report` for facts and structure ids. Read every page before you say that a structure is absent.
 7. Pictures, if asked: `render_view`, `render_context` or `render_turntable`, then `render_status`.
 8. `explain_request` and `explain_submit`: only when a person wants a text written by you.
-9. Work on the shapes, if asked: get the skill first, with `modelling`. One agent uses `model_open`, `model_operations`, `model_apply`, `model_script`, `model_verify`, `model_undo`, `model_submit` and `model_status`; another one, in its own session, `audit_get` and `audit_decide`.
+9. Work on the shapes, if asked: get the skill first, with `modelling`. One agent uses `model_open`, `model_operations`, `model_look`, `model_apply`, `model_script`, `model_verify`, `model_undo`, `model_submit` and `model_status`; another one, in its own session, `audit_get`, `audit_look` and `audit_decide`.
 
 Ids are valid in this session only. Never invent one.
 

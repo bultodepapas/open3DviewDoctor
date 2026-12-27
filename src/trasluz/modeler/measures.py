@@ -20,9 +20,10 @@ from trasluz.core.volume import Volume
 from trasluz.mesh import TriangleMesh, mesh_stats, signed_volume_mm3
 from trasluz.mesh.distance import distance_to_surface, surface_samples, weighted_percentile
 from trasluz.mesh.polydata import to_polydata
-from trasluz.mesh.voxelise import surface_fraction
+from trasluz.mesh.voxelise import revoxelise, surface_fraction
 from trasluz.verify.roundtrip import surface_deviation
 
+from .classes import class_shares
 from .evidence import Evidence
 
 #: Above this many triangles the test for self-intersection is not run (time).
@@ -164,6 +165,7 @@ def surface_numbers(
         "unsupported_area_pct": 100 * float(area[np.maximum(added, removed) > px].sum() / area.sum()),
         "worst_slice": _slice_of(e, points[int(np.argmax(np.maximum(added, removed)))]),
     }
+    out |= class_shares(points, area, e)
     # Voxels of the slices that the mesh no longer holds, by how deep they lie: sees what a sample
     # of the surface cannot, such as a missing piece.
     depth = np.minimum(e.outline[e.mask.data & ~held], 1e3)
@@ -515,6 +517,26 @@ def ghost_numbers(mesh: TriangleMesh, e: Evidence) -> Numbers:
     if cut:
         d = e.on_slice(index, np.full(len(index), edge))
         out["outside_face_px"] = float(max(-d.min(), 0.0)) / e.pixel_mm
+    return out
+
+
+def completion_numbers(mesh: TriangleMesh, e: Evidence) -> Numbers:
+    """As ``ghost_numbers``, and how well the part meets the cut face it goes on from."""
+    out = ghost_numbers(mesh, e)
+    if out["cut_by_scan"]:
+        first, last = e.scan_ends
+        low = e.mask.patient_to_index(mesh.points)[:, 2].mean() < (first + last) / 2
+        k, way = (first, -1) if low else (last, 1)
+        # Just past the outer face of the end slice, where the part begins.
+        height = k + way * (0.5 + 0.25 * e.pixel_mm / e.mask.spacing[2])
+        affine = e.mask.affine.copy()
+        affine[:3, 3] = e.mask.index_to_patient([0, 0, height])
+        there = revoxelise(mesh, Volume(np.zeros((*e.mask.shape[:2], 1), bool), affine))[:, :, 0]
+        differs = there != e.mask.data[:, :, k]
+        off = np.abs(e.outline[:, :, k][differs])
+        out["face_off_px"] = (float(off.max()) if len(off) else 0.0) / e.pixel_mm
+        # Only where the part begins: further out it may be wider than the cut.
+        out.pop("outside_face_px", None)
     return out
 
 

@@ -55,7 +55,7 @@ def select_skills(facts: SkillFacts) -> list[str]:
     if facts.studio:
         names.append("studio-blender")
     if facts.modelling is not None:
-        names.append(_MODELLING[facts.modelling])
+        names += [_MODELLING[facts.modelling], "model-eyes"]
     return list(dict.fromkeys(names))
 
 
@@ -116,7 +116,7 @@ def _mr_regions(found: Collection[str], whole: Collection[str]) -> list[str]:
     if "brain" in whole:
         return ["mr-brain"]
     names = []
-    if _MR_SPINE & found:
+    if _MR_SPINE & found or any(k.startswith("vertebrae_") for k in found):
         names.append("mr-spine")
     elif "brain" in found:
         names.append("mr-brain")

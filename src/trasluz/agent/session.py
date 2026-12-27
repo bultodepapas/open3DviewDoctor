@@ -35,7 +35,7 @@ from .config import ProviderConfig, model_name
 from .events import Event, error_event, is_retryable
 from .messages import AssistantTurn, Provider, ProviderError, Reply, Request, ToolCall, UserTurn
 from .output_check import OutputCheck, ordered_operations, ordered_views
-from .privacy import holds_private_text, personal_study_offered
+from .privacy import holds_private_text, personal_study_offered, without_pictures
 from .providers import make_provider
 
 MAX_MESSAGE_CHARS = 8_000
@@ -75,9 +75,11 @@ piece you added; more from the second agent than that it had no objection. To sa
 tell is accepted, also with the person's own word for how a surface looks: "I cannot say that my \
 version is more exact". To give a reading, quote its text and put the figure after it."""
 
-#: The one skill of the second agent, which talks with nobody.
+#: The skill of the second agent, which talks with nobody, and the one for whoever has a look tool.
 _AUDITOR_SKILL = "model-auditor"
+_EYES_SKILL = "model-eyes"
 _AUDITOR_TOOLS = frozenset({"audit_get", "audit_decide"})
+_AUDITOR_EYES = frozenset({"audit_look"})
 
 #: In front of the next request, after an answer that the check did not pass. A provider that knows
 #: no such thing gets it as text of the user turn, so it says itself who speaks.
@@ -107,6 +109,8 @@ _NARROWER = {
     "explain_request": "Call explain_request with one language only.",
     "explain_submit": "Call get_report_text for one audience and one language.",
     "get_skills": "Call get_skills with the study_id and the report_id only.",
+    "model_look": "Ask for fewer structures or slices at once.",
+    "audit_look": "Ask for fewer structures or slices at once.",
     "list_series": "Go on with build_model and the study_id alone: the rules choose the stack.",
 }
 _NO_NARROWER = "Tell the person that this answer is too large for the chat."
@@ -155,6 +159,7 @@ class _Open:
 
     call: ToolCall
     result: str | None = None
+    pictures: list[bytes] = field(default_factory=list)
     #: The registry's answer, while a person has to decide.
     waiting: dict[str, Any] | None = None
 
@@ -165,6 +170,7 @@ class _Record:
 
     requests: int = 0
     tools: list[str] = field(default_factory=list)
+    pictures: int = 0
     bytes_out: int = 0
     bytes_in: int = 0
     tokens: dict[str, int] = field(default_factory=dict)
@@ -227,13 +233,17 @@ class ChatSession:
         # A new conversation holds nothing that an earlier one with this session was sent, but it
         # holds the skills of its system prompt.
         registry.session.sent = []
+        registry.session.sees_pictures = provider.sees_pictures
         #: None: nobody reads this model's text.
         self._output: OutputCheck | None = None
         if role == "auditor":
-            if self._tool_names != _AUDITOR_TOOLS:
-                raise ValueError("the auditor gets audit_get and audit_decide, and nothing else")
-            self._system = f"{AUDITOR_INSTRUCTIONS}\n\n{load_skill(_AUDITOR_SKILL)}"
-            mark_sent(registry.session, [_AUDITOR_SKILL])
+            if self._tool_names - _AUDITOR_EYES != _AUDITOR_TOOLS:
+                raise ValueError(
+                    "the auditor gets audit_get and audit_decide, audit_look if wanted, and nothing else"
+                )
+            given = [_AUDITOR_SKILL, *([_EYES_SKILL] if self._tool_names & _AUDITOR_EYES else [])]
+            self._system = "\n\n".join([AUDITOR_INSTRUCTIONS, *map(load_skill, given)])
+            mark_sent(registry.session, given)
         else:
             self._prepare_chat(language, audience)
         # Who works here, for the record of a modelled version. Never the address or the key.
@@ -406,14 +416,18 @@ class ChatSession:
         self._check_provider_is_allowed()
         results = tuple((o.call.id, o.result or _NOT_RUN) for o in self._open)
         said = (self._feedback, *self._texts) if self._feedback else tuple(self._texts)
-        turn = UserTurn(results, said)
+        pictures = tuple((o.call.id, png) for o in self._open if o.result for png in o.pictures)
+        turn = UserTurn(results, said, pictures)
         turns = (*self._history, turn)
         body = self._client.encode(Request(self._system, self._tools, turns))
-        if holds_private_text(body, self._registry.workspace, self._config):
+        shown = [png for t in turns if isinstance(t, UserTurn) for _, png in t.pictures]
+        text_only = without_pictures(body, shown)
+        if holds_private_text(text_only, self._registry.workspace, self._config):
             raise _Stop("private_text")
-        if len(body) > self._max_request_bytes:
+        if len(text_only) > self._max_request_bytes:
             raise _Stop("context_too_long")
         record.requests += 1
+        record.pictures += len(pictures)
         record.bytes_out += len(body)
         try:
             reply = self._client.send(body)
@@ -453,7 +467,9 @@ class ChatSession:
         if not again:
             yield Event("tool_call", self._describe(call))
         sent = self._registry.session.sent
+        self._registry.session.pictures = []
         text = self._registry.dispatch(call.name, call.arguments)
+        o.pictures, self._registry.session.pictures = self._registry.session.pictures, []
         envelope = json.loads(text)
         if not envelope["ok"] and envelope["error"]["code"] == "approval_required":
             o.waiting = envelope
@@ -465,6 +481,7 @@ class ChatSession:
                 self._output.add_result(call.name, text)
         else:
             self._registry.session.sent = sent  # what this result held never reached the model
+            o.pictures = []
             text = _refusal(
                 "too_large_for_chat",
                 "The tool ran, but its answer is too large for this conversation and none of it "
@@ -473,10 +490,9 @@ class ChatSession:
                 limit_bytes=self._max_result_bytes,
             )
         o.result, o.waiting = text, None
-        yield Event(
-            "tool_result",
-            {"id": call.id, "name": call.name, **envelope, "bytes": size, "passed_on": passed_on},
-        )
+        shown = {"pictures": len(o.pictures)} if o.pictures else {}
+        size_said = {"bytes": size, "passed_on": passed_on, **shown}
+        yield Event("tool_result", {"id": call.id, "name": call.name, **envelope, **size_said})
 
     @staticmethod
     def _describe(call: ToolCall) -> dict[str, Any]:
@@ -532,6 +548,7 @@ class ChatSession:
             "model": self._config.model,
             "requests": r.requests,
             "tools": r.tools,
+            "pictures": r.pictures or None,
             "bytes_out": r.bytes_out,
             "bytes_in": r.bytes_in,
             "tokens": r.tokens,

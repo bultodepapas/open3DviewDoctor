@@ -30,8 +30,10 @@ ToolName = Literal[
     "model_undo",
     "model_submit",
     "model_status",
+    "model_look",
     "audit_get",
     "audit_decide",
+    "audit_look",
 ]
 DataLevel = Literal["L0", "L1"]
 DataClass = Literal["synthetic", "public", "personal"]
@@ -56,6 +58,14 @@ class Policy(BaseModel):
     max_calls: int = Field(default=80, ge=1, description="Per session, refused calls included.")
     max_frames: int = Field(
         default=200, ge=0, description="Pictures ordered per session; each frame of a video counts."
+    )
+    picture_classes: tuple[Literal["synthetic", "public"], ...] = Field(
+        default=("synthetic", "public"),
+        description="Studies whose own image pixels may go to an agent's provider. A personal one "
+        "cannot be named here: a person agrees to it study by study (StudyEntry).",
+    )
+    max_pictures: int = Field(
+        default=16, ge=0, description="Pictures an agent may be shown per session."
     )
     max_builds: int = Field(default=5, ge=0, description="Pipeline runs started per session.")
 

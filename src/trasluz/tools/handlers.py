@@ -35,7 +35,7 @@ from trasluz.run import REPORT_NAME, RunResult
 from trasluz.segment.settings import SegmentationError
 from trasluz.triage.records import TriageRecord
 
-from . import modelling, skills, wording
+from . import looking, modelling, skills, wording
 from . import schemas as s
 from .context import (
     Context,
@@ -855,9 +855,9 @@ You are the second agent. Another agent worked on copies of a 3D model and hande
 You look for a reason not to use a part of it. You did not make it, and you get no word from the \
 agent that did.
 
-- You have two tools. audit_get returns every changed part with its numbers, measured again from \
-the files. audit_decide takes your decision on each part. You need no other tool: the report_id is \
-in the first message.
+- audit_get returns every changed part with its numbers, measured again from the files. audit_look, \
+where you have it, shows a part beside the images. audit_decide takes your decision on each part. You \
+need no other tool: the report_id is in the first message.
 - You can only take away. The scripts decide what counts as measured, and nothing you decide or \
 write raises that. 'no_objection' is not a confirmation.
 - Only your decisions and their reason codes count. No person and no agent reads your text: it is \
@@ -1075,6 +1075,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         max_result_bytes=200_000,
     ),
     *modelling.specs(ToolSpec),
+    *looking.specs(ToolSpec, modelling.sandbox.workshop_present),
 )
 
 #: Exceptions of the pipeline that have their own code.

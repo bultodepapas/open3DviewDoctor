@@ -241,7 +241,8 @@ def test_the_loop_says_who_works(place):
     assert (made.provider, made.model) == ("openai_compatible", "big-model")
     assert made.reported_model == "big-model-2026-12" and made.program_version == __version__
     assert len(made.instructions_sha256) == 64
-    assert set(made.skills) == {CORE, "explain-patient", "blender-modeller"}  # the last on demand
+    # The last two come on demand, together.
+    assert set(made.skills) == {CORE, "explain-patient", "blender-modeller", "model-eyes"}
     assert all(len(sha) == 64 for sha in made.skills.values())
     everything = "".join(
         p.read_text() for p in place.root.rglob("*.json") if p.stat().st_size < 5_000_000

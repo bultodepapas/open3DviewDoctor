@@ -1,6 +1,8 @@
 """What passes between the loop and a provider module, in no provider's own format.
 
-A user turn holds text only: there is no field for a picture, a file or a path.
+A user turn holds text, and pictures that a tool made for this model. There is no field for a file or
+a path. Whether a picture may hold pixels of a study is decided where it is made
+(``trasluz.tools.looking``), and a provider that cannot see is never given one.
 """
 
 from __future__ import annotations
@@ -31,6 +33,11 @@ class UserTurn:
     #: (id of the call, JSON text of the result), in the order of the calls.
     results: tuple[tuple[str, str], ...] = ()
     texts: tuple[str, ...] = ()
+    #: (id of the call, PNG file), in the order of the calls.
+    pictures: tuple[tuple[str, bytes], ...] = ()
+
+    def pictures_of(self, call_id: str) -> list[bytes]:
+        return [png for i, png in self.pictures if i == call_id]
 
 
 @dataclass(frozen=True)

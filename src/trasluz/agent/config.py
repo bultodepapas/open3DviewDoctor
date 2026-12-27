@@ -30,6 +30,9 @@ BASE_URLS = {
     "openai": "https://api.openai.com/v1",
     "deepseek": "https://api.deepseek.com",
 }
+#: Models that take pictures in the form that is sent here, read from the providers' pages on
+#: 2026-12-27 (docs/agent.md). Any other model of these three is taken to be blind.
+_SEEING = {"openai": ("gpt-6-luna",), "deepseek": ("deepseek-flash",)}
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,119}")
 #: What a server says about itself may be a path or an address. Neither is a model's name.
 _NO_NAME = re.compile(r"://|\.\.|\.(?:local|lan|internal)\b|\d+\.\d+\.\d+\.\d+")
@@ -78,6 +81,9 @@ class ProviderConfig:
     exchange_dir: Path | None = None
     #: How long to wait for one answer. None: 300 s for a network provider, 900 s for a stand-in.
     timeout_s: float | None = None
+    #: Whether the model can be shown a picture. None: by what is known of its name; a server of
+    #: one's own is then taken to be blind.
+    vision: bool | None = None
 
     def __post_init__(self) -> None:
         if self.kind not in DEFAULT_MODELS:
@@ -109,6 +115,13 @@ class ProviderConfig:
     @property
     def url(self) -> str:
         return (self.base_url or BASE_URLS[self.kind]).rstrip("/")
+
+    @property
+    def sees_pictures(self) -> bool:
+        if self.vision is not None:
+            return self.vision
+        # Every current Claude model does, and whoever plays a stand-in finds the files.
+        return self.kind in ("anthropic", "standin") or self.model in _SEEING.get(self.kind, ())
 
     @property
     def is_deepseek_hosted(self) -> bool:

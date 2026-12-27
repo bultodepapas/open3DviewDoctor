@@ -47,6 +47,7 @@ MESSAGES: dict[str, str] = {
     "step_budget_exhausted": "The steps of this modelling workspace are used up. Hand in what there is.",
     "nothing_submitted": "No agent's version of this model was handed in, so there is nothing to audit.",
     "own_work": "This session made the version. Another session, with another agent, has to audit it.",
+    "no_look": "This cannot be looked at. 'reason' says why.",
     "unknown_part": "The version that was handed in has no such part. Use the parts from audit_get.",
     "last_audit_round": "The rounds of correction are used up. Decide 'no_objection', 'care' or 'reject'.",
     "exchange_closed": "An answer was already given for this request. Start a new explain_request.",

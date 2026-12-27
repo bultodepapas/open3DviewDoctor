@@ -14,12 +14,14 @@ from pathlib import Path
 
 import numpy as np
 
-from . import meshes
+from . import meshes, reference
 
 CATALOGUE = json.loads((Path(__file__).with_name("operations.json")).read_text("utf-8"))[
     "operations"
 ]
 FAR = 1e4
+#: A reference that stays further than this from the outlines, on average, is not the right one.
+MISFIT_MM = 2.5
 
 
 class Refused(ValueError):
@@ -41,6 +43,19 @@ class Piece:
     """Index (row, column, slice) of the box to LPS mm."""
     pixel_mm: float
     scan_ends: tuple[int, int]
+    edge_shift: np.ndarray | None = None
+    """How far the image's own edge lies outside the outline, on each slice, in mm; None: not known.
+    Made by the host from the images. It holds distances and no picture."""
+    shape: reference.Shape | None = None
+    """The reference shape for this kind of structure, if there is one."""
+
+    def sharpened(self, share):
+        """The outline field with its zero line moved towards the image's edges."""
+        if not share:
+            return self.outline
+        if self.edge_shift is None:
+            raise Refused("no image was read for this structure, so there are no edges to move to")
+        return self.outline + share * self.edge_shift
 
     @property
     def spacing(self):
@@ -197,12 +212,12 @@ def displacement(a, b, pitch, limit, rounds=80):
 
 
 def rebuilt_field(piece, *, reach, curve, follow, outline_smooth_px, between_smooth_px, swell,
-                  step_mm):
+                  step_mm, edges=0.0):
     """The interpolated distance field and the matrix from its index to that of the box."""
     gap = piece.interval_mm
     limit = reach * gap
     pitch = piece.spacing[:2]
-    clipped = np.clip(piece.outline, -limit, limit).astype(np.float64)
+    clipped = np.clip(piece.sharpened(edges), -limit, limit).astype(np.float64)
     shown = np.flatnonzero(piece.mask.any(axis=(0, 1)))
     if not len(shown):
         raise Refused("the label map holds no voxel of this structure")
@@ -260,6 +275,66 @@ def rebuilt_field(piece, *, reach, curve, follow, outline_smooth_px, between_smo
 
 def rebuild(piece, **parameters):
     field, to_box = rebuilt_field(piece, **parameters)
+    index, triangles = meshes.surface_of(field)
+    index = index @ to_box[:3, :3].T + to_box[:3, 3]
+    return piece.oriented(piece.to_mm(index), triangles)
+
+
+def sharpen(piece, share, limit_px):
+    """Move the surface towards the image's edges, as far as they are known on the slices."""
+    if piece.edge_shift is None:
+        raise Refused("no image was read for this structure, so there are no edges to move to")
+    index = piece.to_index(piece.points)
+    last = piece.mask.shape[2] - 1
+    low = np.clip(np.floor(index[:, 2]), 0, last).astype(int)
+    high = np.minimum(low + 1, last)
+    t = np.clip(index[:, 2] - low, 0, 1)
+    shown = piece.mask.any(axis=(0, 1))
+    move, trust = np.zeros(len(index)), np.zeros(len(index))
+    for k, weight in ((low, 1 - t), (high, t)):
+        for n in np.unique(k[shown[k]]):
+            some = k == n
+            move[some] += weight[some] * bilinear(piece.edge_shift[:, :, n], *index[some, :2].T)
+            trust[some] += weight[some]
+    normal, _ = meshes.normals(piece.points, piece.triangles)
+    # The edge was read within the slice, so only the part of the surface that stands on it moves.
+    across = piece.affine[:3, 2] / piece.interval_mm
+    upright = np.sqrt(np.maximum(1 - (normal @ across) ** 2, 0))
+    move = np.where(trust > 0, move, 0) * upright * share
+    limit = limit_px * piece.pixel_mm
+    return piece.points + np.clip(move, -limit, limit)[:, None] * normal, piece.triangles
+
+
+# -- a surface guided by a reference shape ----------------------------------------------
+
+
+def _needs_shape(piece):
+    if piece.shape is None:
+        raise Refused("there is no reference shape for this kind of structure")
+
+
+def _fitted(piece, modes, edges):
+    _needs_shape(piece)
+    outline = piece.sharpened(edges)
+    try:
+        return outline, reference.fit(piece, outline, piece.shape, modes=modes)
+    except (ValueError, np.linalg.LinAlgError) as error:
+        raise Refused(str(error)) from None
+
+
+def fit_reference(piece, modes, reach, share, tolerance_mm, outline_smooth_px, step_mm, edges):
+    outline, found = _fitted(piece, modes, edges)
+    if found.misfit_mm > MISFIT_MM:
+        raise Refused(f"the reference shape does not fit: {found.misfit_mm:.1f} mm from the outlines")
+    if outline_smooth_px:
+        outline = outline.copy()
+        for k in np.flatnonzero(piece.mask.any(axis=(0, 1))):
+            limit = 2 * piece.interval_mm
+            outline[:, :, k] = blur(np.clip(outline[:, :, k], -limit, limit), outline_smooth_px)
+    field, to_box = reference.guided_field(
+        piece, outline, found.points, piece.shape.triangles,
+        limit=reach * piece.interval_mm, share=share, tolerance=tolerance_mm, step_mm=step_mm,
+    )  # fmt: skip
     index, triangles = meshes.surface_of(field)
     index = index @ to_box[:3, :3].T + to_box[:3, 3]
     return piece.oriented(piece.to_mm(index), triangles)
@@ -472,29 +547,59 @@ def bridge(piece, gap, sides):
     return piece.oriented(*tube_mesh(line, radius, sides))
 
 
-def ghost(piece, end, length_mm, taper):
+def _continued(piece, end, layers, step_mm):
+    """A closed piece from layers that go outwards from the outer face of the scan's end slice."""
     k = piece.scan_ends[0] if end == "first" else piece.scan_ends[1]
-    if not 0 <= k < piece.mask.shape[2] or not piece.mask[:, :, k].any():
-        raise Refused("the structure does not reach that end of the scan")
-    face = np.clip(piece.outline[:, :, k], -FAR, FAR) - 0.3 * piece.pixel_mm
-    if not (face > 0).any():
-        raise Refused("the cut face is too small")
-    layers = max(round(length_mm / max(piece.pixel_mm, 1.0)), 2)
-    deepest = face.max()
-    share = np.linspace(0, taper, layers)
-    field = np.stack([face - s * deepest for s in share], axis=2)
-    field = np.concatenate([-np.abs(field[:, :, :1]) - 1e-3, field, -np.abs(field[:, :, -1:]) - 1e-3], 2)
-    index, triangles = meshes.surface_of(field)
+    closed = [-np.abs(layers[:, :, :1]) - 1e-3, layers, -np.abs(layers[:, :, -1:]) - 1e-3]
+    index, triangles = meshes.surface_of(np.concatenate(closed, axis=2))
     # Layer 1 is the first real one; the cut face lies half an interval past the last slice.
-    step = length_mm / layers / piece.interval_mm
+    step = step_mm / piece.interval_mm
     beyond = np.maximum((index[:, 2] - 0.5) * step, 0) + 0.02 / piece.interval_mm
     index[:, 2] = k - 0.5 - beyond if end == "first" else k + 0.5 + beyond
     return piece.oriented(piece.to_mm(index), triangles)
 
 
+def _cut_face(piece, end):
+    k = piece.scan_ends[0] if end == "first" else piece.scan_ends[1]
+    if not 0 <= k < piece.mask.shape[2] or not piece.mask[:, :, k].any():
+        raise Refused("the structure does not reach that end of the scan")
+    return k
+
+
+def complete(piece, end, length_mm, modes):
+    """What the fitted reference has beyond the scan, joined to the cut face."""
+    _needs_shape(piece)
+    _cut_face(piece, end)
+    outline, found = _fitted(piece, modes, 0.0)
+    if found.misfit_mm > MISFIT_MM:
+        raise Refused(f"the reference shape does not fit: {found.misfit_mm:.1f} mm from the outlines")
+    layers, step = reference.continued_field(
+        piece, outline, found.points, piece.shape.triangles, end=end, length_mm=length_mm,
+        limit=reference.BAND, step_mm=max(piece.pixel_mm, 0.8),
+    )  # fmt: skip
+    if not (layers[:, :, 1:] > 0).any():
+        raise Refused("the reference shape has nothing beyond that end of the scan")
+    points, triangles = _continued(piece, end, layers, step)
+    return points, triangles
+
+
+def ghost(piece, end, length_mm, taper):
+    k = _cut_face(piece, end)
+    face = np.clip(piece.outline[:, :, k], -FAR, FAR) - 0.3 * piece.pixel_mm
+    if not (face > 0).any():
+        raise Refused("the cut face is too small")
+    layers = max(round(length_mm / max(piece.pixel_mm, 1.0)), 2)
+    share = np.linspace(0, taper, layers)
+    field = np.stack([face - s * face.max() for s in share], axis=2)
+    return _continued(piece, end, field, length_mm / layers)
+
+
 NUMPY_OPERATIONS = {
     "reset": reset,
     "rebuild": rebuild,
+    "fit_reference": fit_reference,
+    "sharpen": sharpen,
+    "complete": complete,
     "smooth": smooth,
     "fair": fair,
     "restore_volume": restore_volume,

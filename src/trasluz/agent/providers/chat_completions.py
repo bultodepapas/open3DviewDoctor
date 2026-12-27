@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from trasluz.tools import openai_result
+from trasluz.tools import openai_pictures, openai_result
 
 from ..config import ProviderConfig, model_name
 from ..messages import AssistantTurn, ProviderError, Reply, Request, ToolCall
@@ -88,8 +88,13 @@ class ChatCompletions:
                 messages.append(turn.native)
                 continue
             messages += [openai_result(i, text) for i, text in turn.results]
-            if turn.texts:
-                messages.append({"role": "user", "content": "\n\n".join(turn.texts)})
+            text = "\n\n".join(turn.texts)
+            if turn.pictures:
+                parts = openai_pictures([png for _, png in turn.pictures])
+                parts += [{"type": "text", "text": text}] if text else []
+                messages.append({"role": "user", "content": parts})
+            elif text:
+                messages.append({"role": "user", "content": text})
         tools = {"tools": request.tools} if request.tools else {}
         return dump({"model": self._model, "messages": messages, **tools, **self._extra})
 
