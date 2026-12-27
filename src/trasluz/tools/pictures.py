@@ -47,7 +47,6 @@ ORDER_FILE = "order.json"
 RENDER_RECORD = "render.json"
 #: Whoever runs the renderer puts an empty file of this name beside a job that it gave up.
 FAILED_FILE = "failed"
-_FAILED = FAILED_FILE  # the old name, until trasluz.app uses the new one
 _BLENDER_VERSION = re.compile(r"\d{1,2}(\.\d{1,3}){1,2}")
 MAX_RENDER_RECORD_BYTES = 4_000_000
 

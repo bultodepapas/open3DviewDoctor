@@ -104,6 +104,7 @@ A disagreement needs no referee: the more careful side wins. A decision is about
 - After `correct`, a changed part that is handed in again counts as the scripts judge it, and the version as a whole as "not audited" until the auditor has looked. Whether the change was the one asked for is for the auditor to say; `asked_before` shows it what it had asked. A request that kept a corrected part out had the model report a correction as missing that it had made.
 - After `reject`, a changed part stays out until the auditor has looked at it.
 - `no_objection` and `care` lapse when the part changes.
+- On a mesh that has not changed, a later decision counts only if it is more careful (`no_objection`, `care`, `correct`, `reject`, in that order). A milder one is not taken and the part is listed under `kept_earlier`. In the first live session a part came back unchanged after `correct` and the next audit let it through; an objection now ends only when the part was changed.
 - `audit_decide` is refused with `submission_changed` if another version was handed in since that auditor's `audit_get`.
 
 `model_status` lists under `version` what the files on disk hold, part by part, and under `not_handed_in` what differs from them in the workspace.

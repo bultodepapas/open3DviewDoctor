@@ -300,6 +300,40 @@ def test_corrections_end_after_two_rounds(agents):
     assert ok(modeller.call("model_status", {"workspace_id": space}))["audit"]["code"] == "lowered"
 
 
+def test_on_an_unchanged_part_a_decision_only_becomes_more_careful(agents):
+    modeller, auditor, space = agents
+
+    def look():
+        ok(modeller.call("model_submit", {"workspace_id": space}))
+        return ok(auditor.call("audit_get", {"report_id": report(auditor)}))
+
+    def used():
+        (part,) = ok(modeller.call("model_status", {"workspace_id": space}))["version"]
+        return part["used"]
+
+    ok(apply(modeller, space, ["s1"], REBUILD))
+    first = ok(audit(auditor, look()["workspace_id"], ("s1", "correct", ["no_benefit"])))
+    assert first["kept_earlier"] == [] and not used()
+
+    got = look()  # handed in again as it was
+    assert got["parts"][0]["earlier"]["decision"] == "correct"
+    for milder in (("s1", "no_objection"), ("s1", "care", ["close_to_limit"])):
+        said = ok(audit(auditor, got["workspace_id"], milder))
+        assert said["kept_earlier"] == ["s1 main"] and said["audit"]["code"] == "correction_wanted"
+        assert not used(), "an objection ends when the part was changed, not when a model relents"
+    status = ok(modeller.call("model_status", {"workspace_id": space}))
+    assert [(a["decision"], a["reasons"][0]["code"]) for a in status["asked"]] == [
+        ("correct", "no_benefit")
+    ]
+
+    said = ok(audit(auditor, got["workspace_id"], ("s1", "reject", ["no_benefit"])))
+    assert said["kept_earlier"] == [] and said["audit"]["code"] == "lowered" and not used()
+
+    ok(apply(modeller, space, ["s1"], [{"name": "rebuild"}, {"name": "fair"}]))
+    said = ok(audit(auditor, look()["workspace_id"], ("s1", "no_objection")))
+    assert said["kept_earlier"] == [] and said["audit"]["code"] == "no_objection" and used()
+
+
 def test_nobody_audits_their_own_work(agents):
     modeller, auditor, space = agents
     ok(apply(modeller, space, ["s1"], REBUILD))

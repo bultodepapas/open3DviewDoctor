@@ -54,7 +54,7 @@ Nine tenths is where the script draws the line. Nothing changes at that point: 0
 
 `round` and `rounds` say where you are. In the last round `correct` is no longer possible: choose `care`, `reject` or `no_objection`. A part whose correction never came stays out of the model. A part that was changed after your `correct` is used again as the scripts judged it, until you have looked: so look at it first. Nobody outvotes anybody: whichever of you is more careful wins.
 
-A decision holds for one version of a part. If the part was changed, look at it again as if it were new. `earlier` shows what you said about this same version, `asked_before` what you said about an earlier one. Ask of the latter whether the reason you gave is gone.
+A decision holds for one version of a part. If the part was changed, look at it again as if it were new. `earlier` shows what you said about this same version, `asked_before` what you said about an earlier one. On the same version a decision can only become more careful: a milder one is not taken, and `kept_earlier` lists the part. Ask of the latter whether the reason you gave is gone.
 
 ## Never say
 

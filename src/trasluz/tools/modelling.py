@@ -415,6 +415,10 @@ class AuditDecideOut(_Model):
     audit: Coded
     counts: dict[str, int]
     not_yet: list[str] = Field(description="Parts without a decision, as 's3 main'.")
+    kept_earlier: list[str] = Field(
+        default_factory=list,
+        description="Parts that have not changed since a more careful decision: that one stays.",
+    )
 
 
 # -- helpers -----------------------------------------------------------------
@@ -1002,8 +1006,13 @@ def audit_decide(ctx: Context, args: AuditDecideIn) -> AuditDecideOut:
             record["submission"] = m.state.submissions
         if record["round"] > ROUNDS and any(d.decision == "correct" for d in args.decisions):
             raise ToolError("last_audit_round")
+        kept = []
         for d in args.decisions:
             name = f"{d.structure_id} {d.part}"
+            before = record["parts"].get(name)
+            if before and before["sha256"] == given[name] and _less_careful(d, before):
+                kept.append(name)  # only a changed part ends an objection: a model cannot raise
+                continue
             record["parts"][name] = {
                 "decision": d.decision, "reasons": list(d.reasons), "sha256": given[name],
                 "submission": m.state.submissions, "by": ctx.session.name,
@@ -1012,8 +1021,16 @@ def audit_decide(ctx: Context, args: AuditDecideIn) -> AuditDecideOut:
         made = _write_model(m, record)
         waiting = [n for n, sha in given.items() if record["parts"].get(n, {}).get("sha256") != sha]
         return AuditDecideOut(
-            audit=_coded("audit", made.audit), counts=dict(made.counts), not_yet=waiting
-        )
+            audit=_coded("audit", made.audit), counts=dict(made.counts), not_yet=waiting,
+            kept_earlier=kept,
+        )  # fmt: skip
+
+
+_CAREFUL = ("no_objection", "care", "correct", "reject")
+
+
+def _less_careful(now_: Any, before: dict[str, Any]) -> bool:
+    return _CAREFUL.index(now_.decision) < _CAREFUL.index(before["decision"])
 
 
 def always(ctx: Context, args: BaseModel) -> bool:
@@ -1101,7 +1118,8 @@ def specs(spec: Any) -> tuple[Any, ...]:
             "audit_decide", audit_decide, AuditDecideIn, AuditDecideOut,
             "Decide on parts of the version from audit_get. You can only take away: a part you reject "
             "or want corrected falls back to the measured surface, and nothing you say makes a part "
-            "count for more. Give a reason from the list with everything except 'no_objection'. The "
+            "count for more, and on a part that has not changed your more careful decision stays. Give a "
+            "reason from the list with everything except 'no_objection'. The "
             "model is written again at once. Refused if another version was handed in since your "
             "audit_get: read that one first.",
             read_only=False,
