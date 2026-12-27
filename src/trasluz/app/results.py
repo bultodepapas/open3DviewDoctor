@@ -12,15 +12,19 @@ import json
 import tempfile
 import threading
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 from typing import IO, Any
 
 from pydantic import RootModel
 
+from trasluz.core.hashing import sha256_file
 from trasluz.core.report import NOTICE_EN, NOTICE_ES
 from trasluz.explain import build_facts
+from trasluz.modeler.merge import AGENT_RECORD, AgentModel
 from trasluz.run import REPORT_NAME
 from trasluz.serve.study import (
+    AGENT,
     AGENT_FILES,
     AGENT_ILLUSTRATIONS,
     LEVEL_INDEX,
@@ -33,6 +37,7 @@ from trasluz.tools import Registry, Session, ToolError, Workspace, pictures, wor
 from trasluz.tools.context import Context
 from trasluz.tools.schemas import RenderStatusIn
 
+from . import made
 from .files import read_json
 from .job import JOB_FOLDER, OUTCOME, PROGRESS, service_registry
 from .store import Store, Study
@@ -67,14 +72,17 @@ class Results:
         self._files: dict[Path, StudyFiles] = {}
         #: Run folder to the time of the agent's version that ``_files`` knows.
         self._agent_seen: dict[Path, int | None] = {}
-        self._reports: dict[tuple[str, str, bool], dict[str, Any]] = {}
+        #: Study, number of the run, name of its folder, with measurements.
+        self._reports: dict[tuple[str, int, str, bool], dict[str, Any]] = {}
+        #: Folder of a version to the times of its record and of the model it changes.
+        self._versions: dict[Path, tuple[tuple[int | None, ...], StudyFiles]] = {}
         self._pictures: dict[Path, dict[str, Any]] = {}
 
     def forget(self, study: Study) -> None:
-        """Before a study is deleted or built again."""
+        """After a study or one of its runs was deleted: nothing of it is kept in memory."""
         folder = self._store.root / study.id
         with self._lock:
-            for kept in (self._files, self._agent_seen, self._pictures):
+            for kept in (self._files, self._agent_seen, self._pictures, self._versions):
                 for path in [p for p in kept if p.is_relative_to(folder)]:
                     del kept[path]
             for key in [k for k in self._reports if k[0] == study.id]:
@@ -86,7 +94,7 @@ class Results:
         """The stage a running job is in, read from the files each stage leaves behind."""
         if study.state != "running":
             return None
-        folder = self._store.folder(study.id)
+        folder = self._store.run_folder(*study.key)
         step = (read_json(folder / JOB_FOLDER / PROGRESS) or {}).get("step")
         if step == "pictures":
             return "pictures"
@@ -100,23 +108,45 @@ class Results:
     def seconds(self, study: Study) -> dict[str, float]:
         """Measured on this machine, for the technical record: the pipeline's own stages, then
         the pictures."""
-        folder = self._store.folder(study.id)
+        folder = self._store.run_folder(*study.key)
         found: dict[str, float] = {}
         if study.run:
             found |= (read_json(self._run(study) / "out" / "run.json") or {}).get("seconds", {})
         said = (read_json(folder / JOB_FOLDER / OUTCOME) or {}).get("seconds", {})
         return found | {k: v for k, v in said.items() if k.startswith("render_")}
 
+    # -- the record of the run -----------------------------------------------------------
+
+    def out(self, study: Study) -> Path:
+        """What the pipeline left, also of a run that ended without a report."""
+        if study.run is not None:
+            return self._run(study) / "out"
+        left = sorted((self._store.run_folder(*study.key) / "private" / "runs").glob("*/out"))
+        if not left:
+            raise NoResult
+        return left[-1]
+
+    def how_made(self, study: Study) -> dict[str, Any]:
+        try:
+            out = self.out(study)
+        except NoResult:  # it ended before the pipeline did
+            return {"record": None, "agent_versions": []}
+        return made.how_made(out) | {"agent_versions": made.agent_versions(out)}
+
     # -- the viewer --------------------------------------------------------------------
 
     def _run(self, study: Study) -> Path:
         if study.run is None:
             raise NoResult
-        return self._store.folder(study.id) / "private" / "runs" / study.run
+        return self._store.run_folder(*study.key) / "private" / "runs" / study.run
 
-    def viewer_files(self, study: Study) -> StudyFiles:
-        """The files the viewer may read. Their hashes are checked once, on first use."""
-        images = self._store.folder(study.id) / "images"
+    def viewer_files(self, study: Study, version: int | None = None) -> StudyFiles:
+        """The files the viewer may read. Their hashes are checked once, on first use.
+
+        ``version``: one that an agent handed in, in the place of the current one."""
+        if version is not None:
+            return self._version_files(study, version)
+        images = self._store.run_folder(*study.key) / "images"
         root = images if study.run is None else self._run(study) / "out"
         if not root.is_dir() or study.result is None:
             raise NoResult
@@ -131,12 +161,40 @@ class Results:
             self._agent_seen[root] = latest if files.agent is not None else None
             return files
 
+    def _version_files(self, study: Study, version: int) -> StudyFiles:
+        """The run's own files with another version of the agent's, under the same names."""
+        now = self.viewer_files(study)
+        folder = made.version_folders(now.root).get(version)
+        if folder is None or "model.glb" not in now.files:
+            raise NoResult
+        seen = (_written(folder / AGENT_RECORD), _written(now.files["model.glb"]))
+        with self._lock:
+            kept = self._versions.get(folder)
+        if kept and kept[0] == seen:
+            return kept[1]
+        try:
+            record = AgentModel.load(folder)
+        except (OSError, ValueError):
+            raise NoResult from None
+        if record.measured_model_sha256 != sha256_file(now.files["model.glb"]):
+            raise NoResult
+        served = {name for name in now.files if not name.startswith(f"{AGENT}/")}
+        files = replace(now, files={n: now.files[n] for n in now.files if n in served})
+        files.withheld = [name for name in now.withheld if name != AGENT]
+        files.agent = record
+        if record.changed:
+            names = [*AGENT_FILES, *([AGENT_ILLUSTRATIONS] if record.illustrations else [])]
+            files.files |= {name: folder / Path(name).name for name in names}
+        with self._lock:
+            self._versions[folder] = (seen, files)
+        return files
+
     def fitted(self, study: Study, raw: bytes) -> bytes:
         """The viewer's texts in the words that hold for this kind of study: only a person's own
         scan is "your scan". The Report page gets the same from the tool layer."""
         if study.run is None or study.result is None:
             return raw
-        report = self._store.workspace(study.id).report(study.run)
+        report = self._store.workspace(*study.key).report(study.run)
         scan = wording.modality(build_facts(report)) if report is not None else None
         text = _Json.model_validate_json(raw)
         return (
@@ -171,12 +229,12 @@ class Results:
     def _registry(self, study: Study) -> tuple[Registry, str]:
         if study.run is None:
             raise NoResult
-        registry = service_registry(self._store.workspace(study.id), session=Session("page"))
+        registry = service_registry(self._store.workspace(*study.key), session=Session("page"))
         return registry, registry.session.issue("rp", study.run)
 
     def report(self, study: Study, *, measurements: bool = False) -> dict[str, Any]:
         """The whole fidelity report in words, both languages."""
-        key = (study.id, study.run or "", measurements)
+        key = (*study.key, study.run or "", measurements)
         if key in self._reports:
             return self._reports[key]
         registry, report_id = self._registry(study)
@@ -212,7 +270,7 @@ class Results:
         """Every picture order of this result with its pictures, oldest first."""
         if study.run is None:
             return []
-        workspace = self._store.workspace(study.id)
+        workspace = self._store.workspace(*study.key)
         found = []
         for path in sorted((workspace.private / "sessions").glob("*.json")):
             session = workspace.session(path.stem)

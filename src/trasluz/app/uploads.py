@@ -83,6 +83,10 @@ class Uploads:
                 raise UploadRefused("disk_full")
             sizes[number] = size
 
+    def has_room(self) -> bool:
+        """Whether a run may be started that is not the first: each one takes its own space."""
+        return self._free_bytes(self._store.root) >= KEEP_FREE_BYTES
+
     def finish(self, study_id: str, files: int) -> Study:
         """Queues the study once everything the page meant to send is here."""
         with self._store.lock:

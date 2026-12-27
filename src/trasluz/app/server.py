@@ -3,6 +3,10 @@
     /                        the page (web/app/)
     /api/...                 JSON; everything but the login needs a session
     /view/<study>/...        the viewer of trasluz.serve on that study
+    /view/<study>/2/...      the same on its second run, and 2.1 with version 1 of an agent's
+
+A study can have several runs (store.py). Where an address may name one, as in
+``/api/studies/<study>/runs/2/report``, an address without it means the run that is shown.
 
 A request is looked up in ``_ROUTES`` and in the tables of studies and files. Nothing from an
 address is ever joined to a folder. Every change needs the session's CSRF token.
@@ -40,6 +44,7 @@ from .auditor import EXCHANGE_FOLDER, Auditors
 from .auth import Auth, LoginSession, PasswordRefused, TooManyTries, cookie
 from .blender import find_blender
 from .chat import ChatRefused, Chats, load_agent
+from .comparing import ComparisonRefused, Comparisons, Pick
 from .files import AuditLog, now, private_folder, take
 from .inbox import FOLDER as INBOX_FOLDER
 from .inbox import Inbox
@@ -63,13 +68,16 @@ Route = tuple[str, re.Pattern[str], str, bool]
 
 
 def _route(method: str, path: str, name: str, *, login: bool = True) -> Route:
+    path = path.replace("<any run>", r"<study>(?:/runs/(?P<run>\d{1,6}))?")
     path = path.replace("<study>", r"(?P<study_id>[0-9a-f]{16})")
     path = path.replace("<patient>", r"(?P<patient_id>[0-9a-f]{16})")
     path = path.replace("<approval>", r"(?P<approval_id>[0-9a-f]{12})")
+    path = path.replace("<provider>", r"(?P<provider_id>[0-9a-f]{12})")
     return method, re.compile(path), name, login
 
 
-#: Method, address, method of the handler, and whether a session is needed.
+#: Method, address, method of the handler, and whether a session is needed. ``<any run>`` is a study,
+#: and the number of one of its runs if the address has one.
 _ROUTES: tuple[Route, ...] = (
     _route("GET", "/api/session", "session_state", login=False),
     _route("POST", "/api/setup", "set_up", login=False),
@@ -86,35 +94,41 @@ _ROUTES: tuple[Route, ...] = (
     _route("PUT", "/api/settings", "change_settings"),
     _route("DELETE", "/api/settings", "forget_settings"),
     _route("POST", "/api/settings/test", "test_settings"),
+    _route("POST", "/api/settings/<provider>/use", "use_provider"),
+    _route("DELETE", "/api/settings/<provider>", "forget_provider"),
     _route("GET", "/api/studies", "list_studies"),
     _route("POST", "/api/studies", "create_study"),
     _route("POST", "/api/studies/example", "add_example"),
-    _route("GET", "/api/studies/<study>", "read_study"),
+    _route("GET", "/api/studies/<any run>", "read_study"),
     _route("PUT", "/api/studies/<study>", "describe_study"),
     _route("DELETE", "/api/studies/<study>", "delete_study"),
     _route("PUT", r"/api/studies/<study>/files/(?P<number>\d{1,6})", "receive_file"),
     _route("POST", "/api/studies/<study>/finish", "finish_upload"),
-    _route("POST", "/api/studies/<study>/cancel", "cancel"),
+    _route("POST", "/api/studies/<any run>/cancel", "cancel"),
     _route("POST", "/api/studies/<study>/again", "run_again"),
-    _route("GET", "/api/studies/<study>/report", "read_report"),
-    _route("GET", "/api/studies/<study>/pictures", "read_pictures"),
+    _route("GET", "/api/studies/<study>/runs", "list_runs"),
+    _route("DELETE", r"/api/studies/<study>/runs/(?P<run>\d{1,6})", "delete_run"),
+    _route("GET", "/api/studies/<any run>/making", "read_making"),
+    _route("GET", "/api/studies/<study>/comparison", "compare"),
+    _route("GET", "/api/studies/<any run>/report", "read_report"),
+    _route("GET", "/api/studies/<any run>/pictures", "read_pictures"),
     _route(
         "GET",
-        r"/api/studies/<study>/pictures/(?P<job>jb_[0-9a-f]{16})/(?P<name>[a-z]+\.(png|mp4))",
+        r"/api/studies/<any run>/pictures/(?P<job>jb_[0-9a-f]{16})/(?P<name>[a-z]+\.(png|mp4))",
         "send_picture",
     ),
-    _route("GET", r"/api/studies/<study>/download/(?P<name>[a-z-]+\.[a-z]+)", "download"),
-    _route("POST", "/api/studies/<study>/modelling", "switch_modelling"),
-    _route("POST", "/api/studies/<study>/audit", "audit_again"),
-    _route("GET", "/api/studies/<study>/chat", "read_chat"),
-    _route("POST", "/api/studies/<study>/chat", "write_chat"),
-    _route("DELETE", "/api/studies/<study>/chat", "end_chat"),
-    _route("GET", "/api/studies/<study>/chat/events", "follow_chat"),
-    _route("POST", "/api/studies/<study>/chat/retry", "retry_chat"),
-    _route("GET", "/api/studies/<study>/chat/preview", "preview_chat"),
-    _route("POST", "/api/studies/<study>/chat/consent", "allow_chat"),
-    _route("POST", "/api/studies/<study>/chat/approvals/<approval>", "decide"),
-    _route("POST", "/api/studies/<study>/chat/texts/<approval>", "approve_text"),
+    _route("GET", r"/api/studies/<any run>/download/(?P<name>[a-z-]+\.[a-z]+)", "download"),
+    _route("POST", "/api/studies/<any run>/modelling", "switch_modelling"),
+    _route("POST", "/api/studies/<any run>/audit", "audit_again"),
+    _route("GET", "/api/studies/<any run>/chat", "read_chat"),
+    _route("POST", "/api/studies/<any run>/chat", "write_chat"),
+    _route("DELETE", "/api/studies/<any run>/chat", "end_chat"),
+    _route("GET", "/api/studies/<any run>/chat/events", "follow_chat"),
+    _route("POST", "/api/studies/<any run>/chat/retry", "retry_chat"),
+    _route("GET", "/api/studies/<any run>/chat/preview", "preview_chat"),
+    _route("POST", "/api/studies/<any run>/chat/consent", "allow_chat"),
+    _route("POST", "/api/studies/<any run>/chat/approvals/<approval>", "decide"),
+    _route("POST", "/api/studies/<any run>/chat/texts/<approval>", "approve_text"),
 )
 
 
@@ -132,6 +146,7 @@ _CODED: tuple[tuple[type[Exception], HTTPStatus], ...] = (
     (ChatRefused, HTTPStatus.CONFLICT),
     (SettingsRefused, HTTPStatus.UNPROCESSABLE_ENTITY),
     (ToolError, HTTPStatus.CONFLICT),
+    (ComparisonRefused, HTTPStatus.CONFLICT),
 )
 
 
@@ -161,6 +176,7 @@ class AppServer(ThreadingHTTPServer):
             self.patients = Patients(self.data / "patients.json")
             self.uploads = Uploads(self.store, limits)
             self.results = Results(self.store)
+            self.comparisons = Comparisons(self.store, self.results)
             self.worker = Worker(self.store, self.audit)
             self.inbox = Inbox(
                 self.data / INBOX_FOLDER, self.store, self.uploads, self.audit, self.worker.wake
@@ -180,8 +196,9 @@ class AppServer(ThreadingHTTPServer):
             self.phrases = viewer.phrases()
             self.viewer_pages = viewer.static_files(viewer.WEB_DIR)
             self.pages = _pages(self.viewer_pages)
-            for study_id in self.store.clean_up():
-                self.audit("job_ended", study=study_id, state="failed", error="interrupted")
+            for study_id, run in self.store.clean_up():
+                error = {"state": "failed", "error": "interrupted"}
+                self.audit("job_ended", study=study_id, run=run, **error)
             super().__init__(address, _Handler)
         except BaseException:
             self._lock_file.close()
@@ -191,8 +208,8 @@ class AppServer(ThreadingHTTPServer):
     def url(self) -> str:
         return viewer.address(self)
 
-    def _ordered(self, study_id: str) -> None:
-        self.store.update(study_id, orders=True)
+    def _ordered(self, study_id: str, run: int) -> None:
+        self.store.update(study_id, run, orders=True)
         self.worker.wake()
 
     def start_worker(self) -> None:
@@ -203,6 +220,7 @@ class AppServer(ThreadingHTTPServer):
         """Stops the job that is running, then lets go of the address and the data directory."""
         self.chats.end_all()
         self.auditors.stop_all()
+        self.comparisons.close()
         self.inbox.close()
         self.worker.close()
         self.server_close()
@@ -286,11 +304,14 @@ class _Handler(viewer.Answering):
                 if login and session is None:
                     raise Refused(HTTPStatus.UNAUTHORIZED, "login_needed")
                 self.session = session
-                return getattr(self, name)(**{k: v for k, v in match.groupdict().items() if v})
+                said = {k: v for k, v in match.groupdict().items() if v}
+                if "run" in said:
+                    said["run"] = int(said["run"])
+                return getattr(self, name)(**said)
             raise Refused(HTTPStatus.NOT_FOUND, "not_found")
         if method != "GET":
             raise Refused(HTTPStatus.NOT_FOUND, "not_found")
-        view = re.fullmatch(r"/view/([0-9a-f]{16})(/.*)", path)
+        view = re.fullmatch(r"/view/([0-9a-f]{16})(?:/(\d{1,6}(?:\.\d{1,6})?))?(/.*)", path)
         if view:
             return self._viewer(*view.groups())
         page = self.server.pages.get(path)
@@ -515,7 +536,7 @@ class _Handler(viewer.Answering):
             raise Refused(HTTPStatus.CONFLICT, "patient_has_studies", studies=len(studies))
         if fate == "delete":
             for study in studies:  # all or none: looked at before the first one goes
-                self._refuse_busy(study)
+                self._refuse_busy_study(study.id)
             for study in studies:
                 self._delete(study)
         else:
@@ -543,7 +564,9 @@ class _Handler(viewer.Answering):
 
     def read_settings(self) -> None:
         models = getattr(self.server.chats.agent, "DEFAULT_MODELS", {})
-        self._send({"provider": self.server.settings.public(), "models": models})
+        settings = self.server.settings
+        said = {"provider": settings.public(), "providers": settings.all_public()}
+        self._send(said | {"models": models})
 
     def change_settings(self) -> None:
         data = self._json_body()
@@ -553,6 +576,15 @@ class _Handler(viewer.Answering):
 
     def forget_settings(self) -> None:
         self.server.settings.forget()
+        self._provider_changed()
+
+    def use_provider(self, provider_id: str) -> None:
+        self._json_body()
+        self.server.settings.use(provider_id)
+        self._provider_changed()
+
+    def forget_provider(self, provider_id: str) -> None:
+        self.server.settings.forget(provider_id)
         self._provider_changed()
 
     def _provider_changed(self) -> None:
@@ -574,23 +606,40 @@ class _Handler(viewer.Answering):
         fields = ("id", "number", "kind", "scan", "state", "created", "queued", "started")
         said = study.model_dump(include={*fields, "finished", "files", "bytes", "error"})
         said |= study.model_dump(include={"name", "note", "patient", "about"})
-        waiting_for = None
-        if study.state == "queued":
-            place = (study.queued, study.number)
-            waiting_for = sum(
-                s.state == "running" or (s.state == "queued" and (s.queued, s.number) < place)
-                for s in self.server.store.all()
-            )
+        runs = self.server.store.runs(study.id)
         return said | {
+            "run": study.run_number,
+            "shown": self.server.store.shown(study.id),
+            "runs": [self._run(r) for r in runs],
             "result": study.result,
             "pictures": study.pictures,
             "stage": results.stage(study),
             "stages": STAGES,
-            "waiting_for": waiting_for,
+            "waiting_for": self._waiting_for(study),
             "viewer": study.result is not None and results.has_images(study),
             "draft_note": draft_note() if study.result else None,
             "modelling": self._modelling(study),
         }
+
+    def _run(self, run: Study) -> dict[str, Any]:
+        """One of the runs of a study, in the few words a list needs."""
+        return {
+            "run": run.run_number,
+            "state": run.state,
+            "queued": run.queued,
+            "finished": run.finished,
+            "stage": self.server.results.stage(run),
+            "has_3d_model": bool((run.result or {}).get("has_3d_model")),
+        }
+
+    def _waiting_for(self, study: Study) -> int | None:
+        if study.state != "queued":
+            return None
+        place = (study.queued, study.number)
+        return sum(
+            s.state == "running" or (s.state == "queued" and (s.queued, s.number) < place)
+            for s in self.server.store.all_runs()
+        )
 
     def _modelling(self, study: Study) -> dict[str, Any]:
         """The switch for the agent's work on the model, and what came of it."""
@@ -650,8 +699,8 @@ class _Handler(viewer.Answering):
         self.server.worker.wake()
         self._send(self._study(study))
 
-    def read_study(self, study_id: str) -> None:
-        study = self.server.store.get(study_id)
+    def read_study(self, study_id: str, run: int | None = None) -> None:
+        study = self.server.store.get(study_id, run)
         more = {
             "seconds": self.server.results.seconds(study),
             "downloads": self.server.results.downloads(study) if study.result else {},
@@ -659,53 +708,96 @@ class _Handler(viewer.Answering):
         self._send(self._study(study) | more)
 
     def describe_study(self, study_id: str) -> None:
-        """The person's own name and note for a study, and whose it is. Only what the request holds
-        is changed. The log says which of the three, and not what was written."""
-        self.server.store.get(study_id)
-        said = self._described(self._json_body())
-        if not said:
+        """The person's own name and note for a study, whose it is, and which of its runs is shown
+        (``shown``, null for the newest complete one). Only what the request holds is changed. The
+        log says which of them, and not what was written."""
+        store = self.server.store
+        store.get(study_id)
+        data = self._json_body()
+        said = self._described(data)
+        shown = data.get("shown")
+        if shown is not None and (not isinstance(shown, int) or isinstance(shown, bool)):
+            raise Refused(HTTPStatus.BAD_REQUEST, "malformed", field="shown")
+        if not said and "shown" not in data:
             raise Refused(HTTPStatus.BAD_REQUEST, "malformed")
-        study = self.server.store.update(study_id, **said)
-        self.server.audit("study_described", study=study_id, what=sorted(said))
-        self._send(self._study(study))
+        if "shown" in data:
+            store.show(study_id, shown)
+        if said:
+            store.update(study_id, **said)
+        what = sorted([*said, *(["shown"] if "shown" in data else [])])
+        self.server.audit("study_described", study=study_id, what=what)
+        self._send(self._study(store.get(study_id)))
 
-    def cancel(self, study_id: str) -> None:
-        self.server.worker.cancel(study_id)
-        self.server.audit("job_cancelled", study=study_id)
-        self._send(self._study(self.server.store.get(study_id)))
+    def cancel(self, study_id: str, run: int | None = None) -> None:
+        study = self.server.store.get(study_id, run)
+        self.server.worker.cancel(*study.key)
+        self.server.audit("job_cancelled", study=study_id, run=study.run_number)
+        self._send(self._study(self.server.store.get(*study.key)))
 
     def run_again(self, study_id: str) -> None:
-        """A new run from the uploaded files, with every check. After a stop it looks past that
-        stop, so the person has to say so."""
+        """A new run from the uploaded files, with every check, beside the ones there are. After a
+        stop it looks past that stop, so the person has to say so."""
         confirmed = self._json_body().get("after_stop") is True
         with self.server.store.lock:
-            before = self.server.store.get(study_id).state
+            before = self.server.store.runs(study_id)[0].state
             if before in ("stopped", "refused") and not confirmed:
                 raise Refused(HTTPStatus.CONFLICT, "stopped_by_a_check")
-            study = self.server.store.update(
-                study_id,
-                only=("failed", "cancelled", "stopped", "refused"),
-                state="queued",
-                queued=now(),
-                orders=False,
-                audit=None,
-            )
-        self.server.chats.end(study_id)
-        self.server.auditors.stop(study_id)
-        self.server.results.forget(study)
-        self.server.audit("job_again", study=study_id, after=before)
+            if not self.server.uploads.has_room():
+                raise UploadRefused("disk_full")
+            study = self.server.store.add_run(study_id)
+        self.server.audit("job_again", study=study_id, run=study.run_number, after=before)
         self.server.worker.wake()
         self._send(self._study(study))
 
-    def delete_study(self, study_id: str) -> None:
-        study = self.server.store.get(study_id)
+    # -- the runs of a study ----------------------------------------------------------------------------
+
+    def list_runs(self, study_id: str) -> None:
+        """Each run with how it was made and what it takes on the disk, the newest first."""
+        store, results = self.server.store, self.server.results
+        found = []
+        for study in store.runs(study_id):
+            made = results.how_made(study)
+            made.pop("record")  # long, and asked for one by one
+            more = {"bytes": store.run_bytes(*study.key), "error": study.error}
+            found.append(self._run(study) | {"started": study.started} | more | {"making": made})
+        self._send({"shown": store.shown(study_id), "runs": found})
+
+    def read_making(self, study_id: str, run: int | None = None) -> None:
+        study = self.server.store.get(study_id, run)
+        self._send(self._run(study) | {"making": self.server.results.how_made(study)})
+
+    def delete_run(self, study_id: str, run: int) -> None:
+        store = self.server.store
+        study = store.get(study_id, run)
         self._refuse_busy(study)
-        self._delete(study)
+        with store.lock:
+            if len(store.runs(study_id)) == 1:
+                raise Refused(HTTPStatus.CONFLICT, "last_run")
+            store.delete_run(study_id, run)
+        self.server.chats.end(study_id, run)
+        self.server.auditors.stop(study_id, run)
+        self.server.results.forget(study)
+        self.server.comparisons.forget(study_id)
+        self.server.audit("run_deleted", study=study_id, run=run)
+        self._send(self._study(store.get(study_id)))
+
+    def compare(self, study_id: str) -> None:
+        a, b = (Pick.read((self._query.get(name) or [""])[0]) for name in ("a", "b"))
+        self._send(self.server.comparisons.get(study_id, a, b))
+
+    def delete_study(self, study_id: str) -> None:
+        self._refuse_busy_study(study_id)
+        self._delete(self.server.store.get(study_id))
         self._send({})
 
+    def _refuse_busy_study(self, study_id: str) -> None:
+        for run in self.server.store.runs(study_id):
+            self._refuse_busy(run)
+
     def _refuse_busy(self, study: Study) -> None:
+        """Unless nothing works on this run."""
         idle = study.state in (*ENDED, "queued", "uploading")
-        if not idle or self.server.worker.busy_with(study.id):
+        if not idle or self.server.worker.busy_with(*study.key):
             raise WrongState(study.state)
 
     def _delete(self, study: Study) -> None:
@@ -719,50 +811,51 @@ class _Handler(viewer.Answering):
 
     # -- the agent's work on a model (decision 30) ------------------------------------------------------
 
-    def switch_modelling(self, study_id: str) -> None:
-        """Off for every study until a person switches it on. The conversation ends, because the
+    def switch_modelling(self, study_id: str, run: int | None = None) -> None:
+        """Off for every run until a person switches it on. The conversation ends, because the
         tools it was started with no longer hold. A version that exists stays."""
         on = self._json_body().get("on")
         if not isinstance(on, bool):
             raise Refused(HTTPStatus.BAD_REQUEST, "malformed", field="on")
-        if on and not self.server.chats.may_model(self.server.store.get(study_id)):
+        study = self.server.store.get(study_id, run)
+        if on and not self.server.chats.may_model(study):
             raise WrongState
-        self.server.store.update(study_id, modelling=on)
-        self.server.chats.end(study_id)
+        self.server.store.update(*study.key, modelling=on)
+        self.server.chats.end(*study.key)
         if not on:
-            self.server.auditors.stop(study_id)
-        self.server.audit("modelling_switched", study=study_id, on=on)
-        self._send(self._study(self.server.store.get(study_id)))
+            self.server.auditors.stop(*study.key)
+        self.server.audit("modelling_switched", study=study_id, run=study.run_number, on=on)
+        self._send(self._study(self.server.store.get(*study.key)))
 
-    def audit_again(self, study_id: str) -> None:
+    def audit_again(self, study_id: str, run: int | None = None) -> None:
         """For an audit that did not finish."""
         self._json_body()
-        study = self.server.store.get(study_id)
+        study = self.server.store.get(study_id, run)
         if not study.modelling or self.server.results.agent_version(study) is None:
             raise WrongState(study.state)
-        self.server.auditors.start(study_id)
-        self._send(self._study(self.server.store.get(study_id)))
+        self.server.auditors.start(*study.key)
+        self._send(self._study(self.server.store.get(*study.key)))
 
     # -- results --------------------------------------------------------------------------------------
 
-    def read_report(self, study_id: str) -> None:
-        study = self.server.store.get(study_id)
+    def read_report(self, study_id: str, run: int | None = None) -> None:
+        study = self.server.store.get(study_id, run)
         wanted = self._query.get("measurements") == ["1"]
         self._send(self.server.results.report(study, measurements=wanted))
 
-    def read_pictures(self, study_id: str) -> None:
-        study = self.server.store.get(study_id)
+    def read_pictures(self, study_id: str, run: int | None = None) -> None:
+        study = self.server.store.get(study_id, run)
         self._send({"orders": self.server.results.orders(study), "pictures": study.pictures})
 
-    def send_picture(self, study_id: str, job: str, name: str) -> None:
-        path = self.server.results.picture(self.server.store.get(study_id), job, name)
+    def send_picture(self, study_id: str, job: str, name: str, run: int | None = None) -> None:
+        path = self.server.results.picture(self.server.store.get(study_id, run), job, name)
         if self._query.get("save") == ["1"]:
             self.server.audit("download", study=study_id, what="picture")
             self._attachment(name)
         self._file(path, self._with_body)
 
-    def download(self, study_id: str, name: str) -> None:
-        study = self.server.store.get(study_id)
+    def download(self, study_id: str, name: str, run: int | None = None) -> None:
+        study = self.server.store.get(study_id, run)
         if name == "pictures.zip":
             with self.server.results.picture_archive(study) as archive:
                 size = archive.seek(0, 2)
@@ -778,8 +871,9 @@ class _Handler(viewer.Answering):
             self._file(path, self._with_body)
         self.server.audit("download", study=study_id, what=name)
 
-    def _viewer(self, study_id: str, path: str) -> None:
-        """The viewer as ``trasluz serve`` shows it, on one study of this installation."""
+    def _viewer(self, study_id: str, picked: str | None, path: str) -> None:
+        """The viewer as ``trasluz serve`` shows it, on one run of a study of this installation.
+        ``picked``: another run than the one that is shown, and maybe a version of an agent's."""
         self.csp = VIEWER_CSP
         if not path.startswith("/study/") and path != "/phrases.json":
             page = self.server.viewer_pages.get(path)
@@ -788,11 +882,12 @@ class _Handler(viewer.Answering):
             return self._static(page, self._with_body)
         if self.server.auth.session(self.headers.get("Cookie")) is None:
             raise Refused(HTTPStatus.UNAUTHORIZED, "login_needed")
-        study = self.server.store.get(study_id)
+        run, version = Pick.read(picked) if picked else (None, None)
+        study = self.server.store.get(study_id, run)
         if path == "/phrases.json":
             words = self.server.results.fitted(study, self.server.phrases)
             return self._bytes(words, ".json", self._with_body, store=False)
-        files = self.server.results.viewer_files(study)
+        files = self.server.results.viewer_files(study, version)
         if path == "/study/manifest.json":
             self.server.audit("viewed", study=study_id)
             data = json.dumps(files.manifest()).encode()
@@ -807,9 +902,9 @@ class _Handler(viewer.Answering):
 
     # -- the chat ----------------------------------------------------------------------------------------
 
-    def read_chat(self, study_id: str) -> None:
-        chat = self.server.chats.get(study_id)
-        state = self.server.chats.state(study_id)
+    def read_chat(self, study_id: str, run: int | None = None) -> None:
+        chat = self.server.chats.get(study_id, run)
+        state = self.server.chats.state(study_id, run)
         self._send(
             {
                 "state": state,
@@ -819,41 +914,42 @@ class _Handler(viewer.Answering):
                     else None
                 ),
                 "provider": self.server.settings.public(),
+                "providers": self.server.settings.all_public(),
                 "open": chat is not None,
                 "busy": bool(chat and chat.busy),
-                "texts": self.server.chats.waiting_texts(study_id),
+                "texts": self.server.chats.waiting_texts(study_id, run),
             }
         )
 
-    def write_chat(self, study_id: str) -> None:
+    def write_chat(self, study_id: str, run: int | None = None) -> None:
         data = self._json_body()
         text = self._text(data, "text").strip()
         if not text:
             raise Refused(HTTPStatus.BAD_REQUEST, "malformed", field="text")
         language = self._text(data, "language", among=("en", "es"))
         audience = self._text(data, "audience", among=("patient", "clinician"))
-        self.server.chats.open(study_id, language, audience).send(text)
+        self.server.chats.open(study_id, run, language, audience).send(text)
         self.server.audit("chat_turn", study=study_id, provider=self.server.settings.recipient)
         self._send({})
 
-    def _chat(self, study_id: str):
-        chat = self.server.chats.get(study_id)
-        if self.server.chats.state(study_id) != "ready" or chat is None:
+    def _chat(self, study_id: str, run: int | None):
+        chat = self.server.chats.get(study_id, run)
+        if self.server.chats.state(study_id, run) != "ready" or chat is None:
             raise Refused(HTTPStatus.CONFLICT, "no_chat")
         return chat
 
-    def retry_chat(self, study_id: str) -> None:
-        self._chat(study_id).retry()
+    def retry_chat(self, study_id: str, run: int | None = None) -> None:
+        self._chat(study_id, run).retry()
         self.server.audit("chat_turn", study=study_id, provider=self.server.settings.recipient)
         self._send({})
 
-    def end_chat(self, study_id: str) -> None:
-        self.server.chats.end(study_id)
+    def end_chat(self, study_id: str, run: int | None = None) -> None:
+        self.server.chats.end(*self.server.store.get(study_id, run).key)
         self._send({})
 
-    def follow_chat(self, study_id: str) -> None:
+    def follow_chat(self, study_id: str, run: int | None = None) -> None:
         """Server-sent events. A browser that lost the line says which event it saw last."""
-        chat = self._chat(study_id)
+        chat = self._chat(study_id, run)
         seen = self.headers.get("Last-Event-ID", "")
         n = int(seen) + 1 if re.fullmatch(r"\d{1,9}", seen) else 0
         self.close_connection = True
@@ -878,26 +974,26 @@ class _Handler(viewer.Answering):
                 return
             n += len(events)
 
-    def preview_chat(self, study_id: str) -> None:
-        self._send(self.server.results.preview(self.server.store.get(study_id)))
+    def preview_chat(self, study_id: str, run: int | None = None) -> None:
+        self._send(self.server.results.preview(self.server.store.get(study_id, run)))
 
-    def allow_chat(self, study_id: str) -> None:
+    def allow_chat(self, study_id: str, run: int | None = None) -> None:
         recipient = self._text(self._json_body(), "recipient")
         self.server.chats.allow(study_id, recipient)
         self.server.audit("chat_allowed", study=study_id, provider=recipient)
-        self._send({"state": self.server.chats.state(study_id)})
+        self._send({"state": self.server.chats.state(study_id, run)})
 
-    def decide(self, study_id: str, approval_id: str) -> None:
+    def decide(self, study_id: str, approval_id: str, run: int | None = None) -> None:
         approved = self._json_body().get("approved")
         if not isinstance(approved, bool):
             raise Refused(HTTPStatus.BAD_REQUEST, "malformed", field="approved")
-        self._chat(study_id).decide(approval_id, approved)
+        self._chat(study_id, run).decide(approval_id, approved)
         self.server.audit("order_decided", study=study_id, approved=approved)
         self._send({})
 
-    def approve_text(self, study_id: str, approval_id: str) -> None:
+    def approve_text(self, study_id: str, approval_id: str, run: int | None = None) -> None:
         self._json_body()
-        self.server.chats.approve_text(study_id, approval_id)
+        self.server.chats.approve_text(study_id, run, approval_id)
         self.server.audit("text_approved", study=study_id)
         self._send({})
 

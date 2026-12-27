@@ -1,9 +1,11 @@
 """The worker process: one study from its files to its pictures, the pictures ordered in a chat, or
 the description of a study that was built before there were descriptions.
 
-    python -m trasluz.app.job build STUDY_DIR [--task total|total_mr]
-    python -m trasluz.app.job orders STUDY_DIR
-    python -m trasluz.app.job describe STUDY_DIR
+    python -m trasluz.app.job build RUN_DIR [--task total|total_mr]
+    python -m trasluz.app.job orders RUN_DIR
+    python -m trasluz.app.job describe RUN_DIR
+
+RUN_DIR is the folder of one run of a study (store.py), a workspace of ``trasluz.tools``.
 
 A process of its own, so that whatever goes wrong in it ends it and not the service. It speaks
 through files: ``job/progress.json`` says what it is doing, ``job/outcome.json`` how it ended, and

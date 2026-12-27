@@ -1,5 +1,6 @@
-// One study: its job while it runs, then its result with the viewer, the report, the pictures,
-// the files and the chat.
+// One run of a study: its job while it runs, then its result with the viewer, the report, the
+// pictures, the files and the chat. Another run is another page, so nothing of one can be taken for
+// the other.
 
 import { el } from '../../js/dom.js';
 import { get, post, remove } from './api.js';
@@ -9,13 +10,18 @@ import { audience, professional } from './mode.js';
 import { announce, confirmed, report, sentences } from './parts.js';
 import { getPatients } from './patients.js';
 import { reportPanel } from './report.js';
+import { addressOf, isBusy, processAgain, runName, runSelect, runState, runsPanel } from './runs.js';
 import { has, noticeFull, said, size, t, when } from './strings.js';
-import { describe, titleOf } from './studies.js';
+import { describe, stateWords, titleOf, withoutModel } from './studies.js';
 
 const LOOK_EVERY_MS = 1500;
 const ACTIVE = ['queued', 'running', 'uploading'];
+/** The tab that was open, for a person who goes from one run of an exam to another. */
+let left = { id: null, tab: null };
 
-export function studyPage(id) {
+/** Without a run: the one that is shown, and the page stays with it when a newer one is ready.
+ * version: a version of an agent's in the viewer, other than the newest. */
+export function studyPage(id, run = null, version = null) {
   const title = el('div', {});
   const actions = el('div', { class: 'actions' });
   const status = el('div', { class: 'status' });
@@ -28,7 +34,7 @@ export function studyPage(id) {
     el('div', { class: 'study-head' }, title, tabs, actions), status,
     el('div', { class: 'result' }, viewer, panel, chatSide));
   let study = null;
-  let tab = null;
+  let tab = version ? 'model' : left.id === id ? left.tab : null;
   let frame = null;
   let chat = null;
   let orders = null;
@@ -38,7 +44,11 @@ export function studyPage(id) {
   let lead = null; // the explanation for a patient: {summary, label}, each {en, es}
   let patients = []; // of a professional, to say whose exam this is
   let withNumbers = professional(); // for them the measured numbers come first
-  let version = null; // the agent's version that the viewer knows
+  let newest = null; // the agent's version that the viewer knows
+  let arrives = false; // a newer run was under way while this page was open
+  let announced = null; // the state of the newest run when it was last looked at
+  const path = () => (run ? `studies/${id}/runs/${run}` : `studies/${id}`);
+  const view = () => `view/${id}/${run}${version ? `.${version}` : ''}/`;
   const unfolded = new Set(); // stays open when the next picture arrives
 
   async function look() {
@@ -47,19 +57,25 @@ export function studyPage(id) {
     try {
       const before = study && JSON.stringify(study);
       const last = study?.state;
-      study = await get(`studies/${id}`);
+      study = await get(path());
       if (closed) return;
+      run = study.run;
+      const other = study.runs[0];
+      if (announced && other.run !== run && announced !== other.state) announce(`${runName(other.run)}: ${runState(other)}`);
+      announced = other.state;
+      arrives ||= other.run > run && isBusy(other);
       if (before !== JSON.stringify(study)) { draw(); explain(); }
       if (last && last !== study.state) announce(t(`state_${study.state}`));
       const now = study.modelling.version?.id ?? null;
-      if (last && now !== version) {
+      if (last && now !== newest) {
         frame?.contentWindow?.dispatchEvent(new Event('agent-version'));
         if (now) announce(said(study.modelling.version.audit_text));
       }
-      version = now;
+      newest = now;
+      if (study.modelling.audit?.state !== 'running') chat?.auditEnded();
       if (tab === 'pictures' || orders) await lookAtPictures();
       const waiting = study.pictures?.state === 'running' || study.modelling.audit?.state === 'running' || orders?.some((o) => o.status === 'queued');
-      if (!ACTIVE.includes(study.state) && !waiting) again = null;
+      if (!study.runs.some(isBusy) && !waiting) again = null;
     } catch (error) {
       if (closed) return;
       if (error.code !== 'no_connection' || !study) {
@@ -73,7 +89,7 @@ export function studyPage(id) {
   }
 
   async function lookAtPictures() {
-    const now = (await get(`studies/${id}/pictures`)).orders;
+    const now = (await get(`${path()}/pictures`)).orders;
     if (closed) return;
     const changed = JSON.stringify(now) !== JSON.stringify(orders);
     orders = now;
@@ -88,26 +104,29 @@ export function studyPage(id) {
     const hasReport = hasRun();
     const pictures = hasReport && study.result?.has_3d_model && 'pictures';
     const files = Object.keys(study.downloads ?? {}).length > 0;
+    const ended = !ACTIVE.includes(study.state) || study.runs.length > 1;
     // The first one is what opens. For a person with their own exam the report and the files are
     // together in one place, a step away; a professional starts with the report.
     const available = (professional()
-      ? [hasReport && 'report', study.viewer && 'model', pictures, files && 'files']
-      : [study.viewer && 'model', pictures, (hasReport || files) && 'details']).filter(Boolean);
+      ? [hasReport && 'report', study.viewer && 'model', ended && 'runs', pictures, files && 'files']
+      : [study.viewer && 'model', pictures, ended && 'details']).filter(Boolean);
     if (available.length && !available.includes(tab)) tab = available[0];
     if (!available.length) tab = null;
+    left = { id, tab };
     title.replaceChildren(
       el('p', { class: 'note' }, back()),
       el('h1', {}, el('span', {}, titleOf(study)), ' ',
-        el('span', { class: `state ${study.state}` }, t(`state_${study.state}`))),
-      el('p', { class: 'note' }, [describe(study), !study.about?.date && t('added', { when: when(study.created) })].filter(Boolean).join(' · ')));
+        el('span', { class: `state ${withoutModel(study) ? 'stopped' : study.state}` }, stateWords({ ...study, stage: null }))),
+      el('p', { class: 'note' }, [describe(study), !study.about?.date && t('added', { when: when(study.created) })].filter(Boolean).join(' · ')),
+      ...[runSelect(study)].filter(Boolean));
     actions.replaceChildren(...[
-      el('button', { type: 'button', class: 'quiet', id: 'edit', onclick: edit }, t('edit_title')),
+      el('button', { type: 'button', class: 'quiet', id: 'edit', onclick: edit }, t(study.name ? 'edit_title' : 'name_it')),
       // With the files if there are any, so that the head stays short.
-      !files && study.state !== 'running' && deleteButton(),
+      !files && !study.runs.some(isBusy) && deleteButton(),
       hasReport && chatSide.hidden
         && el('button', { type: 'button', class: 'main', id: 'ask', onclick: toggleChat }, t('ask')),
     ].filter(Boolean));
-    status.replaceChildren(...[ownNote(), running ? job() : outcome()].flat().filter(Boolean));
+    status.replaceChildren(...[ownNote(), otherRuns(), running ? job() : outcome()].flat().filter(Boolean));
     tabs.hidden = available.length < 2;
     tabs.replaceChildren(...available.map((name) => el('button', {
       type: 'button', role: 'tab', id: `tab-${name}`, 'aria-selected': String(name === tab),
@@ -140,6 +159,21 @@ export function studyPage(id) {
     return el('div', { class: 'own' }, unfolding('note', `${t('note')}: ${first.slice(0, 80).trimEnd()} …`, el('p', {}, study.note)));
   }
 
+  /** What there is to say of another run while this one is on the page. */
+  function otherRuns() {
+    const [last] = study.runs;
+    const link = (key, to) => el('a', { href: to }, t(key, { run: runName(last.run) }));
+    const own = study.modelling.version;
+    return [
+      last.run > run && arrives && el('p', { class: 'whose', id: 'other-run' },
+        `${runName(last.run)}: ${runState(last)}${last.stage ? ` (${t(`stage_${last.stage}`)})` : ''}. `,
+        link('run_open', addressOf(id, last.run))),
+      last.run === run && isBusy(last) && study.runs.length > 1 && el('p', { class: 'whose' }, t('runs_before_stay')),
+      version && own && el('p', { class: 'whose', id: 'other-version' }, t('version_in_viewer', { n: version }), ' ',
+        el('a', { href: addressOf(id, run) }, t('version_newest'))),
+    ];
+  }
+
   const deleteButton = () => el('button', { type: 'button', class: 'quiet', onclick: deleteStudy }, t('study_delete'));
 
   /** The explanation in plain words, as the viewer has it. Beside the model on a wide screen it is
@@ -147,7 +181,7 @@ export function studyPage(id) {
   async function explain() {
     if (professional() || lead || !study.viewer || !study.result?.has_3d_model) return;
     try {
-      const answer = await fetch(`view/${id}/study/explanation-patient.json`);
+      const answer = await fetch(`${view()}study/explanation-patient.json`);
       if (!answer.ok) return;
       const text = await answer.json();
       lead = { summary: text.segments.find((s) => s.section === 'summary')?.text, label: text.ai_label };
@@ -183,7 +217,7 @@ export function studyPage(id) {
     if (tab === 'model' && !read) viewer.replaceChildren(firstNotice());
     if (tab === 'model' && read && !frame) {
       viewer.replaceChildren();
-      frame = el('iframe', { src: `view/${id}/?audience=${audience()}` });
+      frame = el('iframe', { src: `${view()}?audience=${audience()}` });
       viewer.append(frame);
     }
     if (frame) frame.title = t('viewer_frame');
@@ -192,11 +226,17 @@ export function studyPage(id) {
     if (tab === 'report') theReport(panel);
     else if (tab === 'details') {
       const box = el('div', { class: 'panel' });
+      const runs = el('div', { class: 'panel runs' });
+      runs.append(...(panel.querySelector('.runs')?.childNodes ?? []));
       const files = Object.keys(study.downloads ?? {}).length ? [el('h2', {}, t('tab_files')), ...filesPanel()] : [];
       // What is there is kept until the new one is ready, so that the page does not jump.
-      box.append(...(panel.querySelector('.panel')?.childNodes ?? []));
-      panel.replaceChildren(...(hasRun() ? [box] : []), el('section', {}, ...files));
+      box.append(...(panel.querySelector('.panel:not(.runs)')?.childNodes ?? []));
+      panel.replaceChildren(...(hasRun() ? [box] : []), runs, el('section', {}, ...files));
       if (hasRun()) theReport(box);
+      theRuns(runs);
+    } else if (tab === 'runs') {
+      if (!panel.querySelector(':scope > .runs')) panel.replaceChildren(el('div', { class: 'panel runs' }));
+      theRuns(panel.firstChild);
     } else if (tab === 'pictures') {
       panel.replaceChildren(...picturesPanel());
       if (orders === null) { orders = []; lookAtPictures().catch(() => {}); }
@@ -214,11 +254,29 @@ export function studyPage(id) {
 
   function theReport(box) {
     const at = tab;
-    reportPanel(box, id, {
+    reportPanel(box, `${id}/runs/${run}`, {
       withNumbers, numbersFirst: professional(),
       onNumbers: (wanted) => { withNumbers = wanted; drawPanel(); },
       wanted: () => tab === at && !closed && (box === panel || box.isConnected),
     });
+  }
+
+  function theRuns(box) {
+    runsPanel(box, study, {
+      at: { run, version }, again: study.state === 'complete' ? processItAgain : null,
+      wanted: () => ['runs', 'details'].includes(tab) && !closed && box.isConnected,
+      onChange: (now, gone) => {
+        // The address may name the run that is gone.
+        if (gone === run) location.replace(addressOf(id, now.run)); else look();
+      },
+    });
+  }
+
+  /** From here on the page is about the new run; the one that was on it stays as it is. */
+  async function processItAgain() {
+    const message = el('p', { class: 'problem', role: 'alert' });
+    const made = await processAgain(study, message);
+    if (made) location.hash = addressOf(id, made); else if (message.textContent) status.prepend(message);
   }
 
   // -- the job ----------------------------------------------------------------------------------
@@ -255,8 +313,21 @@ export function studyPage(id) {
     el('button', { type: 'button', class: 'quiet', onclick: act('cancel') }, t('job_cancel')),
     study.result.kind_note && ` ${said(study.result.kind_note)}`);
 
+  /** Nothing in the study that this version can model: said plainly, so that nobody waits for it. */
+  const hasStructures = () => study.result.counts.length > 1; // the first one counts them all
+  const nothingFound = () => el('section', { class: 'card outcome', id: 'nothing' },
+    el('h2', {}, t(hasStructures() ? 'nothing_shown_title' : 'nothing_title')),
+    el('p', {}, hasStructures() ? said(study.result.status_text) : t('nothing_text')),
+    !hasStructures() && el('p', {}, t('nothing_not_a_finding')),
+    study.viewer && el('p', {}, t('nothing_images')),
+    study.result.kind_note && el('p', { class: 'note' }, said(study.result.kind_note)),
+    study.result.warnings.length > 0 && el('details', {},
+      el('summary', {}, t('know_first', { n: study.result.warnings.length })), sentences(study.result.warnings)),
+    draft(study.result));
+
   function outcome() {
     const { result, error, state } = study;
+    if (withoutModel(study)) return nothingFound();
     if (state === 'complete' || state === 'running') {
       return el('div', { class: 'known' },
         lead?.summary && tab !== 'details' && el('div', { class: 'lead' }, el('p', {}, said(lead.summary)),
@@ -282,9 +353,9 @@ export function studyPage(id) {
       state === 'failed' && !has(`job_${code}`) && el('p', { class: 'note' }, t('job_detail', { detail: code })),
       error?.detail && el('p', { class: 'note' }, t('job_detail', { detail: error.detail })),
       ['failed', 'cancelled'].includes(state)
-        && el('button', { type: 'button', class: 'main', onclick: act('again') }, t('job_again')),
+        && el('button', { type: 'button', class: 'main', onclick: processItAgain }, t('job_again')),
       ['stopped', 'refused'].includes(state)
-        && el('button', { type: 'button', onclick: lookPastStop }, t('after_stop')));
+        && el('button', { type: 'button', onclick: processItAgain }, t('after_stop')));
   }
 
   // -- the agent's work on the model (decision 30) -------------------------------------------------
@@ -295,7 +366,7 @@ export function studyPage(id) {
     const tick = el('input', {
       type: 'checkbox', id: 'modelling', checked: on, disabled: !possible && !on,
       onchange: async () => {
-        try { await post(`studies/${id}/modelling`, { on: tick.checked }); }
+        try { await post(`${path()}/modelling`, { on: tick.checked }); }
         catch (error) { if (error.code !== 'wrong_state') throw error; }
         chat?.restart();
         look();
@@ -318,7 +389,7 @@ export function studyPage(id) {
     const again = el('button', {
       type: 'button',
       onclick: async () => {
-        try { await post(`studies/${id}/audit`); look(); } catch (error) { report(message, error); }
+        try { await post(`${path()}/audit`); look(); } catch (error) { report(message, error); }
       },
     }, t('audit_again'));
     const failed = audit?.state === 'failed';
@@ -327,7 +398,8 @@ export function studyPage(id) {
       // The viewer shows the whole note with the version itself.
       audit?.state === 'running'
         ? el('label', { class: 'checking' }, el('strong', {}, t('audit_running')), el('progress', {}))
-        : made && el('p', {}, el('strong', {}, `${t('version')}: `), said(made.changed ? made.audit_text : made.note)),
+        // About the newest one, so not where the viewer has another.
+        : made && !version && el('p', {}, el('strong', {}, `${t('version')}: `), said(made.changed ? made.audit_text : made.note)),
       made?.changed && el('p', { class: 'note' }, t('version_pictures')),
       failed && el('p', {}, t(reason), ' ', on && made && again, message),
       on && audit?.state === 'done' && made?.audit === 'correction_wanted' && el('button', {
@@ -339,14 +411,9 @@ export function studyPage(id) {
   /** Belongs with every fixed text about a result until its wording was reviewed. */
   const draft = (about) => about && study.draft_note && el('p', { class: 'note' }, said(study.draft_note));
 
-  async function lookPastStop() {
-    if (await confirmed(t('after_stop_ask'), t('after_stop_yes'))) await act('again', { after_stop: true })();
-  }
-
-  const act = (what, data) => async () => {
+  const act = (what) => async () => {
     try {
-      await post(`studies/${id}/${what}`, data);
-      if (what === 'again') { frame?.remove(); frame = null; orders = null; lead = null; tab = null; closeChat(); }
+      await post(`${path()}/${what}`);
     } catch (error) {
       if (error.code !== 'wrong_state') throw error;
     }
@@ -354,7 +421,7 @@ export function studyPage(id) {
   };
 
   async function deleteStudy() {
-    if (!await confirmed(t('study_delete_ask'), t('yes_delete'))) return;
+    if (!await confirmed(t(study.runs.length > 1 ? 'study_delete_all_ask' : 'study_delete_ask', { n: study.runs.length }), t('yes_delete'))) return;
     try {
       await remove(`studies/${id}`);
       location.hash = '#/';
@@ -378,7 +445,7 @@ export function studyPage(id) {
       sentences(order.warnings),
       named(order, 'picture_hidden', order.hidden), named(order, 'picture_no_marks', order.marks_not_drawn),
       el('div', { class: 'gallery' }, order.pictures.filter((p) => p.file).map((p) => {
-        const address = `api/studies/${id}/pictures/${order.job_id}/${p.file}`;
+        const address = `api/${path()}/pictures/${order.job_id}/${p.file}`;
         return el('figure', {},
           p.file.endsWith('.mp4')
             ? el('video', { src: address, controls: true, preload: 'metadata', 'aria-label': said(p.camera) })
@@ -408,7 +475,7 @@ export function studyPage(id) {
       el('p', {}, t('files_help')),
       el('ul', { class: 'files' }, Object.entries(study.downloads).map(([name, bytes]) => el('li', {},
         el('span', {}, t(`file_${name}`), bytes > 0 && el('span', { class: 'note' }, ` ${size(bytes)}`)),
-        el('a', { class: 'button', href: `api/studies/${id}/download/${name}` }, t('save_file'))))),
+        el('a', { class: 'button', href: `api/${path()}/download/${name}` }, t('save_file'))))),
       el('details', {}, el('summary', {}, t('record')),
         el('table', {}, el('tbody', {}, Object.entries(study.seconds ?? {}).map(([name, s]) => el('tr', {},
           el('th', { scope: 'row' }, name), el('td', {}, String(s))))))),
@@ -422,20 +489,14 @@ export function studyPage(id) {
     chatSide.hidden = !chatSide.hidden;
     node.classList.toggle('with-chat', !chatSide.hidden);
     if (!chatSide.hidden && !chat) {
-      chat = chatPanel(chatSide, id, {
+      chat = chatPanel(chatSide, path(), {
         onOrder: () => { orders ??= []; look(); }, onHandIn: look, onClose: toggleChat,
         mayScript: () => study.modelling.scripts !== false,
+        auditing: () => study.modelling.audit?.state === 'running',
       });
     }
     draw();
     if (chatSide.hidden) document.getElementById('ask')?.focus(); else chat.focus();
-  }
-
-  function closeChat() {
-    chat?.close();
-    chat = null;
-    chatSide.hidden = true;
-    node.classList.remove('with-chat');
   }
 
   look();

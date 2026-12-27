@@ -1,4 +1,4 @@
-"""The chat about one study: turns run in the background, the page reads what happened as events.
+"""The chat about one run of a study: turns run in the background, the page reads what happened as events.
 
 The loop, the providers and the check of what a model says are ``trasluz.agent``. This module
 decides who may be asked, puts a person between the model and every order that needs one, and
@@ -310,7 +310,7 @@ class Chats:
         settings: Settings,
         audit: AuditLog,
         exchange_dir: Path,
-        on_order: Callable[[str], None],
+        on_order: Callable[[str, int], None],
         agent: Any | None,
     ):
         self._store = store
@@ -320,24 +320,25 @@ class Chats:
         self._on_order = on_order
         #: Set by the server: what happens after a version of the model was handed in, and
         #: whether the second agent is looking at one.
-        self.on_hand_in: Callable[[str], None] = lambda _: None
-        self.auditing: Callable[[str], bool] = lambda _: False
+        self.on_hand_in: Callable[[str, int], None] = lambda *_: None
+        self.auditing: Callable[[str, int], bool] = lambda *_: False
         self._lock = threading.Lock()
-        self._chats: dict[str, Chat] = {}
+        #: By study and number of the run, as everywhere below.
+        self._chats: dict[tuple[str, int], Chat] = {}
         self.agent = agent
 
     # -- who may be asked ---------------------------------------------------------------
 
-    def state(self, study_id: str) -> str:
-        """``ready``, or why there is no chat about this study."""
-        study = self._store.get(study_id)
+    def state(self, study_id: str, run: int | None = None) -> str:
+        """``ready``, or why there is no chat about this run."""
+        study = self._store.get(study_id, run)
         if self.agent is None or self._settings.provider is None:
             return "no_provider"
         if study.run is None or study.result is None:
             return "no_result"
         if study.kind == "personal" and self._settings.only_public_data:
             return "provider_not_for_personal"
-        if study.consent != self._settings.recipient:
+        if self._settings.recipient not in study.consents:
             return "consent_needed"
         return "ready"
 
@@ -350,7 +351,11 @@ class Chats:
         """A person's consent for one study and one receiver, whom the page named."""
         if recipient != self._settings.recipient:
             raise ChatRefused("provider_changed")
-        self._store.update(study_id, consent=recipient)
+        with self._store.lock:
+            before = self._store.get(study_id).consents
+            self._store.update(
+                study_id, consents=[*(r for r in before if r != recipient), recipient]
+            )
 
     def may_model(self, study: Study) -> bool:
         """Whether the switch for the agent's work on the model makes sense for this study."""
@@ -382,19 +387,20 @@ class Chats:
 
     # -- conversations --------------------------------------------------------------------
 
-    def get(self, study_id: str) -> Chat | None:
-        return self._chats.get(study_id)
+    def get(self, study_id: str, run: int | None = None) -> Chat | None:
+        return self._chats.get(self._store.get(study_id, run).key)
 
-    def open(self, study_id: str, language: str, audience: str) -> Chat:
-        """The conversation about a study; a new one if there is none."""
-        state = self.state(study_id)
+    def open(self, study_id: str, run: int | None, language: str, audience: str) -> Chat:
+        """The conversation about a run; a new one if there is none."""
+        study = self._store.get(study_id, run)
+        key = study.key
+        state = self.state(*key)
         if state != "ready":
             raise ChatRefused(state)
         with self._lock:
-            if study_id in self._chats:
-                return self._chats[study_id]
-            workspace = self._store.workspace(study_id)
-            study = self._store.get(study_id)
+            if key in self._chats:
+                return self._chats[key]
+            workspace = self._store.workspace(*key)
             modelling = study.modelling and self.may_model(study)
             policy = workspace.config.policy
             if modelling:
@@ -422,34 +428,37 @@ class Chats:
             chat = Chat(
                 session,
                 registry,
-                lambda: self._on_order(study_id),
-                on_hand_in=lambda: self.on_hand_in(study_id),
-                auditing=lambda: self.auditing(study_id),
+                lambda: self._on_order(*key),
+                on_hand_in=lambda: self.on_hand_in(*key),
+                auditing=lambda: self.auditing(*key),
                 note=_MODELLING_NOTE if modelling else "",
             )
-            self._chats[study_id] = chat
-            self._audit("chat_started", study=study_id, provider=self._settings.recipient)
+            self._chats[key] = chat
+            who = self._settings.recipient
+            self._audit("chat_started", study=study_id, run=study.run_number, provider=who)
             return chat
 
-    def end(self, study_id: str) -> None:
+    def end(self, study_id: str, run: int | None = None) -> None:
+        """The conversation about one run; without a number, those about every run of the study."""
         with self._lock:
-            chat = self._chats.pop(study_id, None)
-        if chat:
+            keys = [k for k in self._chats if k[0] == study_id and run in (None, k[1])]
+            ended = [self._chats.pop(key) for key in keys]
+        for chat in ended:
             chat.close()
 
     def end_all(self) -> None:
         """After a change of the provider: a conversation never moves to another one."""
-        for study_id in list(self._chats):
-            self.end(study_id)
+        for key in list(self._chats):
+            self.end(*key)
 
     # -- texts that wait for a person ---------------------------------------------------------
 
-    def waiting_texts(self, study_id: str) -> list[dict[str, Any]]:
+    def waiting_texts(self, study_id: str, run: int | None = None) -> list[dict[str, Any]]:
         """What a language model wrote and nobody has approved. Fixed wording never waits."""
-        study = self._store.get(study_id)
+        study = self._store.get(study_id, run)
         if study.run is None:
             return []
-        waiting = TextApprovals(self._store.workspace(study_id)).waiting()
+        waiting = TextApprovals(self._store.workspace(*study.key)).waiting()
         return [
             {
                 "approval_id": r["approval_id"],
@@ -460,9 +469,9 @@ class Chats:
             if r["run"] == study.run and r["text"]["source"] == "model"
         ]
 
-    def approve_text(self, study_id: str, approval_id: str) -> None:
-        if approval_id not in {t["approval_id"] for t in self.waiting_texts(study_id)}:
+    def approve_text(self, study_id: str, run: int | None, approval_id: str) -> None:
+        if approval_id not in {t["approval_id"] for t in self.waiting_texts(study_id, run)}:
             raise ChatRefused("unknown_approval")
-        TextApprovals(self._store.workspace(study_id)).grant(approval_id)
-        if chat := self.get(study_id):
+        TextApprovals(self._store.workspace(study_id, run)).grant(approval_id)
+        if chat := self.get(study_id, run):
             chat.text_approved(approval_id)

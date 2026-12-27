@@ -32,6 +32,9 @@ These parts have no decision yet: {parts}. Decide on them with audit_decide."""
 _REMINDERS = 2
 
 
+Key = tuple[str, int]
+
+
 class _Audit:
     def __init__(self) -> None:
         self.stopped = False
@@ -41,7 +44,7 @@ class _Audit:
 
 
 class Auditors:
-    """At most one audit per study."""
+    """At most one audit per run of a study. ``Key`` is the study and the number of the run."""
 
     def __init__(self, store: Store, chats: Chats, log: AuditLog, exchange_dir: Path):
         self._store = store
@@ -49,75 +52,80 @@ class Auditors:
         self._log = log
         self._exchange_dir = exchange_dir
         self._lock = threading.Lock()
-        self._running: dict[str, _Audit] = {}
+        self._running: dict[Key, _Audit] = {}
 
-    def running(self, study_id: str) -> bool:
-        return study_id in self._running
+    def running(self, study_id: str, run: int) -> bool:
+        return (study_id, run) in self._running
 
-    def start(self, study_id: str) -> None:
+    def start(self, study_id: str, run: int) -> None:
         """Returns at once. The consent and the provider are those of the chat."""
-        state = self._chats.state(study_id)
+        key = (study_id, run)
+        state = self._chats.state(*key)
         if state != "ready":
             raise ChatRefused(state)
         with self._lock:
-            if study_id in self._running:
+            if key in self._running:
                 raise ChatRefused("audit_running")
-            audit = self._running[study_id] = _Audit()
-            self._store.update(study_id, audit={"state": "running"})
-        self._log("model_audit_started", study=study_id)
-        threading.Thread(
-            target=self._run, args=(study_id, audit), name="auditor", daemon=True
-        ).start()
+            audit = self._running[key] = _Audit()
+            self._store.update(*key, audit={"state": "running"})
+        self._log("model_audit_started", study=study_id, run=run)
+        threading.Thread(target=self._run, args=(key, audit), name="auditor", daemon=True).start()
 
-    def handed_in(self, study_id: str) -> None:
+    def handed_in(self, study_id: str, run: int) -> None:
         """After the agent in the chat handed in a version. What keeps the audit from starting
         is written down, and never ends the conversation."""
         try:
-            self.start(study_id)
+            self.start(study_id, run)
         except ChatRefused as refused:
             if refused.code != "audit_running":
                 failed = {"state": "failed", "reason": refused.code}
-                self._store.update(study_id, audit=failed)
+                self._store.update(study_id, run, audit=failed)
 
-    def stop(self, study_id: str) -> None:
-        """It ends at its next event. What it had decided until then stays."""
+    def stop(self, study_id: str, run: int | None = None) -> None:
+        """It ends at its next event. What it had decided until then stays. Without a number: the
+        audits of every run of the study."""
+        for key in list(self._running):
+            if key[0] == study_id and run in (None, key[1]):
+                self._stop(key)
+
+    def _stop(self, key: Key) -> None:
         with self._lock:
-            audit = self._running.pop(study_id, None)
+            audit = self._running.pop(key, None)
             if audit is None:
                 return
             audit.stopped = True
             with contextlib.suppress(UnknownStudy):
-                self._store.update(study_id, audit={"state": "failed", "reason": "stopped"})
-        self._log("model_audit_ended", study=study_id, state="stopped")
+                self._store.update(*key, audit={"state": "failed", "reason": "stopped"})
+        self._log("model_audit_ended", study=key[0], run=key[1], state="stopped")
 
     def stop_all(self) -> None:
-        for study_id in list(self._running):
-            self.stop(study_id)
+        for key in list(self._running):
+            self._stop(key)
 
-    def _run(self, study_id: str, audit: _Audit) -> None:
+    def _run(self, key: Key, audit: _Audit) -> None:
         try:
-            self._ask(study_id, audit)
+            self._ask(key, audit)
         except ChatRefused as refused:
             audit.error = refused.code
         except Exception as error:  # noqa: BLE001 - its text could quote a request or a key
             audit.error = "internal_error"
             with contextlib.suppress(Exception):
-                workspace = self._store.workspace(study_id)
+                workspace = self._store.workspace(*key)
                 workspace.log_error("auditor", RuntimeError(type(error).__name__))
         done = audit.left == []
         outcome = {"state": "done"} if done else {"state": "failed"}
         if not done:
             outcome["reason"] = audit.error or "not_finished"
         with self._lock:
-            if self._running.get(study_id) is not audit:
+            if self._running.get(key) is not audit:
                 return  # stopped, and maybe another one runs by now
-            del self._running[study_id]
+            del self._running[key]
             with contextlib.suppress(UnknownStudy):
-                self._store.update(study_id, audit=outcome)
-        self._log("model_audit_ended", study=study_id, **outcome)
+                self._store.update(*key, audit=outcome)
+        self._log("model_audit_ended", study=key[0], run=key[1], **outcome)
 
-    def _ask(self, study_id: str, audit: _Audit) -> None:
-        workspace = self._store.workspace(study_id)
+    def _ask(self, key: Key, audit: _Audit) -> None:
+        workspace = self._store.workspace(*key)
         policy = workspace.config.policy.model_copy(update={"enabled": AUDIT_TOOLS})
         registry = Registry(
             workspace,
@@ -127,7 +135,7 @@ class Auditors:
             runner=no_build,
             rendered_by="service",
         )
-        report_id = registry.session.issue("rp", self._store.get(study_id).run)
+        report_id = registry.session.issue("rp", self._store.get(*key).run)
         session = self._chats.agent.ChatSession(
             registry,
             self._chats.config(self._exchange_dir),

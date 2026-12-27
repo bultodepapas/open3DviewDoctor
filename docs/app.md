@@ -61,7 +61,9 @@ After the first password the page asks one question: "I am looking at my own exa
 
 **A study that is already on the server** needs no upload. Whoever can write into the data directory puts it into `DIR/inbox/personal`, `DIR/inbox/public` or `DIR/inbox/synthetic`: one folder or one file (a ZIP) per study. The folder it is put into is that person's statement about whose images they are. The application looks every few seconds, moves the entry into a new study with its files numbered, so that no name is kept here either, and queues it. The limits are those of an upload. An entry whose name starts with a dot is left alone: copy a study under such a name and rename it when it is whole. As a second guard an entry is taken in only when nothing in it has changed for 20 seconds. What cannot be a study (empty, too large, a link) is moved to `DIR/inbox/refused`, and the log says why without the name. A NIfTI file still goes through the page, because somebody has to say whether it is CT or MRI.
 
-A person can stop a job, start a failed one again and delete a study with everything made from it. A study that a check stopped or refused can also be run again, after a question; the new run makes every check again. That question takes the place of the tool layer's own approval for a run after a stop, which never comes up here because the earlier run is deleted first.
+A person can stop a job, process a finished study again and delete a study with everything made from it.
+
+A run that is complete and has no model is not shown as a result. If no structure was found, the page says that nothing was found that this version can model, and that this says something about the tool and nothing about the body.
 
 ### States
 
@@ -80,12 +82,27 @@ The segmentation's temporary copies of the images are kept in `work/` and remove
 
 A job that was running when the service ended is `failed` with `interrupted`. It is not started again by itself, because a job that brought the machine down would do so again.
 
+## The runs of a study
+
+Every study can be processed again once its last run has ended, however it ended ([decision 31](decisions.md)). A new run is made from the same uploaded files with the program as it is now. It has a folder of its own, so the model, the report, the pictures, the AI versions and the approvals of the earlier ones stay as they were. After a run that a check stopped or refused the page asks first; the new run makes every check again. That question takes the place of the tool layer's own approval for a run after a stop, which does not come up because each run has its own workspace.
+
+- **Which run is shown.** The newest complete one, unless a person chose another. The choice holds until the study is processed again. The page of a study stays with the run it was opened on and says when another one is ready.
+- **Deleting.** One run can be deleted, but not the last one and not one that is being worked on. The uploaded files stay. A number is not used again.
+- **Disk.** Each run says what it takes. Nothing is deleted to make room; a new run is refused when less than 5 GiB are free.
+- **Consent, name, note and patient** belong to the study. The switch for the agent's work, the conversation and the audit belong to one run.
+
+**How this was made** stands with each run: on a tab of its own beside the report for a professional, under "Details and files" for a person with their own exams. It gives the date, the version and commit of the program, the series the model was built from (coded fields only), the segmentation model and its task, whether slices were filled in, the time and the kind of machine; then for each AI version who modelled and who checked it, the steps, and what the scripts counted as measured, modelled, illustration or rejected. The whole record is one click behind it. It comes from what the run wrote about itself ([runs.md](runs.md)). For a run from before runs did that, the page says so and shows what its report holds.
+
+**Compare** puts two runs side by side, or two AI versions, or an AI version and the measured model it began with: what was made differently, the states, and a table of the structures with both states, tiers and volumes and the distance between the surfaces, sorted by the largest distance, the largest difference in volume or the name. A measured model of one run and an AI version of another are refused, because their distance would mix two causes. The measuring is done by `trasluz.compare` in a process of its own when a person asks, one at a time, and kept until one of the two sides changes. The page says by how much two results differ and never which one is better. The two models can be opened next to each other.
+
+**Several language models.** The settings keep every provider and model that was set up; one is in use. Another can be put in use in the settings or at the top of the chat, which ends the conversations. So one run can be given to one model after the other, and every version says who made it. The second agent uses the same model as the chat.
+
 ## The data directory
 
 ```text
 DIR/
   password.json      scrypt hash
-  settings.json      the way of using it; the provider and its key
+  settings.json      the way of using it; the providers with their keys, one of them in use
   sessions.json      digests of the session tokens, with their times
   patients.json      the patients: a random id and a label each
   audit.jsonl        what was done, one line each
@@ -94,13 +111,18 @@ DIR/
   standin/           requests to a stand-in provider, for tests only
   standin-auditor/   the same for the second agent
   studies/<id>/
-    study.json       the record, with name, note, patient and description; together these are the queue
+    study.json       the record: name, note, patient, description, and the list of runs; together
+                     these are the queue
     upload/          the files as they arrived, numbered
-    workspace.json   a workspace of the tool layer with this one study
-    private/         its runs, orders, approvals and logs
-    images/          the images of a study refused before a run
-    job/             what the job says of itself, and its log
+    workspace.json   the first run: a workspace of the tool layer with this one study
+    private/           its results, orders, approvals and logs
+    images/            the images of a study refused before the pipeline ran
+    job/               what the job says of itself, and its log
+    runs/<n>/        the same four for each later run, from 2 on
+    comparisons/     what was measured between two of them; can be deleted at any time
 ```
+
+A data directory from before there were several runs is read as it is: each of its studies has one run, which stays where it lies. The record is written in the new form when it next changes. An older version of the program cannot read that form.
 
 Folders have mode 0700 and files 0600. Deleting a study removes its folder. The audit log keeps the lines about it, which hold its random id and nothing from the study. Of a changed name or note it says only which of the two was changed.
 
@@ -113,43 +135,49 @@ All under `/api/`, JSON in and out, and all but the first three need a session.
 | `GET session`, `POST setup`, `POST login` | State of the session, first password, login |
 | `POST logout`, `POST password` | |
 | `GET installation` | Whether segmentation, Blender and the agent are there; free space; limits |
-| `GET`, `PUT`, `DELETE settings`; `POST settings/test` | The provider. The key is never in an answer |
+| `GET`, `PUT`, `DELETE settings`; `POST settings/test` | The providers. `PUT` adds one and puts it in use; `DELETE` removes all. A key is never in an answer |
+| `POST settings/<id>/use`, `DELETE settings/<id>` | Put another one in use; remove one |
 | `PUT mode` | `{"mode": "patient"}` or `"professional"`; `GET session` answers it |
 | `GET`, `POST patients`; `PUT`, `DELETE patients/<id>` | List, create, rename, delete. A patient with studies needs `?studies=keep` or `?studies=delete`; without it the answer is 409 with their number |
 | `GET`, `POST studies`; `POST studies/example` | List, start an upload, add a test object. Both `POST` accept `name`, `note` and `patient` |
-| `GET`, `PUT`, `DELETE studies/<id>` | `PUT` changes any of `name`, `note` and `patient`; `null` removes one |
+| `GET`, `PUT`, `DELETE studies/<id>` | `PUT` changes any of `name`, `note` and `patient`; `null` removes one. `shown` is the number of the run to show, `null` for the newest complete one |
 | `PUT studies/<id>/files/<n>`, `POST studies/<id>/finish` | One file as the raw body; then the number of files |
-| `POST studies/<id>/cancel`, `POST studies/<id>/again` | |
+| `POST studies/<id>/cancel`, `POST studies/<id>/again` | `again` adds a run and answers with it. After a stop it needs `{"after_stop": true}` |
+| `GET studies/<id>/runs`, `DELETE studies/<id>/runs/<n>` | Every run with how it was made, its AI versions and what it takes on the disk; delete one |
+| `GET studies/<id>/making` | How a run was made, with the whole record |
+| `GET studies/<id>/comparison?a=1&b=2` | Two runs; `2.1` is version 1 of an agent's in run 2 |
 | `GET studies/<id>/report`, `…/pictures`, `…/pictures/<job>/<file>`, `…/download/<file>` | |
 | `POST studies/<id>/modelling`, `POST studies/<id>/audit` | The switch for the agent's work on the model; an audit that did not finish, once more |
 | `GET`, `POST`, `DELETE studies/<id>/chat`; `GET …/chat/events` | State, a message, the end; events as they happen (server-sent events) |
 | `GET …/chat/preview`, `POST …/chat/consent` | What is sent first, and the person's consent |
 | `POST …/chat/approvals/<id>`, `POST …/chat/texts/<id>`, `POST …/chat/retry` | A person's decision on an order or a text |
 
-`/view/<id>/` is the [viewer](../web/) of `trasluz serve` on that study, shown in a frame. Its texts are fitted to the kind of study on the way out, by the function that fits the report: only a person's own scan is "your scan". `trasluz serve` on a run folder cannot do this, because the folder does not say whose study it is.
+An address about a result or a job can name a run: `studies/<id>/runs/<n>/report`, and in the same way for `cancel`, `making`, `pictures`, `download`, `modelling`, `audit`, `chat` and the study itself. Without a number it is the run that is shown.
+
+`/view/<id>/<n>/` is the viewer on one run, and `/view/<id>/<n>.<k>/` on it with version `k` of an agent's in place of the newest. `/view/<id>/` is the [viewer](../web/) of `trasluz serve` on that study, shown in a frame. Its texts are fitted to the kind of study on the way out, by the function that fits the report: only a person's own scan is "your scan". `trasluz serve` on a run folder cannot do this, because the folder does not say whose study it is.
 
 ## The chat
 
 The loop, the providers and the check of what a model writes are described in [agent.md](agent.md). The application adds:
 
-- **Consent.** Nothing is sent until a person has allowed it for this study and this receiver, in a box that is not ticked beforehand, with the facts shown that are sent first. Another provider needs a new consent and ends every conversation.
-- **One study.** The model works in a workspace that holds only the study on the page. It can read facts at level L1 and order pictures. It cannot start a build. It can work on the model only where a person switched that on (next section).
+- **Consent.** Nothing is sent until a person has allowed it for this study and this receiver, in a box that is not ticked beforehand, with the facts shown that are sent first. Another receiver needs a consent of its own, and putting another provider or model in use ends every conversation.
+- **One study.** The model works in a workspace that holds only the run on the page. It can read facts at level L1 and order pictures. It cannot start a build. It can work on the model only where a person switched that on (next section).
 - **Orders.** Every picture it orders waits until a person approves it on the page.
 - **Words.** An answer with the verdict `withhold` is not sent to the browser; a fixed sentence says so. One marked `mark` carries a caution. What the model says beside an order stands before the question about that order.
 - **A text the model wrote.** It waits on the page, whole, with what to do and the button to approve it beside it. A message in the chat approves nothing ([decision 29](decisions.md)). An answer that quotes such a text waits with it. Fixed wording needs no approval.
-- **The end.** A new conversation, another provider, a new run or a deleted study ends the conversation and tells the provider so. A turn that is still running stops at its next event first.
+- **The end.** A new conversation, another provider or model, a deleted run or a deleted study ends the conversation and tells the provider so. A turn that is still running stops at its next event first.
 - **DeepSeek.** Its hosted service is refused for studies marked as the person's own ([decision 6](decisions.md)).
 
 A conversation is kept in memory and ends with the service.
 
 ## The agent's work on the model
 
-[Decision 30](decisions.md): an option, off for every study until a person switches it on, and not a way to a more accurate model. The switch stands under the title of a finished study and says so, with what it is for and what is then sent. The rules, the tools and the files are described in [modeller.md](modeller.md). The application adds:
+[Decision 30](decisions.md): an option, off for every run until a person switches it on, and not a way to a more accurate model. The switch stands under the title of a finished study and says so, with what it is for and what is then sent. The rules, the tools and the files are described in [modeller.md](modeller.md). The application adds:
 
 1. **The switch.** On, the chat offers the `model_…` tools for this study; off, they do not exist there. Changing it ends the conversation. The first message of a new one carries a note of the application that the agent may work on copies if the person asks, and where its instructions are.
 2. **Two approvals.** A script that the agent wrote is shown whole, with the structures it works on, before a person lets it run. Handing in a version needs an approval too. The operations of the library need none.
-3. **The second agent.** Handing in starts it: a session of its own at the same provider, with `audit_get`, `audit_decide` and the skill `model-auditor`, and no word of the conversation. No text of it is shown; only its decisions count, and they can only take away. The page says that it is at work, then what the tool layer says of the outcome. An audit that decided nothing, left parts out after two reminders, or was stopped is called unfinished, and can be started again. No new version can be handed in while one is being checked.
-4. **The AI version.** The viewer offers it beside the measured model if a change was accepted. The measured model is always the one shown first. With the AI version stand its note and what became of its audit. A shape that counts as modelled is paler, has slanted lines, and says "Modelled by the AI" in the list and in its panel, with the reasons. An illustration beyond the scan is grey, has words drawn across the picture, and is off until someone turns it on in the list. A change that was not used is named in the panel of its structure. Sizes and sides stay those of the report.
+3. **The second agent.** Handing in starts it: a session of its own at the same provider, with `audit_get`, `audit_decide` and the skill `model-auditor`, and no word of the conversation. No text of it is shown; only its decisions count, and they can only take away. The page says that it is at work, then what the tool layer says of the outcome. An audit that decided nothing, left parts out after two reminders, or was stopped is called unfinished, and can be started again. No new version can be handed in while one is being checked: an approval that a person gives in that time waits on the page and is sent by itself when the check ends.
+4. **The AI version.** Each version that is handed in is kept, and any of them can be opened from the list of runs. The viewer offers the newest one beside the measured model if a change was accepted. The measured model is always the one shown first. With the AI version stand its note and what became of its audit. A shape that counts as modelled is paler, has slanted lines, and says "Modelled by the AI" in the list and in its panel, with the reasons. An illustration beyond the scan is grey, has words drawn across the picture, and is off until someone turns it on in the list. A change that was not used is named in the panel of its structure. Sizes and sides stay those of the report.
 5. **Files.** The measured model and the AI version are separate downloads under names that say which is which. Illustrations are a third file, as [design.md](design.md) asks, and its name says that it is not the anatomy of the scanned person. The viewer loads it with the AI version.
 6. **Pictures** show the measured model only, and the page says so beside the AI version.
 
@@ -162,7 +190,7 @@ Made for one person on their own server.
 - It listens on this machine only, unless told otherwise. A request under an unknown host name is refused, which stops a web site that points its name at this address.
 - One password, stored as a scrypt hash. Wrong guesses are slowed down. The session cookie is `HttpOnly` and `SameSite=Strict`; a session ends after 12 hours without use, after 7 days, or with a new password. It survives a restart of the service: `sessions.json` (0600) holds a digest of the token, with which nobody can log in.
 - Every change needs the session's token in a header and must come from our own page.
-- The provider's key is in `settings.json` (0600) and nowhere else. It is kept only while the same receiver gets it. The page shows that there is one and its last four characters.
+- The providers' keys are in `settings.json` (0600) and nowhere else. A stored key is used for the receiver it was given for and no other. The page shows that there is one and its last four characters.
 - Pages load nothing from elsewhere, which the content policy enforces. Files are looked up in tables; no address is joined to a folder. For pictures Blender runs reviewed templates only, offline, without automatic scripts, and with none of the service's settings in its environment.
 
 ### What is not protected
@@ -184,7 +212,8 @@ Stop the service, move the folder with the times of its files (`mv`, `cp -a`, `r
 - Choosing another series, or a structure table, on the page: the pipeline's own choice is used.
 - An answer that appears word by word; conversations that survive a restart.
 - An installer or a system service.
-- Moving several studies to a patient at once; a name for a study that comes through the inbox.
+- Moving several studies to a patient at once. A study that comes through the inbox has no name, because the name of the entry is not kept; the page offers to give it one.
+- A second agent from another provider than the first; cameras of two viewers that move together.
 - The interface texts in `web/app/js/strings.js` await review in both languages.
 
 ## Measured

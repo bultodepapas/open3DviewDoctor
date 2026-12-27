@@ -21,10 +21,10 @@ export function settingsPage({ onMode }) {
       el('li', {}, t('here_disk', { size: size(can.free_bytes) }))));
   }).catch((error) => report(here.lastChild, error));
 
-  const load = () => get('settings').then(({ provider: now, models }) => draw(now, models))
+  const load = () => get('settings').then((a) => draw(a))
     .catch((error) => { const p = el('p', { class: 'problem' }); report(p, error); provider.replaceChildren(p); });
 
-  function draw(now, models, done = '') {
+  function draw({ provider: now, providers, models }, done = '') {
     let kind = now?.kind ?? '';
     const message = el('p', { role: 'status' }, done);
     const problem = el('p', { class: 'problem', role: 'alert' });
@@ -48,9 +48,10 @@ export function settingsPage({ onMode }) {
       names.replaceChildren(...(models[kind] ?? []).map((m) => el('option', { value: m })));
       if (!model.input.value) model.input.value = models[kind]?.[0] ?? '';
       const same = now?.key_set && now.kind === kind;
-      stored.hidden = !same;
+      const other = providers.some((p) => p.kind === kind && p.key_set);
+      stored.hidden = !same && !other;
       stored.textContent = same
-        ? `${now.key_ends ? t('key_is_set', { end: now.key_ends }) : t('key_is_set_short')} ${t('key_keep')}` : '';
+        ? `${now.key_ends ? t('key_is_set', { end: now.key_ends }) : t('key_is_set_short')} ${t('key_keep')}` : other ? `${t('key_is_set_short')} ${t('key_keep')}` : '';
       about.hidden = !['anthropic', 'deepseek'].includes(kind);
       about.textContent = about.hidden ? '' : t(`about_${kind}`);
       save.hidden = !kind;
@@ -70,11 +71,22 @@ export function settingsPage({ onMode }) {
     }
 
     async function drop() {
-      try { const a = await remove('settings'); draw(a.provider, a.models, t('saved')); }
+      try { draw(await remove(`settings/${now.id}`), t('saved')); }
       catch (error) { report(problem, error); }
     }
 
+    /** Every model that is set up. One of them answers; the others wait for their turn. */
+    const known = () => el('ul', { class: 'files known-models' }, providers.map((p) => el('li', {},
+      el('span', {}, el('strong', {}, p.model), ` · ${t(`provider_${p.kind}`)}`,
+        p.id === now?.id && el('span', { class: 'note' }, ` · ${t('provider_in_use')}`)),
+      p.id !== now?.id && el('span', { class: 'actions' },
+        el('button', { type: 'button', onclick: async () => { try { draw(await post(`settings/${p.id}/use`), t('saved')); } catch (error) { report(problem, error); } } },
+          t('provider_use'), el('span', { class: 'hidden' }, ` ${p.model}`)),
+        el('button', { type: 'button', class: 'quiet', onclick: async () => { try { draw(await remove(`settings/${p.id}`), t('saved')); } catch (error) { report(problem, error); } } },
+          t('provider_drop'), el('span', { class: 'hidden' }, ` ${p.model}`))))));
+
     provider.replaceChildren(el('h2', {}, t('provider_title')), el('p', {}, t('provider_help')),
+      ...(providers.length > 1 || (providers.length && !now) ? [known(), el('p', { class: 'note' }, t('providers_help'))] : []),
       el('form', {
         onsubmit: async (e) => {
           e.preventDefault();
@@ -84,7 +96,7 @@ export function settingsPage({ onMode }) {
               kind, model: model.input.value, base_url: address.node.hidden ? '' : address.input.value,
               api_key: key.input.value.trim(),
             });
-            draw(a.provider, a.models, t('saved'));
+            draw(a, t('saved'));
           } catch (error) { report(problem, error); }
         },
       },

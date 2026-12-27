@@ -19,7 +19,7 @@ export function editStudy(study) {
   let stored = false;
   return new Promise((done) => {
     dialog.replaceChildren(
-      el('h2', { id: 'dialog-title' }, t('edit_title')),
+      el('h2', { id: 'dialog-title' }, t(study.name ? 'edit_title' : 'name_it')),
       el('form', {
         class: 'form',
         onsubmit: async (e) => {

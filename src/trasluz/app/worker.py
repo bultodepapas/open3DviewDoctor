@@ -1,4 +1,5 @@
-"""The queue: one job at a time, each in a process of its own, oldest first."""
+"""The queue: one job at a time, each in a process of its own, oldest first. A job is one run of a
+study, and works in the folder of that run."""
 
 from __future__ import annotations
 
@@ -40,8 +41,9 @@ class Worker(threading.Thread):
         self._wake = threading.Event()
         self._closing = threading.Event()
         self._lock = threading.Lock()
-        self._current: tuple[str, subprocess.Popen] | None = None
-        self._cancelled: set[str] = set()
+        #: Study and number of the run, and its process.
+        self._current: tuple[tuple[str, int], subprocess.Popen] | None = None
+        self._cancelled: set[tuple[str, int]] = set()
 
     def wake(self) -> None:
         self._wake.set()
@@ -62,7 +64,7 @@ class Worker(threading.Thread):
                 continue  # deleted or cancelled in the meantime
 
     def _next(self) -> tuple[str, Study] | None:
-        studies = self._store.all()
+        studies = self._store.all_runs()
         queued = [s for s in studies if s.state == "queued"]
         if queued:
             return "build", min(queued, key=lambda s: (s.queued or "", s.number))
@@ -70,14 +72,14 @@ class Worker(threading.Thread):
         if ordered:
             return "orders", ordered[-1]
         # Built by a version that did not describe studies. A build does it by itself.
-        plain = [s for s in studies if s.about is None and s.state in _BUILT]
+        plain = [s for s in self._store.all() if s.about is None and s.state in _BUILT]
         return ("describe", plain[0]) if plain else None
 
     # -- the kinds of job ---------------------------------------------------
 
     def _build(self, study: Study) -> None:
         self._store.update(
-            study.id,
+            *study.key,
             only=("queued",),
             state="running",
             started=now(),
@@ -87,31 +89,32 @@ class Worker(threading.Thread):
             pictures=None,
             run=None,
         )
-        self._audit("job_started", study=study.id)
-        folder = self._store.folder(study.id)
+        self._audit("job_started", study=study.id, run=study.run_number)
+        folder = self._store.run_folder(*study.key)
         # What an earlier attempt left behind must not be taken for a result of this one.
         for name in ("private", "images", JOB_FOLDER):
             shutil.rmtree(folder / name, ignore_errors=True)
         task = ["--task", TASKS[study.scan]] if study.scan else []
-        code = self._run(study.id, "build", task, self._take_over)
+        code = self._run(study.key, "build", task, self._take_over)
         said = read_json(folder / JOB_FOLDER / OUTCOME) or {}
         self._store.update(
-            study.id, finished=now(), **self._ending(study.id, code, said), **_about(folder)
+            *study.key, finished=now(), **self._ending(study.key, code, said), **_about(folder)
         )
-        ended = self._store.get(study.id)
+        ended = self._store.get(*study.key)
         self._audit(
             "job_ended",
             study=study.id,
+            run=study.run_number,
             state=ended.state,
             error=(ended.error or {}).get("kind"),
             pictures=(ended.pictures or {}).get("state"),
         )
 
-    def _ending(self, study_id: str, code: int, said: dict[str, Any]) -> dict[str, Any]:
+    def _ending(self, key: tuple[str, int], code: int, said: dict[str, Any]) -> dict[str, Any]:
         """The last state of a job, whatever it managed to say before it ended."""
         with self._lock:
-            cancelled = study_id in self._cancelled
-            self._cancelled.discard(study_id)
+            cancelled = key in self._cancelled
+            self._cancelled.discard(key)
         fields = _facts(said)
         state = said.get("state")
         if state is None:
@@ -129,33 +132,33 @@ class Worker(threading.Thread):
             }
         return {**fields, "state": state}
 
-    def _take_over(self, study_id: str) -> None:
+    def _take_over(self, key: tuple[str, int]) -> None:
         """While it runs: a finished model can be opened before its pictures are ready."""
-        said = read_json(self._store.folder(study_id) / JOB_FOLDER / OUTCOME) or {}
-        fields = _facts(said) | _about(self._store.folder(study_id))
-        study = self._store.get(study_id)
+        folder = self._store.run_folder(*key)
+        fields = _facts(read_json(folder / JOB_FOLDER / OUTCOME) or {}) | _about(folder)
+        study = self._store.get(*key)
         if any(getattr(study, k) != v for k, v in fields.items()):
-            self._store.update(study_id, **fields)
+            self._store.update(*key, **fields)
 
     def _orders(self, study: Study) -> None:
-        folder = self._store.folder(study.id)
-        self._store.update(study.id, orders=False)  # one that arrives now sets it again
+        folder = self._store.run_folder(*study.key)
+        self._store.update(*study.key, orders=False)  # one that arrives now sets it again
         if not open_orders(folder):
             return
-        self._audit("pictures_started", study=study.id)
-        code = self._run(study.id, "orders", [], lambda _: None)
-        self._audit("pictures_ended", study=study.id, ok=code == 0)
+        self._audit("pictures_started", study=study.id, run=study.run_number)
+        code = self._run(study.key, "orders", [], lambda _: None)
+        self._audit("pictures_ended", study=study.id, run=study.run_number, ok=code == 0)
 
     def _describe(self, study: Study) -> None:
-        folder = self._store.folder(study.id)
-        self._run(study.id, "describe", [], lambda _: None)
+        folder = self._store.run_folder(*study.key)
+        self._run(study.key, "describe", [], lambda _: None)
         if not self._closing.is_set():  # a job that said nothing is not asked again and again
             self._store.update(study.id, **({"about": {}} | _about(folder)))
 
     # -- the process --------------------------------------------------------------
 
-    def _run(self, study_id: str, what: str, more: list[str], look) -> int:
-        folder = self._store.folder(study_id)
+    def _run(self, key: tuple[str, int], what: str, more: list[str], look) -> int:
+        folder = self._store.run_folder(*key)
         job = private_folder(folder / JOB_FOLDER)
         # The package may be on the path of this process only, not installed.
         source = str(Path(trasluz.__file__).resolve().parents[1])
@@ -176,15 +179,15 @@ class Worker(threading.Thread):
                 start_new_session=True,
             )
         with self._lock:
-            self._current = (study_id, process)
-            if self._closing.is_set() or study_id in self._cancelled:
+            self._current = (key, process)
+            if self._closing.is_set() or key in self._cancelled:
                 _signal(process, signal.SIGTERM)
         try:
             while True:
                 try:
                     return process.wait(_LOOK_EVERY_S)
                 except subprocess.TimeoutExpired:
-                    look(study_id)
+                    look(key)
         finally:
             with self._lock:
                 self._current = None
@@ -200,24 +203,26 @@ class Worker(threading.Thread):
             return Path(tempfile.mkdtemp(prefix="trasluz-", dir="/var/tmp"))
         return private_folder(work)
 
-    def cancel(self, study_id: str) -> None:
-        """Takes a study out of the queue, or stops its job."""
+    def cancel(self, study_id: str, run: int | None = None) -> None:
+        """Takes a run out of the queue, or stops its job."""
         with self._store.lock:
-            study = self._store.get(study_id)
+            study = self._store.get(study_id, run)
             if study.state == "queued":
-                self._store.update(study_id, state="cancelled", finished=now())
+                self._store.update(*study.key, state="cancelled", finished=now())
                 return
             if study.state != "running":
                 raise WrongState(study.state)
             with self._lock:
-                self._cancelled.add(study_id)
+                self._cancelled.add(study.key)
                 current = self._current
-        if current and current[0] == study_id:
+        if current and current[0] == study.key:
             threading.Thread(target=_end, args=(current[1],), daemon=True).start()
 
-    def busy_with(self, study_id: str) -> bool:
+    def busy_with(self, study_id: str, run: int | None = None) -> bool:
+        """Whether a job works on this run; without a number, on any run of the study."""
         with self._lock:
-            return self._current is not None and self._current[0] == study_id
+            at, number = self._current[0] if self._current else (None, None)
+        return at == study_id and run in (None, number)
 
     def close(self) -> None:
         """Stops the running job and the queue. Queued studies stay queued for the next start."""

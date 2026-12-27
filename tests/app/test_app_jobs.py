@@ -259,11 +259,11 @@ def test_a_crashed_job_is_marked_and_the_next_one_runs(start, monkeypatch):
     worker = page.app.worker
     run = worker._run
 
-    def run_and_kill(study_id, what, more, look):
+    def run_and_kill(key, what, more, look):
         def look_and_kill(_):
             os.killpg(worker._current[1].pid, signal.SIGKILL)
 
-        return run(study_id, what, more, look_and_kill if study_id == first else look)
+        return run(key, what, more, look_and_kill if key[0] == first else look)
 
     monkeypatch.setattr(worker, "_run", run_and_kill)
     page.app.start_worker()
@@ -333,7 +333,7 @@ def test_copies_of_the_images_do_not_outlive_a_job(monkeypatch, long):
     with tempfile.TemporaryDirectory(dir="/tmp") as short:
         store = Store(Path(short) / ("long" * 10 if long else "d") / "studies")
         study = store.create("synthetic").id
-        assert w.Worker(store, None)._run(study, "build", [], lambda _: None) == 0
+        assert w.Worker(store, None)._run((study, 1), "build", [], lambda _: None) == 0
         used = (store.folder(study) / "job" / "log.txt").read_text().strip()
         assert len(used) <= 50 and not Path(used).exists()
         assert used.startswith("/var/tmp/" if long else str(store.root.parent))

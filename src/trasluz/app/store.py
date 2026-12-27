@@ -1,13 +1,15 @@
 """The studies of this installation, one folder and one record each. The records are the queue.
 
-    DIR/studies/<id>/study.json      written by the service only
+    DIR/studies/<id>/study.json      the study and its runs; written by the service only
     DIR/studies/<id>/upload/         the files as received, under generated names
-    DIR/studies/<id>/job/            what the worker process says about itself
+    DIR/studies/<id>/workspace.json  and private/, images/, job/: the first run
+    DIR/studies/<id>/runs/<n>/       the same four for each later run, from 2 on
     DIR/patients.json                the patients a professional sorts them by (patients.py)
-    DIR/studies/<id>/workspace.json  and private/: a workspace of trasluz.tools with this one study
 
-Each study has a workspace of its own, so an assistant that is asked about one study cannot list
-or open another.
+A study is processed as often as a person wants. Every run has a workspace of ``trasluz.tools`` of
+its own, so a new one takes nothing from an earlier one, and an assistant that is asked about one
+run cannot list or open another. The first run lies where the only one lay before there were
+several; a record from then is read as a study with one run.
 """
 
 from __future__ import annotations
@@ -19,10 +21,11 @@ import threading
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from trasluz.tools import Policy, StudyEntry, Workspace, WorkspaceConfig
 from trasluz.tools.admin import save_config
+from trasluz.tools.workspace import CONFIG
 
 from .files import now, private_folder, read_json, write_private
 
@@ -69,32 +72,27 @@ AUDIT_TOOLS = ("audit_get", "audit_decide")
 
 _ID = re.compile(r"[0-9a-f]{16}")
 RECORD = "study.json"
+RUNS = "runs"
+#: What a run leaves in its folder, besides the workspace's configuration.
+_LEFT = ("private", "images", "job")
+_DELETED = ".deleted-"
 
 
-class Study(BaseModel):
+class _OfStudy(BaseModel):
+    """What holds for a study however often it is processed."""
+
     model_config = ConfigDict(extra="ignore")
 
     id: str
     number: int = Field(description="For people, in the order of arrival.")
     kind: Kind
     scan: Scan | None = Field(default=None, description="As stated by the person, for NIfTI only.")
-    state: State = "uploading"
     created: str
-    queued: str | None = None
-    started: str | None = None
-    finished: str | None = None
     files: int = 0
     bytes: int = 0
-    run: str | None = Field(default=None, description="Name of the run folder with the result.")
-    result: dict[str, Any] | None = Field(default=None, description="Of the tool build_model.")
-    error: dict[str, str] | None = Field(default=None, description="'kind' and maybe 'detail'.")
-    pictures: dict[str, str] | None = Field(default=None, description="'state' and maybe 'reason'.")
-    orders: bool = Field(default=False, description="Pictures ordered in the chat are waiting.")
-    consent: str | None = Field(
-        default=None, description="Who may receive facts about this study, as a person allowed it."
-    )
-    modelling: bool = Field(
-        default=False, description="A person lets the agent work on copies of this model."
+    consents: list[str] = Field(
+        default_factory=list,
+        description="Who may receive facts about this study, as a person allowed each of them.",
     )
     about: dict[str, Any] | None = Field(
         default=None,
@@ -106,9 +104,73 @@ class Study(BaseModel):
     name: str | None = None
     note: str | None = None
     patient: str | None = Field(default=None, description="Id of a patient. None: not sorted yet.")
+
+
+class _OfRun(BaseModel):
+    """One time that a study was processed, and what came of it."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    run_number: int = Field(default=1, description="From 1. A number is never used again.")
+    state: State = "uploading"
+    queued: str | None = None
+    started: str | None = None
+    finished: str | None = None
+    run: str | None = Field(default=None, description="Name of the run folder with the result.")
+    result: dict[str, Any] | None = Field(default=None, description="Of the tool build_model.")
+    error: dict[str, str] | None = Field(default=None, description="'kind' and maybe 'detail'.")
+    pictures: dict[str, str] | None = Field(default=None, description="'state' and maybe 'reason'.")
+    orders: bool = Field(default=False, description="Pictures ordered in the chat are waiting.")
+    modelling: bool = Field(
+        default=False, description="A person lets the agent work on copies of this model."
+    )
     audit: dict[str, str] | None = Field(
         default=None, description="Of the second agent: 'state' (running, done, failed), 'reason'."
     )
+
+
+class _Record(_OfStudy):
+    """What ``study.json`` holds."""
+
+    runs: list[_OfRun] = Field(min_length=1, description="Oldest first.")
+    last_run: int = Field(default=1, description="The highest number given so far.")
+    shown: int | None = Field(
+        default=None, description="The run a person chose to look at. None: the newest complete."
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_before_runs(cls, data: Any) -> Any:
+        if not isinstance(data, dict) or "runs" in data:
+            return data
+        first = {k: v for k, v in data.items() if k in _OfRun.model_fields}
+        consent = data.get("consent")
+        return {**data, "runs": [first], "consents": [consent] if consent else []}
+
+    def pick(self, number: int | None) -> _OfRun:
+        """A run by its number; without one the run that is shown."""
+        if number is None:
+            number = self.shown_number
+        for run in self.runs:
+            if run.run_number == number:
+                return run
+        raise UnknownStudy(f"{self.id}/{number}")
+
+    @property
+    def shown_number(self) -> int:
+        numbers = [r.run_number for r in self.runs]
+        if self.shown in numbers:
+            return self.shown
+        complete = [r.run_number for r in self.runs if r.state == "complete"]
+        return (complete or numbers)[-1]
+
+
+class Study(_OfStudy, _OfRun):
+    """A study with one of its runs, as everything outside this module sees it."""
+
+    @property
+    def key(self) -> tuple[str, int]:
+        return self.id, self.run_number
 
 
 class UnknownStudy(KeyError):
@@ -120,99 +182,222 @@ class WrongState(RuntimeError):
 
 
 class Store:
+    """Where a method takes ``run``, that is the number of a run; None is the one that is shown."""
+
     def __init__(self, root: Path):
         self.root = private_folder(root)
         self.lock = threading.RLock()
-        self._studies: dict[str, Study] = {}
+        self._studies: dict[str, _Record] = {}
         for path in sorted(self.root.glob(f"*/{RECORD}")):
             record = read_json(path)
             if record is not None and _ID.fullmatch(path.parent.name):
-                self._studies[path.parent.name] = Study.model_validate(record)
+                self._studies[path.parent.name] = _Record.model_validate(record)
+
+    # -- folders ------------------------------------------------------------------
 
     def folder(self, study_id: str) -> Path:
         """Of a known study. The id is looked up, so no path can be built from a request."""
-        self.get(study_id)
+        self._record(study_id)
         return self.root / study_id
 
-    def all(self) -> list[Study]:
-        with self.lock:
-            return sorted(self._studies.values(), key=lambda s: s.number, reverse=True)
+    def run_folder(self, study_id: str, run: int | None = None) -> Path:
+        number = self.get(study_id, run).run_number
+        folder = self.root / study_id
+        return folder if number == 1 else folder / RUNS / str(number)
 
-    def get(self, study_id: str) -> Study:
+    def run_bytes(self, study_id: str, run: int | None = None) -> int:
+        """What a run takes on the disk. The uploaded files belong to all runs and do not count."""
+        folder = self.run_folder(study_id, run)
+        files = (p for name in _LEFT for p in (folder / name).rglob("*"))
+        return sum(p.lstat().st_size for p in files if p.is_file())
+
+    # -- records --------------------------------------------------------------------
+
+    def _record(self, study_id: str) -> _Record:
         with self.lock:
             found = self._studies.get(study_id)
             if found is None:
                 raise UnknownStudy(study_id)
             return found
 
+    def all(self) -> list[Study]:
+        """Every study with the run that is shown, the last one first."""
+        with self.lock:
+            records = sorted(self._studies.values(), key=lambda s: s.number, reverse=True)
+            return [_seen(r, r.pick(None)) for r in records]
+
+    def all_runs(self) -> list[Study]:
+        with self.lock:
+            return [_seen(r, run) for r in self._studies.values() for run in r.runs]
+
+    def runs(self, study_id: str) -> list[Study]:
+        """Of one study, the newest first."""
+        record = self._record(study_id)
+        return [_seen(record, run) for run in reversed(record.runs)]
+
+    def get(self, study_id: str, run: int | None = None) -> Study:
+        record = self._record(study_id)
+        return _seen(record, record.pick(run))
+
+    def shown(self, study_id: str) -> int:
+        return self._record(study_id).shown_number
+
     def create(self, kind: Kind, scan: Scan | None = None, **own: str | None) -> Study:
         """``own``: ``name``, ``note`` and ``patient``, as the person gave them."""
         with self.lock:
             number = 1 + max((s.number for s in self._studies.values()), default=0)
-            study = Study(
-                id=secrets.token_hex(8), number=number, kind=kind, scan=scan, created=now(), **own
+            record = _Record(
+                id=secrets.token_hex(8),
+                number=number,
+                kind=kind,
+                scan=scan,
+                created=now(),
+                runs=[_OfRun()],
+                **own,
             )
-            private_folder(self.root / study.id / "upload")
-            return self._save(study)
+            private_folder(self.root / record.id / "upload")
+            self._save(record)
+            return self.get(record.id)
 
-    def update(self, study_id: str, *, only: tuple[State, ...] | None = None, **fields) -> Study:
-        """Changes a record. ``only``: refuse unless the study is in one of these states."""
+    def update(
+        self,
+        study_id: str,
+        run: int | None = None,
+        /,  # ``run`` is also the name of a field: the folder of the result
+        *,
+        only: tuple[State, ...] | None = None,
+        **fields: Any,
+    ) -> Study:
+        """Changes a record. ``only``: refuse unless the run is in one of these states."""
         with self.lock:
-            study = self.get(study_id)
-            if only is not None and study.state not in only:
-                raise WrongState(study.state)
-            return self._save(study.model_copy(update=fields))
+            record = self._record(study_id)
+            before = record.pick(run)
+            if only is not None and before.state not in only:
+                raise WrongState(before.state)
+            of_run = {k: v for k, v in fields.items() if k in _OfRun.model_fields}
+            of_study = {k: v for k, v in fields.items() if k not in of_run}
+            after = before.model_copy(update=of_run)
+            runs = [after if r is before else r for r in record.runs]
+            self._save(record.model_copy(update={**of_study, "runs": runs}))
+            return self.get(study_id, after.run_number)
 
-    def _save(self, study: Study) -> Study:
-        write_private(self.root / study.id / RECORD, study.model_dump_json(indent=1) + "\n")
-        self._studies[study.id] = study
-        return study
+    def _save(self, record: _Record) -> None:
+        write_private(self.root / record.id / RECORD, record.model_dump_json(indent=1) + "\n")
+        self._studies[record.id] = record
+
+    # -- runs -----------------------------------------------------------------------------
+
+    def add_run(self, study_id: str) -> Study:
+        """Queues the study once more. What the runs before it made stays as it is, and the new
+        run is shown as soon as it is complete."""
+        with self.lock:
+            record = self._record(study_id)
+            if any(r.state not in ENDED for r in record.runs):
+                raise WrongState("running")
+            number = record.last_run + 1
+            top = self.root / study_id
+            folder = top / RUNS / str(number)
+            shutil.rmtree(folder, ignore_errors=True)  # of a service that ended right here
+            private_folder(top / RUNS)
+            private_folder(folder)
+            config = WorkspaceConfig.model_validate_json((top / CONFIG).read_text(encoding="utf-8"))
+            (entry,) = config.studies
+            paths = {k: getattr(entry, k) for k in ("source", "labels", "table")}
+            up = {k: f"../../{path}" for k, path in paths.items() if path}
+            self._write_workspace(folder, record.kind, entry.model_copy(update=up))
+            run = _OfRun(run_number=number, state="queued", queued=now())
+            more = {"runs": [*record.runs, run], "last_run": number, "shown": None}
+            self._save(record.model_copy(update=more))
+            return self.get(study_id, number)
+
+    def show(self, study_id: str, run: int | None) -> Study:
+        """A person's choice of the run to look at. None: always the newest complete one."""
+        with self.lock:
+            record = self._record(study_id)
+            if run is not None:
+                record.pick(run)
+            self._save(record.model_copy(update={"shown": run}))
+            return self.get(study_id)
+
+    def delete_run(self, study_id: str, run: int) -> None:
+        """Removes one run with everything it made. The last one goes with its study only."""
+        with self.lock:
+            record = self._record(study_id)
+            gone = record.pick(run)
+            if gone.state not in (*ENDED, "queued") or len(record.runs) == 1:
+                raise WrongState(gone.state)
+            folder = self.run_folder(study_id, run)
+            runs = [r for r in record.runs if r is not gone]
+            shown = None if record.shown == run else record.shown
+            self._save(record.model_copy(update={"runs": runs, "shown": shown}))
+            # Out of the way first: a folder that is only half deleted is cleaned up later.
+            away = private_folder(folder.parent / f"{_DELETED}{folder.name}-{run}")
+            if run == 1:  # beside it lie the uploaded files and the description of the input
+                for name in _LEFT:
+                    if (folder / name).exists():
+                        (folder / name).rename(away / name)
+            else:
+                folder.rename(away / "run")
+        shutil.rmtree(away, ignore_errors=True)
 
     def delete(self, study_id: str) -> None:
         """Removes the study with everything made from it."""
         with self.lock:
             folder = self.folder(study_id)
-            if self.get(study_id).state == "running":
+            if any(r.state == "running" for r in self._record(study_id).runs):
                 raise WrongState("running")
             del self._studies[study_id]
         # Renamed first: a folder that is only half deleted must not come back as a study.
-        gone = folder.with_name(f".deleted-{study_id}")
+        gone = folder.with_name(f"{_DELETED}{study_id}")
         folder.rename(gone)
         shutil.rmtree(gone, ignore_errors=True)
 
-    def clean_up(self) -> list[str]:
+    def clean_up(self) -> list[tuple[str, int]]:
         """After a start: nothing is running or arriving, whatever the records say.
 
-        Returns the studies whose job was cut short. They are marked as failed and not started
+        Returns the runs whose job was cut short. They are marked as failed and not started
         again by themselves: a job that brought the machine down would do so again.
         """
-        for left in self.root.glob(".deleted-*"):
+        for left in (*self.root.glob(f"{_DELETED}*"), *self.root.glob(f"*/{RUNS}/{_DELETED}*")):
             shutil.rmtree(left, ignore_errors=True)
+        for record in self._studies.values():  # a run that was deleted from the record only
+            top, known = self.root / record.id, {r.run_number for r in record.runs}
+            gone = [p for p in top.glob(f"{RUNS}/[0-9]*") if int(p.name) not in known]
+            for left in [*gone, *(top / name for name in _LEFT if 1 not in known)]:
+                shutil.rmtree(left, ignore_errors=True)
         cut = []
-        for study in self.all():
+        for study in self.all_runs():
             if study.state == "uploading":
                 self.delete(study.id)
-            elif study.state == "running":
-                self.update(study.id, state="failed", finished=now(), error={"kind": "interrupted"})
-                cut.append(study.id)
+                continue
+            if study.state == "running":
+                error = {"kind": "interrupted"}
+                self.update(*study.key, state="failed", finished=now(), error=error)
+                cut.append(study.key)
             elif (study.pictures or {}).get("state") == "running":
-                self.update(study.id, pictures={"state": "failed", "reason": "interrupted"})
+                self.update(*study.key, pictures={"state": "failed", "reason": "interrupted"})
             if (study.audit or {}).get("state") == "running":
-                self.update(study.id, audit={"state": "failed", "reason": "interrupted"})
+                self.update(*study.key, audit={"state": "failed", "reason": "interrupted"})
         return cut
 
-    # -- the workspace of the tool layer ----------------------------------------
+    # -- the workspaces of the tool layer ----------------------------------------
 
     def set_up_workspace(self, study_id: str, entry: StudyEntry) -> None:
+        """Of the first run. It is also where a later run reads what the input is, so its
+        configuration stays when that run is deleted."""
+        self._write_workspace(self.folder(study_id), self.get(study_id).kind, entry)
+
+    @staticmethod
+    def _write_workspace(folder: Path, kind: Kind, entry: StudyEntry) -> None:
         """What an assistant may do here: read facts of this one study and order pictures, each
         order with a person's approval."""
-        study = self.get(study_id)
-        policy = Policy(
-            data_level="L1",
-            data_classes=(study.kind,),
-            enabled=CHAT_TOOLS,
-        )
-        save_config(self.folder(study_id), WorkspaceConfig(policy=policy, studies=[entry]))
+        policy = Policy(data_level="L1", data_classes=(kind,), enabled=CHAT_TOOLS)
+        save_config(folder, WorkspaceConfig(policy=policy, studies=[entry]))
 
-    def workspace(self, study_id: str) -> Workspace:
-        return Workspace(self.folder(study_id))
+    def workspace(self, study_id: str, run: int | None = None) -> Workspace:
+        return Workspace(self.run_folder(study_id, run))
+
+
+def _seen(record: _Record, run: _OfRun) -> Study:
+    about = {name: getattr(record, name) for name in _OfStudy.model_fields}
+    return Study.model_construct(**about, **{n: getattr(run, n) for n in _OfRun.model_fields})

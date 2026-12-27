@@ -23,6 +23,9 @@ def test_nothing_but_the_login_answers_without_a_session(start):
         if not login:
             continue
         path = pattern.pattern.replace("(?P<study_id>[0-9a-f]{16})", study)
+        path = path.replace(r"(?:/runs/(?P<run>\d{1,6}))?", "/runs/1")
+        path = path.replace(r"(?P<run>\d{1,6})", "1")
+        path = path.replace("(?P<provider_id>[0-9a-f]{12})", "0" * 12)
         path = path.replace("(?P<patient_id>[0-9a-f]{16})", "0" * 16)
         path = path.replace("(?P<approval_id>[0-9a-f]{12})", "0" * 12)
         path = path.replace(r"(?P<number>\d{1,6})", "0").replace(
@@ -272,7 +275,11 @@ def test_behind_a_proxy_the_name_the_browser_used_counts_as_ours(start):
         # the browser was on another site, whatever the proxy says the name was
         PROXIED | {"Origin": "https://elsewhere.example"},
         # a name the service was not told about
-        {"Host": "localhost", "X-Forwarded-Host": "elsewhere.example", "Origin": "https://elsewhere.example"},
+        {
+            "Host": "localhost",
+            "X-Forwarded-Host": "elsewhere.example",
+            "Origin": "https://elsewhere.example",
+        },
         # the proxy ends HTTPS, so a plain page under that name is not ours
         PROXIED | {"Origin": "http://model.home.arpa:10443"},
     ],

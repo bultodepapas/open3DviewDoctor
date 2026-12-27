@@ -8,7 +8,7 @@ import { said, t } from './strings.js';
 const kept = new Map(); // one study at a time
 
 /**
- * Lays the report out in a panel. wanted() says whether it is still asked for when it arrives.
+ * Lays the report of a run ('<study>/runs/<n>') out in a panel. wanted() says whether it is still asked for when it arrives.
  * numbersFirst: for a clinician the numbers stand with each structure, before the limits.
  */
 export async function reportPanel(panel, id, { withNumbers, onNumbers, wanted, numbersFirst }) {

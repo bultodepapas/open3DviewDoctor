@@ -35,8 +35,20 @@ export const describe = (study) => [
   study.kind !== 'personal' && t(`short_${study.kind}`),
 ].filter(Boolean).join(' · ');
 
-export const stateWords = (study) => t(`state_${study.state}`)
+/** The run was finished and there is no model: the study holds nothing this version can model, or
+ * nothing that could be shown. */
+export const withoutModel = (study) => study.state === 'complete' && study.result?.has_3d_model === false;
+
+export const stateWords = (study) => t(withoutModel(study) ? 'state_nothing' : `state_${study.state}`)
   + (study.state === 'running' && study.stage ? `: ${t(`stage_${study.stage}`)}` : '');
+
+/** A run after the one that is shown, if there is something to say about it. */
+export function newerWords(study) {
+  const newest = study.runs[0];
+  if (newest.run <= study.run || newest.state === 'complete') return '';
+  return `${t('run_n', { n: newest.run })}: ${t(`state_${newest.state}`)}`
+    + (newest.stage ? ` (${t(`stage_${newest.stage}`)})` : '');
+}
 
 /** How many structures the model has, and how many in which state. The words are the server's. */
 export function countsOf(study, { short = false } = {}) {
@@ -64,6 +76,7 @@ const ORDERS = {
 export const SORTS = Object.keys(ORDERS);
 export const sorted = (studies, by) => [...studies].sort((a, b) => ORDERS[by](a, b) || b.number - a.number);
 
-export const isActive = (study) => ['queued', 'running', 'uploading'].includes(study.state);
+/** Whether any of its runs is still to come. */
+export const isActive = (study) => study.runs.some((r) => ['queued', 'running', 'uploading'].includes(r.state));
 
 export const getStudies = async () => (await get('studies')).studies;

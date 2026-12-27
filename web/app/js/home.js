@@ -8,7 +8,7 @@ import { report } from './parts.js';
 import { deletePatient, editPatient, getPatients } from './patients.js';
 import {
   SORTS, countsOf, describe, examDay, getStudies, isActive, kindWords, kindsOf, numberOf,
-  partWords, sorted, stateWords, titleOf,
+  newerWords, partWords, sorted, stateWords, titleOf, withoutModel,
 } from './studies.js';
 import { number, t } from './strings.js';
 import { uploadCard } from './upload.js';
@@ -57,12 +57,14 @@ function living(node, load, draw) {
 const editButton = (study, look) => el('button', {
   type: 'button', class: 'quiet', 'data-key': `edit-${study.id}`,
   onclick: async () => { if (await editStudy(study)) await look(); },
-}, t('edit'), el('span', { class: 'hidden' }, ` ${titleOf(study)}`));
+}, t(study.name || professional() ? 'edit' : 'name_it'), el('span', { class: 'hidden' }, ` ${titleOf(study)}`));
 
 const link = (study, text) => (study.state === 'uploading' ? el('span', { class: 'name' }, text)
   : el('a', { class: 'name', href: `#/study/${study.id}`, 'data-key': study.id }, text));
 
-const state = (study) => el('span', { class: `state ${study.state}` }, stateWords(study));
+const state = (study) => el('span', { class: 'states' },
+  el('span', { class: `state ${withoutModel(study) ? 'stopped' : study.state}` }, stateWords(study)),
+  newerWords(study) && el('span', { class: 'note' }, newerWords(study)));
 
 // ---- My exams ------------------------------------------------------------------------------------
 

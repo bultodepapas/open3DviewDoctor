@@ -1,12 +1,16 @@
 """How the installation is used, which language model the chat may use, and its key. The product
 works without any.
 
-The key is in ``settings.json`` (mode 0600) and nowhere else. No function here returns it to a
+Several models may be set up, so that the same study can be given to one after the other. One of
+them is in use: the chat and the auditor ask that one.
+
+The keys are in ``settings.json`` (mode 0600) and nowhere else. No function here returns one to a
 page: ``public`` says that there is one and its last four characters.
 """
 
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import json
 import threading
@@ -43,6 +47,8 @@ class Settings:
         self._lock = threading.Lock()
         kept = read_json(path) or {}
         self._provider: dict[str, Any] | None = kept.get("provider")
+        #: The ones that are set up and not in use.
+        self._others: list[dict[str, Any]] = kept.get("others") or []
         self._mode: str | None = kept.get("mode") if kept.get("mode") in MODES else None
 
     @property
@@ -54,7 +60,7 @@ class Settings:
         if mode not in MODES:
             raise ValueError(mode)
         with self._lock:
-            self._save(self._provider, mode)
+            self._save([self._provider, *self._others], mode)
 
     @property
     def provider(self) -> dict[str, Any] | None:
@@ -65,41 +71,27 @@ class Settings:
     def recipient(self) -> str | None:
         """Who receives what the chat sends. A person's consent is tied to this."""
         p = self._provider
-        if p is None:
-            return None
-        host = _HOSTS.get(p["kind"]) or urlsplit(p["base_url"]).netloc
-        return f"{p['kind']} ({host})"
+        return _recipient(p) if p else None
 
     @property
     def only_public_data(self) -> bool:
-        """DeepSeek's hosted service gets public and synthetic data only (decision 6)."""
-        p = self._provider or {}
-        host = (urlsplit(p.get("base_url") or "").hostname or "").rstrip(".")
-        named = host == "deepseek.com" or host.endswith(".deepseek.com")
-        return p.get("kind") == "deepseek" or named
+        return _only_public_data(self._provider or {})
 
     def public(self) -> dict[str, Any] | None:
-        p = self._provider
-        if p is None:
-            return None
-        key = p.get("api_key")
-        return {
-            "kind": p["kind"],
-            "model": p["model"],
-            "base_url": p.get("base_url"),
-            "recipient": self.recipient,
-            "only_public_data": self.only_public_data,
-            "key_set": bool(key),
-            # Of a short key the last characters would be much of it.
-            "key_ends": key[-4:] if key and len(key) >= 12 else None,
-        }
+        """The one in use, as a page may see it."""
+        return _public(self._provider) if self._provider else None
+
+    def all_public(self) -> list[dict[str, Any]]:
+        """Every one that is set up, the one in use first."""
+        return [_public(p) for p in [self._provider, *self._others] if p]
 
     def change(
         self, kind: str, model: str, base_url: str | None = None, api_key: str | None = None
     ) -> None:
-        """Keeps the stored key only while the same host receives it.
+        """Sets up a model and puts it in use; the ones before it stay set up.
 
-        Otherwise whoever holds a session could send the key to an address of their choice.
+        A stored key is used again only for the host it was given for. Otherwise whoever holds a
+        session could send the key to an address of their choice.
         """
         if kind not in KINDS:
             raise SettingsRefused("unknown_provider")
@@ -113,27 +105,76 @@ class Settings:
         if api_key and (len(api_key) > 1000 or not api_key.isascii() or not api_key.isprintable()):
             raise SettingsRefused("key_malformed")
         with self._lock:
-            old = self._provider or {}
-            if api_key is None and (old.get("kind"), old.get("base_url")) == (kind, base_url):
-                api_key = old.get("api_key")
+            known = [p for p in [self._provider, *self._others] if p]
+            here = [p for p in known if (p["kind"], p.get("base_url")) == (kind, base_url)]
+            if api_key is None:
+                api_key = next((p["api_key"] for p in here if p.get("api_key")), None)
             if kind == "standin":
                 api_key = None
             elif api_key is None and kind != "openai_compatible":
                 raise SettingsRefused("key_missing")  # a local server may need none
-            self._save(
-                {"kind": kind, "model": model, "base_url": base_url, "api_key": api_key},
-                self._mode,
-            )
+            for p in here:  # one host has one key: an old one does not stay behind
+                p["api_key"] = api_key
+            new = {"kind": kind, "model": model, "base_url": base_url, "api_key": api_key}
+            self._save([new, *(p for p in known if _id(p) != _id(new))], self._mode)
 
-    def forget(self) -> None:
-        """No provider, and no key on disk."""
+    def use(self, provider_id: str) -> None:
+        """Puts one that is set up in use."""
         with self._lock:
-            self._save(None, self._mode)
+            known = [p for p in [self._provider, *self._others] if p]
+            chosen = [p for p in known if _id(p) == provider_id]
+            if not chosen:
+                raise SettingsRefused("unknown_provider")
+            self._save([*chosen, *(p for p in known if p is not chosen[0])], self._mode)
 
-    def _save(self, provider: dict[str, Any] | None, mode: str | None) -> None:
-        kept = {"mode": mode, "provider": provider}
+    def forget(self, provider_id: str | None = None) -> None:
+        """One of them, or all: no provider, and no key on disk."""
+        with self._lock:
+            known = [p for p in [self._provider, *self._others] if p]
+            left = [p for p in known if provider_id is not None and _id(p) != provider_id]
+            in_use = bool(left) and left[0] is self._provider
+            # The next one is not put in use by itself: somebody else would receive the texts.
+            self._save(left if in_use else [None, *left], self._mode)
+
+    def _save(self, providers: list[dict[str, Any] | None], mode: str | None) -> None:
+        """The first one is in use, or none is if that place is empty."""
+        provider, *others = providers or [None]
+        kept = {"mode": mode, "provider": provider, "others": others}
         write_private(self._path, json.dumps(kept, indent=1) + "\n")
-        self._provider, self._mode = provider, mode
+        self._provider, self._others, self._mode = provider, others, mode
+
+
+def _recipient(p: dict[str, Any]) -> str:
+    host = _HOSTS.get(p["kind"]) or urlsplit(p["base_url"]).netloc
+    return f"{p['kind']} ({host})"
+
+
+def _only_public_data(p: dict[str, Any]) -> bool:
+    """DeepSeek's hosted service gets public and synthetic data only (decision 6)."""
+    host = (urlsplit(p.get("base_url") or "").hostname or "").rstrip(".")
+    named = host == "deepseek.com" or host.endswith(".deepseek.com")
+    return p.get("kind") == "deepseek" or named
+
+
+def _id(p: dict[str, Any]) -> str:
+    """The same for the same model at the same address, whatever its key."""
+    said = json.dumps([p["kind"], p.get("base_url"), p["model"]])
+    return hashlib.sha256(said.encode()).hexdigest()[:12]
+
+
+def _public(p: dict[str, Any]) -> dict[str, Any]:
+    key = p.get("api_key")
+    return {
+        "id": _id(p),
+        "kind": p["kind"],
+        "model": p["model"],
+        "base_url": p.get("base_url"),
+        "recipient": _recipient(p),
+        "only_public_data": _only_public_data(p),
+        "key_set": bool(key),
+        # Of a short key the last characters would be much of it.
+        "key_ends": key[-4:] if key and len(key) >= 12 else None,
+    }
 
 
 def _checked_url(text: str | None) -> str:

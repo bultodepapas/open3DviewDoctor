@@ -236,7 +236,7 @@ def test_the_question_comes_once_and_a_name_is_text(start, browse):
     page.reload()
     names.first.wait_for()
     assert page.get_by_label("Sort by").input_value() == "state"
-    page.get_by_role("button", name="Edit CT · Chest").click()
+    page.get_by_role("button", name="Give it a name CT · Chest").click()
     page.get_by_label("Name", exact=True).fill("Winter")
     page.get_by_role("button", name="Save").click()
     page.get_by_role("link", name="Winter").wait_for()

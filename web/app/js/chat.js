@@ -1,14 +1,14 @@
-// The chat about one study: consent first, then questions, and a person's yes or no to every
+// The chat about one run of a study: consent first, then questions, and a person's yes or no to every
 // order of the language model.
 
 import { el } from '../../js/dom.js';
 import { get, post, remove } from './api.js';
 import { audience } from './mode.js';
-import { announce, report } from './parts.js';
+import { announce, confirmed, report } from './parts.js';
 import { has, languageName, said, t } from './strings.js';
 
-export function chatPanel(node, study, { onOrder, onHandIn, onClose, mayScript }) {
-  const path = `studies/${study}/chat`;
+export function chatPanel(node, run, { onOrder, onHandIn, onClose, mayScript, auditing }) {
+  const path = `${run}/chat`;
   const log = el('div', { class: 'log', role: 'log', tabindex: '0' });
   const message = el('p', { class: 'problem', role: 'alert' });
   const texts = el('div', { class: 'texts' });
@@ -18,6 +18,7 @@ export function chatPanel(node, study, { onOrder, onHandIn, onClose, mayScript }
   let busy = false;
   let names = new Map(); // structure id to its name, to say what an order is about
   let input = null;
+  let held = null; // the approval of a version that waits until the second agent has finished
   // The view a person chose in the viewer counts more than how the installation is used.
   let level = localStorage.getItem('viewer.mode') ?? audience();
 
@@ -35,10 +36,30 @@ export function chatPanel(node, study, { onOrder, onHandIn, onClose, mayScript }
       state?.state === 'ready' && events.length > 0
         && el('button', { type: 'button', class: 'quiet', onclick: startAgain }, t('chat_new')),
       el('button', { type: 'button', class: 'quiet', onclick: onClose }, t('chat_close')));
-    if (!state) { node.replaceChildren(top, message); return; }
-    if (state.state === 'consent_needed') node.replaceChildren(top, consent(), message);
-    else if (state.state !== 'ready') node.replaceChildren(top, ...closedFor(state.state), message);
-    else node.replaceChildren(top, ...conversation());
+    const parts = !state ? [message]
+      : state.state === 'consent_needed' ? [who(), consent(), message]
+        : state.state !== 'ready' ? [state.state !== 'no_result' && who(), ...closedFor(state.state), message]
+          : [who(), ...conversation()];
+    node.replaceChildren(top, ...parts.filter(Boolean));
+  }
+
+  /** Which of the models that are set up works here. Nothing to choose with one. */
+  function who() {
+    const { provider: now, providers } = state;
+    if (providers.length < 2 && (now || !providers.length)) return null;
+    const select = el('select', {
+      id: 'chat-provider', disabled: busy,
+      onchange: async () => {
+        const chosen = select.value;
+        if ((events.length || auditing()) && !await confirmed(t('provider_switch_ask'), t('provider_switch_yes'), { harmless: true })) { draw(); return; }
+        stop();
+        try { await post(`settings/${chosen}/use`); } catch (error) { report(message, error); }
+        await look();
+        node.querySelector('#chat-provider')?.focus();
+      },
+    }, !now && el('option', { value: '' }, t('provider_none')),
+    providers.map((p) => el('option', { value: p.id, selected: p.id === now?.id }, `${p.model} · ${t(`provider_${p.kind}`)}`)));
+    return el('div', { class: 'chat-who' }, el('label', { for: 'chat-provider' }, t('chat_who')), select);
   }
 
   function closedFor(why) {
@@ -101,9 +122,8 @@ export function chatPanel(node, study, { onOrder, onHandIn, onClose, mayScript }
   }
 
   function drawLog() {
-    const decided = new Map(events.filter((e) => e.kind === 'decided').map((e) => [e.approval_id, e.approved]));
     const lastPerson = events.findLastIndex((e) => e.kind === 'person');
-    const shown = events.map((e, i) => entry(e, i, decided, lastPerson)).filter(Boolean);
+    const shown = events.map((e, i) => entry(e, i, lastPerson)).filter(Boolean);
     if (!events.length) {
       shown.push(el('div', { class: 'examples' }, [1, 2, 3].map((n) => el('button', {
         type: 'button', onclick: () => send(t(`chat_example_${n}`)),
@@ -116,7 +136,7 @@ export function chatPanel(node, study, { onOrder, onHandIn, onClose, mayScript }
     log.scrollTop = log.scrollHeight;
   }
 
-  function entry(e, i, decided, lastPerson) {
+  function entry(e, i, lastPerson) {
     if (e.kind === 'person') return el('div', { class: 'said person' }, el('strong', {}, t('chat_you')), el('p', {}, e.text));
     if (e.kind === 'assistant') {
       if (e.text === null) return el('p', { class: 'said withheld' }, t(e.check === 'held' ? 'chat_held' : 'chat_withheld'));
@@ -129,7 +149,7 @@ export function chatPanel(node, study, { onOrder, onHandIn, onClose, mayScript }
     }
     // What went wrong with a call, in the words of the tool. The loop's own errors have none.
     if (e.kind === 'tool_result') return e.text ? el('p', { class: 'note' }, said(e.text)) : null;
-    if (e.kind === 'approval') return approval(e, decided.get(e.approval_id), i > lastPerson);
+    if (e.kind === 'approval') return approval(e, answerTo(e, i), i > lastPerson);
     if (e.kind === 'error') {
       const last = !busy && !events.slice(i + 1).some((x) => x.kind !== 'done');
       return el('div', { class: 'said problem' }, el('p', {}, e.text ? said(e.text) : t('test_failed')),
@@ -138,13 +158,19 @@ export function chatPanel(node, study, { onOrder, onHandIn, onClose, mayScript }
     return null;
   }
 
+  /** The same order asked for again has the same id, so only an answer that came after counts. */
+  const answerTo = (e, i) => events.slice(i).find((d) => d.kind === 'decided' && d.approval_id === e.approval_id)?.approved;
+
   function approval(e, answer, current) {
     const a = e.arguments ?? {};
     const sides = a.views ?? [a.preset, a.start].filter(Boolean);
     const list = (ids) => ids.map((s) => names.get(s) ?? s).join(', ');
     const script = e.tool === 'model_script';
     const title = { model_script: 'approval_script', model_submit: 'approval_submit' }[e.tool] ?? 'approval_title';
-    const decide = (approved) => () => act(() => post(`${path}/approvals/${e.approval_id}`, { approved }));
+    const decide = (approved) => () => {
+      if (approved && e.tool === 'model_submit' && auditing()) hold(e.approval_id);
+      else tell(e.approval_id, approved, e.tool);
+    };
     return el('div', { class: 'said approval' },
       el('strong', {}, t(title)),
       e.tool === 'model_submit' ? el('p', {}, t('approval_submit_help')) : script ? el('p', {}, t('approval_script_help'))
@@ -158,9 +184,30 @@ export function chatPanel(node, study, { onOrder, onHandIn, onClose, mayScript }
       a.hide?.length > 0 && el('p', { class: 'note' }, t('approval_hide', { what: list(a.hide) })),
       answer !== undefined ? el('p', {}, t(answer ? 'approval_approved' : 'approval_declined'))
         : !current ? el('p', {}, t('approval_over'))
-          : el('div', { class: 'actions' },
-            el('button', { type: 'button', class: 'main', onclick: decide(true) }, t('approval_yes')),
-            el('button', { type: 'button', onclick: decide(false) }, t('approval_no'))));
+          : held === e.approval_id ? el('div', { class: 'held' }, el('p', {}, t('approval_held')), el('progress', { 'aria-label': t('audit_running') }),
+            el('button', { type: 'button', onclick: () => { held = null; drawLog(); } }, t('approval_take_back')))
+            : el('div', { class: 'actions' },
+              el('button', { type: 'button', class: 'main', onclick: decide(true) }, t('approval_yes')),
+              el('button', { type: 'button', onclick: decide(false) }, t('approval_no'))));
+  }
+
+  /** An audit is about the version it was given, so a new one waits for its end. */
+  function hold(approval) {
+    held = approval;
+    announce(t('approval_held'));
+    drawLog();
+  }
+
+  function tell(approval, approved, tool) {
+    held = null;
+    return act(async () => {
+      try { await post(`${path}/approvals/${approval}`, { approved }); }
+      catch (error) {
+        if (error.code !== 'audit_running' || tool !== 'model_submit') throw error;
+        hold(approval); // it began a moment ago
+        onHandIn();
+      }
+    });
   }
 
   async function act(what) {
@@ -195,6 +242,7 @@ export function chatPanel(node, study, { onOrder, onHandIn, onClose, mayScript }
     source = null;
     events = [];
     busy = false;
+    held = null;
   }
 
   function follow() {
@@ -222,15 +270,14 @@ export function chatPanel(node, study, { onOrder, onHandIn, onClose, mayScript }
       // An answer that had waited for an approval arrives between turns.
       return !(last.kind === 'assistant' && events.at(-2)?.kind === 'done');
     }
-    const answered = new Set(events.filter((e) => e.kind === 'decided').map((e) => e.approval_id));
-    const since = events.slice(events.findLastIndex((e) => e.kind === 'person'));
-    return since.every((e) => e.kind !== 'approval' || answered.has(e.approval_id));
+    const from = events.findLastIndex((e) => e.kind === 'person');
+    return events.every((e, i) => i < from || e.kind !== 'approval' || answerTo(e, i) !== undefined);
   }
 
   async function nameStructures() {
     if (names.size) return;
     try {
-      const { structures } = await get(`studies/${study}/report`);
+      const { structures } = await get(`${run}/report`);
       names = new Map(structures.map((s) => [s.id, said(s.name)]));
       drawLog();
     } catch { /* the ids are shown */ }
@@ -255,6 +302,8 @@ export function chatPanel(node, study, { onOrder, onHandIn, onClose, mayScript }
     redraw: () => { names = new Map(); draw(); },
     /** The server has ended the conversation. */
     restart: () => { stop(); look(); },
+    /** The approval that waited for this goes out now, if its question is still open. */
+    auditEnded: () => { if (held) tell(held, true, 'model_submit'); },
     ask: async (text) => { if (!state) await look(); send(text); },
     focus: () => (input ?? node.querySelector('button, input'))?.focus(),
     close: () => { source?.close(); source = null; },

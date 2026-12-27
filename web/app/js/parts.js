@@ -38,15 +38,15 @@ export const announce = (text) => { byId('live').textContent = text; };
 export const sentences = (items) =>
   (items?.length ? el('ul', {}, items.map((i) => el('li', {}, said(i.text)))) : null);
 
-/** Asks before something that cannot be undone. */
-export function confirmed(question, yes) {
+/** Asks before something that cannot be undone, or (harmless) that takes a while. */
+export function confirmed(question, yes, { harmless = false } = {}) {
   const dialog = byId('dialog');
   return new Promise((done) => {
     dialog.replaceChildren(
       el('p', { id: 'dialog-title' }, question),
       el('form', { method: 'dialog', class: 'actions' },
         el('button', { value: 'no', autofocus: true }, t('cancel')),
-        el('button', { value: 'yes', class: 'danger' }, yes)));
+        el('button', { value: 'yes', class: harmless ? 'main' : 'danger' }, yes)));
     dialog.setAttribute('aria-labelledby', 'dialog-title');
     dialog.returnValue = 'no';
     dialog.onclose = () => done(dialog.returnValue === 'yes');
