@@ -184,6 +184,14 @@ _LEADS = frozenset(
         *(("and",), ("also",), ("note", "that"), ("please", "note", "that"), ("remember", "that")),
     }
 )
+#: "I chose it because": the model's own choice, which no tool can give or contradict. Nothing else may
+#: stand there: with the name of a structure it would say that the quoted words are about that one.
+_CHOSE = re.compile(
+    r"(?:(?:yo|i|lo|la|los|las) )*(?:elegi|elijo|escogi|escojo|chose|choose|picked)"
+    r"(?: (?:it|them|esa parte|esta parte|that part|this part))? (?:porque|because)"
+)
+_OPENING, _CLOSING = re.compile(r"\s*[«“\"]"), re.compile(r"[.!?…]?[»”\"]")
+_SENTENCE_ENDS = re.compile(r"[\n|]|[.!?…][\"”»’')]*\s")
 #: Says that what follows was not looked at.
 _NOT_ASSESSED = (
     *(("no", "se", "evaluo"), ("no", "se", "evaluaron"), ("sin", "evaluar")),
@@ -390,12 +398,46 @@ class OutputCheck:
 
     # -- what the model says --------------------------------------------------
 
-    def _match(self, tokens: list[_Token], i: int, lead_open: bool) -> tuple[int, str]:
+    @staticmethod
+    def _as_a_reason(text: str, tokens: list[_Token], i: int, length: int) -> bool:
+        """Whether those words stand in quotation marks after "I chose it because"."""
+        begin = i
+        while begin and not _SENTENCE_ENDS.search(text, tokens[begin - 1].end, tokens[begin].start):
+            begin -= 1
+        return bool(
+            i
+            and _CHOSE.fullmatch(" ".join(t.word for t in tokens[begin:i]))
+            and _OPENING.fullmatch(text, tokens[i - 1].end, tokens[i].start)
+            and _CLOSING.match(text, tokens[i + length - 1].end)
+        )
+
+    def _restated(self, text: str, tokens: list[_Token], i: int) -> tuple[int, Piece] | None:
+        """A whole sentence that says a decision of the tools again, see ``ModellingCheck``."""
+        if not self._modelling or not tokens[i].opens:
+            return None
+        end = i + 1
+        comma = 0
+        while end < len(tokens):
+            gap = text[tokens[end - 1].end : tokens[end].start]
+            if _SENTENCE_ENDS.search(gap):
+                break
+            if gap.strip() not in ("", ","):
+                return None
+            if "," in gap and not comma:
+                comma = end - i
+            end += 1
+        found = self._modelling.restates(tuple(t.word for t in tokens[i:end]), comma)
+        before = text[tokens[i - 1].end if i else 0 : tokens[i].start]
+        return found and (end - i, Piece(*found, before))
+
+    def _match(self, text: str, tokens: list[_Token], i: int, lead_open: bool) -> tuple[int, str]:
         """How many words from ``i`` on are a tool's, and what stands for them."""
 
         def whole(length: int) -> bool:
             if not tokens[i + length - 1].closes:
                 return False
+            if self._as_a_reason(text, tokens, i, length):
+                return True
             begin = i
             while begin > 0 and not tokens[begin].opens and i - begin < 4:
                 begin -= 1
@@ -457,7 +499,14 @@ class OutputCheck:
                 quoted_only.append(True)
             if any(tuple(x.word for x in tokens[i : i + len(p)]) == p for p in _NOT_ASSESSED):
                 since_lead = -3
-            length, stands_for = self._match(tokens, i, since_lead <= _LEAD_REACH)
+            if again := self._restated(text, tokens, i):
+                length, piece = again
+                pieces.append(piece)
+                out += [text[end : t.start], _QUOTED]
+                end = tokens[i + length - 1].end
+                i += length
+                continue
+            length, stands_for = self._match(text, tokens, i, since_lead <= _LEAD_REACH)
             camera = self._camera(text, tokens, i, views)
             if stands_for != _QUOTED and camera > length:
                 length, stands_for = camera, _NAME
@@ -566,15 +615,21 @@ class OutputCheck:
         if rule == "side":
             return detail.partition("'")[2].partition("'")[0] in excused
         if rule in ("forbidden_advice", "forbidden_comparison"):  # "treat it as an estimate"
-            return detail.strip("'") in ("tratar", "treat", "than")
+            return detail.strip("'") in excused | {"tratar", "treat", "than"}
         return rule == "forbidden_claim"
 
     def check(
-        self, text: str, views: Collection[str] = (), *, before_call: bool = False
+        self,
+        text: str,
+        views: Collection[str] = (),
+        *,
+        before_call: bool = False,
+        operations: Collection[str] = (),
     ) -> dict[str, Any]:
         """``verdict``: "clear", "mark" or "withhold", with one entry per problem. ``views``: where
         the calls of the same answer place the camera, see ``ordered_views``. ``before_call``: the
-        text stands beside a call, so it says what will be done and not what was found."""
+        text stands beside a call, so it says what will be done and not what was found.
+        ``operations``: which modelling operations those calls order, see ``ordered_operations``."""
         text = unicodedata.normalize("NFC", text)
         text = "".join(c for c in text if unicodedata.category(c) != "Cf")  # invisible characters
         for identity in sorted(self._ids, key=len, reverse=True):
@@ -588,8 +643,8 @@ class OutputCheck:
         problems += self._altered(sentences)
         excused = set()
         if self._modelling:
-            problems += self._modelling.judge(pieces)
-            excused = self._modelling.excused(pieces)
+            problems += self._modelling.judge(pieces, operations)
+            excused = self._modelling.excused(pieces) | self._modelling.compares_readings(pieces)
         own = re.sub(r"\s*[\n|]\s*", " . ", own)
         response = ExplainResponse(
             request_id=self._request.request_id,
@@ -624,6 +679,15 @@ def ordered_views(tool: str, arguments: Any) -> set[str]:
     preset = arguments.get("preset")
     asked += PRESETS.get(preset, ()) if isinstance(preset, str) else ()
     return {v for v in asked if isinstance(v, str)}
+
+
+def ordered_operations(tool: str, arguments: Any) -> set[str]:
+    """What a call for a modelling step does to a shape. Nothing for a test, which changes nothing."""
+    if tool != "model_apply" or not isinstance(arguments, dict) or arguments.get("hold_out"):
+        return set()
+    steps = arguments.get("operations")
+    names = [o.get("name") for o in steps if isinstance(o, dict)] if isinstance(steps, list) else []
+    return {n for n in names if isinstance(n, str)}
 
 
 def _without_readings(value: Any) -> Any:

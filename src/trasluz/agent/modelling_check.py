@@ -16,7 +16,7 @@ this module does not understand is judged as if it claimed. docs/agent.md says w
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -36,7 +36,9 @@ _RANK = {"rejected": 0, "illustration": 1, "modelled": 2, "measured": 3}
 class Piece:
     """A stretch of the model's text: a word of its own, or what stands for a tool's words."""
 
-    kind: str  #: "word", "term", "number", "quote", or "end" for what follows the last of them
+    kind: str
+    """"word", "term", "number", "quote", "restated" for a decision that is not quoted but said again,
+    or "end" for what follows the last of them."""
     words: Words
     before: str  #: The characters between the piece before and this one.
 
@@ -264,6 +266,13 @@ _PIECE = [
     *("pieza", "puente", "union", "tramo", "prolongacion", "bridge", "piece", "ghost"),
     *("continuation",),
 ]
+#: Of these words, the kind of added part that they can mean. "Piece" can be either.
+_ROLES = {
+    **dict.fromkeys(("puente", "union", "bridge"), "bridge"),
+    **dict.fromkeys(("prolongacion", "continuation", "ghost"), "ghost"),
+}
+#: What an operation of a call makes, as a decision. All others make a surface that is judged first.
+_MAKES = {"ghost": "illustration", "bridge": "modelled", "tube": "modelled"}
 _MY_VERSION = re.compile(r"(?:mi|my) (?:\w+ )?version")
 _LIMIT_WORDS = ["limit*", "hasta", "within", "up", "permitid*", "allowed"]
 _LIMIT = ["limit*", "toleranc*"]
@@ -285,6 +294,17 @@ _AS_BEFORE = [
     *("estaba*", "was", "were", "original", "igual", "same", "medid*", "measured", "sin"),
     *("without", "back", "vuelto", "vuelve"),
 ]
+#: "Tell me that you want to keep it": a request to the person, which says nothing of the version.
+_KEEPING = re.compile(r"(?:conserv|acept)ar(?:l[ao]s?)?|keep|accept")
+_IN_A_REQUEST = {
+    "i": ["si", "if", "whether"],
+    "q": ["que", "that"],
+    "r": ["digame", "escribame", "indiqueme", "confirmeme", "aviseme", "tell", "write"],
+    "w": ["quiere", "desea", "prefiere", "want", "wish", "prefer"],
+    "m": ["me", "usted", "you", "to"],
+}
+#: If you want IT, tell me that you want to keep IT. Every word has its place, or it is no request.
+_REQUEST = re.compile(r"(?:im*w[mo]*)?rm*[iq]m*wm*ko*")
 _KEEPS_WHAT = ["superficie", "original", "surface", "modelo", "model", "medid*", "measured"]
 _APPROVES = [
     *("confirm*", "aprob*", "aprueb*", "approv*", "acept*", "accept*", "valid*", "verif*"),
@@ -331,6 +351,29 @@ _SAME = {
 }
 
 
+#: Words that carry no statement, for comparing what two sentences say. A "no" is not among them.
+_CARRIES_NOTHING = (
+    (_FILL - {"mas", "more", "tan", "muy", "very", "any"})
+    | (_SMALL - _FILL)
+    | _AND
+    | {"es", "son", "is", "are", "do", "does", "they", "this", "esta", "este", "esa", "ese"}
+)
+#: "A lower value of that reading": the noun that the tool's sentence leaves to its place.
+_OF_THAT_READING = re.compile(
+    r" (?:de (?:esa|esta|ese|este) (?:medida|lectura|numero|valor)"
+    r"|of (?:that|this) (?:reading|number|value))(?= )"
+)
+
+
+def _content(words: Iterable[str]) -> Words:
+    """What a sentence says, without its small words, and "not accept" as "reject"."""
+    text = " ".join(w for w in words if w not in _CARRIES_NOTHING)
+    text = re.sub(r"\bno acept\w+", "rechazaron", text)
+    text = re.sub(r"\b(?:not|don't|doesn't|didn't) accept\w*", "rejected", text)
+    text = re.sub(r"\brechaz(?:a|an|aron|o)\b", "rechazaron", text)
+    return tuple(re.sub(r"\breject(?:s|ed)?\b", "rejected", text).split())
+
+
 def one(word: str) -> str:
     """A word without its plural, for comparing only."""
     word = _SAME.get(word, word)
@@ -347,7 +390,10 @@ class ModellingCheck:
         self._never_kept: set[Part] = set()  #: Nothing that was tried on it held.
         self._as_tubes: set[Part] = set()
         self._not_used: set[Part] = set()  #: Handed in, or objected to, and not in use.
+        self._role: dict[Part, str] = {}  #: "bridge" or "ghost", of an added part
         self._decision_texts: dict[Words, str] = {}
+        self._decision_pairs: set[tuple[Words, Words]] = set()  #: The two sentences of one text.
+        self._compared: set[Words] = set()  #: "Lower is smoother": what is said of a reading.
         self._audit_texts: dict[Words, str] = {}
         self._reading_texts: dict[Words, set[str]] = {}
         self._readings: dict[str, set[float]] = {}
@@ -378,6 +424,10 @@ class ModellingCheck:
             for text in x["text"].values():
                 for said in {text, *_SENTENCE.split(text)}:
                     self._reading_texts.setdefault(split(said), set()).add(x["code"])
+                # The first sentence says what is measured, the others what a value means.
+                for said in map(split, _SENTENCE.split(text)[1:]):
+                    if any(_is(w, _comparisons()) for w in said):
+                        self._compared.add(_content(said))
         for x in _dicts(result.get("decisions")):
             self._decision_text(x, split)
         for listed in ("results", "parts", "not_used"):
@@ -402,13 +452,18 @@ class ModellingCheck:
     def _decision_text(self, coded: dict[str, Any], split: Any) -> None:
         for text in coded["text"].values():
             self._decision_texts[split(text)] = coded["code"]
-            self._decision_texts[split(_SENTENCE.split(text)[0])] = coded["code"]
+            sentences = [split(x) for x in _SENTENCE.split(text)]
+            self._decision_texts[sentences[0]] = coded["code"]
+            if len(sentences) == 2:
+                self._decision_pairs.add((sentences[0], sentences[1]))
 
     def _part(self, listed: str, x: dict[str, Any], split: Any) -> None:
         part = (x["structure_id"], x["part"])
         self._better |= bool((x.get("held_out") or {}).get("better"))
         if x.get("kind") == "estimate":
             self._as_tubes.add(part)
+        elif x.get("kind") in ("bridge", "ghost"):
+            self._role[part] = x["kind"]
         self._decision_text(x["decision"], split)
         for r in _dicts(x.get("readings")):
             given = (r.get("value"), r.get("before"))
@@ -452,6 +507,40 @@ class ModellingCheck:
             return False
         codes = self._reading_texts.get(here[0].words, ())
         return among(value for code in codes for value in self._readings.get(code, ()))
+
+    def restates(self, words: Words, first_comma: int) -> tuple[str, Words] | None:
+        """A sentence that says a tool's decision again with both of its sentences in one. The kind
+        of piece that stands for it, and the tool's words. ``first_comma``: words before it.
+
+        - "If they do not accept a change, the measured surface is shown instead": the second
+          sentence word for word, and the first as its condition. A condition only takes away.
+        - "It is an illustration and not this person's anatomy": the denial of the second sentence
+          whole, and what the first one begins with.
+        """
+        for first, second in self._decision_pairs:
+            if words[0] in ("si", "if") and words[first_comma:] == second:
+                condition = _content(words[1:first_comma])
+                if len(condition) > 1 and _content(first)[-len(condition) :] == condition:
+                    return "quote", first + second
+            named = _content(first)[:1]
+            denial = _content(second)
+            if words[:1] in (("es",), ("it",), ("is",)) and denial[0] in _NO:
+                joined = next((k for k, w in enumerate(words) if w in ("y", "and")), 0)
+                if _content(words[:joined]) == named and _content(words[joined:]) == denial:
+                    return "restated", first + second
+        return None
+
+    def compares_readings(self, pieces: list[Piece]) -> set[str]:
+        """Words such as "lower" that stand only where a tool's own sentence about a reading is said
+        again, to the end of the sentence. What is lower there is a reading and no part of a body."""
+        fine: set[str] = set()
+        stated: set[str] = set()
+        for s in _sentences(pieces):
+            said = _content(_OF_THAT_READING.sub("", " ".join(s.words)).split())
+            again = next((x for x in self._compared if said[-len(x) :] == x), ())
+            for w in {w for w in s.words if _is(w, _comparisons())}:
+                (fine if again.count(w) == s.words.count(w) else stated).add(w)
+        return fine - stated
 
     def names_it(self, body_part: str, before_call: bool) -> bool:
         """Whether every word of it is in a name that a tool gave. Before a call the person's own
@@ -505,7 +594,9 @@ class ModellingCheck:
         more than they did."""
         return all(any(side in sides_in(list(n)) for n in self._names) for side in _SIDES)
 
-    def judge(self, pieces: list[Piece]) -> list[Problem]:
+    def judge(self, pieces: list[Piece], operations: Collection[str] = ()) -> list[Problem]:
+        """``operations``: what the calls of the same answer order."""
+        makes = {_MAKES.get(o, "") for o in operations}
         problems: list[Problem] = []
         subjects: set[Part] = set()
         found = _sentences(pieces)
@@ -513,7 +604,7 @@ class ModellingCheck:
             s.declined = s.question and following is not None and _declines(following)
             named = self._subjects(s.pieces) or self._subjects(s.heading)
             subjects = named or subjects
-            problems += self._quotes(s, subjects)
+            problems += self._quotes(s, subjects, makes)
             problems += self._claims(s, named)
             problems += self._auditor(s)
             problems += self._used(s, named)
@@ -523,24 +614,50 @@ class ModellingCheck:
     def _subjects(self, pieces: list[Piece]) -> set[Part]:
         ids: set[str] = set()
         found: set[Part] = set()
-        for p in pieces:
-            if p.kind == "term":
-                ids |= self._names.get(p.words, set())
-            elif p.kind == "word" and _is(p.words[0], _PIECE):
-                found |= {x for x in self._decision if x[1] != _MAIN}
+        for k, p in enumerate(pieces):
+            if p.kind == "word" and _is(p.words[0], _PIECE):
+                found |= self._added(p.words[0], pieces[k + 1 :])
             elif p.kind == "word" and p.words[0] in ("tubo", "tube"):
                 found |= self._as_tubes
-            elif p.kind == "word" and self._name_words and len(p.words[0]) > 3:
-                stem = one(p.words[0])
-                if stem in self._name_words:
-                    first = {i for n, x in self._names.items() if one(n[0]) == stem for i in x}
-                    ids |= first or {
-                        i for n, x in self._names.items() if stem in map(one, n) for i in x
-                    }
+            else:
+                ids |= self._structures(p)
         return found | {x for x in self._decision if x[0] in ids and x[1] == _MAIN}
 
-    def _quotes(self, s: _Sentence, subjects: set[Part]) -> Iterator[Problem]:
+    def _structures(self, p: Piece) -> set[str]:
+        """The structures that a name, or one word of it, can mean."""
+        if p.kind == "term":
+            return self._names.get(p.words, set())
+        stem = one(p.words[0])
+        if p.kind != "word" or len(p.words[0]) <= 3 or stem not in self._name_words:
+            return set()
+        first = {i for n, x in self._names.items() if one(n[0]) == stem for i in x}
+        return first or {i for n, x in self._names.items() if stem in map(one, n) for i in x}
+
+    def _added(self, word: str, following: list[Piece]) -> set[Part]:
+        """The added parts that "the piece" can mean: those of the structures named with it ("the
+        piece that joins the two ends of the vein"), or those of its kind, or all."""
+        added = {x for x in self._decision if x[1] != _MAIN}
+        ids: set[str] = set()
+        for p in following:
+            if re.search(r"[^\s\"“«]", p.before):
+                break
+            ids |= self._structures(p)
+        kind = _ROLES.get(word)
+        return (
+            {x for x in added if x[0] in ids}
+            or {x for x in added if kind and self._role.get(x) == kind}
+            or added
+        )
+
+    def _quotes(self, s: _Sentence, subjects: set[Part], makes: set[str]) -> Iterator[Problem]:
         for p in s.pieces:
+            if p.kind == "restated":
+                # In the model's own words it must be clear of what it is said: of a part named
+                # before, or of what the call beside the text makes.
+                code = self._decision_texts[p.words]
+                if ({self._decision[x] for x in subjects} or makes) != {code}:
+                    detail = f"'{' '.join(p.words)[:60]}' not beside a part that is {code}"
+                    yield "decision_of_another_part", detail, "mark"
             if p.kind != "quote":
                 continue
             code = self._decision_texts.get(p.words)
@@ -716,7 +833,10 @@ class ModellingCheck:
         told_apart = any(_is(w, ["refus*", "reject*", "rechaz*"]) for w in words)
         if not refused or s.question or told_apart:
             return
+        asks = self._asks_the_person(s)
         for i, w in enumerate(words):
+            if asks and i >= len(s.heading):
+                break
             if words[0] in ("si", "if") and not any(
                 "," in p.before for p in all_pieces.pieces[1 : i + 1]
             ):
@@ -728,6 +848,26 @@ class ModellingCheck:
         now = _IS_NOW.search(" ".join(words))
         if now and not any(_is(w, [*_AS_BEFORE, *_NO, *_NOBODY]) for w in words):
             yield "refused_part_used", f"'{now[0]}' of a change that is not in use", "withhold"
+
+    def _asks_the_person(self, s: _Sentence) -> bool:
+        """Whether the whole sentence is a request to say that the person wants to keep a change."""
+
+        def place(p: Piece) -> str:
+            w = p.words[0]
+            if p.kind == "term":
+                return "o"
+            if p.kind != "word":
+                return "-"
+            if _KEEPING.fullmatch(w):
+                return "k"
+            known = next((c for c, words in _IN_A_REQUEST.items() if w in words), None)
+            of_it = w in _ARTICLES | {"esa", "ese", "esta", "este", "that", "this", "it", "lo"}
+            of_it = of_it or _is(w, [*_PIECE, *_ESTIMATE])
+            return known or ("o" if of_it or one(w) in self._name_words else "-")
+
+        if any(re.search(r"[^\s,]", p.before) for p in s.pieces[1:]):
+            return False
+        return bool(_REQUEST.fullmatch("".join(map(place, s.pieces))))
 
     @staticmethod
     def _sizes(s: _Sentence) -> Iterator[Problem]:
@@ -747,6 +887,11 @@ class ModellingCheck:
         # "That volume does not count the piece": the size is said not to be its own.
         if sizes and any(not _NO.intersection(words[max(0, i - 4) : i]) for i in at):
             yield "size_of_modelled_part", f"'{' '.join(sizes[0].words)}'", "withhold"
+
+
+def _comparisons() -> list[str]:
+    listed = load("forbidden_terms.json")["categories"]["comparison"]
+    return [t for x in LANGUAGES for t in listed[x]]
 
 
 def _stem(word: str) -> str:

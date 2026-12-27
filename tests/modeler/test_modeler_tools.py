@@ -7,13 +7,18 @@ import sys
 from pathlib import Path
 
 import pytest
-from modeler_helpers import scene
+from modeler_helpers import SPACING, scene
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from tools_helpers import OPEN, build, code, make_workspace, ok
 
+from trasluz.mesh import build_meshes
 from trasluz.modeler import sandbox
+from trasluz.modeler.evidence import Evidence
 from trasluz.modeler.merge import AgentModel
+from trasluz.phantoms.generate import Item, render
+from trasluz.phantoms.grids import make_grid
+from trasluz.phantoms.shapes import Box
 from trasluz.tools import Registry
 from trasluz.tools.admin import add_phantom
 
@@ -282,6 +287,81 @@ def test_the_auditor_gets_what_a_script_can_state(agents):
     done = ("s4", "care", ["doubtful_join"])
     items = [{"structure_id": done[0], "part": "bridge1", "decision": done[1], "reasons": done[2]}]
     ok(auditor.call("audit_decide", {"workspace_id": theirs, "decisions": items}))
+
+
+def test_the_auditor_sees_what_was_asked_for_and_what_is_gone(agents):
+    modeller, auditor, space = agents
+
+    def look():
+        ok(modeller.call("model_submit", {"workspace_id": space}))
+        return ok(auditor.call("audit_get", {"report_id": report(auditor)}))
+
+    ok(apply(modeller, space, ["s1", "s2"], REBUILD))
+    ok(apply(modeller, space, ["s4"], [{"name": "bridge"}], part="b1", keep_modelled=True))
+    ok(apply(modeller, space, ["s5"], [{"name": "ghost"}], part="g1", keep_modelled=True))
+    got = look()
+    asked = {(p["structure_id"], p["part"]): p.get("kept_on_request") for p in got["parts"]}
+    assert asked == {
+        ("s1", "main"): None,
+        ("s2", "main"): None,
+        ("s4", "b1"): True,
+        ("s5", "g1"): True,
+    }
+    ghost = next(p for p in got["parts"] if p["kind"] == "ghost")
+    assert ghost["gains"] == [] and "no_benefit" not in ghost["signs"], (
+        "nothing to gain is expected"
+    )
+    assert got["withdrawn"] == []
+    decided = [("s1", "no_objection"), ("s2", "correct", ["no_benefit"])]
+    ok(audit(auditor, got["workspace_id"], *decided))
+
+    ok(modeller.call("model_undo", {"workspace_id": space, "structure_id": "s2"}))
+    got = look()
+    assert "s2" not in [p["structure_id"] for p in got["parts"]]
+    (gone,) = got["withdrawn"]
+    assert (gone["structure_id"], gone["part"], gone["decision"]) == ("s2", "main", "correct")
+    assert [r["code"] for r in gone["reasons"]] == ["no_benefit"]
+    assert code(audit(auditor, got["workspace_id"], ("s2", "no_objection"))) == "unknown_part"
+
+    ok(apply(modeller, space, ["s2"], REBUILD))
+    got = look()  # it came back
+    assert got["withdrawn"] == [] and "s2" in [p["structure_id"] for p in got["parts"]]
+
+
+def test_the_status_says_whether_an_audit_has_begun(agents):
+    modeller, auditor, space = agents
+
+    def status():
+        out = ok(modeller.call("model_status", {"workspace_id": space}))
+        return out.get("audit", {}).get("code"), out.get("audit_opened")
+
+    ok(apply(modeller, space, ["s1"], REBUILD))
+    assert status() == (None, None)
+    handed = ok(modeller.call("model_submit", {"workspace_id": space}))
+    assert handed["audit"]["code"] == "not_audited" and status() == ("not_audited", False)
+    got = ok(auditor.call("audit_get", {"report_id": report(auditor)}))
+    assert status() == ("not_audited", True)
+    ok(audit(auditor, got["workspace_id"], ("s1", "no_objection")))
+    assert status() == ("no_objection", True)
+    ok(modeller.call("model_submit", {"workspace_id": space}))
+    assert status() == ("no_objection", False), "the same part, and nobody has read the new version"
+
+
+def test_cut_by_scan_is_about_the_slices_and_partial_about_every_edge(agents):
+    """The report's 'partial' comes from the mesh, which looks at all six faces of the grid."""
+    modeller, _, _ = agents
+    opened = ok(modeller.call("model_open", {"report_id": report(modeller)}))["structures"]
+    told = ok(modeller.call("get_report", {"report_id": report(modeller)}))["structures"]
+    by_slices = {x["structure_id"]: x["cut_by_scan"] for x in opened}
+    assert by_slices == {x["id"]: x["partial"] for x in told}, "here only the slices cut anything"
+
+    grid = (40, 40, 9)
+    at_the_side = Item("block", Box((-20, 0, 0), (20, 10, 12)), 100.0)
+    phantom = render("at_the_side", [at_the_side], grid, make_grid(grid, SPACING))
+    (mesh,) = build_meshes(phantom.labels, phantom.table).meshes.values()
+    evidence = Evidence.of(phantom.labels, phantom.table.structures[0].label, 2)
+    first, last = evidence.scan_ends
+    assert mesh.touches_scan_edge and first < evidence.slices[0] and evidence.slices[-1] < last
 
 
 def test_corrections_end_after_two_rounds(agents):

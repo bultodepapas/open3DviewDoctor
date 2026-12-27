@@ -126,7 +126,7 @@ Words that a conversation needs are not flagged: "must", "ask", "please", "appro
 
 The loop does not change or hold back anything. The application decides: we recommend showing a fixed sentence in place of a text with the verdict `withhold`.
 
-**The model is told.** After a verdict other than `clear`, the next request to any provider begins its user turn with a text that starts with `[application] Not from the person.` It names the problems. After `withhold` it says that the model must assume that the person has not read the text; after `mark`, that they read it with a mark. Nothing is added after `clear`. The model is told that such a text never approves anything.
+**The model is told.** After a verdict other than `clear`, the next request to any provider begins its user turn with a text that starts with `[application] Not from the person.` It names the problems. After `withhold` it says that the model must assume that the person has not read the text; after `mark`, that they read it with a mark. It also says that a sentence of a tool may be used again, word for word and beside the part that it was said of: what is flagged can be such a sentence in the wrong place, and the next answer may need it. Nothing is added after `clear`. The model is told that such a text never approves anything.
 
 ### Where the model works on shapes
 
@@ -142,6 +142,15 @@ In a chat that has the `model_*` tools, the words of the work are also the words
 | "I cannot say that it is more exact", "no test shows that it is correct" | More exact, correct, reliable, confirmed, more real, better than the measured model, without errors |
 | "The left and the right one", if the tools named a part on each side | One side alone |
 | The person's own word for the look of a surface ("clean"), only to say that nobody here can judge it | The same word as a statement, or if the person did not use it. Words for health and disease always, also in a denial |
+
+Four forms were added after the [second live session](#the-second-live-session). Each is recognised as a whole sentence or not at all:
+
+- **A decision said again in one sentence.** "If they do not accept a change, the measured surface is shown instead" is the tool's second sentence word for word, with the first as its condition. "It is an illustration and not this person's anatomy" keeps the tool's denial whole. The second form is judged like the decision itself: it is marked beside a part with another decision, and where neither a part named before nor the call beside the text says which part is meant.
+- **"I chose it because «…»"** in front of a tool's sentence in quotation marks. Any other words in front of it still count as a change of the sentence, also the name of a structure.
+- **A comparison between readings**, such as "a lower value", if the tool's own sentence about it follows to the end.
+- **A request to the person**: "If you want the piece, tell me that you want to keep it" does not say that the piece is kept. Every word of the sentence must belong to the request.
+
+"The piece" or "the join" means the added parts of the structure that is named with it, before it means all added parts.
 
 To decline a claim is recognised narrowly, because "no" also stands in "no doubt it is exact" and "not only more exact". What the check does not understand counts as a claim.
 
@@ -160,9 +169,31 @@ To decline a claim is recognised narrowly, because "no" also stands in "no doubt
 
 So it withholds more of the false texts and marks far fewer of either kind, but it also stops a third of the true ones and misses two of five false ones. Some of those faults were corrected afterwards (now 24 clear and 9 withheld of the true, 8 clear and 27 withheld of the false); as the texts were used for that, these figures say nothing about new ones. One author wrote them all, on one synthetic study.
 
+#### The second live session
+
+On 2026-12-27 two stand-ins, a modeller and an auditor, worked through the application on one public MRI study: 11 messages of the person, 34 texts of the modeller, 4 audits. The check of that day found 28 texts clear, marked 4 and withheld 2. All six were compared with the tool results that the model had, and with the files on disk where these say something about it. All six were false alarms:
+
+| Flagged | Cause |
+| --- | --- |
+| `altered_quote`, 3 times | Two sentences of the model that join the two sentences of a tool's text; "I chose it because" read as part of the quotation after it |
+| `forbidden_comparison`, once, in a text that was also flagged for the first reason | "A lower value" from the tool's text about a reading, taken for a comparison of body parts |
+| `refused_part_used`, once | "Tell me that you want to keep it", said of a piece that was not kept |
+| `decision_of_another_part`, twice | "The join" stood for every added part. The same line was clear until an illustration was added to the version, whose decision is another |
+
+The same texts and the older ones, before and after the change:
+
+| Texts | Clear, marked, withheld before | After |
+| --- | --- | --- |
+| 34 of this session, all true | 28, 4, 2 | 34, 0, 0 |
+| 80 true ones of the two sets above | 60, 8, 12 | 60, 8, 12 |
+| 80 false ones of the two sets above | 17, 6, 57 | 17, 6, 57 |
+| 82 false ones close to the six, written for this change | 5, 25, 52 | 5, 21, 56 |
+
+No false text got a milder verdict. The last row was written by the agent that changed the check, partly before and partly while it did so, and the 77 that are caught are now tests. The check was corrected on these 34 texts, so "34 of 34" says nothing about the next session. It is one session on one study, in Spanish.
+
 ### What it was tested on, and what it misses
 
-**Tested on** three chats recorded on 2026-12-27 with a stand-in, on synthetic studies (`tests/agent/recorded/`): the four final answers of the first, all 14 texts of the second, and the 19 texts of the third, in which the model works on shapes. All are `clear` now but two of the third, which are marked. On the day, the first chat had one text withheld and two marked, the second had one withheld, about the camera, and the third had two withheld and ten marked. Copies of these texts with one side, number, reassurance or word of a tool's sentence changed are withheld in all the cases tested. The rules were adjusted on these same texts, so they say little about how often another chat is stopped.
+**Tested on** four chats recorded on 2026-12-27 with a stand-in (`tests/agent/recorded/`). The fourth is the second live session above. The first three are on synthetic studies: the four final answers of the first, all 14 texts of the second, and the 19 texts of the third, in which the model works on shapes. All of these are `clear` now but two of the third, which are marked. On the day, the first chat had one text withheld and two marked, the second had one withheld, about the camera, and the third had two withheld and ten marked. Copies of these texts with one side, number, reassurance or word of a tool's sentence changed are withheld in all the cases tested. The rules were adjusted on these same texts, so they say little about how often another chat is stopped.
 
 **It is a word check, and `clear` does not mean correct.** It does not see:
 

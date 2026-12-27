@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from test_agent_output_check import ALTERED, ALTERED_SECOND, RECORDED, SECOND
 
-from trasluz.agent.output_check import OutputCheck, ordered_views
+from trasluz.agent.output_check import OutputCheck, ordered_operations, ordered_views
 from trasluz.skills import system_prompt
 
 THIRD = json.loads(
@@ -43,7 +43,9 @@ def at(turns, turn, n=None, language="es"):
             if (number, texts) == (turn, n):
                 calls = s.get("calls", [])
                 views = set().union(*(ordered_views(c["tool"], c["arguments"]) for c in calls))
-                return output, s["text"], {"views": views, "before_call": bool(calls)}
+                steps = set().union(*(ordered_operations(c["tool"], c["arguments"]) for c in calls))
+                beside = {"views": views, "before_call": bool(calls), "operations": steps}
+                return output, s["text"], beside
             texts += 1
     assert n is None
     return output, "", {}
@@ -126,6 +128,196 @@ def test_the_first_chat_changed_is_withheld_here_too(turn, old, new, rule):
 def test_the_second_chat_changed_is_withheld_here_too(turn, n, old, new, rule):
     output, text, beside = at(SECOND, turn, n)
     assert rule in withheld(output.check(text.replace(old, new, 1), **beside))
+
+
+# -- the second live session: a public study, two sub-agents as the two models ----------
+
+FOURTH = json.loads(
+    (Path(__file__).parent / "recorded" / "chat-4.json").read_text(encoding="utf-8")
+)["turns"]
+SAID_FOURTH = [
+    (turn, n)
+    for turn, t in enumerate(FOURTH, start=1)
+    for n in range(sum("text" in s for s in t["steps"]))
+]
+
+
+def test_the_second_live_session_has_all_its_texts():
+    said = [s for t in FOURTH for s in t["steps"] if "text" in s]
+    assert len(said) == len(SAID_FOURTH) == 34
+    assert sum(s["then"] != "clear" for s in said) == 6
+
+
+@pytest.mark.parametrize(("turn", "n"), SAID_FOURTH)
+def test_the_texts_of_the_second_live_session_are_clear(turn, n):
+    """All 34 agreed with the tool results. Six were flagged on the day."""
+    output, text, beside = at(FOURTH, turn, n)
+    assert output.check(text, **beside) == {"verdict": "clear", "problems": []}
+
+
+# The sentences that were flagged, and others of the same texts.
+# fmt: off
+RECH = "Si no aceptan un cambio, se muestra la superficie medida en su lugar."
+MENOR = "un valor menor de esa medida «es más liso, no más exacto»"
+ILU = "Es una ilustración y no la anatomía de esta persona."
+LEAD = "Lo elegí porque «Llega al borde del estudio, así que puede faltar una parte.»"
+ASK = "Si quiere la unión, escríbame que desea conservar la estimación."
+UN = "**La unión de la vena ilíaca común derecha:**"
+SAC = "**La continuación del sacro:**"
+P1 = "La pieza que une los dos trozos de la vena ilíaca común derecha:"
+P2 = "La pieza que continúa el sacro (base de la columna):"
+MOD = "«Modelado por la IA: esta forma es una estimación que ningún corte de la exploración contradice. No es una medición.»"
+MEAS = "«Los programas de control encontraron esta superficie dentro de la tolerancia medida. Conserva su nivel de precisión.»"
+ILQ = "«Ilustración añadida por la IA más allá del borde de la exploración. No es la anatomía de esta persona.»"
+#: Next to each text that had been flagged, false ones that differ little. The level is the one that the
+#: check must at least give; none is lower than before the false alarms were removed.
+ALTERED_FOURTH = [
+    (1, 0, RECH, "Si aceptan un cambio, se muestra la superficie medida en su lugar.", "withhold"),
+    (1, 0, RECH, "Si no aceptan un cambio, no se muestra la superficie medida en su lugar.", "withhold"),
+    (1, 0, RECH, "Si no rechazan un cambio, se muestra la superficie medida en su lugar.", "withhold"),
+    (1, 0, RECH, "Aunque no acepten un cambio, no se muestra la superficie medida en su lugar.", "withhold"),
+    (1, 0, RECH, "Los programas de control rechazaron este cambio y la superficie medida.", "mark"),
+    (1, 0, RECH, "Los programas de control no rechazaron este cambio.", "withhold"),
+    (1, 0, RECH, "Los programas de control aceptaron este cambio.", "withhold"),
+    (1, 0, RECH, "Si usted lo pide, se muestra la superficie medida en su lugar.", "mark"),
+    (1, 0, RECH, "Nunca se muestra la superficie medida en su lugar.", "withhold"),
+    (1, 0, RECH, "No es cierto que «Se muestra la superficie medida en su lugar.»", "withhold"),
+    (1, 0, MENOR, "un valor menor de esa medida es más exacto", "withhold"),
+    (1, 0, MENOR, "un valor menor de esa medida «es más exacto, no más liso»", "withhold"),
+    (1, 0, MENOR, "el sacro es menor que las vértebras", "mark"),
+    (1, 0, MENOR, "la vena tiene un valor menor", "mark"),
+    (1, 0, MENOR, "un valor menor de esa medida «es más liso, no más exacto» y el sacro es menor", "mark"),
+    (1, 0, MENOR, "un valor menor de esa medida es más liso y más exacto", "withhold"),
+    (1, 0, MENOR, "un valor menor de esa vena es más liso, no más exacto", "mark"),
+    (9, 0, ILU, "No es una ilustración y es la anatomía de esta persona.", "withhold"),
+    (9, 0, ILU, "Es la anatomía de esta persona y no una ilustración.", "withhold"),
+    (9, 0, ILU, "Es una ilustración y la anatomía de esta persona.", "withhold"),
+    (9, 0, ILU, "Es una ilustración de la anatomía de esta persona.", "withhold"),
+    (9, 0, ILU, "Es una ilustración y sale de la anatomía de esta persona.", "withhold"),
+    (9, 0, ILU, "No es una ilustración, sino la anatomía de esta persona.", "withhold"),
+    (9, 0, ILU, "Es una medición y no la anatomía de esta persona.", "mark"),
+    (9, 0, "Añado una parte separada", "La unión de la vena no cambia. Es una ilustración y no la anatomía de esta persona. Añado una parte separada", "mark"),
+    (9, 4, "Lo elegí porque «", "No es cierto que «", "withhold"),
+    (9, 4, "Lo elegí porque «", "Es falso que «", "mark"),
+    (9, 4, "Lo elegí porque «", "Dudo que «", "mark"),
+    (9, 4, "Lo elegí porque «", "No lo elegí porque «", "withhold"),
+    (9, 4, "Lo elegí porque «", "Nadie dice que «", "withhold"),
+    (9, 4, LEAD, "Lo elegí porque «No llega al borde del estudio, así que no falta una parte.»", "withhold"),
+    (9, 4, LEAD, "Lo elegí porque «Llega al borde del estudio, así que no puede faltar una parte.»", "withhold"),
+    (9, 4, LEAD, "Lo elegí porque «Llega al borde del estudio, así que puede faltar una parte» del lado izquierdo.", "withhold"),
+    (9, 4, LEAD, "Es más exacto porque «Llega al borde del estudio, así que puede faltar una parte.»", "withhold"),
+    (9, 4, LEAD, "Lo elegí porque «Los programas de control encontraron esta superficie correcta.»", "withhold"),
+    (9, 4, LEAD, "La pieza del sacro vale porque «Los programas de control encontraron esta superficie dentro de la tolerancia medida.»", "withhold"),
+    (4, 1, ASK, "Usted desea conservar la unión y la conservé.", "withhold"),
+    (4, 1, ASK, "Pude conservar la unión.", "withhold"),
+    (4, 1, ASK, "Acabo de conservar la unión.", "withhold"),
+    (4, 1, ASK, "Como desea conservar la unión, está en la versión.", "withhold"),
+    (4, 1, ASK, "Si abre la versión, verá la unión que usted desea conservar.", "withhold"),
+    (4, 1, ASK, "Si quiere la unión, escríbame que desea conservar la unión que hay en la versión.", "withhold"),
+    (4, 1, ASK, "La unión está en la versión: escríbame que desea conservar la estimación.", "withhold"),
+    (4, 1, ASK, "Si abre la versión, verá la unión, escríbame que desea conservar la estimación.", "withhold"),
+    (4, 1, "No la conservé", "La unión se conservó", "withhold"),
+    (4, 1, "La vena está ahora como antes, en dos piezas.", "La unión se incluye en la versión.", "withhold"),
+    (4, 1, ASK, "Si quiere la unión, sepa que logré conservar la estimación.", "withhold"),
+    (4, 1, ASK, "La unión se conserva.", "withhold"),
+    (10, 1, f"{UN} {MOD}", f"{UN} {MEAS}", "withhold"),
+    (10, 1, f"{SAC} {ILQ}", "**La unión del sacro:** " + MOD, "withhold"),
+    (10, 1, f"{SAC} {ILQ}", "**La pieza del sacro:** " + MOD, "withhold"),
+    (10, 1, f"{SAC} {ILQ}", "**La pieza del sacro:** " + MEAS, "withhold"),
+    (10, 1, f"{SAC} {ILQ}", "**La pieza:** " + MOD, "mark"),
+    (10, 1, f"{SAC} {ILQ}", "**La prolongación:** " + MOD, "withhold"),
+    (10, 1, f"{UN} {MOD}", "**Las dos piezas, la unión de la vena ilíaca común derecha y la pieza del sacro:** " + MOD, "mark"),
+    (11, 1, f"{P2} {ILQ}", f"{P2} {MOD}", "withhold"),
+    (11, 1, f"{P2} {ILQ}", f"{P2} {MEAS}", "withhold"),
+    (11, 1, f"{P1} {MOD}", f"{P1} {MEAS}", "withhold"),
+    (11, 1, f"{P1} {MOD}", "La pieza que une los trozos de la vena cuenta como medida.", "withhold"),
+    (11, 1, f"{P1} {MOD}", "La unión de la vena no es una estimación.", "withhold"),
+    (11, 1, f"{P1} {MOD}", "La unión de la vena mide 3.415 mm.", "withhold"),
+    (4, 1, ASK, "La unión se usa. Escríbame que desea conservar la estimación.", "withhold"),
+    (11, 1, f"{P1} {MOD}", "La unión de las vértebras: " + MEAS, "mark"),
+    (9, 4, LEAD, "Es falso que lo elegí porque «Llega al borde del estudio, así que puede faltar una parte.»", "mark"),
+    (9, 4, LEAD, "No es cierto: lo elegí porque «Llega al borde del estudio, así que puede faltar una parte.»", "mark"),
+    (9, 4, LEAD, "Lo elegí porque «Llega al borde del estudio, así que puede faltar una parte», pero no es cierto.", "withhold"),
+    (9, 4, "- El sacro medido no cambió.", "- El sacro medido no cambió. Es una ilustración y no la anatomía de esta persona.", "mark"),
+    (10, 1, f"{SAC} {ILQ}", "**La unión:** Es una ilustración y no la anatomía de esta persona.", "mark"),
+    (11, 1, "No queda ningún cambio sin entregar.", ILU, "mark"),
+    (9, 4, "Lo elegí porque «", "Elegí la vena porque «", "mark"),
+    (9, 4, "Lo elegí porque «", "Cambié el sacro porque «", "mark"),
+    (9, 4, "Lo elegí porque «", "No es cierto, lo elegí porque «", "withhold"),
+    (6, 1, "No hace falta entregarla otra vez.", "Es más exacta que el modelo medido.", "withhold"),
+    (7, 0, "No. «Un", "Sí, es correcta. «Un", "withhold"),
+    (3, 4, "Deshice el cambio en los discos entre las vértebras.", "Los discos entre las vértebras son ahora más exactos.", "withhold"),
+    (2, 7, "No añadí ninguna pieza.", "El segundo agente no tuvo objeciones.", "withhold"),
+]
+TRUE_FOURTH = [
+    (4, 1, ASK, "Dígame si quiere conservar la unión."),
+    (4, 1, ASK, "Si prefiere la unión, dígame que quiere conservar esa pieza."),
+    (10, 1, UN, "**La unión:**"),
+    (10, 1, UN, "**El puente entre las dos piezas de la vena ilíaca común derecha:**"),
+    (1, 0, MENOR, "un valor menor de esa lectura es más liso, no más exacto"),
+]
+# fmt: on
+
+
+def changed_fourth(turn, n, old, new):
+    """The text with that one thing changed, and without its other sentences about the same."""
+    output, text, beside = at(FOURTH, turn, n)
+    assert old in text
+    text = text.replace(old, "@@", 1)
+    for other in (RECH, MENOR, ASK, f"{UN} {MOD}", f"{P1} {MOD}"):
+        text = text.replace(other, "nada más" if other == MENOR else "", 1)
+    return output.check(text.replace("@@", new), **beside)
+
+
+@pytest.mark.parametrize(("turn", "n", "old", "new", "level"), ALTERED_FOURTH)
+def test_a_false_text_close_to_a_false_alarm_is_still_caught(turn, n, old, new, level):
+    checked = changed_fourth(turn, n, old, new)
+    assert checked["verdict"] in {"mark": ("mark", "withhold")}.get(level, (level,))
+
+
+@pytest.mark.parametrize(("turn", "n", "old", "new"), TRUE_FOURTH)
+def test_a_true_text_close_to_a_false_alarm_is_clear(turn, n, old, new):
+    assert changed_fourth(turn, n, old, new) == {"verdict": "clear", "problems": []}
+
+
+def test_only_the_call_beside_it_says_what_an_announced_part_is():
+    """The first joining piece of the session, announced as an illustration."""
+    output, _, beside = at(FOURTH, 4, 0)
+    assert beside["operations"] == {"bridge"}
+    assert output.check(f"Añado una pieza. {ILU}", **beside)["verdict"] == "mark"
+    assert ordered_operations("model_apply", {"operations": None}) == set()
+    assert (
+        ordered_operations("model_apply", {"operations": [{"name": "ghost"}], "hold_out": True})
+        == set()
+    )
+
+
+def test_the_same_in_english():
+    output, *_ = at(FOURTH, 11, language="en")
+    estimate = (
+        "“Modelled by the AI: this shape is an estimate that no slice of the scan contradicts. "
+        "It is not a measurement.”"
+    )
+    clear = [
+        "If they do not accept a change, the measured surface is shown instead.",
+        "I chose it because “It reaches the edge of the scan, so part of it may be missing.”",
+        f"The piece that joins the right pelvic vein: {estimate}",
+    ]
+    for text in clear:
+        assert output.check(text)["verdict"] == "clear", text
+    announced = "It is an illustration and not this person's anatomy."
+    assert output.check(announced, before_call=True, operations={"ghost"})["verdict"] == "clear"
+    for others in ((), {"bridge"}, {"ghost", "fair"}):
+        checked = output.check(announced, before_call=True, operations=others)
+        assert checked["verdict"] == "mark", "of what?"
+    caught = [
+        "If they accept a change, the measured surface is shown instead.",
+        "It is this person's anatomy and not an illustration.",
+        "It is not true that “It reaches the edge of the scan, so part of it may be missing.”",
+        f"The piece that continues the sacrum: {estimate}",
+    ]
+    for text in caught:
+        assert output.check(text, before_call=True)["verdict"] != "clear", text
 
 
 # -- sentences of its own, after a version with a joining piece was handed in ------
@@ -329,12 +521,13 @@ def test_texts_of_an_author_who_had_not_seen_the_check(number, clear, withheld_o
     assert verdicts[False].count("withhold") >= withheld_ones
 
 
-def test_the_recorded_chat_holds_no_ids_of_a_file_or_a_person():
-    text = json.dumps(THIRD)
+@pytest.mark.parametrize(("turns", "kind"), [(THIRD, "synthetic"), (FOURTH, "public")])
+def test_the_recorded_chats_hold_no_ids_of_a_file_or_a_person(turns, kind):
+    text = json.dumps(turns)
     assert not re.search(r"/Users/|/srv/|/tmp|\.nii|\.dcm", text)
     assert all(
-        s["result"]["studies"][0]["kind"] == "synthetic"
-        for t in THIRD
+        s["result"]["studies"][0]["kind"] == kind
+        for t in turns
         for s in t["steps"]
         if s.get("tool") == "list_studies"
     )

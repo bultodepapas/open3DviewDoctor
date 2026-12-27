@@ -90,7 +90,7 @@ A number that could not be measured counts as not passed. Sizes and sides in the
 
 The **modeller** works in a workspace of copies: `model_open`, `model_operations`, `model_apply`, `model_script`, `model_verify`, `model_undo`, `model_submit`, `model_status`. Every step is judged at once. Only a result that counts as `measured` is kept. Any estimate, a `bridge` and a `ghost` included, is judged and then left out unless it was asked for with `keep_modelled`. `hold_out` hides every second slice and measures how well a way of filling the gaps predicts them; it needs no truth from outside.
 
-The **auditor** works in a session of its own: `audit_get`, `audit_decide`. It gets the numbers, measured again from the files, their limits, the list of steps, what a script found better, the hold-out test if there was one, and the state of the other side of a pair. It gets no word from the modeller, so there is nothing to be persuaded by, and its own reasons are codes, so it cannot pass an instruction on. The session that opened a workspace cannot audit it.
+The **auditor** works in a session of its own: `audit_get`, `audit_decide`. It gets the numbers, measured again from the files, their limits, the list of steps, what a script found better, the hold-out test if there was one, and the state of the other side of a pair. Of an estimate it sees that it was kept with `keep_modelled` (`kept_on_request`): that is the modeller's setting, which it may use only when a person asked, and not a record of the person's words. It gets no word from the modeller, so there is nothing to be persuaded by, and its own reasons are codes, so it cannot pass an instruction on. The session that opened a workspace cannot audit it.
 
 | The auditor says | Effect |
 | --- | --- |
@@ -105,9 +105,10 @@ A disagreement needs no referee: the more careful side wins. A decision is about
 - After `reject`, a changed part stays out until the auditor has looked at it.
 - `no_objection` and `care` lapse when the part changes.
 - On a mesh that has not changed, a later decision counts only if it is more careful (`no_objection`, `care`, `correct`, `reject`, in that order). A milder one is not taken and the part is listed under `kept_earlier`. In the first live session a part came back unchanged after `correct` and the next audit let it through; an objection now ends only when the part was changed.
+- A part that the auditor decided on and that is no longer in the version is listed under `withdrawn`, with that decision. There is nothing to decide on it.
 - `audit_decide` is refused with `submission_changed` if another version was handed in since that auditor's `audit_get`.
 
-`model_status` lists under `version` what the files on disk hold, part by part, and under `not_handed_in` what differs from them in the workspace.
+`model_status` lists under `version` what the files on disk hold, part by part, and under `not_handed_in` what differs from them in the workspace. `audit_opened` says whether an auditor has read that version. The tools cannot say whether one is at work: only the application knows.
 
 ### What a script says about a change
 
@@ -126,8 +127,8 @@ The limits say what is *too much*. They do not say what a change is *good for*, 
 | Sign for the auditor | Condition |
 | --- | --- |
 | `looks_like_local_change` | `change_alone_px` is 0.4 or more and `changed_area_pct` 0.3 or less |
-| `close_to_limit` | A number has used 90 % of the limit that applies to the part |
-| `no_benefit` | No gain |
+| `close_to_limit` | A number is at 0.9 of the limit that applies to the part, or more, before rounding |
+| `no_benefit` | No gain. Never for a bridge or a ghost |
 | `too_much_modelled` | A surface counts as modelled and the measured one was in one piece |
 | `doubtful_join` | The scan has slices between the two ends of a bridge, and they show nothing of the structure |
 | `pair_treated_differently` | The steps differ from those of the other side |
@@ -138,6 +139,23 @@ A sign is where to look first. It changes nothing by itself. The first one was m
 Two numbers that look alike are not: `volume_change_pct` is the enclosed volume, the gaps between slices included; `voxel_change_pct` counts voxel centres, so it sees neither a change between slices nor one much smaller than a pixel. A surface that lies a few hundredths of a pixel further in everywhere loses a per cent of its volume and not one voxel ([example](../experiments/agent-modeller/README.md#why-a-volume-can-fall-while-the-additions-are-larger)). `added_new_px` and `removed_new_px` are distances at a single point and say nothing about volume.
 
 Whether the two agents run on the same model or on two is the operator's choice. The separation is by session: the service must give the auditor its own.
+
+### Findings of the second live session
+
+On 2026-12-27 two stand-in models worked through the application on one public MRI study: a modeller (37 requests) and an auditor (12 requests in 4 audits). No tool call failed. It is one session, so it shows what can be misunderstood and not how often. What it says about the check on the modeller's words is in [agent.md](agent.md#the-second-live-session).
+
+| Finding | What was done |
+| --- | --- |
+| The skill sent every part without a gain back, also a ghost that the person had asked for. A ghost never has a gain | The modeller's skill makes the exception, and the auditor's says what to check on a ghost |
+| After `model_undo` the version on disk still held the change | Said in the tool's description and in the skill: the version follows with the next `model_submit` |
+| On the discs, `rebuild` with `follow` 1 won the hold-out test (0.874 against 0.956 mm) and raised `roughness_deg` from 14.2 to 15.4. `fair` then brought it to 12.0 | The skill says to look at it |
+| The auditor could not see that a bridge was asked for, nor what became of a part that it wanted corrected | `kept_on_request`, `withdrawn` |
+| A reading at 0.898 of its limit had no sign | Nothing changed in the code: the rule is 0.9 or more. The skill now says so exactly |
+| A new part first came in the last round, where `correct` is not possible | The skill says what to choose instead |
+| `not_audited` did not say whether an audit had begun | `audit_opened` in `model_status` |
+| Three structures were `partial` in the report and not `cut_by_scan` in the workspace | Both are right. `partial` counts all six faces of the image grid, `cut_by_scan` only the first and the last slice, where a ghost can start. The descriptions say so |
+
+Not done: a ghost says only that it is at the first or the last slice, not which end of the body that is; and nothing compares the two ends of a bridge.
 
 ## The sandbox
 

@@ -203,6 +203,9 @@ def test_the_model_is_told_what_the_check_found(ws):
     assert message == "¿Y el tamaño?" and note.startswith("[application] Not from the person.")
     assert "has not read it" in note and "side: states 'right'" in note
     assert "shown with a mark" in texts[2][0] and "forbidden_comparison" in texts[2][0]
+    # What was flagged may be a tool's sentence that the next answer needs.
+    for said in (note, texts[2][0]):
+        assert "A sentence that a tool returned stays yours to use: word for word" in said
 
 
 def test_what_the_check_found_survives_a_failure(ws):

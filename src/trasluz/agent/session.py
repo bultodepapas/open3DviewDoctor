@@ -31,7 +31,7 @@ from trasluz.tools.workspace import append_line, now
 from .config import ProviderConfig
 from .events import Event, error_event, is_retryable
 from .messages import AssistantTurn, Provider, ProviderError, Reply, Request, ToolCall, UserTurn
-from .output_check import OutputCheck, ordered_views
+from .output_check import OutputCheck, ordered_operations, ordered_views
 from .privacy import holds_private_text, personal_study_offered
 from .providers import make_provider
 
@@ -80,12 +80,20 @@ _AUDITOR_TOOLS = frozenset({"audit_get", "audit_decide"})
 #: no such thing gets it as text of the user turn, so it says itself who speaks.
 _FEEDBACK = {
     "withhold": "[application] Not from the person. The check of your last text found words that no "
-    "tool gave, so assume that the person has not read it: {problems}. If it is still needed, say "
-    "it again in the sentences of the tools and leave these out; that includes the notices from "
-    "'must_say' that were in it. Do not mention this check.",
+    "tool gave, or a tool's words in the wrong place, so assume that the person has not read it: "
+    "{problems}. If it is still needed, say it again in the sentences of the tools and leave these "
+    "out; that includes the notices from 'must_say' that were in it. {own_words} Do not mention this "
+    "check.",
     "mark": "[application] Not from the person. Your last text was shown with a mark, because of "
-    "words that no tool gave: {problems}. Do not repeat them. Do not mention this check.",
+    "words that no tool gave, or a tool's words in the wrong place: {problems}. Do not repeat them "
+    "like that. {own_words} Do not mention this check.",
 }
+#: What is flagged can be a sentence of the tools that was changed, or that stood in the wrong place,
+#: and the next answer may need it.
+_OWN_WORDS = (
+    "A sentence that a tool returned stays yours to use: word for word, in quotation marks, beside "
+    "the part that it was said of."
+)
 _FEEDBACK_PROBLEMS = 6
 
 #: What to ask instead when a result is too large to pass on.
@@ -109,7 +117,7 @@ def _feedback(checked: dict[str, Any]) -> str | None:
     # The gravest first: a list that is cut must not leave out why a text was withheld.
     found = sorted(checked["problems"], key=lambda p: p["level"] != "withhold")
     named = [f"{p['rule']}: {p['detail']}" for p in found[:_FEEDBACK_PROBLEMS]]
-    return wording.format(problems="; ".join(named))
+    return wording.format(problems="; ".join(named), own_words=_OWN_WORDS)
 
 
 def _refusal(code: str, message: str, **details: Any) -> str:
@@ -354,7 +362,10 @@ class ChatSession:
             if reply.text and self._output:
                 asked = [self._describe(c) for c in reply.calls]
                 views = set().union(*(ordered_views(c["name"], c["arguments"]) for c in asked))
-                checked = self._output.check(reply.text, views, before_call=bool(asked))
+                steps = set().union(*(ordered_operations(c["name"], c["arguments"]) for c in asked))
+                checked = self._output.check(
+                    reply.text, views, before_call=bool(asked), operations=steps
+                )
                 record.verdicts.append(checked["verdict"])
                 self._feedback = _feedback(checked)
                 data = {

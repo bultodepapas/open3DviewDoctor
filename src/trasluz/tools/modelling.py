@@ -253,7 +253,11 @@ class OpenStructure(_Model):
     slices: int = Field(description="Slices that show the structure.")
     pieces: int
     triangles: int
-    cut_by_scan: bool = Field(description="It reaches the first or the last slice.")
+    cut_by_scan: bool = Field(
+        description="It reaches the first or the last slice, so a ghost can go on from there. false "
+        "does not mean that it is whole: 'partial' in get_report is also true where it reaches the "
+        "edge of the picture within a slice."
+    )
 
 
 class ModelOpenOut(_Model):
@@ -358,6 +362,12 @@ class ModelStatusOut(_Model):
     changed_parts: list[str] = Field(description="As 's3 main'.")
     submissions: int
     audit: Coded | None = Field(default=None, description="Absent: nothing was handed in yet.")
+    audit_opened: bool | None = Field(
+        default=None,
+        description="Whether a second agent has read the version handed in last. With 'not_audited': "
+        "true: it began and has not decided on every part; false: it has not begun. Only the "
+        "application knows whether it is at work now.",
+    )
     asked: list[AuditSaid] = Field(
         default_factory=list,
         description="What the second agent did not simply accept in the version handed in last. "
@@ -388,6 +398,13 @@ class AuditPart(PartSaid):
         description="Codes of the reasons whose condition a script found met. They are where to "
         "look first, not a decision."
     )
+    kept_on_request: bool | None = Field(
+        default=None,
+        description="true: an estimate that the other agent kept with 'keep_modelled', which it may "
+        "set only when a person wants that estimate. It is that agent's setting, not the person's "
+        "word. false: it counted as measured when it was kept. Absent: the scripts count it as "
+        "measured, or reject it.",
+    )
     pieces: int = Field(description="Separate pieces of the structure in the scan's label map.")
     pieces_joined: int = Field(description="The same, with the bridges of this version in place.")
     scan_pixel_mm: float
@@ -407,6 +424,11 @@ class AuditGetOut(_Model):
     round: int = Field(description="In the last round 'correct' is no longer possible.")
     rounds: int
     parts: list[AuditPart]
+    withdrawn: list[AuditSaid] = Field(
+        default_factory=list,
+        description="Parts that you decided on and that are not in this version any more: the "
+        "measured surface is back, or the added part is gone. There is nothing to decide on them.",
+    )
     reasons: list[Coded] = Field(description="The reasons you can give.")
     numbers: list[Coded] = Field(description="What each reading measures.")
 
@@ -870,6 +892,23 @@ def _audit_said(name: str, said: dict[str, Any]) -> AuditSaid:
     )  # fmt: skip
 
 
+def _opened(m: Modelling, record: dict[str, Any]) -> bool:
+    """Whether an auditor has read the version handed in last."""
+    return m.state.submissions in record.get("seen", {}).values()
+
+
+def _kept_on_request(m: Modelling, structure_id: str, v: PartVerdict) -> bool | None:
+    """The record holds what was kept. What does not count as measured is kept only if the call
+    said ``keep_modelled``."""
+    estimates = ("modelled", "illustration")
+    if v.decision not in estimates:
+        return None
+    return any(
+        s.kept and s.decision in estimates and (s.structure, s.part) == (structure_id, v.part)
+        for s in m.state.steps
+    )
+
+
 def model_status(ctx: Context, args: ModelStatusIn) -> ModelStatusOut:
     with _open(ctx, args.workspace_id) as m:
         record = _audit(m.folder)
@@ -893,6 +932,7 @@ def model_status(ctx: Context, args: ModelStatusIn) -> ModelStatusOut:
             changed_parts=changed,
             submissions=m.state.submissions,
             audit=audit,
+            audit_opened=_opened(m, record) if m.state.submissions else None,
             asked=_objections(m, record) if m.state.submissions else [],
             version=version,
             not_handed_in=[n for n in changed if n not in same] + gone,
@@ -937,6 +977,7 @@ def audit_get(ctx: Context, args: AuditGetIn) -> AuditGetOut:
                     name=names[i],
                     made_with=steps[given.key, given.part],
                     signs=signs,
+                    kept_on_request=_kept_on_request(m, i, v),
                     pieces=_pieces(m, given.key),
                     pieces_joined=_joined(m, given.key, verdict.parts),
                     **_grid(m, i),
@@ -945,11 +986,14 @@ def audit_get(ctx: Context, args: AuditGetIn) -> AuditGetOut:
                     asked_before=None if same else said,
                 )
             )
+        present = {f"{_id(m, p.key)} {p.part}" for p in handed_in}
+        withdrawn = [_audit_said(n, d) for n, d in audit["parts"].items() if n not in present]
         audit.setdefault("seen", {})[ctx.session.name] = m.state.submissions
         _write_audit(m.folder, audit)
         return AuditGetOut(
             workspace_id=token, submission=m.state.submissions,
             round=min(audit["round"] + 1, ROUNDS + 1), rounds=ROUNDS + 1, parts=parts,
+            withdrawn=withdrawn,
             reasons=[_coded("audit_reason", r) for r in AUDIT_REASONS],
             numbers=[_coded("number", c) for c in phrases.codes("number") if c in used],
         )  # fmt: skip
@@ -1053,8 +1097,9 @@ def specs(spec: Any) -> tuple[Any, ...]:
             "model_open", model_open, ModelOpenIn, ModelOpenOut,
             "Open a modelling workspace on the 3D model of a report, or return to yours. You work on "
             "copies: the measured model never changes, and sizes and sides always come from the scan. "
-            "Returns each structure's id, name and what its slices are like. Read model_operations "
-            "next.",
+            "Returns each structure's id, name and what its slices are like; 'cut_by_scan' is about "
+            "the first and the last slice only, unlike 'partial' in get_report. Read "
+            "model_operations next.",
             read_only=False,
         ),
         tool(
@@ -1090,29 +1135,31 @@ def specs(spec: Any) -> tuple[Any, ...]:
         tool(
             "model_undo", model_undo, ModelUndoIn, ModelUndoOut,
             "Put a structure back to its measured surface, or remove a part you added. Use it when a "
-            "step was kept that you do not want. The step stays in the record.",
+            "step was kept that you do not want. The step stays in the record. A version that was "
+            "handed in keeps the part until the next model_submit.",
             read_only=False,
         ),
         tool(
             "model_submit", model_submit, ModelSubmitIn, ModelSubmitOut,
             "Hand in your version. Needs a person's approval. The scripts judge every part again and "
             "write a second model beside the measured one; a rejected part falls back to the measured "
-            "surface. Quote 'note' and 'audit' to the person. A second agent can then audit it.",
+            "surface. Quote 'note' and 'audit' to the person. A second agent can then audit it: "
+            "'not_audited' here means that nobody has looked at the new version yet.",
             needs_approval=always, read_only=False,
         ),
         tool(
             "model_status", model_status, ModelStatusIn, ModelStatusOut,
             "Show your last steps, the parts that differ from the measured model and, after "
             "model_submit, what the second agent asked for and which parts the version that a person "
-            "sees now holds. Look here before you go on, and before you say what is in that version. "
-            "Nothing is changed.",
+            "sees now holds. 'audit_opened' says whether that agent has read this version. Look here "
+            "before you go on, and before you say what is in that version. Nothing is changed.",
         ),
         tool(
             "audit_get", audit_get, AuditGetIn, AuditGetOut,
             "For the second agent, in a session of its own: get the version that was handed in, "
             "measured again from its files. You see numbers, limits and the steps taken, and no word "
-            "from the agent that made it. 'signs' says where to look first. Then answer with "
-            "audit_decide.",
+            "from the agent that made it. 'signs' says where to look first, 'withdrawn' which parts "
+            "you decided on are gone. Then answer with audit_decide.",
         ),
         tool(
             "audit_decide", audit_decide, AuditDecideIn, AuditDecideOut,
