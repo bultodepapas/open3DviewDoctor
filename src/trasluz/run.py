@@ -37,6 +37,9 @@ from .core.structures import State, Structure, StructureTable, Tier, lowest_tier
 from .core.volume import load_nifti, save_nifti
 from .explain import FactsError, explain, table_problem
 from .export import GlbStructure, MeshError, write_glb, write_levels
+from .fuse.companions import check_agreement
+from .fuse.companions import limits as fuse_limits
+from .fuse.stage import fuse_study, judge_of
 from .ingest import SeriesRecord, StackRecord, ingest_study, tolerances
 from .ingest.errors import IngestError
 from .mesh import DisplayParameters, build_levels, build_meshes, save_mesh_set
@@ -45,10 +48,13 @@ from .prepare import (
     MIN_RATIO,
     Interpolated,
     InterpolationRecord,
+    can_refine,
     check_measured_slices,
     choice_settings,
     interpolate_files,
+    left_as_drawn,
     needs_filling,
+    refine_files,
 )
 from .triage import TriageRecord, rejection, triage
 from .triage import limits as triage_limits
@@ -60,6 +66,8 @@ from .verify.anatomy import (
     structure_state,
     study_warnings_by_structure,
 )
+from .verify.image_edges import check_image_edges
+from .verify.image_edges import limits as edge_limits
 from .verify.orientation import check_orientation, heart_confirms_sides
 from .verify.roundtrip import RoundTripLimits, check_roundtrips
 
@@ -182,7 +190,8 @@ def _longer_fill_not_accepted(record, meshes, roundtrip) -> set[int]:
     longer = {
         f.label
         for f in record.structures
-        if f.hold_out is not None and f.hold_out.result == "other_reach_predicts_better"
+        if f.other_series
+        or (f.hold_out is not None and f.hold_out.result == "other_reach_predicts_better")
     }
     return {
         m.structure.label
@@ -356,6 +365,7 @@ def _run_study(
         said = done.provenance
         notes.stage(
             "segment",
+            done.models_by_structure(),
             labels_from="model",
             allow_preview=allow_preview,
             model=done.tool.name,
@@ -364,6 +374,7 @@ def _run_study(
             device=said.get("device"),
             cuda=(said.get("versions") or {}).get("cuda"),
             steps_tried=[a["step"] for a in said.get("attempts", [])],
+            **_spine_model(said.get("spine_model")),
             **({"task": name} | done.tool.parameters),
         )
         if said.get("device") == "gpu":
@@ -373,10 +384,44 @@ def _run_study(
         labels_path = done.label_map_path
         preview = done.preview_gates()
         model_mm = done.provenance.get("model_resolution_mm")
-        tools.append(done.tool)
+        tools += [done.tool, *done.more_tools]
     clock.lap("segment")
     if not label_map.same_grid(image):
         raise ValueError("the label map is not on the grid of the image")
+
+    # 4a: outlines at the resolution of the image. What the model gave is kept beside them.
+    # From here on the labels have the scan's own resolution, and gate 5 is held to it.
+    edges: list[GateResult] = []
+    agreement: list[GateResult] = []
+    outline_path, judge = None, None
+    if can_refine(image, model_mm):
+        step_mm, given_map = model_mm, label_map
+        kept = out / "segment" / "labels-model.nii.gz"
+        shutil.copyfile(labels_path, kept)
+        write_sidecar(kept)
+        refined = refine_files(
+            volume_path, labels_path, out / "refine", model_mm, keep=left_as_drawn(table)
+        )
+        shutil.copyfile(out / "refine" / "labels.nii.gz", labels_path)
+        write_sidecar(labels_path)
+        label_map = load_nifti(labels_path)
+        outline_path = out / "refine" / "outline.nii.gz"
+        judge = judge_of(study, choice, chosen, label_map, out / "ingest")
+        edges = check_image_edges(
+            image, given_map, label_map, load_nifti(outline_path), table, step_mm, judge
+        )
+        model_mm = None
+        clock.lap("refine")
+        notes.stage(
+            "refine",
+            {
+                table.by_label(s.label).key: s.model_dump(mode="json", exclude={"label"})
+                for s in refined.structures
+            },
+            model_resolution_mm=refined.model_resolution_mm,
+            judged_by_second_series=judge is not None,
+            **refined.parameters,
+        )
 
     # Gates 2 and 3.
     orientation = check_orientation(label_map, table, image)
@@ -403,6 +448,28 @@ def _run_study(
     fill_needed = not stopped and needs_filling(label_map, TIER_A_MAX_VOXEL_MM)
     not_accepted: set[int] = set()
     shutil.rmtree(out / "prepare", ignore_errors=True)  # an earlier run may have left one
+    views = []
+    if fill_needed and outline_path is not None:
+        views, fused = fuse_study(
+            study,
+            choice,
+            chosen,
+            label_map,
+            out,
+            task=name,
+            spacing_mm=FILL_TO_MM,
+            model_mm=step_mm,
+            allow_preview=allow_preview,
+        )
+        if fused is not None:
+            agreement = check_agreement(fused, table)
+            clock.lap("fuse")
+            notes.stage(
+                "fuse",
+                stacks=[s.stack_id for s in fused.series],
+                used=[s.stack_id for s in fused.series if s.used],
+                **fuse_limits(),
+            )
     for _ in range(2):
         record = None
         if fill_needed:
@@ -411,6 +478,8 @@ def _run_study(
                 out / "prepare",
                 target_spacing_mm=FILL_TO_MM,
                 usual_reach_for=sorted(not_accepted),
+                outline_path=outline_path,
+                others=views,
             )
             shape_map = load_nifti(out / "prepare" / "labels.nii.gz")
             filled = [check_measured_slices(label_map, Interpolated(shape_map, record))]
@@ -428,6 +497,9 @@ def _run_study(
             table,
             DisplayParameters(model_resolution_mm=model_mm),
             filled=shape_map if shape_map is not label_map else None,
+            outline=None
+            if outline_path is None
+            else load_nifti(out / "prepare" / "outline.nii.gz" if fill_needed else outline_path),
         )
         save_mesh_set(meshes, out / "mesh", labels_path)
         clock.lap("mesh")
@@ -448,7 +520,7 @@ def _run_study(
         )
         clock.lap("gate_5")
         notes.stage("gate_5", model_resolution_mm=model_mm)
-        notes.limits[5] = asdict(round_trip_limits)
+        notes.limits[5] = asdict(round_trip_limits) | (edge_limits() if edges else {})
         again = _longer_fill_not_accepted(record, meshes, roundtrip) - not_accepted
         if not again:
             break
@@ -483,6 +555,8 @@ def _run_study(
         *anatomy,
         *unverified,
         *preview,
+        *edges,
+        *agreement,
         *[g for r in roundtrip.values() for g in r.gates],
     ]
     notes.gates = everything
@@ -783,6 +857,17 @@ def _choice(choice: TriageRecord, chosen: str) -> dict[str, Setting]:
         "reason": c.reason,
         "score": c.score,
         **{f"points_{name}": value for name, value in c.points.items()},
+    }
+
+
+def _spine_model(said: dict | None) -> dict[str, Setting]:
+    """What the model for single vertebrae did. Empty where the task has none."""
+    if not said:
+        return {}
+    return {
+        "spine_model": said.get("model") if said.get("used") else None,
+        "spine_weights_sha256": said.get("weights_sha256") if said.get("used") else None,
+        "spine_model_not_used": sorted(said.get("not_used") or {}),
     }
 
 

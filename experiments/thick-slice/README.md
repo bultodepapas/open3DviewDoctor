@@ -12,6 +12,8 @@ A routine 2D MRI has fine pixels and slices several millimetres apart. Repeating
 - **Narrow structures lose volume.** A 6 mm rod lying in 4.4 mm slices loses about 15 %, a 10 mm rod about 6 %. Repeating slices is right on average. Volumes must therefore come from the label map *before* this stage.
 - **Fusing three stacks could halve the remaining error on vertebrae (0.24 to 0.13 mm), but only if they line up.** With 1 mm of misalignment the gain is gone. With 2 mm the result is worse than one stack alone.
 - **Choosing the reach per structure, by hiding measured slices, brings the surface a little closer:** 3.0 % in the mean on ten held-out patients, 5.4 % on ten more, 1.6 % on eight torsos. It helps large rounded organs most (liver 13–18 %) and leaves discs, the canal and the pancreas as they were. The worst point gets slightly worse. Ribs get worse in the 95th percentile. [Details](#choosing-the-reach-per-structure).
+- **Outlines moved to the image's own edges cut the surface error by 40 % on six held-out CT specimens** (0.396 to 0.236 mm in the mean). On MRI a second series, which had no part in the outline, confirms it in 31 of 32 structures. Against the SPIDER masks the gain is within noise. [Details](#outlines-at-the-resolution-of-the-image).
+- **A registered second and third series bring vertebrae 6 % closer** (0.846 to 0.799 mm, five held-out patients, real model). Discs hardly change.
 - **The result is tier B.** Nothing here adds a measurement.
 
 ## Data
@@ -279,6 +281,103 @@ The output fills the same box, keeps pixels, axis order and determinant sign, an
 - **Largest values are from sampled points**, not a strict maximum.
 - **Not tested:** slices with gaps wider than their thickness, sheared grids (interpolation follows the grid axis there), registration of real stacks, whether readers understand marked slices.
 
+## Outlines at the resolution of the image
+
+Added on 2026-12-27. Everything above starts from perfect outlines. A segmentation model works on a 1.5 mm grid, and copied to pixels of 0.3 to 0.7 mm its outlines are staircases. Three changes were measured, each against a truth, before any became a default.
+
+| Change | What it does | Where |
+| --- | --- | --- |
+| A. Refinement | Moves each outline, as one sheet, to the nearest edge of the image; by 1.5 mm at most. What a neighbourhood of about 20 mm moves in common is taken back: where a structure ends on average stays the model's decision. Where the image is flat, the outline stays | `trasluz.prepare.refine` |
+| B. Fusion | Registers series in other planes, segments each by itself, and uses them between the slices only | `trasluz.fuse` |
+| C. Surface between voxel centres | Draws the surface where the outline runs, not on voxel faces, and smooths within half a voxel of it | `trasluz.mesh.smooth` |
+
+### Data and split
+
+| Data | Truth | Start | Development | Held out |
+| --- | --- | --- | --- | --- |
+| Clinical CT of dry lumbar vertebrae (lumbarsr, CC BY 4.0 [6]), averaged to voxels of 0.53 x 0.53 x 1.05 mm with 20 HU noise added | Micro-CT of the same bone, 0.105 mm, used at 0.21 mm | Truth pushed about by a smooth random field of 0.5 mm, then sampled at 1.5 mm | 08 | 02, 05, 12, 17, 23, 27 |
+| Knee MRI, 0.35 mm voxels (kneebones3dify [7]), thick series of 4 mm simulated in three planes | Masks drawn by a specialist | The same | 1 case | none |
+| SPIDER [1], thick series of 4.5 mm simulated in three planes from T2 SPACE, coronal and axial after a made-up movement of up to 2 mm and 1.5 degrees per axis | Mask of the thin scan | The real model (TotalSegmentator `vertebrae_mr`, `total_mr`) | 142, 162, 209 | 5, 7, 11, 18, 22 |
+
+The held-out data were measured more than once, because the code changed twice afterwards. The smoothing of C was changed for its looks (CT, mean 0.246, then 0.237 mm). Then a defect was removed: where two structures touch, the distance to the outline was taken to each structure's own outline and not to their common border. It showed on a public CT, where 7 of 47 structures failed gate 5; now none does. The table holds the last measurement. The defect changed the means here by 0.002 mm at most. The degraded start is easier than a real model's error: it has no gross mistakes.
+
+### Result on held-out data
+
+Distance to the true surface in mm, both directions, mean of cases. Ryzen 5 5500, NumPy 2.5.5, VTK 9.7.3, `trasluz` 0.0.1.
+
+| Data | Way | Mean | p95 | Largest | Dice of the labels | Volume |
+| --- | --- | --- | --- | --- | --- | --- |
+| CT, 6 vertebrae | Before | 0.396 | 1.024 | 2.00 | 0.931 | −0.5 % |
+| | C alone | 0.385 | 1.025 | 2.12 | not measured | −0.5 % |
+| | A and C | **0.236** | **0.665** | **1.76** | **0.960** | +0.7 % |
+| MRI, vertebrae of 5 patients, general model (TotalSegmentator) | Before | 0.857 | 2.350 | 5.98 | 0.708 | not measured |
+| | C alone | 0.857 | 2.349 | 5.99 | not measured | not measured |
+| | A and C | 0.846 | 2.375 | 5.99 | 0.711 | not measured |
+| | A, B and C | **0.799** | **2.244** | 5.96 | 0.711 | not measured |
+| MRI, discs of 5 patients, general model | Before | 1.132 | 2.674 | 5.34 | 0.771 | not measured |
+| | C alone | 1.136 | 2.640 | 5.32 | not measured | not measured |
+| | A and C | 1.124 | 2.639 | 5.40 | 0.773 | not measured |
+| | A, B and C | 1.115 | 2.622 | 5.41 | 0.773 | not measured |
+
+The Dice is that of the label map on the slices, which B does not change. For the MRI only parts that the model and the masks both outline are compared (within 3 mm), because the two do not mean the same processes; the largest values are cut by that rule and a volume would say nothing.
+
+- **A** improved every one of the six CT specimens. Against SPIDER it improved three of five patients. Those masks lie about 0.7 mm from the steepest edge of their own image (measured, development patients), so they cannot show a gain of that size. This is why the next test exists.
+- **B** improved the vertebrae of all five patients over A and C. An axial series alone gives most of it (0.813). For discs the gain is within noise (0.01 mm). Every structure passed gate 5. If one does not, the run fills it again without the other series.
+- **C** alone changes no error that can be told from noise. It removes the steps. It is a matter of looks, held to the same limits.
+
+### Do the edges agree? A test without a truth
+
+`trasluz.verify.image_edges` measures the share of an outline that lies within 0.5 mm (or one pixel) of the steepest edge along its normal. On the image the outline was drawn with, a good value proves little. So outlines were refined on the real T2 of SPIDER and judged on the real T1 of the same patient, and the other way round, after registration. As a control, outlines were refined on the same image with its slices shuffled.
+
+| Set | Judged on | Model's outline | Refined | Refined on shuffled slices | Structures better than the model's |
+| --- | --- | --- | --- | --- | --- |
+| Held out (5 patients) | Same image | 0.437 | 0.589 | 0.400 | 98 of 98 |
+| | **Second series** (4 patients) | 0.393 | **0.485** | 0.377 | **31 of 32**; shuffled 10 of 32 |
+| Development (3 patients) | Second series | 0.425 | 0.533 | 0.392 | 57 of 58; shuffled 11 of 58 |
+
+Only 32 of 98 could be judged by the second series: its slices must lie close to those of the first, or it shows other tissue. One registration was refused.
+
+### The spine model: bones are refined, discs, canal and cord are not
+
+On MRI the vertebrae and discs of a run come from TotalSpineSeg, which works at 1 mm and not at 1.5 mm. The test above was repeated with its outlines. Share on an edge of the **second series**, mean of structures, and how many are better than the model's own outline:
+
+| Set | Part | Model's outline | All refined | Refined as for a 1 mm model | Refined on shuffled slices |
+| --- | --- | --- | --- | --- | --- |
+| Development (3 patients) | Bones | 0.443 | 0.543 (43 of 44) | 0.533 (44 of 44) | 0.414 (13 of 44) |
+| | Discs | 0.265 | **0.226** (19 of 38) | 0.291 (26 of 38) | 0.235 (17 of 38) |
+| | Canal and cord | 0.473 | 0.466 (5 of 9) | 0.455 (4 of 9) | 0.471 (4 of 9) |
+| Held out (4 patients) | Bones | 0.436 | **0.509 (29 of 29)** | 0.505 (29 of 29) | 0.404 (6 of 29) |
+| | Discs | 0.364 | 0.380 (14 of 23) | 0.397 (20 of 23) | 0.340 (8 of 23) |
+| | Canal and cord | 0.398 | 0.385 (4 of 8) | 0.375 (2 of 8) | 0.342 (1 of 8) |
+
+The rule was chosen on the development patients: refine the bones, leave the rest as drawn (`left_as_drawn`). The held-out patients confirm it for the bones, and for canal and cord. For discs they do not decide: refining as for a 1 mm model did better in both sets and is the next thing to try, on patients not used here. SPIDER is part of that model's training data, so its own outlines are at their best here. No surface error against a mask is given for that reason.
+
+### Registration
+
+Known movements of 2 to 3 mm were found with 0.02 to 0.09 mm left on two SPIDER cases and 0.17 to 0.21 mm on the knee (development data). The start of the search was changed afterwards; `tests/fuse` holds the present code to 0.35 mm on a phantom. A result is refused when registrations on every other slice differ from the whole by more than 1 mm.
+
+### Seconds added
+
+One public lumbar MRI (5.5 mm slices, one series in another plane used) and one public CT (pixels of 0.33 mm, 2.5 mm slices, 47 structures), each run before and after, one after the other. Ryzen 5 5500, 6 threads, segmentation taken from an earlier run.
+
+| Step | MRI before | MRI after | CT before | CT after |
+| --- | --- | --- | --- | --- |
+| Refinement, with the check against the image | none | 2.5 | none | 46.6 |
+| Registering and preparing the other series | none | 12.7 | none | one series only |
+| Filling between slices | 1.1 | 3.4 | 12.7 | 22.7 |
+| Surfaces | 11.9 | 10.8 | 77.8 | 45.6 |
+| Gate 5 | 5.7 | 6.2 | 40.8 | 43.0 |
+
+Each other series also has to be segmented once, which is not in the table: about 22 seconds on the lab's GPU when it is free. On the CT no structure changed its state (7 consistent, 40 to check with care). On the MRI one went from consistent to "check with care": its refined outline agrees less with the second series than the model's did.
+
+### Tried and dropped
+
+Region statistics and gradient flux, solved voxel by voxel, carved holes into the structures. Refinement without taking back the common movement was biased towards the strongest edge near the bone, which is not where people draw it. The model's own probabilities, interpolated, were no better than its labels. The code of the first two is in `refiners.py`.
+
+### To repeat
+
+`series.py` (simulated series), `fine_truth.py` (knee and CT), `soft.py` (the model's outlines), then `surfaces.py` (errors in 3D), `outlines.py` (on the slices), `edges.py` (second series as judge), `register_test.py`, `shots.py` and `overlay.py` (pictures). `soft.py` needs a GPU.
+
 ## Reproduce
 
 Lab container: AMD Ryzen 5 5500, 10 virtual CPUs; Python 3.12 or later, NumPy 2.5.5, SciPy 1.18.1, VTK 9.7.3, SimpleITK 2.6.0, `trasluz` 0.0.1. Phantoms also on an Apple M1, 8 GB. No GPU.
@@ -317,3 +416,5 @@ python reach_time.py torsos/s0011-all.nii.gz
 3. Raya S. P., Udupa J. K. Shape-based interpolation of multidimensional objects. IEEE Transactions on Medical Imaging, 1990. https://pubmed.ncbi.nlm.nih.gov/18222748/
 4. Roth H. et al. Pancreas-CT, The Cancer Imaging Archive; multi-organ labels by Gibson E. et al. https://zenodo.org/records/1169361
 5. Wasserthal J. et al. TotalSegmentator dataset, small subset, version 2.0.1. https://doi.org/10.5281/zenodo.10047263 (CC BY 4.0)
+6. LumbarSR: A Paired Clinical CT and Photon-Counting Micro-CT Dataset for Human Lumbar Vertebrae. Zenodo, record 19404387. https://doi.org/10.5281/zenodo.19404387 (CC BY 4.0)
+7. Soscia E., Romano D., Maddalena L., Gregoretti F. KneeBones3Dify-Annotated-Dataset v1.0.0. Zenodo, 2024. https://doi.org/10.5281/zenodo.10534328 (CC BY 4.0)

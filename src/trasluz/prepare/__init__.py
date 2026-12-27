@@ -16,7 +16,7 @@ from .interpolate import (
     slice_axis_of,
 )
 from .records import HoldOut, Interpolated, InterpolationRecord, SideView, StructureFill
-from .refine import RefineRecord, can_refine, refine_files, refine_labels
+from .refine import RefineRecord, can_refine, left_as_drawn, refine_files, refine_labels
 
 __all__ = [
     "METHODS",
@@ -33,6 +33,7 @@ __all__ = [
     "filled_grid",
     "interpolate_files",
     "interpolate_labels",
+    "left_as_drawn",
     "needs_filling",
     "refine_files",
     "refine_labels",

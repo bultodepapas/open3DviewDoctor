@@ -3,8 +3,9 @@
 import numpy as np
 import pytest
 
+from trasluz.core.structures import Structure, StructureTable
 from trasluz.core.volume import Volume
-from trasluz.prepare import can_refine, interpolate_labels, refine_labels
+from trasluz.prepare import can_refine, interpolate_labels, left_as_drawn, refine_labels
 from trasluz.prepare.interpolate import to_the_border
 from trasluz.prepare.refine import RefineParameters
 from trasluz.verify.image_edges import outline_points
@@ -118,6 +119,29 @@ def test_a_structure_too_small_to_solve_keeps_the_voxels_of_the_model():
     start.data[2:4, 70, 1] = 5
     done = refine_labels(picture(), start, MODEL)
     assert np.array_equal(done.labels.data == 5, start.data == 5)
+
+
+def test_an_outline_that_is_kept_does_not_follow_the_image():
+    start = from_model()
+    moved = refine_labels(picture(), start, MODEL)
+    kept = refine_labels(picture(), start, MODEL, keep={1})
+    (row,) = kept.record.structures
+    assert (row.changed, row.moved_p95_mm, row.on_edge_share) == (False, 0.0, None)
+    blank = picture().with_data(np.zeros(start.shape, np.float32))
+    assert np.array_equal(kept.labels.data, refine_labels(blank, start, MODEL, keep={1}).labels.data)
+    assert error(kept.labels, kept.outline).mean() > 1.5 * error(moved.labels, moved.outline).mean()
+
+
+def test_of_the_spine_model_only_the_bones_are_moved():
+    def row(label, key, model):
+        names = {n: key for n in ("clinical_name", "name_en", "name_es")}
+        return Structure(label=label, key=key, model=model, **names)
+
+    fine, general = "TotalSpineSeg 1", "TotalSegmentator 1 total_mr"
+    keys = ["vertebrae_L1", "sacrum", "intervertebral_disc_L1_L2", "spinal_canal", "spinal_cord"]
+    rows = [row(n, key, fine) for n, key in enumerate(keys, 1)]
+    rows.append(row(9, "intervertebral_discs", general))
+    assert left_as_drawn(StructureTable(structures=rows)) == {3, 4, 5}
 
 
 def test_the_result_repeats():

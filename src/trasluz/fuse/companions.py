@@ -13,7 +13,7 @@ slices, and only for a structure whose hidden slices are predicted better with i
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -89,6 +89,8 @@ class Companion:
     image: Volume
     labels: Volume
     """Made from ``image`` by the same task as the chosen series' labels, so the numbers match."""
+    keep: Collection[int] = ()
+    """Labels whose outline is not moved to the edges of ``image`` (``prepare.left_as_drawn``)."""
 
 
 def limits() -> dict[str, float | int]:
@@ -183,7 +185,7 @@ def side_views(
             continue
         own, outline = c.labels, None
         if can_refine(c.image, model_mm):
-            fine = refine_labels(c.image, c.labels, model_mm)
+            fine = refine_labels(c.image, c.labels, model_mm, keep=c.keep)
             own, outline = fine.labels, fine.outline
         view = side_view(own, outline, found.matrix, grid, spacing_mm)
         rows = [_agreement(labels, view, axis, v, c.stack_id, limit) for v in _values(labels)]
