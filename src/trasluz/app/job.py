@@ -1,10 +1,13 @@
-"""The worker process: one study from its files to its pictures, or the pictures ordered in a chat.
+"""The worker process: one study from its files to its pictures, the pictures ordered in a chat, or
+the description of a study that was built before there were descriptions.
 
     python -m trasluz.app.job build STUDY_DIR [--task total|total_mr]
     python -m trasluz.app.job orders STUDY_DIR
+    python -m trasluz.app.job describe STUDY_DIR
 
 A process of its own, so that whatever goes wrong in it ends it and not the service. It speaks
-through two files: ``job/progress.json`` says what it is doing, ``job/outcome.json`` how it ended.
+through files: ``job/progress.json`` says what it is doing, ``job/outcome.json`` how it ended, and
+``job/about.json`` what the files say the study is.
 The study is built through ``trasluz.tools``, the same way an assistant would, so that the check
 of every picture order and the wording of every result exist once.
 """
@@ -21,7 +24,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from trasluz.ingest import IngestError, ingest_study
+from trasluz.ingest import IngestError, describe_study, ingest_study
 from trasluz.tools import Policy, Registry, Workspace, pictures
 
 from . import blender
@@ -30,6 +33,7 @@ from .files import read_json, take, write_private
 JOB_FOLDER = "job"
 PROGRESS = "progress.json"
 OUTCOME = "outcome.json"
+ABOUT = "about.json"
 #: Under which session of the tool layer the service's own orders are kept.
 SESSION = "service"
 _MANY = 1_000_000
@@ -75,9 +79,22 @@ class _Said:
         self.add(seconds={**self.outcome["seconds"], name: round(time.perf_counter() - started, 1)})
 
 
+def describe(study: Path) -> None:
+    """Before the build, so that the list can say what is being built. It is kept in the job's own
+    folder, because it holds a date and an assistant reads facts from the workspace."""
+    workspace = Workspace(study)
+    try:
+        about = describe_study(workspace.path(workspace.config.studies[0].source)).model_dump()
+    except Exception as error:  # noqa: BLE001 - a study without a description can still be built
+        workspace.log_error("about", error)
+        about = {}
+    write_private(study / JOB_FOLDER / ABOUT, json.dumps(about) + "\n")
+
+
 def build(study: Path, task: str | None) -> None:
     said = _Said(study)
     said.step("build")
+    describe(study)
     workspace = Workspace(study)
     registry = service_registry(
         workspace, session=workspace.session(SESSION), renderer=blender.render
@@ -193,7 +210,7 @@ def _end_with(parent: int) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m trasluz.app.job")
-    parser.add_argument("what", choices=("build", "orders"))
+    parser.add_argument("what", choices=("build", "orders", "describe"))
     parser.add_argument("study", type=Path)
     parser.add_argument("--task", choices=("total", "total_mr"))
     args = parser.parse_args(argv)
@@ -203,8 +220,10 @@ def main(argv: list[str] | None = None) -> int:
     with take(args.study / JOB_FOLDER / ".lock"):
         if args.what == "build":
             build(args.study, args.task)
-        else:
+        elif args.what == "orders":
             orders(args.study)
+        else:
+            describe(args.study)
     return 0
 
 

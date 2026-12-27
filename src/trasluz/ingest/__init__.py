@@ -1,5 +1,6 @@
 """Stage 1: find and read DICOM and NIfTI, run gate 1, write volumes and a technical record."""
 
+from .about import StudyAbout, describe_study
 from .discover import Limits, discover
 from .errors import IngestError, LimitExceeded, UnsafeArchive
 from .frames import WITHOUT_IMAGE
@@ -16,9 +17,11 @@ __all__ = [
     "Limits",
     "SeriesRecord",
     "StackRecord",
+    "StudyAbout",
     "StudyRecord",
     "UnsafeArchive",
     "align",
+    "describe_study",
     "discover",
     "ingest_study",
     "linear_agreement",

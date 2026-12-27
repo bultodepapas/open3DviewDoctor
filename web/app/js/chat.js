@@ -3,6 +3,7 @@
 
 import { el } from '../../js/dom.js';
 import { get, post, remove } from './api.js';
+import { audience } from './mode.js';
 import { announce, report } from './parts.js';
 import { has, languageName, said, t } from './strings.js';
 
@@ -17,7 +18,8 @@ export function chatPanel(node, study, { onOrder, onHandIn, onClose, mayScript }
   let busy = false;
   let names = new Map(); // structure id to its name, to say what an order is about
   let input = null;
-  let level = localStorage.getItem('viewer.mode') === 'clinician' ? 'clinician' : 'patient';
+  // The view a person chose in the viewer counts more than how the installation is used.
+  let level = localStorage.getItem('viewer.mode') ?? audience();
 
   async function look() {
     message.textContent = '';

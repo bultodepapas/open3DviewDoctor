@@ -4,7 +4,7 @@ import json
 import stat
 
 import pytest
-from app_helpers import KEY, PASSWORD, Page
+from app_helpers import KEY, PASSWORD, Page, stop
 
 from trasluz.app import set_password
 from trasluz.app.auth import FREE_TRIES, IDLE_S, Auth, TooManyTries
@@ -23,6 +23,7 @@ def test_nothing_but_the_login_answers_without_a_session(start):
         if not login:
             continue
         path = pattern.pattern.replace("(?P<study_id>[0-9a-f]{16})", study)
+        path = path.replace("(?P<patient_id>[0-9a-f]{16})", "0" * 16)
         path = path.replace("(?P<approval_id>[0-9a-f]{12})", "0" * 12)
         path = path.replace(r"(?P<number>\d{1,6})", "0").replace(
             r"(?P<job>jb_[0-9a-f]{16})", "jb_" + "0" * 16
@@ -61,6 +62,39 @@ def test_the_cookie_and_the_end_of_a_session(start):
     assert page.ask("GET", "studies")[0] == 401
 
 
+def test_a_session_survives_a_restart_and_its_file_opens_nothing(start):
+    page = start(worker=False)
+    stop(page.app)
+    kept = page.app.data / "sessions.json"
+    token = page.cookie.partition("=")[2]
+    assert stat.S_IMODE(kept.stat().st_mode) == 0o600
+    assert token not in kept.read_text() and page.csrf not in kept.read_text()
+    page.app = start(worker=False, login=False).app
+    assert page.ok("GET", "session")["csrf"] == page.csrf  # a page that is still open goes on
+    page.ok("POST", "studies/example")
+    page.ok("POST", "logout")
+    stop(page.app)
+    page.app = start(worker=False, login=False).app
+    assert page.ask("GET", "studies")[0] == 401
+
+
+def test_sessions_that_are_over_do_not_come_back(tmp_path):
+    now = [1000.0]
+    make = lambda: Auth(tmp_path / "password.json", wall=lambda: now[0])
+    auth = make()
+    auth.set_password(PASSWORD)
+    token, _ = auth.start()
+    cookie = f"trasluz_session={token}"
+    assert make().session(cookie)
+    now[0] -= 900  # a clock that was set back says nothing about the age
+    assert make().session(cookie) is None
+    now[0] += 900 + IDLE_S + 1
+    assert make().session(cookie) is None
+    token, _ = make().start()
+    make().set_password("another password")  # as from the terminal
+    assert make().session(f"trasluz_session={token}") is None
+
+
 def test_a_new_password_ends_every_other_session(start):
     page, other = (p := start()), Page(p.app)
     other.log_in(PASSWORD)
@@ -72,7 +106,7 @@ def test_a_new_password_ends_every_other_session(start):
 
 def test_guessing_gets_slower_and_sessions_end(tmp_path):
     now = [0.0]
-    auth = Auth(tmp_path / "password.json", clock=lambda: now[0])
+    auth = Auth(tmp_path / "password.json", clock=lambda: now[0], wall=lambda: now[0])
     auth.set_password(PASSWORD)
     for _ in range(FREE_TRIES):
         assert not auth.check("wrong")

@@ -2,16 +2,22 @@
 
 import { byId, el } from '../../js/dom.js';
 import { get, post, setToken, whenLoggedOut } from './api.js';
-import { homePage } from './home.js';
+import { homePage, patientPage } from './home.js';
 import { loginPage } from './login.js';
+import { currentMode, professional, setMode } from './mode.js';
 import { settingsPage } from './settings.js';
+import { announce } from './parts.js';
 import { noticeFull, said, setLanguage, languageName, t } from './strings.js';
 import { studyPage } from './study.js';
+import { addPage } from './upload.js';
+import { welcomePage } from './welcome.js';
 
 const kept = (name, allowed) => {
   const value = localStorage.getItem(`viewer.${name}`); // shared with the viewer in its frame
   return allowed.includes(value) ? value : null;
 };
+
+const ID = /^[0-9a-f]{16}$/;
 
 let session = null;
 let page = null; // what is on the screen: {close?, node}
@@ -37,6 +43,7 @@ async function refresh() {
     return;
   }
   setToken(session.csrf);
+  setMode(session.mode);
   show();
 }
 
@@ -48,10 +55,14 @@ function show() {
   main.className = '';
   if (session.state !== 'open') {
     page = loginPage(session.state, refresh);
+  } else if (!currentMode()) {
+    page = welcomePage(show);
   } else {
     const [name, id] = location.hash.replace(/^#\/?/, '').split('/');
-    if (name === 'settings') page = settingsPage({ onSession: refresh });
-    else if (name === 'study' && /^[0-9a-f]{16}$/.test(id)) page = studyPage(id, { readNotice });
+    if (name === 'settings') page = settingsPage({ onMode: () => { show(); announce(t('saved')); } });
+    else if (name === 'study' && ID.test(id)) page = studyPage(id);
+    else if (name === 'add') page = addPage(ID.test(id) ? id : null);
+    else if (name === 'patient' && professional() && (id === 'none' || ID.test(id))) page = patientPage(id);
     else page = homePage();
   }
   main.replaceChildren(page.node);
@@ -62,11 +73,12 @@ function frame() {
   byId('skip').textContent = t('skip');
   const open = session?.state === 'open';
   const here = location.hash.startsWith('#/settings') ? 'settings' : 'studies';
-  const link = (name, address) =>
-    el('a', { href: address, 'aria-current': name === here && 'page' }, t(name));
+  const link = (name, address, words) =>
+    el('a', { href: address, 'aria-current': name === here && 'page' }, t(words));
   byId('top').replaceChildren(...[
     el('p', { class: 'brand' }, t('product')),
-    open && el('nav', { 'aria-label': t('nav') }, link('studies', '#/'), link('settings', '#/settings')),
+    open && currentMode() && el('nav', { 'aria-label': t('nav') },
+      link('studies', '#/', professional() ? 'patients' : 'my_exams'), link('settings', '#/settings', 'settings')),
     el('div', { class: 'switches' },
       el('fieldset', { class: 'segmented' },
         el('legend', { class: 'hidden' }, t('language')),
@@ -80,7 +92,7 @@ function frame() {
   ].filter(Boolean));
   byId('notice').replaceChildren(
     el('strong', {}, t('notice_short')), ' ', el('span', {}, said(session?.notice), ' '),
-    el('button', { type: 'button', class: 'link', onclick: () => readNotice(true) }, t('notice_open')),
+    el('button', { type: 'button', class: 'link', onclick: readNotice }, t('notice_open')),
   );
 }
 
@@ -105,9 +117,9 @@ async function logOut() {
   refresh();
 }
 
-/** The full notice: before the first model on this device, and whenever somebody asks for it. */
-function readNotice(asked = false) {
-  if (!asked && localStorage.getItem('app.notice') === 'read') return;
+/** The full notice, whenever somebody asks for it. Before the first model on a device the study
+ * page shows it in the place of the model. */
+function readNotice() {
   const dialog = byId('dialog');
   if (dialog.open) return;
   dialog.replaceChildren(
@@ -116,7 +128,7 @@ function readNotice(asked = false) {
     el('form', { method: 'dialog' }, el('button', { class: 'main' }, t('notice_close'))),
   );
   dialog.setAttribute('aria-labelledby', 'dialog-title');
-  dialog.onclose = () => localStorage.setItem('app.notice', 'read');
+  dialog.onclose = null;
   dialog.showModal();
 }
 

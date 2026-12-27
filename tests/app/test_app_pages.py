@@ -100,6 +100,7 @@ def test_a_person_gets_from_the_first_start_to_an_answer(start, chrome, tmp_path
     page.get_by_label("New password (10").fill("a long password")
     page.get_by_label("The new password once more").fill("a long password")
     page.get_by_role("button", name="Save the password").click()
+    page.get_by_role("button", name="I am looking at my own exams").click()
 
     start_button = page.get_by_role("button", name="Upload and build the 3D model")
     page.locator("input[type=file]").first.set_input_files(
@@ -111,7 +112,8 @@ def test_a_person_gets_from_the_first_start_to_an_answer(start, chrome, tmp_path
     start_button.click()
     page.get_by_text("The files could not be read as medical images").wait_for(timeout=60_000)
 
-    page.get_by_role("link", name="Studies").click()
+    page.get_by_role("link", name="My exams", exact=True).click()
+    page.get_by_role("link", name="Add an exam").click()
     page.get_by_role("button", name="Add a test object").click()
     page.get_by_role("button", name="I have read this").click(timeout=60_000)
     viewer = page.frame_locator("iframe")
@@ -126,9 +128,10 @@ def test_a_person_gets_from_the_first_start_to_an_answer(start, chrome, tmp_path
         turn = viewer.get_by_role("button", name="Turn left").bounding_box()
         stage = viewer.locator("#scene .stage").bounding_box()
         assert stage["y"] < turn["y"] < stage["y"] + stage["height"]
-    page.get_by_role("tab", name="Report").click()
+    page.get_by_role("tab", name="Details and files").click()
     page.locator("table.structures").wait_for()
     page.locator("#panel").get_by_text(draft).wait_for()
+    page.locator("#panel").get_by_role("link", name="Download").first.wait_for()
     assert page.locator("table.structures tbody tr").count() == 4
     page.get_by_role("tab", name="Pictures").click()
     page.locator(".gallery img").first.wait_for(timeout=60_000)
@@ -140,8 +143,8 @@ def test_a_person_gets_from_the_first_start_to_an_answer(start, chrome, tmp_path
     page.get_by_label("Provider").select_option("standin")
     page.get_by_role("button", name="Save", exact=True).click()
     page.get_by_text("Saved.").wait_for()
-    page.get_by_role("link", name="Studies").click()
-    page.get_by_role("link", name="Study 2").click()
+    page.get_by_role("link", name="My exams", exact=True).click()
+    page.get_by_role("link", name="Exam 2").click()
     page.get_by_role("button", name="Ask").click()
     begin = page.get_by_role("button", name="Start", exact=True)
     assert begin.is_disabled()
@@ -161,7 +164,7 @@ def test_a_person_gets_from_the_first_start_to_an_answer(start, chrome, tmp_path
     page.get_by_role("tab", name="Pictures").click()
     page.locator("img[src*='superior.png']").wait_for()
     page.locator("label[lang=es]").click()
-    page.get_by_role("tab", name="Informe").wait_for()
+    page.get_by_role("tab", name="Detalles y archivos").wait_for()
     assert page.locator("html").get_attribute("lang") == "es"
     context.close()
     assert trouble == []

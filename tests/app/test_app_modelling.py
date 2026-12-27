@@ -385,6 +385,7 @@ def test_the_viewer_says_your_scan_only_of_a_persons_own(ready):
 
 def test_a_person_switches_it_on_approves_and_sees_what_is_modelled(ready, chrome):
     page, study = ready
+    page.ok("PUT", "mode", {"mode": "patient"})
     Model(
         page.app.data / "standin",
         *opening(),

@@ -16,7 +16,7 @@ from typing import Any
 import trasluz
 
 from .files import AuditLog, now, private_folder, read_json
-from .job import JOB_FOLDER, OUTCOME, open_orders
+from .job import ABOUT, JOB_FOLDER, OUTCOME, open_orders
 from .store import TASKS, Store, Study, UnknownStudy, WrongState
 
 #: The same as ``python -m trasluz.app.job``, which would load that module twice.
@@ -26,6 +26,8 @@ WORK_FOLDER = "work"
 #: The segmentation opens sockets some 52 characters below this folder, and the system refuses a
 #: socket whose path has more than 104 (macOS) or 108 (Linux).
 _LONGEST_WORK_PATH = 50
+#: A job has run to its end in these states, so the files are there and nobody is waiting.
+_BUILT = ("complete", "stopped", "refused", "failed")
 #: Time for a stopped job to end its own children before it is killed.
 _GRACE_S = 15
 
@@ -53,7 +55,9 @@ class Worker(threading.Thread):
                 continue
             what, study = job
             try:
-                self._build(study) if what == "build" else self._orders(study)
+                {"build": self._build, "orders": self._orders, "describe": self._describe}[what](
+                    study
+                )
             except (UnknownStudy, WrongState):
                 continue  # deleted or cancelled in the meantime
 
@@ -63,9 +67,13 @@ class Worker(threading.Thread):
         if queued:
             return "build", min(queued, key=lambda s: (s.queued or "", s.number))
         ordered = [s for s in studies if s.orders]
-        return ("orders", ordered[-1]) if ordered else None
+        if ordered:
+            return "orders", ordered[-1]
+        # Built by a version that did not describe studies. A build does it by itself.
+        plain = [s for s in studies if s.about is None and s.state in _BUILT]
+        return ("describe", plain[0]) if plain else None
 
-    # -- the two kinds of job ---------------------------------------------------
+    # -- the kinds of job ---------------------------------------------------
 
     def _build(self, study: Study) -> None:
         self._store.update(
@@ -87,7 +95,9 @@ class Worker(threading.Thread):
         task = ["--task", TASKS[study.scan]] if study.scan else []
         code = self._run(study.id, "build", task, self._take_over)
         said = read_json(folder / JOB_FOLDER / OUTCOME) or {}
-        self._store.update(study.id, finished=now(), **self._ending(study.id, code, said))
+        self._store.update(
+            study.id, finished=now(), **self._ending(study.id, code, said), **_about(folder)
+        )
         ended = self._store.get(study.id)
         self._audit(
             "job_ended",
@@ -122,7 +132,7 @@ class Worker(threading.Thread):
     def _take_over(self, study_id: str) -> None:
         """While it runs: a finished model can be opened before its pictures are ready."""
         said = read_json(self._store.folder(study_id) / JOB_FOLDER / OUTCOME) or {}
-        fields = _facts(said)
+        fields = _facts(said) | _about(self._store.folder(study_id))
         study = self._store.get(study_id)
         if any(getattr(study, k) != v for k, v in fields.items()):
             self._store.update(study_id, **fields)
@@ -135,6 +145,12 @@ class Worker(threading.Thread):
         self._audit("pictures_started", study=study.id)
         code = self._run(study.id, "orders", [], lambda _: None)
         self._audit("pictures_ended", study=study.id, ok=code == 0)
+
+    def _describe(self, study: Study) -> None:
+        folder = self._store.folder(study.id)
+        self._run(study.id, "describe", [], lambda _: None)
+        if not self._closing.is_set():  # a job that said nothing is not asked again and again
+            self._store.update(study.id, **({"about": {}} | _about(folder)))
 
     # -- the process --------------------------------------------------------------
 
@@ -217,6 +233,12 @@ class Worker(threading.Thread):
 
 def _facts(said: dict[str, Any]) -> dict[str, Any]:
     return {k: said[k] for k in ("result", "run", "error", "pictures") if k in said}
+
+
+def _about(folder: Path) -> dict[str, Any]:
+    """What the job read from the headers, once it has."""
+    about = read_json(folder / JOB_FOLDER / ABOUT)
+    return {} if about is None else {"about": about}
 
 
 def _signal(process: subprocess.Popen, number: int) -> bool:

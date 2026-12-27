@@ -1,4 +1,5 @@
-"""Which language model the chat may use, and its key. The product works without any.
+"""How the installation is used, which language model the chat may use, and its key. The product
+works without any.
 
 The key is in ``settings.json`` (mode 0600) and nowhere else. No function here returns it to a
 page: ``public`` says that there is one and its last four characters.
@@ -23,6 +24,8 @@ _HOSTS = {
     "deepseek": "api.deepseek.com",
     "standin": "this machine",
 }
+#: Who works with this installation. It changes what the pages put first and nothing about access.
+MODES = ("patient", "professional")
 _LOCAL_SUFFIXES = (".localhost", ".local", ".lan", ".internal", ".home.arpa")
 
 
@@ -38,7 +41,20 @@ class Settings:
     def __init__(self, path: Path):
         self._path = path
         self._lock = threading.Lock()
-        self._provider: dict[str, Any] | None = (read_json(path) or {}).get("provider")
+        kept = read_json(path) or {}
+        self._provider: dict[str, Any] | None = kept.get("provider")
+        self._mode: str | None = kept.get("mode") if kept.get("mode") in MODES else None
+
+    @property
+    def mode(self) -> str | None:
+        """One of ``MODES``, or None as long as nobody has answered."""
+        return self._mode
+
+    def set_mode(self, mode: str) -> None:
+        if mode not in MODES:
+            raise ValueError(mode)
+        with self._lock:
+            self._save(self._provider, mode)
 
     @property
     def provider(self) -> dict[str, Any] | None:
@@ -104,16 +120,20 @@ class Settings:
                 api_key = None
             elif api_key is None and kind != "openai_compatible":
                 raise SettingsRefused("key_missing")  # a local server may need none
-            self._save({"kind": kind, "model": model, "base_url": base_url, "api_key": api_key})
+            self._save(
+                {"kind": kind, "model": model, "base_url": base_url, "api_key": api_key},
+                self._mode,
+            )
 
     def forget(self) -> None:
         """No provider, and no key on disk."""
         with self._lock:
-            self._save(None)
+            self._save(None, self._mode)
 
-    def _save(self, provider: dict[str, Any] | None) -> None:
-        write_private(self._path, json.dumps({"provider": provider}, indent=1) + "\n")
-        self._provider = provider
+    def _save(self, provider: dict[str, Any] | None, mode: str | None) -> None:
+        kept = {"mode": mode, "provider": provider}
+        write_private(self._path, json.dumps(kept, indent=1) + "\n")
+        self._provider, self._mode = provider, mode
 
 
 def _checked_url(text: str | None) -> str:

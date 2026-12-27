@@ -43,8 +43,9 @@ from .chat import ChatRefused, Chats, load_agent
 from .files import AuditLog, now, private_folder, take
 from .inbox import FOLDER as INBOX_FOLDER
 from .inbox import Inbox
+from .patients import Patient, Patients, UnknownPatient
 from .results import STAGES, NoResult, Results
-from .settings import Settings, SettingsRefused
+from .settings import MODES, Settings, SettingsRefused
 from .store import ENDED, Store, Study, UnknownStudy, WrongState
 from .uploads import UploadRefused, Uploads
 from .worker import Worker
@@ -53,6 +54,8 @@ APP_DIR = viewer.WEB_DIR / viewer.APP_FOLDER
 #: The viewer is shown in a frame of the application's own page, and of no other.
 VIEWER_CSP = viewer.CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
 MAX_JSON_BYTES = 64 * 1024
+#: Letters in a person's own words: the name of a study, the label of a patient, a note.
+LONGEST = {"name": 80, "label": 60, "note": 2000}
 #: One wait for news of a chat; then a comment is sent, so that both sides notice a lost line.
 _NEWS_WAIT_S = 15.0
 
@@ -61,6 +64,7 @@ Route = tuple[str, re.Pattern[str], str, bool]
 
 def _route(method: str, path: str, name: str, *, login: bool = True) -> Route:
     path = path.replace("<study>", r"(?P<study_id>[0-9a-f]{16})")
+    path = path.replace("<patient>", r"(?P<patient_id>[0-9a-f]{16})")
     path = path.replace("<approval>", r"(?P<approval_id>[0-9a-f]{12})")
     return method, re.compile(path), name, login
 
@@ -73,6 +77,11 @@ _ROUTES: tuple[Route, ...] = (
     _route("POST", "/api/logout", "log_out"),
     _route("POST", "/api/password", "change_password"),
     _route("GET", "/api/installation", "installation"),
+    _route("PUT", "/api/mode", "choose_mode"),
+    _route("GET", "/api/patients", "list_patients"),
+    _route("POST", "/api/patients", "add_patient"),
+    _route("PUT", "/api/patients/<patient>", "rename_patient"),
+    _route("DELETE", "/api/patients/<patient>", "delete_patient"),
     _route("GET", "/api/settings", "read_settings"),
     _route("PUT", "/api/settings", "change_settings"),
     _route("DELETE", "/api/settings", "forget_settings"),
@@ -81,6 +90,7 @@ _ROUTES: tuple[Route, ...] = (
     _route("POST", "/api/studies", "create_study"),
     _route("POST", "/api/studies/example", "add_example"),
     _route("GET", "/api/studies/<study>", "read_study"),
+    _route("PUT", "/api/studies/<study>", "describe_study"),
     _route("DELETE", "/api/studies/<study>", "delete_study"),
     _route("PUT", r"/api/studies/<study>/files/(?P<number>\d{1,6})", "receive_file"),
     _route("POST", "/api/studies/<study>/finish", "finish_upload"),
@@ -148,6 +158,7 @@ class AppServer(ThreadingHTTPServer):
             self.settings = Settings(self.data / "settings.json")
             self.audit = AuditLog(self.data / "audit.jsonl")
             self.store = Store(self.data / "studies")
+            self.patients = Patients(self.data / "patients.json")
             self.uploads = Uploads(self.store, limits)
             self.results = Results(self.store)
             self.worker = Worker(self.store, self.audit)
@@ -249,7 +260,7 @@ class _Handler(viewer.Answering):
             self._answer(method, path)
         except Refused as r:
             self._refuse(r.status, r.code, **r.more)
-        except (UnknownStudy, NoResult):
+        except (UnknownStudy, UnknownPatient, NoResult):
             self._refuse(HTTPStatus.NOT_FOUND, "not_found")
         except WrongState:
             self._refuse(HTTPStatus.CONFLICT, "wrong_state")
@@ -347,6 +358,27 @@ class _Handler(viewer.Answering):
             raise Refused(HTTPStatus.BAD_REQUEST, "malformed", field=name)
         return value
 
+    def _own_words(self, data: dict[str, Any], name: str) -> str | None:
+        """A person's own text, tidied: nothing invisible, no empty ends. None if nothing is left.
+        It is stored as written and is text for the page, never HTML."""
+        value = data.get(name)
+        if value is None:
+            return None
+        lines = self._text(data, name).splitlines()
+        kept = ["".join(c for c in line.replace("\t", " ") if c.isprintable()) for line in lines]
+        text = "\n".join(kept).strip() if name == "note" else " ".join(" ".join(kept).split())
+        if len(text) > LONGEST[name]:
+            raise Refused(HTTPStatus.UNPROCESSABLE_ENTITY, "text_too_long", most=LONGEST[name])
+        return text or None
+
+    def _described(self, data: dict[str, Any]) -> dict[str, str | None]:
+        """What a request says of a study in the person's words, and whose study it is."""
+        said = {name: self._own_words(data, name) for name in ("name", "note") if name in data}
+        if "patient" in data:
+            known = data["patient"] is None or self.server.patients.get(self._text(data, "patient"))
+            said["patient"] = known.id if isinstance(known, Patient) else None
+        return said
+
     def _send(self, data: Any, *, headers: dict[str, str] | None = None) -> None:
         self._json(HTTPStatus.OK, data, headers)
 
@@ -389,6 +421,7 @@ class _Handler(viewer.Answering):
                     else "setup"
                 ),
                 "csrf": self.session.csrf if self.session else None,
+                "mode": self.server.settings.mode if self.session else None,
                 "notice": {"en": NOTICE_EN, "es": NOTICE_ES},
                 "version": __version__,
             }
@@ -436,6 +469,61 @@ class _Handler(viewer.Answering):
         self._guess(lambda: self.server.auth.set_password(new) is None)
         self.server.audit("password_changed")
         self._open_session()
+
+    # -- who uses this installation, and the patients of a professional -----------------------------
+
+    def choose_mode(self) -> None:
+        """A way of working, not a permission. Nothing is changed but this one word, so whoever
+        goes back finds everything as it was."""
+        mode = self._text(self._json_body(), "mode", among=MODES)
+        self.server.settings.set_mode(mode)
+        self.server.audit("mode_chosen", mode=mode)
+        self._send({"mode": mode})
+
+    def list_patients(self) -> None:
+        self._send({"patients": [self._patient(p) for p in self.server.patients.all()]})
+
+    def _patient(self, patient: Patient) -> dict[str, Any]:
+        return patient.model_dump() | {"studies": len(self._studies_of(patient.id))}
+
+    def _studies_of(self, patient_id: str) -> list[Study]:
+        return [s for s in self.server.store.all() if s.patient == patient_id]
+
+    def _label(self) -> str:
+        label = self._own_words(self._json_body(), "label")
+        if label is None:
+            raise Refused(HTTPStatus.UNPROCESSABLE_ENTITY, "label_missing")
+        return label
+
+    def add_patient(self) -> None:
+        patient = self.server.patients.add(self._label())
+        self.server.audit("patient_added", patient=patient.id)
+        self._send(self._patient(patient))
+
+    def rename_patient(self, patient_id: str) -> None:
+        patient = self.server.patients.rename(patient_id, self._label())
+        self.server.audit("patient_renamed", patient=patient.id)
+        self._send(self._patient(patient))
+
+    def delete_patient(self, patient_id: str) -> None:
+        """A patient with studies goes only if the request says what becomes of them: ``keep``
+        leaves them without a patient, ``delete`` removes them with everything made from them."""
+        self.server.patients.get(patient_id)
+        fate = (self._query.get("studies") or [None])[0]
+        studies = self._studies_of(patient_id)
+        if studies and fate not in ("keep", "delete"):
+            raise Refused(HTTPStatus.CONFLICT, "patient_has_studies", studies=len(studies))
+        if fate == "delete":
+            for study in studies:  # all or none: looked at before the first one goes
+                self._refuse_busy(study)
+            for study in studies:
+                self._delete(study)
+        else:
+            for study in studies:
+                self.server.store.update(study.id, patient=None)
+        self.server.patients.delete(patient_id)
+        self.server.audit("patient_deleted", patient=patient_id, studies=len(studies), fate=fate)
+        self._send({})
 
     # -- settings ---------------------------------------------------------------------------------
 
@@ -485,6 +573,7 @@ class _Handler(viewer.Answering):
         results = self.server.results
         fields = ("id", "number", "kind", "scan", "state", "created", "queued", "started")
         said = study.model_dump(include={*fields, "finished", "files", "bytes", "error"})
+        said |= study.model_dump(include={"name", "note", "patient", "about"})
         waiting_for = None
         if study.state == "queued":
             place = (study.queued, study.number)
@@ -524,7 +613,7 @@ class _Handler(viewer.Answering):
         scan = self._text(data, "scan", among=("CT", "MR")) if data.get("scan") else None
         if data.get("allowed") is not True:  # the person's own statement about these images
             raise Refused(HTTPStatus.UNPROCESSABLE_ENTITY, "statement_missing")
-        study = self.server.store.create(kind, scan)
+        study = self.server.store.create(kind, scan, **self._described(data))
         self.server.audit("upload_started", study=study.id, kind=kind)
         self._send(self._study(study))
 
@@ -552,7 +641,8 @@ class _Handler(viewer.Answering):
         """A test object with known shapes, whose labels stand in for a segmentation model. It
         goes through everything else like any study."""
         store = self.server.store
-        study = store.create("synthetic")
+        own = self._described(self._json_body()) if self._length() else {}
+        study = store.create("synthetic", **own)
         entry = add_phantom(store.folder(study.id), "example", chiral_block())
         store.set_up_workspace(study.id, entry)
         study = store.update(study.id, state="queued", queued=now(), files=1)
@@ -567,6 +657,17 @@ class _Handler(viewer.Answering):
             "downloads": self.server.results.downloads(study) if study.result else {},
         }
         self._send(self._study(study) | more)
+
+    def describe_study(self, study_id: str) -> None:
+        """The person's own name and note for a study, and whose it is. Only what the request holds
+        is changed. The log says which of the three, and not what was written."""
+        self.server.store.get(study_id)
+        said = self._described(self._json_body())
+        if not said:
+            raise Refused(HTTPStatus.BAD_REQUEST, "malformed")
+        study = self.server.store.update(study_id, **said)
+        self.server.audit("study_described", study=study_id, what=sorted(said))
+        self._send(self._study(study))
 
     def cancel(self, study_id: str) -> None:
         self.server.worker.cancel(study_id)
@@ -598,17 +699,23 @@ class _Handler(viewer.Answering):
 
     def delete_study(self, study_id: str) -> None:
         study = self.server.store.get(study_id)
-        if study.state not in (*ENDED, "queued", "uploading") or self.server.worker.busy_with(
-            study_id
-        ):
+        self._refuse_busy(study)
+        self._delete(study)
+        self._send({})
+
+    def _refuse_busy(self, study: Study) -> None:
+        idle = study.state in (*ENDED, "queued", "uploading")
+        if not idle or self.server.worker.busy_with(study.id):
             raise WrongState(study.state)
+
+    def _delete(self, study: Study) -> None:
+        study_id = study.id
         self.server.chats.end(study_id)
         self.server.auditors.stop(study_id)
         self.server.uploads.forget(study_id)
         self.server.store.delete(study_id)
         self.server.results.forget(study)
         self.server.audit("study_deleted", study=study_id)
-        self._send({})
 
     # -- the agent's work on a model (decision 30) ------------------------------------------------------
 

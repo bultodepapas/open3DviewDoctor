@@ -4,16 +4,17 @@ import { el } from '../../js/dom.js';
 import { get, post, put, remove, setToken } from './api.js';
 import { field, report } from './parts.js';
 import { said, size, t } from './strings.js';
+import { modeCard } from './welcome.js';
 
 const KINDS = ['anthropic', 'openai', 'deepseek', 'openai_compatible', 'standin'];
 
-export function settingsPage() {
-  const here = el('section', { class: 'card' }, el('h1', {}, t('here_title')), el('p', { class: 'note' }, t('loading')));
+export function settingsPage({ onMode }) {
+  const here = el('section', { class: 'card' }, el('h2', {}, t('here_title')), el('p', { class: 'note' }, t('loading')));
   const provider = el('section', { class: 'card' });
-  const node = el('div', { class: 'settings' }, here, provider, passwordCard());
+  const node = el('div', { class: 'settings' }, el('h1', {}, t('settings')), modeCard(onMode), provider, passwordCard(), here);
 
   get('installation').then((can) => {
-    here.replaceChildren(el('h1', {}, t('here_title')), el('ul', {},
+    here.replaceChildren(el('h2', {}, t('here_title')), el('ul', {},
       el('li', {}, t(can.segmentation ? 'here_segmentation_yes' : 'here_segmentation_no')),
       el('li', {}, t(can.blender ? 'here_blender_yes' : 'here_blender_no')),
       !can.agent && el('li', {}, t('chat_no_agent')),

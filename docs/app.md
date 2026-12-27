@@ -32,12 +32,32 @@ ssh -N -L 8088:127.0.0.1:8080 SERVER
 | `TRASLUZ_GPU_RUN` | A command in front of every job for the graphics card, so that one runs at a time |
 | `TRASLUZ_BLENDER` | Blender, if it is not `blender` on the path |
 
+## Two ways of using it
+
+After the first password the page asks one question: "I am looking at my own exams" or "I am a medical professional". The answer belongs to the installation, is kept in `settings.json` and can be changed in the settings. It changes what is shown first. It is not an access level: both ways reach the same studies and the same functions, and changing it changes no study.
+
+| | Own exams | Medical professional |
+| --- | --- | --- |
+| Start page | "My exams", with the upload as the main action | The patients with their exams, in a table |
+| A study opens on | The model, with the explanation in plain words | The report, with the measured numbers first |
+| Report and files | One tab, "Details and files" | A tab each |
+| Texts of the viewer and the chat | For a patient | For a clinician |
+| Patients | Not shown | Create, rename, delete; every study belongs to one or to "No patient yet" |
+
+**The description of a study** is made by code from coded header fields only: the kind of scan, the part of the body, the date and the number of series. Free text such as the study description is never read for it, because it can name a disease. A body part that is not in the table of `src/trasluz/ingest/about.py` is left out. The description is kept in the application's own record and not in the run folder, so an assistant does not get it. Studies from before this existed are described when the service has nothing else to do.
+
+**A name and a note** are the person's own words, up to 80 and 2,000 characters. They can be given with the upload and changed later in the list or on the study's page. They are shown as text, never as HTML. They are not in the audit log and are not sent to a provider. The same holds for the label of a patient (60 characters), for which the page suggests a code or initials.
+
+**Deleting a patient** who has studies needs a choice: keep the studies without a patient, or delete them too. If one of them is being worked on, nothing is deleted.
+
+"My exams" can be sorted by the date of the exam, the day it was added or the state. The table of patients can be searched and filtered by the kind of scan, and the arrow keys move between its rows.
+
 ## What happens to a study
 
 1. **Upload.** A ZIP, a folder with DICOM files or one NIfTI file. The page sends the files numbered; their names and folders stay on the person's computer. The limits are those of the ingest stage (50,000 files, 32 GiB), and 5 GiB of the disk stay free. A ZIP is not opened here: ingest does that, with its own checks. The person says whose images they are, and for NIfTI whether it is CT or MRI, because the file does not say.
 2. **Queue.** One job at a time, oldest first.
 3. **Job.** A process of its own: the tool `build_model`, then two orders to the [studio templates](../studio/README.md): stills from four sides and a short turntable. The model can be opened while the pictures are being made.
-4. **Result.** The viewer, the fidelity report in words, the pictures, the files to download, and the chat. Until the fixed wording has had its clinical review, a line beside it says that it is a draft ([decision 29](decisions.md)). Under the pictures stand the structures they leave out or draw without a mark, with the reasons.
+4. **Result.** Before the first model on a device the notice stands in its place, and the viewer is loaded once it was read. Then: the viewer, the fidelity report in words, the pictures, the files to download, and the chat. Until the fixed wording has had its clinical review, a line beside it says that it is a draft ([decision 29](decisions.md)). Under the pictures stand the structures they leave out or draw without a mark, with the reasons.
 
 **A study that is already on the server** needs no upload. Whoever can write into the data directory puts it into `DIR/inbox/personal`, `DIR/inbox/public` or `DIR/inbox/synthetic`: one folder or one file (a ZIP) per study. The folder it is put into is that person's statement about whose images they are. The application looks every few seconds, moves the entry into a new study with its files numbered, so that no name is kept here either, and queues it. The limits are those of an upload. An entry whose name starts with a dot is left alone: copy a study under such a name and rename it when it is whole. As a second guard an entry is taken in only when nothing in it has changed for 20 seconds. What cannot be a study (empty, too large, a link) is moved to `DIR/inbox/refused`, and the log says why without the name. A NIfTI file still goes through the page, because somebody has to say whether it is CT or MRI.
 
@@ -65,14 +85,16 @@ A job that was running when the service ended is `failed` with `interrupted`. It
 ```text
 DIR/
   password.json      scrypt hash
-  settings.json      the provider and its key
+  settings.json      the way of using it; the provider and its key
+  sessions.json      digests of the session tokens, with their times
+  patients.json      the patients: a random id and a label each
   audit.jsonl        what was done, one line each
   inbox/<kind>/      studies put here on the server are taken in; inbox/refused/ what could not be
   work/              temporary files of the running job
   standin/           requests to a stand-in provider, for tests only
   standin-auditor/   the same for the second agent
   studies/<id>/
-    study.json       the record; together these are the queue
+    study.json       the record, with name, note, patient and description; together these are the queue
     upload/          the files as they arrived, numbered
     workspace.json   a workspace of the tool layer with this one study
     private/         its runs, orders, approvals and logs
@@ -80,7 +102,7 @@ DIR/
     job/             what the job says of itself, and its log
 ```
 
-Folders have mode 0700 and files 0600. Deleting a study removes its folder. The audit log keeps the lines about it, which hold its random id and nothing from the study.
+Folders have mode 0700 and files 0600. Deleting a study removes its folder. The audit log keeps the lines about it, which hold its random id and nothing from the study. Of a changed name or note it says only which of the two was changed.
 
 ## Addresses
 
@@ -92,8 +114,10 @@ All under `/api/`, JSON in and out, and all but the first three need a session.
 | `POST logout`, `POST password` | |
 | `GET installation` | Whether segmentation, Blender and the agent are there; free space; limits |
 | `GET`, `PUT`, `DELETE settings`; `POST settings/test` | The provider. The key is never in an answer |
-| `GET`, `POST studies`; `POST studies/example` | List, start an upload, add a test object |
-| `GET`, `DELETE studies/<id>` | |
+| `PUT mode` | `{"mode": "patient"}` or `"professional"`; `GET session` answers it |
+| `GET`, `POST patients`; `PUT`, `DELETE patients/<id>` | List, create, rename, delete. A patient with studies needs `?studies=keep` or `?studies=delete`; without it the answer is 409 with their number |
+| `GET`, `POST studies`; `POST studies/example` | List, start an upload, add a test object. Both `POST` accept `name`, `note` and `patient` |
+| `GET`, `PUT`, `DELETE studies/<id>` | `PUT` changes any of `name`, `note` and `patient`; `null` removes one |
 | `PUT studies/<id>/files/<n>`, `POST studies/<id>/finish` | One file as the raw body; then the number of files |
 | `POST studies/<id>/cancel`, `POST studies/<id>/again` | |
 | `GET studies/<id>/report`, `…/pictures`, `…/pictures/<job>/<file>`, `…/download/<file>` | |
@@ -136,7 +160,7 @@ An agent's script runs in the sandbox or not at all. Where the sandbox cannot be
 Made for one person on their own server.
 
 - It listens on this machine only, unless told otherwise. A request under an unknown host name is refused, which stops a web site that points its name at this address.
-- One password, stored as a scrypt hash. Wrong guesses are slowed down. The session cookie is `HttpOnly` and `SameSite=Strict`; a session ends after 12 hours without use, after 7 days, or with the service.
+- One password, stored as a scrypt hash. Wrong guesses are slowed down. The session cookie is `HttpOnly` and `SameSite=Strict`; a session ends after 12 hours without use, after 7 days, or with a new password. It survives a restart of the service: `sessions.json` (0600) holds a digest of the token, with which nobody can log in.
 - Every change needs the session's token in a header and must come from our own page.
 - The provider's key is in `settings.json` (0600) and nowhere else. It is kept only while the same receiver gets it. The page shows that there is one and its last four characters.
 - Pages load nothing from elsewhere, which the content policy enforces. Files are looked up in tables; no address is joined to a folder. For pictures Blender runs reviewed templates only, offline, without automatic scripts, and with none of the service's settings in its environment.
@@ -160,6 +184,7 @@ Stop the service, move the folder with the times of its files (`mv`, `cp -a`, `r
 - Choosing another series, or a structure table, on the page: the pipeline's own choice is used.
 - An answer that appears word by word; conversations that survive a restart.
 - An installer or a system service.
+- Moving several studies to a patient at once; a name for a study that comes through the inbox.
 - The interface texts in `web/app/js/strings.js` await review in both languages.
 
 ## Measured

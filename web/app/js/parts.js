@@ -3,6 +3,9 @@
 import { byId, el } from '../../js/dom.js';
 import { problem, said, t } from './strings.js';
 
+/** The server's limits for a person's own words. */
+export const LONGEST = { name: 80, label: 60, note: 2000 };
+
 let ids = 0;
 
 /** A labelled input: {node, input}. */

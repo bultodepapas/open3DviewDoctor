@@ -1,6 +1,7 @@
-"""One person, one password: a hash on disk, sessions in memory.
+"""One person, one password: a hash on disk, and sessions that survive a restart.
 
-A restart ends every session. Nothing here logs a password, a cookie or a token.
+``sessions.json`` holds for each session a digest of its cookie and two times, and nothing with
+which somebody who reads the file could get in. Nothing here logs a password, a cookie or a token.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from dataclasses import dataclass
 from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
 
-from .files import write_private
+from .files import read_json, write_private
 
 COOKIE = "trasluz_session"
 MIN_PASSWORD = 10
@@ -28,6 +29,8 @@ LONGEST_S = 7 * 24 * 3600
 FREE_TRIES = 5
 LONGEST_WAIT_S = 300
 _MAX_SESSIONS = 20
+#: The file may be this far behind the last use of a session, so that not every request writes.
+_SAVE_EVERY_S = 300
 _SCRYPT = {"n": 2**15, "r": 8, "p": 1, "maxmem": 64 * 1024 * 1024}
 
 
@@ -43,9 +46,9 @@ class TooManyTries(RuntimeError):
 
 @dataclass
 class LoginSession:
-    csrf: str
     created: float
     seen: float
+    csrf: str = ""
 
 
 def _derive(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
@@ -56,11 +59,20 @@ def _derive(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
 class Auth:
     """The password file is ``{"kdf": "scrypt", "n", "r", "p", "salt", "hash"}``, mode 0600."""
 
-    def __init__(self, path: Path, clock: Callable[[], float] = time.monotonic):
+    def __init__(
+        self,
+        path: Path,
+        clock: Callable[[], float] = time.monotonic,
+        wall: Callable[[], float] = time.time,
+    ):
+        """``wall`` times the sessions, because it goes on while the service is stopped."""
         self._path = path
+        self._sessions_path = path.with_name("sessions.json")
         self._clock = clock
+        self._wall = wall
         self._lock = threading.Lock()
-        self._sessions: dict[str, LoginSession] = {}
+        self._sessions = self._kept_sessions()
+        self._saved = 0.0
         self._failed = 0
         self._wait_until = 0.0
         #: Needed to choose the first password, so that only whoever started the program can.
@@ -87,6 +99,7 @@ class Auth:
         with self._lock:
             write_private(self._path, json.dumps(record) + "\n")
             self._sessions.clear()
+            self._save_sessions()
             self.setup_code = None
 
     def first_password(self, code: str, password: str) -> bool:
@@ -128,34 +141,71 @@ class Auth:
 
     def start(self) -> tuple[str, LoginSession]:
         """A new session: the value for the cookie, and what belongs to it."""
-        token, now = secrets.token_urlsafe(32), self._clock()
-        session = LoginSession(csrf=secrets.token_urlsafe(32), created=now, seen=now)
+        token, now = secrets.token_urlsafe(32), self._wall()
+        session = LoginSession(created=now, seen=now, csrf=_csrf(token))
         with self._lock:
             while len(self._sessions) >= _MAX_SESSIONS:
                 self._sessions.pop(min(self._sessions, key=lambda k: self._sessions[k].seen))
             self._sessions[_digest(token)] = session
+            self._save_sessions()
         return token, session
 
     def session(self, cookies: str | None) -> LoginSession | None:
         token = _token(cookies)
         if token is None:
             return None
-        now = self._clock()
+        now = self._wall()
         with self._lock:
             found = self._sessions.get(_digest(token))
             if found is None:
                 return None
-            if now - found.seen > IDLE_S or now - found.created > LONGEST_S:
+            if _over(found, now):
                 del self._sessions[_digest(token)]
+                self._save_sessions()
                 return None
             found.seen = now
+            found.csrf = _csrf(token)
+            if now - self._saved > _SAVE_EVERY_S:
+                self._save_sessions()
             return found
 
     def end(self, cookies: str | None) -> None:
         token = _token(cookies)
         if token is not None:
             with self._lock:
-                self._sessions.pop(_digest(token), None)
+                if self._sessions.pop(_digest(token), None):
+                    self._save_sessions()
+
+    def _kept_sessions(self) -> dict[str, LoginSession]:
+        """Those of the last start that are not over. None without the password they came from."""
+        kept = (read_json(self._sessions_path) or {}).get("sessions", {})
+        if not self.has_password or not isinstance(kept, dict):
+            return {}
+        found = {}
+        for digest, times in kept.items():
+            try:
+                session = LoginSession(float(times["created"]), float(times["seen"]))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not _over(session, self._wall()):
+                found[digest] = session
+        return found
+
+    def _save_sessions(self) -> None:
+        kept = {d: {"created": s.created, "seen": s.seen} for d, s in self._sessions.items()}
+        write_private(self._sessions_path, json.dumps({"sessions": kept}) + "\n")
+        self._saved = self._wall()
+
+
+def _over(session: LoginSession, now: float) -> bool:
+    """Too old, or from the future: then the clock was set back and says nothing about its age."""
+    ahead = session.created > now + _SAVE_EVERY_S
+    return ahead or now - session.seen > IDLE_S or now - session.created > LONGEST_S
+
+
+def _csrf(token: str) -> str:
+    """Made from the cookie, so that it is the same after a restart and need not be stored."""
+    return hmac.new(token.encode(), b"csrf", hashlib.sha256).hexdigest()
 
 
 def _digest(token: str) -> str:

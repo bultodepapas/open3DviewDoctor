@@ -3,6 +3,7 @@
     DIR/studies/<id>/study.json      written by the service only
     DIR/studies/<id>/upload/         the files as received, under generated names
     DIR/studies/<id>/job/            what the worker process says about itself
+    DIR/patients.json                the patients a professional sorts them by (patients.py)
     DIR/studies/<id>/workspace.json  and private/: a workspace of trasluz.tools with this one study
 
 Each study has a workspace of its own, so an assistant that is asked about one study cannot list
@@ -95,6 +96,16 @@ class Study(BaseModel):
     modelling: bool = Field(
         default=False, description="A person lets the agent work on copies of this model."
     )
+    about: dict[str, Any] | None = Field(
+        default=None,
+        description="Read from the headers (trasluz.ingest.about), {} if that failed. For the "
+        "page only: it holds a date, so it is not in the workspace.",
+    )
+    # A person's own words. They are shown to that person and go nowhere else: not into the audit
+    # log, not into the workspace of the tool layer, not to a provider.
+    name: str | None = None
+    note: str | None = None
+    patient: str | None = Field(default=None, description="Id of a patient. None: not sorted yet.")
     audit: dict[str, str] | None = Field(
         default=None, description="Of the second agent: 'state' (running, done, failed), 'reason'."
     )
@@ -134,11 +145,12 @@ class Store:
                 raise UnknownStudy(study_id)
             return found
 
-    def create(self, kind: Kind, scan: Scan | None = None) -> Study:
+    def create(self, kind: Kind, scan: Scan | None = None, **own: str | None) -> Study:
+        """``own``: ``name``, ``note`` and ``patient``, as the person gave them."""
         with self.lock:
             number = 1 + max((s.number for s in self._studies.values()), default=0)
             study = Study(
-                id=secrets.token_hex(8), number=number, kind=kind, scan=scan, created=now()
+                id=secrets.token_hex(8), number=number, kind=kind, scan=scan, created=now(), **own
             )
             private_folder(self.root / study.id / "upload")
             return self._save(study)
