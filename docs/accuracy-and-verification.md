@@ -70,13 +70,21 @@ Every study passes these in order. A hard gate stops the pipeline. A soft gate l
 
 | # | Gate | Catches | Type |
 | --- | --- | --- | --- |
-| 1 | **Geometry.** Spacing computed from slice positions, not from the thickness tag. Missing or duplicated slices. Gantry tilt. Units. Fake DICOM (secondary capture, lossy export) | Stretched, sheared or mis-scaled models | Hard |
+| 1 | **Geometry.** Spacing computed from slice positions, not from the thickness tag. Missing or duplicated slices. Gantry tilt. Units. Fake DICOM (secondary capture, lossy export). Images computed from others, fluoroscopy, several volumes in one series. A second reader must give the same grid and the same values | Stretched, sheared or mis-scaled models; a volume that never existed | Hard. What is only suspected, or not checked, is a warning or caps the tier at B |
 | 2 | **Orientation.** One internal coordinate convention. Sign of the affine determinant tested. After segmentation: liver on the patient's right, spleen and cardiac apex on the left | Mirrored models. Segmentation models swap left and right silently on a mirrored scan | Hard. On conflict, stop and ask a human. Never auto-correct: situs inversus exists |
 | 3 | **Anatomical rules.** Structure touches the scan edge. Connected components. Minimum volume. Paired labels on the correct sides. Vertebra and rib count and order. Intensity range per structure on CT | Truncated anatomy shown as whole, fragments, swapped labels, skipped levels, leakage into the wrong tissue | Soft, per structure |
 | 4 | **Independent second model**, for selected structures | Structure-specific failures of the primary model | Soft. Disagreement is mapped onto the surface |
 | 5 | **Mesh round trip.** The final mesh is re-voxelised and compared with the mask: volume change, 95th-percentile and maximum surface deviation, watertightness, self-intersections | Errors added by meshing, smoothing, decimation | Hard above the limit |
 | 6 | **Geometry lock.** The mesh exported from Blender is compared vertex-by-vertex with the mesh that went in | Any edit, rescale or axis flip during scene building or export | Hard |
 | 7 | **Contour overlay.** Outlines of the *final* mesh are drawn on the source slices in three planes | Everything the automatic checks missed. This is the RSNA 3D Printing group's published practice | Human sign-off before a model is shared |
+
+Gate 1 as built (2026-12-27), where the table is too short:
+
+- **Computed images are refused.** Projections, reformats, renderings and maps are recognised word by word in `ImageType` and by the coded derivation. Free text, such as a series description, is only a hint: it lowers the tier to B and the rank, and refuses nothing.
+- **A thin slab carries no model.** The primary stack has at least 10 slices and 10 mm of depth. A smaller one may still be listed as an alternative.
+- **The second reader counts when it fails to read, too.** A stack that SimpleITK cannot read stops, like one it reads differently. Multi-frame files are compared with dcm2niix; where that program is missing, the stack passes and tier A is out of reach. Switching the second reader off by option does not lower the tier.
+- **Memory is estimated before a pixel is read.** A stack that needs more than the machine or the container has left is refused, with both figures in the message.
+- **Inverted grey (MONOCHROME1) keeps its stored values.** It is a rule for display, not for the data. SimpleITK inverts the values on reading; the comparison undoes that first. A warning tells a person to look, and a stack that mixes both kinds stops.
 
 Three rules of gates 1 to 3 as built:
 

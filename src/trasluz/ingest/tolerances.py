@@ -18,6 +18,10 @@ ROUNDED_POSITION_MM = 0.1
 #: Two slices closer than this are the same position. The thinnest clinical slices are 0.2 mm.
 SAME_POSITION_MM = 0.05
 
+#: Echo times closer than this are one echo. Two echoes of a gradient-echo series are at least the
+#: 1.1 ms apart that fat and water need to change from in phase to opposed at 3 T.
+SAME_ECHO_MS = 1.0
+
 #: An interval this many times the usual one means that slices are missing.
 MISSING_SLICE_RATIO = 1.5
 

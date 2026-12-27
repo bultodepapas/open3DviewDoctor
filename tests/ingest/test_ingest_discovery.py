@@ -227,6 +227,20 @@ def test_nifti_without_unit_has_no_confirmed_scale(tmp_path):
         (MrTiming(stated_contrast="T1"), "T1"),
         (MrTiming(echo_time_ms=4, repetition_time_ms=20, gradient_echo=True), None),
         (MrTiming(), None),
+        # An inversion time without the IR code, as Siemens and GE write some STIR series.
+        (MrTiming(44, 4940, 170, spin_echo=True), "STIR"),
+        (MrTiming(39, 5700, 150), "STIR"),
+        (MrTiming(120, 9000, 2500, spin_echo=True), "FLAIR"),
+        # An inversion time that is a preparation pulse of a gradient echo says nothing.
+        (MrTiming(3, 7, 150, gradient_echo=True), None),
+        (MrTiming(8, 550, 0, spin_echo=True), "T1"),
+        # After an inversion the echo and repetition time alone do not give the weighting.
+        (MrTiming(27, 2700, 830, inversion_recovery=True, spin_echo=True), "T1"),
+        (MrTiming(70, 2700, 830, inversion_recovery=True, spin_echo=True), None),
+        # Diffusion, also for the image with b = 0; other echo-planar images stay unknown.
+        (MrTiming(80, 5000, max_b_value=0, diffusion=True, echo_planar=True), "DWI"),
+        (MrTiming(80, 5000, spin_echo=True, echo_planar=True), None),
+        (MrTiming(70, 6000, 250, inversion_recovery=True, max_b_value=800), "DWI"),
     ],
 )
 def test_contrast_class(timing, expected):

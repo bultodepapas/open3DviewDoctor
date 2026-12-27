@@ -40,10 +40,17 @@ def _run(args: argparse.Namespace) -> int:
 
 
 def _ingest(args: argparse.Namespace) -> int:
-    from .ingest import ingest_study
-    from .triage import triage
+    from .ingest import IngestError, ingest_study
+    from .triage import TriageRecord, triage
 
-    study = ingest_study(args.source, args.out, second_reader=not args.no_second_reader)
+    try:
+        study = ingest_study(args.source, args.out, second_reader=not args.no_second_reader)
+    except IngestError as error:
+        # A refusal with a reason, not a crash. Its text holds no header value and no file name.
+        Path(args.out).mkdir(parents=True, exist_ok=True)
+        TriageRecord(reason=str(error)).save(Path(args.out) / "triage.json")
+        print(f"refused: {error}")
+        return 3
     choice = triage(study)
     (Path(args.out) / "triage.json").write_text(
         choice.model_dump_json(indent=2) + "\n", encoding="utf-8"
@@ -101,6 +108,28 @@ def _serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _app(args: argparse.Namespace) -> int:
+    from getpass import getpass
+
+    from trasluz.app import run_app, set_password
+
+    try:
+        if args.set_password:
+            set_password(args.data, getpass("new password (10 characters or more): "))
+            return 0
+        run_app(
+            args.data,
+            host=args.host,
+            port=args.port,
+            allowed_hosts=args.allow_host,
+            behind_https=args.behind_https,
+        )
+    except (OSError, RuntimeError, ValueError) as error:
+        print(f"the application did not start: {type(error).__name__}: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="trasluz",
@@ -153,6 +182,19 @@ def main(argv: list[str] | None = None) -> int:
     view.add_argument("--host", default="127.0.0.1", help="address to listen on; there is no login")
     view.add_argument("--port", type=int, default=8000, help="0 picks a free port")
     view.set_defaults(func=_serve)
+
+    app = sub.add_parser("app", help="the whole product as one web page: upload, model, chat")
+    app.add_argument("--data", type=Path, required=True, help="where studies and settings are kept")
+    app.add_argument("--host", default="127.0.0.1", help="address to listen on")
+    app.add_argument("--port", type=int, default=8080, help="0 picks a free port")
+    app.add_argument(
+        "--allow-host", action="append", default=[], metavar="NAME", help="a name it is reached by"
+    )
+    app.add_argument(
+        "--behind-https", action="store_true", help="a reverse proxy adds TLS: secure cookies only"
+    )
+    app.add_argument("--set-password", action="store_true", help="choose a new password and end")
+    app.set_defaults(func=_app)
 
     args = parser.parse_args(argv)
     # What a run writes is health data: readable by the person who ran it, nobody else.

@@ -270,3 +270,35 @@ All opened on 2026-12-27. Entries marked (m) were read through the site's metada
 25. https://www.aliza-dicom-viewer.com/download/datasets
 
 The collections behind the IDC folders are cited one by one, with DOI and licence, in each folder's `SOURCE.md`.
+
+## Note of 2026-12-27: what was fixed afterwards
+
+The report above is left as it was written. The faults of section 4 were then worked on in `src/trasluz/ingest/` and `src/trasluz/triage/`. The conditions are rebuilt with generated files in `tests/ingest/test_ingest_kinds.py`; the smallest public triggers are in `tests/ingest/test_lab_public_triggers.py`, which runs where the data is present.
+
+| # | State | What ingest does now |
+| --- | --- | --- |
+| 1 | Fixed | A file is multi-frame by its number of frames or its class, not by the presence of functional groups. If a file states its geometry in two places and they differ, `header_agrees_with_itself` stops the stack |
+| 2 | Fixed | The memory needed is estimated from the headers and compared with what the machine or container has left. Frames are decoded one at a time and kept in 16 bits where the values allow it |
+| 3 | Fixed | `trasluz ingest` prints the reason, writes it to `triage.json` and ends with exit code 3 |
+| 4 | Fixed | `not_computed_images` reads `ImageType` word by word, and the coded derivation |
+| 5 | Fixed | `not_fluoroscopy`. The primary stack needs 10 slices and 10 mm of depth. A second reader that cannot read stops the stack |
+| 6 | Fixed | Stored values are kept; the comparison undoes SimpleITK's inversion |
+| 7 | Reason only | The message names the compression and the bit depth. GDCM, already installed, reads the three files tried with the same values as SimpleITK, but pydicom does not pass 12-bit files to it, and both readers would then rest on the same decoder |
+| 8 | Reason only | The gate stays; its message says how many coordinate systems the slices name |
+| 9 | Open | Not worked on |
+
+Weak spots: a series is split by b-value (also from the private fields of Siemens, GE and Philips), echo time, time point and phase of the heartbeat; a mosaic is refused once and by name; planning views known only by their description are refused below 10 slices and never chosen; STIR is recognised by its inversion time; multi-frame files without a second reader are capped at tier B.
+
+**The same runs again.** 173 of the runs could be repeated on the development machine; the rest needs files that are only in the lab, were deleted, or could not be matched to a folder.
+
+| Measured, 173 runs | Before | After |
+| --- | --- | --- |
+| Ended with a primary stack | 61 | 58 |
+| Ended without one, with a reason | 96 | 115 |
+| Ended with a traceback | 16 | 0 |
+
+Four studies gained a primary stack: `brain-hitachi`, `lumbar-hitachi`, `inverted-grey-mr` and `sunnybrook-cardiac/dicom/SC-N-09`. Seven lost theirs: `ct-fluoroscopy`; `jpeg-lossless-ct-mip`; `big-endian-mr`, a planning view; `cervical-spine-tilt-8-siemens`, where only a coronal reformat had passed and the original slices are tilted; and three synthetic CT series of three slices each.
+
+**Memory, measured.** A CT of 409 × 512 × 512 voxels (`idc-ct-mr-phantom`) on an Apple M1 with 8 GB: peak footprint 4.53 GB before, 1.13 GB after. `leeds-knee-ct/femur` in the lab container (Ryzen 5 5500, process limited to 12 GiB): refused after 4 seconds with a peak of 0.21 GiB, because about 11.6 GiB were needed and 9.0 GiB could be used. Its first 500 slices were read in 47 seconds with a peak of 5.94 GiB; the estimate was 5.72 GiB.
+
+**Still open.** Phase images can be chosen as the primary stack. Gradient directions are not split. A T1 with a long repetition time can still be called PD. SimpleITK and our reader may both be wrong in the same way; agreement is not proof.

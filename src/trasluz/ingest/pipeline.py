@@ -18,9 +18,17 @@ from ..core.volume import Volume, save_nifti
 from .discover import DEFAULT_LIMITS, FoundFile, Limits, discover
 from .errors import IngestError
 from .frames import ImageObject, read_image
-from .geometry import check_stack, hard, result, slice_thickness, stopped, tier_cap
+from .geometry import (
+    check_stack,
+    hard,
+    out_of_memory,
+    result,
+    slice_thickness,
+    stopped,
+    tier_cap,
+)
 from .nifti import read_nifti
-from .pixels import DecodeError, RescaleFacts, load_volume
+from .pixels import DecodeError, NeedsMoreMemory, RescaleFacts, load_volume
 from .records import Orientation, SeriesRecord, StackRecord, StudyRecord
 from .second_reader import cross_check
 from .stacks import Series, Stack, axis_angle_deg, group_series
@@ -114,11 +122,39 @@ def _one_person(images: list[ImageObject]) -> GateResult:
     )
 
 
+#: How the tags that separate volumes at one place are said.
+_REPEATED_BY = {
+    "DiffusionBValue": "diffusion weighting",
+    "EchoNumbers": "echo",
+    "EchoTime": "echo",
+    "EffectiveEchoTime": "echo",
+    "TemporalPositionIdentifier": "time",
+    "TemporalPositionIndex": "time",
+    "TriggerTime": "phase of the heartbeat",
+    "NominalCardiacTriggerDelayTime": "phase of the heartbeat",
+    "ComplexImageComponent": "image component",
+    "ImageType": "image type",
+    "FrameType": "image type",
+    "InversionTime": "inversion time",
+}
+
+
 def _split_result(series: Series) -> GateResult:
     n = len(series.stacks)
     if n == 1:
         return result(
             "series_is_one_stack", "soft", Outcome.PASS, "The series forms one stack.", n_stacks=1
+        )
+    if series.repeated_by:
+        by = list(dict.fromkeys(_REPEATED_BY.get(t, "acquisition") for t in series.repeated_by))
+        return result(
+            "series_is_one_stack",
+            "soft",
+            Outcome.WARN,
+            f"The series holds several volumes that differ in {' and '.join(by)}; "
+            f"it was split into {n} stacks, and each was read on its own.",
+            n_stacks=n,
+            differ_in=by,
         )
     return result(
         "series_is_one_stack",
@@ -132,22 +168,17 @@ def _split_result(series: Series) -> GateResult:
 def _process_stack(
     stack: Stack, stack_id: str, series: Series, limits: Limits, second_reader: bool
 ) -> tuple[StackRecord, Volume | None]:
-    gates = check_stack(stack, limits)
+    gates = check_stack(stack, limits, second_reader=second_reader)
     volume: Volume | None = None
     facts: RescaleFacts | None = None
     if not stopped(gates):
         try:
-            volume, facts = load_volume(stack)
+            volume, facts = load_volume(stack, limits)
+        except NeedsMoreMemory as e:
+            gates = [g for g in gates if g.check != "volume_size_within_limit"]
+            gates.append(out_of_memory(e.needed, e.allowed))
         except DecodeError as e:
-            gates.append(
-                hard(
-                    "pixels_decoded",
-                    False,
-                    "",
-                    "The pixel data could not be decoded.",
-                    error=str(e),
-                )
-            )
+            gates.append(_not_decoded(stack, str(e)))
     if volume is not None and facts is not None:
         gates.append(hard("pixels_decoded", True, "The pixel data was decoded.", ""))
         gates += _value_checks(volume, facts, series.images[0].modality)
@@ -174,6 +205,31 @@ def _process_stack(
     return record, volume if usable else None
 
 
+def _not_decoded(stack: Stack, error: str) -> GateResult:
+    """Say what was tried. Whether the file or the decoder is at fault is for a person to find out."""
+    syntaxes = sorted({i.transfer_syntax for i in stack.images})
+    bits = max(
+        (high - low + 1).bit_length() - 1 for low, high in (f.stored_range for f in stack.frames)
+    )
+    compressed = [s for s in syntaxes if "Endian" not in s and s != "not stated"]
+    message = "The pixel data could not be decoded."
+    if compressed:
+        message = (
+            f"The pixel data could not be decoded. It is compressed as {', '.join(compressed)} with "
+            f"{bits} bits per pixel, and the decoders used here did not read it: either this form is "
+            "not supported or the files are damaged. An export without compression would tell."
+        )
+    return hard(
+        "pixels_decoded",
+        False,
+        "",
+        message,
+        error=error,
+        transfer_syntax=syntaxes,
+        bits_stored=bits,
+    )
+
+
 def _cap(gates: list[GateResult]) -> Tier | None:
     cap = tier_cap(gates)
     return Tier(cap) if cap else None
@@ -186,7 +242,7 @@ def _is_hounsfield(modality: str, facts: RescaleFacts) -> bool:
 def _value_checks(volume: Volume, facts: RescaleFacts, modality: str) -> list[GateResult]:
     finite = hard(
         "values_finite",
-        bool(np.all(np.isfinite(volume.data))),
+        _all_finite(volume.data),
         "Every voxel has a value.",
         "Some voxels hold no number.",
     )
@@ -202,7 +258,7 @@ def _value_checks(volume: Volume, facts: RescaleFacts, modality: str) -> list[Ga
             "Every voxel has the same value.",
             lowest=round(low, 4),
             highest=round(high, 4),
-        )
+        ),
     ]
     if modality == "CT" and facts.missing_in:
         out.append(
@@ -215,6 +271,13 @@ def _value_checks(volume: Volume, facts: RescaleFacts, modality: str) -> list[Ga
             )
         )
     return out
+
+
+def _all_finite(data: np.ndarray) -> bool:
+    """Slice by slice, and not at all for whole numbers, which cannot be anything else."""
+    if np.issubdtype(data.dtype, np.integer):
+        return True
+    return all(bool(np.isfinite(data[:, :, k]).all()) for k in range(data.shape[2]))
 
 
 def _values_note(facts: RescaleFacts) -> str:
@@ -277,7 +340,7 @@ def _series_record(
         sha256=_joint_hash(i.file.sha256 for i in images),
         study_index=studies[first.study_uid],
         frame_of_reference_index=frames_of_reference.get(first.frame_of_reference),
-        sequence=sequences.pop() if len(sequences) == 1 else None,
+        sequence=_series_sequence(sequences),
         kernel="unknown" if ct else None,
         contrast_phase="unknown" if ct else None,
         contrast_agent=any(i.contrast_agent for i in images),
@@ -286,9 +349,17 @@ def _series_record(
         inversion_time_ms=first.timing.inversion_time_ms if mr else None,
         spine=first.spine,
         localizer=any(i.localizer or i.localizer_hint for i in images),
-        reformat=any(i.reformat for i in images),
+        reformat=any(i.reformat for i in images)
+        or all(f.computed for i in images for f in i.frames),
         secondary_capture=any(i.secondary_capture for i in images),
     )
+
+
+def _series_sequence(found: set[str | None]) -> str | None:
+    """One class for the series. Images with b = 0 belong to the diffusion series they came with."""
+    if "DWI" in found:
+        return "DWI"
+    return next(iter(found)) if len(found) == 1 else None
 
 
 def _joint_hash(hashes: Iterable[str]) -> str:

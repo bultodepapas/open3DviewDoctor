@@ -4,6 +4,9 @@ Classic series: SimpleITK, which finds, sorts and places the slices with GDCM. M
 objects: dcm2niix, when it is installed. The second reader never supplies a value; it can only
 confirm ours or stop the stack.
 
+SimpleITK applies the display rule of MONOCHROME1 to the values, which ours keeps as stored. Such a
+stack is compared after undoing that exact inversion, and the record says so.
+
 On a classic JPEG Lossless series SimpleITK and our reader both decompress with GDCM, so there the
 pixel comparison covers slice order, rescale and layout, but not the decompression itself.
 """
@@ -24,11 +27,14 @@ from ..core.gates import GateResult, Outcome
 from ..core.volume import Volume, load_nifti
 from . import tolerances as tol
 from .geometry import result
+from .memory import is_integral
 from .stacks import Stack
 
+RAN = "second_reader_ran"
 GEOMETRY = "second_reader_geometry"
 PIXELS = "second_reader_pixels"
 _TIMEOUT_S = 900
+_MAGIC = b"DICM"
 
 
 @dataclass(frozen=True)
@@ -73,9 +79,24 @@ def cross_check(stack: Stack, volume: Volume, *, series_was_split: bool) -> list
 
 
 def _not_run(message: str, **values) -> list[GateResult]:
+    """No second opinion could be had. That is not a fault of the files, but it limits the tier."""
     return [
+        result(RAN, "soft", Outcome.NOT_RUN, message, **values, caps_tier="B"),
         result(GEOMETRY, "hard", Outcome.NOT_RUN, message, **values),
         result(PIXELS, "hard", Outcome.NOT_RUN, message, **values),
+    ]
+
+
+def _could_not_read(reader: str) -> list[GateResult]:
+    """Worse than no second reader: one that reads such files every day gave up on this one."""
+    message = (
+        "The second reader could not read this stack, so nothing confirms what the first one read. "
+        "A person must look at the files."
+    )
+    return [
+        result(RAN, "hard", Outcome.FAIL, message, reader=reader),
+        result(GEOMETRY, "hard", Outcome.NOT_RUN, message, reader=reader),
+        result(PIXELS, "hard", Outcome.NOT_RUN, message, reader=reader),
     ]
 
 
@@ -106,16 +127,28 @@ def _geometry_result(alignment: Alignment | None, reader: str) -> GateResult:
 
 
 def _link_files(stack: Stack, folder: Path) -> None:
-    """The stack's files under names that say nothing about their order."""
+    """The stack's files under names that say nothing about their order.
+
+    A file without the preamble gets one: our reader accepts it as DICOM and SimpleITK does not,
+    although nothing in the content differs.
+    """
     for image in stack.images:
-        target = folder / f"{image.file.sha256}.dcm"
+        source, target = image.file.path, folder / f"{image.file.sha256}.dcm"
+        with open(source, "rb") as f:
+            whole = f.read(132)[128:] == _MAGIC
+        if not whole:
+            with open(source, "rb") as f, open(target, "xb") as out:
+                out.write(bytes(128) + _MAGIC)
+                shutil.copyfileobj(f, out)
+            continue
         try:
-            os.symlink(image.file.path.resolve(), target)
+            os.symlink(source.resolve(), target)
         except OSError:
-            shutil.copyfile(image.file.path, target)
+            shutil.copyfile(source, target)
 
 
-def _read_simpleitk(stack: Stack) -> Volume:
+def _read_simpleitk(stack: Stack) -> tuple[Volume, sitk.Image]:
+    """The volume shares its memory with the image, so the caller keeps both."""
     warnings_on = sitk.ProcessObject.GetGlobalWarningDisplay()
     sitk.ProcessObject.SetGlobalWarningDisplay(False)
     try:
@@ -124,6 +157,9 @@ def _read_simpleitk(stack: Stack) -> Volume:
             reader = sitk.ImageSeriesReader()
             names = reader.GetGDCMSeriesFileNames(tmp)
             reader.SetFileNames(names)
+            if not is_integral(stack.frames):
+                # Otherwise double precision, which is twice the memory and more than ours has.
+                reader.SetOutputPixelType(sitk.sitkFloat32)
             image = reader.Execute()
     finally:
         sitk.ProcessObject.SetGlobalWarningDisplay(warnings_on)
@@ -131,19 +167,16 @@ def _read_simpleitk(stack: Stack) -> Volume:
     direction = np.array(image.GetDirection()).reshape(3, 3)
     affine[:3, :3] = direction * np.array(image.GetSpacing())
     affine[:3, 3] = image.GetOrigin()
-    return Volume(data=sitk.GetArrayFromImage(image).transpose(2, 1, 0), affine=affine)
+    data = sitk.GetArrayViewFromImage(image).transpose(2, 1, 0)
+    return Volume(data=data, affine=affine), image
 
 
 def _with_simpleitk(stack: Stack, volume: Volume) -> list[GateResult]:
     reader = f"SimpleITK {sitk.Version.VersionString()}"
     try:
-        theirs = _read_simpleitk(stack)
+        theirs, _image = _read_simpleitk(stack)  # _image owns the memory of theirs
     except Exception:  # noqa: BLE001 - its message holds file names and may hold header values
-        message = "The second reader could not read this stack, so it was read by one reader only."
-        return [
-            result(GEOMETRY, "hard", Outcome.WARN, message, reader=reader),
-            result(PIXELS, "hard", Outcome.WARN, message, reader=reader),
-        ]
+        return _could_not_read(reader)
     alignment = align(theirs, volume)
     gates = [_geometry_result(alignment, reader)]
     if alignment is not None:
@@ -152,18 +185,24 @@ def _with_simpleitk(stack: Stack, volume: Volume) -> list[GateResult]:
 
 
 def _exact_pixels(theirs: np.ndarray, stack: Stack, volume: Volume, reader: str) -> GateResult:
-    """GDCM ignores the rescale of MR images, so stored values are an accepted match too."""
-    ours = volume.data.astype(np.float64)
-    difference, compared = np.abs(ours - theirs), "rescaled values"
-    tolerance = _pixel_tolerance(ours)
-    ok = bool(np.all(difference <= tolerance))  # a value that is no number never passes
-    if not ok:
-        slope = np.array([f.slope for f in stack.frames])
-        intercept = np.array([f.intercept for f in stack.frames])
-        stored = (ours - intercept) / slope
-        d = np.abs(stored - theirs)
-        if np.all(d <= tolerance / np.abs(slope)):
-            ours, difference, compared, ok = stored, d, "stored values", True
+    """GDCM ignores the rescale of MR images, so stored values are an accepted match too.
+
+    Slices are compared one by one: copies of the whole volume in double precision would take ten
+    times the memory of the volume itself.
+    """
+    inverted = all(i.inverted for i in stack.images)
+    ways = ["rescaled values", "stored values"]
+    if inverted:
+        ways = [f"{way}, display inversion undone" for way in ways]
+    first: dict[str, float] | None = None
+    for way in ways:
+        found = _compare(theirs, stack, volume, stored=way.startswith("stored"), inverted=inverted)
+        if found["ok"]:
+            break
+        first = first or found
+    else:
+        way, found = ways[0], first
+    ok = bool(found["ok"])
     return result(
         PIXELS,
         "hard",
@@ -172,11 +211,35 @@ def _exact_pixels(theirs: np.ndarray, stack: Stack, volume: Volume, reader: str)
         if ok
         else "A second reader finds other voxel values.",
         reader=reader,
-        compared=compared,
-        largest_difference=float(f"{difference.max():.4g}"),
-        mean_ours=float(f"{ours.mean():.8g}"),
-        mean_second_reader=float(f"{theirs.mean():.8g}"),
+        compared=way,
+        largest_difference=float(f"{found['largest']:.4g}"),
+        mean_ours=float(f"{found['ours']:.8g}"),
+        mean_second_reader=float(f"{found['theirs']:.8g}"),
     )
+
+
+def _compare(
+    theirs: np.ndarray, stack: Stack, volume: Volume, *, stored: bool, inverted: bool
+) -> dict[str, float]:
+    ok, largest, ours_sum, theirs_sum = True, 0.0, 0.0, 0.0
+    for k, f in enumerate(stack.frames):
+        ours = volume.data[:, :, k].astype(np.float64)
+        other = theirs[:, :, k].astype(np.float64)
+        tolerance = _pixel_tolerance(ours)
+        slope, intercept = (1.0, 0.0) if stored else (f.slope, f.intercept)
+        if stored:
+            ours = (ours - f.intercept) / f.slope
+            tolerance = tolerance / abs(f.slope)
+        if inverted:
+            # GDCM turns a stored value v into low + high - v, then applies the rescale.
+            other = slope * sum(f.stored_range) + 2 * intercept - other
+        difference = np.abs(ours - other)
+        ok = ok and bool(np.all(difference <= tolerance))  # what is no number never passes
+        largest = max(largest, float(difference.max()))
+        ours_sum += float(ours.sum())
+        theirs_sum += float(other.sum())
+    size = volume.data.size
+    return {"ok": ok, "largest": largest, "ours": ours_sum / size, "theirs": theirs_sum / size}
 
 
 def _pixel_tolerance(values: np.ndarray) -> np.ndarray:
@@ -250,18 +313,22 @@ def _run_dcm2niix(binary: str, stack: Stack) -> list[Volume]:
                 v = load_nifti(path)
             except ValueError:  # 4D output: not one volume
                 continue
-            out.append(Volume(data=np.array(v.data), affine=v.affine))
+            out.append(v)
         return out
 
 
 def linear_agreement(a: np.ndarray, b: np.ndarray) -> float:
-    """Pearson correlation of two arrays."""
-    x = a.astype(np.float64).ravel()
-    y = b.astype(np.float64).ravel()
-    x -= x.mean()
-    y -= y.mean()
-    scale = float(np.linalg.norm(x) * np.linalg.norm(y))
-    return float(np.dot(x, y)) / scale if scale > 0 else 0.0
+    """Pearson correlation of two arrays, summed slice by slice along the last axis."""
+    if a.ndim < 2:
+        a, b = a[:, np.newaxis], b[:, np.newaxis]
+    mean_a, mean_b = float(a.mean(dtype=np.float64)), float(b.mean(dtype=np.float64))
+    ab = aa = bb = 0.0
+    for k in range(a.shape[-1]):
+        x = a[..., k].astype(np.float64).ravel() - mean_a
+        y = b[..., k].astype(np.float64).ravel() - mean_b
+        ab, aa, bb = ab + float(x @ y), aa + float(x @ x), bb + float(y @ y)
+    scale = float(np.sqrt(aa) * np.sqrt(bb))
+    return ab / scale if scale > 0 else 0.0
 
 
 def _linear_pixels(theirs: np.ndarray, volume: Volume) -> GateResult:

@@ -14,7 +14,8 @@ from ..core.gates import GateResult, Outcome
 from ..core.volume import Volume, holds_one_volume, load_nifti
 from . import tolerances as tol
 from .discover import DEFAULT_LIMITS, Limits, check_expansion
-from .geometry import hard, result, stopped
+from .geometry import hard, out_of_memory, result, stopped
+from .memory import bytes_allowed
 
 _NO_FACTS = (
     "A NIfTI file does not carry the scanner's facts: modality, slice thickness, compression, gaps."
@@ -52,6 +53,9 @@ def _read_named(path: Path, limits: Limits) -> tuple[Volume | None, list[GateRes
         # Before any voxel is unpacked: the header says how much there is to unpack.
         declared = math.prod(header.shape) * header.get_data_dtype().itemsize
         check_expansion(declared, path.stat().st_size, limits)
+    needed, allowed = _bytes_needed(header), bytes_allowed(limits)
+    if allowed is not None and needed > allowed:
+        return None, [one_volume, out_of_memory(needed, allowed)], False
     millimetres = header.header.get_xyzt_units()[0] == "mm"
     gates = [
         # Thin voxels in the file may be resampled from thick slices, and nothing here tells.
@@ -84,6 +88,13 @@ def _read_named(path: Path, limits: Limits) -> tuple[Volume | None, list[GateRes
         return None, gates, millimetres
     gates += _grid(volume)
     return (None if stopped(gates) else volume), gates, millimetres
+
+
+def _bytes_needed(header) -> int:
+    """The values as read, a second copy in another memory order, and one byte for a check."""
+    scaled = (header.dataobj.slope, header.dataobj.inter) != (1.0, 0.0)
+    size = max(8, header.get_data_dtype().itemsize) if scaled else header.get_data_dtype().itemsize
+    return math.prod(header.shape) * (2 * size + 1)
 
 
 def _placement(header) -> GateResult:

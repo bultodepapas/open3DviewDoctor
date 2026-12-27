@@ -11,10 +11,11 @@ from typing import Literal
 import numpy as np
 
 from ..core.gates import GateResult, Outcome, Value
+from . import memory
 from . import tolerances as tol
 from .discover import DEFAULT_LIMITS, Limits
 from .frames import Frame
-from .stacks import Stack, lateral_offsets, orientation_difference_deg
+from .stacks import Stack, lateral_offsets, orientation_difference_deg, volume_tags
 
 
 def result(
@@ -40,13 +41,18 @@ def tier_cap(gates: list[GateResult]) -> str | None:
     return "B" if any(g.values.get("caps_tier") == "B" for g in gates) else None
 
 
-def check_stack(stack: Stack, limits: Limits = DEFAULT_LIMITS) -> list[GateResult]:
-    """The header checks, in order. Checks that need a passed one before them are left out."""
+def check_stack(
+    stack: Stack, limits: Limits = DEFAULT_LIMITS, *, second_reader: bool = True
+) -> list[GateResult]:
+    """The header checks, in order. Checks that need a passed one before them are left out.
+
+    ``second_reader`` says whether a second copy of the volume will be held for comparison.
+    """
     gates = _presence(stack)
     gates += _source_quality(stack)
     if not stack.has_geometry or stopped(gates):
         return gates
-    gates += _in_plane(stack, limits)
+    gates += _in_plane(stack, limits, second_reader)
     gates += _along_normal(stack)
     if not stopped(gates):
         gates.append(_thickness(stack))
@@ -56,6 +62,8 @@ def check_stack(stack: Stack, limits: Limits = DEFAULT_LIMITS) -> list[GateResul
 def _presence(stack: Stack) -> list[GateResult]:
     images, frames = stack.images, stack.frames
     n_localizer = sum(i.localizer for i in images)
+    thin_planning_view = any(i.localizer_hint for i in images) and len(frames) < tol.FEW_SLICES
+    n_computed = sum(f.computed for f in frames) or sum(i.reformat for i in images)
     n_scaled = sum(f.pixel_spacing is not None for f in frames)
     colour = max(i.samples for i in images)
     frames_of_reference = len({i.frame_of_reference for i in images})
@@ -76,10 +84,42 @@ def _presence(stack: Stack) -> list[GateResult]:
             n_slices=len(frames),
         ),
         hard(
+            "header_agrees_with_itself",
+            not any(f.contradictory for f in frames),
+            "No image states its position, size or rescale twice with different values.",
+            "Some images state their position, pixel size or rescale in two places with different "
+            "values, and nothing says which one is right. A person must look at the files.",
+            n_slices=sum(f.contradictory for f in frames),
+        ),
+        hard(
             "not_a_localizer",
-            n_localizer == 0,
+            n_localizer == 0 and not thin_planning_view,
             "The images are not marked as a localizer.",
-            "The images are marked as a localizer, a planning view and not a volume.",
+            "The images are marked as a localizer, a planning view and not a volume."
+            if n_localizer
+            else f"The series is described as a planning view and has only {len(frames)} slices "
+            "in this direction, so it is not used as a volume.",
+        ),
+        hard(
+            "not_computed_images",
+            n_computed == 0,
+            "The images are not marked as computed from others.",
+            "The images are marked as computed from other images, such as a projection, a "
+            "reformat or a map; the original slices are needed.",
+        ),
+        hard(
+            "not_fluoroscopy",
+            not any(i.fluoroscopy for i in images),
+            "The images are not marked as fluoroscopy.",
+            "The images are marked as fluoroscopy: repeated pictures of a few slices, not a volume.",
+        ),
+        hard(
+            "not_a_mosaic",
+            not any(i.mosaic for i in images),
+            "Each image is one slice.",
+            f"Each of the {len(frames)} images is a mosaic: a whole volume laid out as tiles in one "
+            "picture. This form is not read. An export as single slices or as a multi-frame file "
+            "is needed.",
         ),
         hard(
             "single_channel",
@@ -92,8 +132,11 @@ def _presence(stack: Stack) -> list[GateResult]:
             "one_frame_of_reference",
             frames_of_reference == 1,
             "All slices share one coordinate system.",
-            "The slices do not share one coordinate system, so their positions cannot be compared.",
+            f"The {len(frames)} slices name {frames_of_reference} different coordinate systems "
+            "(DICOM frames of reference), so their positions cannot be compared. A person who knows "
+            "how the files were exported must look at them.",
             n_frames_of_reference=frames_of_reference,
+            n_slices=len(frames),
         ),
     ]
 
@@ -101,7 +144,8 @@ def _presence(stack: Stack) -> list[GateResult]:
 def _source_quality(stack: Stack) -> list[GateResult]:
     images = stack.images
     captured = any(i.secondary_capture for i in images)
-    derived = any(i.derived for i in images)
+    # A reformat may still call itself ORIGINAL: some scanners compute it before they send it.
+    derived = any(i.derived or i.reformat for i in images) or any(f.computed for f in stack.frames)
     lossy = any(i.lossy for i in images)
     out = []
     if not all(i.original for i in images) and not (captured or derived):
@@ -160,19 +204,54 @@ def _source_quality(stack: Stack) -> list[GateResult]:
                 "The series is described as a planning view, although the images are not marked as one.",
             )
         )
-    if any(i.inverted for i in images):
+    if any(i.reformat_hint and not i.reformat for i in images):
+        out.append(
+            result(
+                "possibly_computed",
+                "soft",
+                Outcome.WARN,
+                "The series is described as computed from other images, although the images are "
+                "not marked as such.",
+                caps_tier="B",
+            )
+        )
+    elif any(i.map_hint for i in images):
+        out.append(
+            result(
+                "possibly_computed",
+                "soft",
+                Outcome.WARN,
+                "The images are marked as original and as a map of computed values at once, so "
+                "their values may not be plain image brightness.",
+            )
+        )
+    n_inverted = sum(i.inverted for i in images)
+    if n_inverted == len(images):
         out.append(
             result(
                 "intensity_direction",
                 "soft",
                 Outcome.WARN,
-                "The images are stored with inverted brightness; the stored values were kept.",
+                "The images ask to be displayed with inverted brightness; the stored values were "
+                "kept, so bright and dark may be exchanged.",
+            )
+        )
+    elif n_inverted:
+        out.append(
+            hard(
+                "intensity_direction",
+                False,
+                "",
+                "Some images ask to be displayed with inverted brightness and others do not, so "
+                "their values cannot be compared.",
+                n_inverted=n_inverted,
+                n_images=len(images),
             )
         )
     return out
 
 
-def _in_plane(stack: Stack, limits: Limits) -> list[GateResult]:
+def _in_plane(stack: Stack, limits: Limits, second_reader: bool) -> list[GateResult]:
     frames = stack.frames
     sizes = {(f.rows, f.cols) for f in frames}
     spacings = np.array([f.pixel_spacing for f in frames])
@@ -180,7 +259,6 @@ def _in_plane(stack: Stack, limits: Limits) -> list[GateResult]:
     scale_drift = float(np.max(np.ptp(spacings, axis=0)) * extent)
     axes_error = max(_axes_error(f) for f in frames)
     angle = max(orientation_difference_deg(frames[0], f) for f in frames)
-    voxels = sum(f.rows * f.cols for f in frames)
     return [
         hard(
             "matrix_size_uniform",
@@ -189,14 +267,7 @@ def _in_plane(stack: Stack, limits: Limits) -> list[GateResult]:
             "The slices do not all have the same number of rows and columns.",
             n_sizes=len(sizes),
         ),
-        hard(
-            "volume_size_within_limit",
-            voxels <= limits.max_voxels,
-            "The volume is within the size limit.",
-            "The volume is larger than the size limit.",
-            voxels=voxels,
-            limit=limits.max_voxels,
-        ),
+        volume_size(stack, limits, second_reader),
         hard(
             "pixel_spacing_uniform",
             scale_drift <= tol.IN_PLANE_SCALE_MM,
@@ -222,6 +293,40 @@ def _in_plane(stack: Stack, limits: Limits) -> list[GateResult]:
             tolerance_deg=tol.ORIENTATION_DEG,
         ),
     ]
+
+
+def volume_size(stack: Stack, limits: Limits, second_reader: bool) -> GateResult:
+    """The fixed limit, and the memory of this machine at this moment."""
+    voxels = sum(f.rows * f.cols for f in stack.frames)
+    needed = memory.bytes_needed(stack.frames, second_reader=second_reader)
+    allowed = memory.bytes_allowed(limits)
+    values: dict[str, Value] = {
+        "voxels": voxels,
+        "limit": limits.max_voxels,
+        "needed_gib": round(needed / memory.GIB, 2),
+    }
+    if voxels <= limits.max_voxels and allowed is not None and needed > allowed:
+        # The figure for this machine is stated only when it decides: it changes from run to run.
+        return out_of_memory(needed, allowed, **values)
+    return hard(
+        "volume_size_within_limit",
+        voxels <= limits.max_voxels,
+        "The volume is within the size limit.",
+        "The volume is larger than the size limit.",
+        **values,
+    )
+
+
+def out_of_memory(needed: int, allowed: int, **values: Value) -> GateResult:
+    return hard(
+        "volume_size_within_limit",
+        False,
+        "",
+        f"Reading this volume needs about {needed / memory.GIB:.1f} GiB of memory, and "
+        f"{allowed / memory.GIB:.1f} GiB can be used on this machine now. It was not read.",
+        **{**values, "needed_gib": round(needed / memory.GIB, 2)},
+        allowed_gib=round(allowed / memory.GIB, 2),
+    )
 
 
 def _axes_error(f: Frame) -> float:
@@ -261,13 +366,28 @@ def _along_normal(stack: Stack) -> list[GateResult]:
     p = stack.positions @ stack.normal
     steps = np.diff(p)
     n_repeated = int(np.sum(steps <= tol.SAME_POSITION_MM))
+    most = int(np.bincount(np.cumsum(np.r_[0, steps > tol.SAME_POSITION_MM])).max())
+    mixed = volume_tags(frames)
+    if mixed:
+        gates.append(
+            hard(
+                "one_volume_per_stack",
+                False,
+                "",
+                "The slices belong to several volumes that differ in how they were recorded, such "
+                "as the echo or the diffusion weighting, and they could not be separated.",
+                differ_in=mixed,
+            )
+        )
     gates.append(
         hard(
             "slice_positions_unique",
             n_repeated == 0,
             "No two slices share a position.",
-            "Several slices share a position, and nothing in the headers says how they differ.",
+            f"Several slices share a position, up to {most} at the same place, and nothing that was "
+            "read from the headers separates them into single volumes.",
             n_repeated=n_repeated,
+            most_at_one_position=most,
             tolerance_mm=tol.SAME_POSITION_MM,
         )
     )

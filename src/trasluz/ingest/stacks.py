@@ -21,6 +21,8 @@ from .frames import Frame, ImageObject
 class Series:
     images: list[ImageObject]
     stacks: list[Stack] = field(default_factory=list)
+    #: The tags by which volumes at the same place were told apart, for example the b-value.
+    repeated_by: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -54,19 +56,24 @@ def group_series(images: Iterable[ImageObject]) -> list[Series]:
     # The order is fixed by the scanner's numbering, then by content, so a rerun gives the same names.
     series.sort(key=lambda s: (s.images[0].series_number, min(i.file.sha256 for i in s.images)))
     for s in series:
-        s.stacks = split_series(s.images)
+        s.stacks = split_series(s.images, s.repeated_by)
     return series
 
 
-def split_series(images: list[ImageObject]) -> list[Stack]:
+def split_series(images: list[ImageObject], repeated_by: list[str] | None = None) -> list[Stack]:
+    """``repeated_by`` receives the tags that separated volumes at the same place."""
+    repeated_by = [] if repeated_by is None else repeated_by
     owner = {(f.path, f.index): image for image in images for f in image.frames}
     frames = [f for image in images for f in image.frames]
+    if any(image.mosaic for image in images):
+        # Each picture is a whole volume in tiles. Gate 1 refuses them once, not one by one.
+        return [Stack(images, frames, all(_is_placed(f) for f in frames))]
     placed = [f for f in frames if _is_placed(f)]
     unplaced = [f for f in frames if not _is_placed(f)]
 
     groups: list[list[Frame]] = []
     for same_plane in _by_orientation(placed):
-        for repeat in _by_dimension(same_plane):
+        for repeat in _by_dimension(same_plane, repeated_by):
             groups.extend(_by_place(repeat))
     # Reading order of the patient, not of the files: a stable, meaningful stack order.
     groups.sort(
@@ -130,18 +137,92 @@ def _place_ids(frames: list[Frame]) -> list[int]:
     return ids
 
 
-def _by_dimension(frames: list[Frame]) -> list[list[Frame]]:
-    """Separate echoes, b-values, phases or image components that repeat the same positions."""
-    counts = np.bincount(_place_ids(frames))
+#: Tags whose value names a volume. Slices that differ in one of them are never one volume, even
+#: when no two of them share a position.
+_NAMES_A_VOLUME = (
+    "DiffusionBValue",
+    "EchoNumbers",
+    "EchoTime",
+    "EffectiveEchoTime",
+    "TemporalPositionIdentifier",
+    "TemporalPositionIndex",
+    "ComplexImageComponent",
+)
+
+
+def _by_dimension(frames: list[Frame], used: list[str]) -> list[list[Frame]]:
+    """Separate echoes, b-values, phases or image components.
+
+    ``used`` receives the names of the tags that did it.
+    """
+    places = _place_ids(frames)
+    counts = np.bincount(places)
     most = int(counts.max())
+    names = list(dict.fromkeys(key for f in frames for key, _ in f.dimensions))
     if most == 1:
+        for name in volume_tags(frames):
+            groups = _split(frames, lambda f, name=name: dict(f.dimensions).get(name, ""))
+            if all(len(g) >= tol.MIN_SLICES for g in groups):
+                return _parts(groups, name, used)
         return [frames]
-    for name in dict.fromkeys(key for f in frames for key, _ in f.dimensions):
+    for name in names:
         groups = _split(frames, lambda f, name=name: dict(f.dimensions).get(name, ""))
         # A tag that takes more values than a position has repeats numbers the slices, not the repeats.
         if 1 < len(groups) <= most and all(len(g) >= len(counts) / 2 for g in groups):
-            return [part for g in groups for part in _by_dimension(g)]
+            return _parts(groups, name, used)
+    if phases := _heart_phases(frames, places, counts):
+        return _parts(phases, "TriggerTime", used)
     return [frames]
+
+
+def _parts(groups: list[list[Frame]], name: str, used: list[str]) -> list[list[Frame]]:
+    if name not in used:
+        used.append(name)
+    return [part for g in groups for part in _by_dimension(g, used)]
+
+
+def volume_tags(frames: list[Frame]) -> list[str]:
+    """The tags that name a volume and take several values here.
+
+    A tag with another value on every slice numbers the slices and is left out, and so are echo
+    times that differ by less than a real second echo would.
+    """
+    out = []
+    for name in _NAMES_A_VOLUME:
+        found = {dict(f.dimensions).get(name, "") for f in frames}
+        if 1 < len(found) < len(frames) and not (name.endswith("EchoTime") and _close(found)):
+            out.append(name)
+    return out
+
+
+def _close(times: set[str]) -> bool:
+    try:
+        values = [float(t) for t in times]
+    except ValueError:
+        return False
+    return max(values) - min(values) < tol.SAME_ECHO_MS
+
+
+def _heart_phases(
+    frames: list[Frame], places: list[int], counts: np.ndarray
+) -> list[list[Frame]] | None:
+    """Moving images of the heart whose trigger times differ from slice to slice.
+
+    The heart rate changes between slices, so equal times do not mark equal phases. The order of
+    the times at each position does, when every position has the same number of them.
+    """
+    if int(counts.min()) != int(counts.max()):
+        return None
+    at: list[list[tuple[float, Frame]]] = [[] for _ in counts]
+    for place, f in zip(places, frames, strict=True):
+        try:
+            at[place].append((float(dict(f.dimensions)["TriggerTime"]), f))
+        except (KeyError, ValueError):
+            return None
+    if any(len({time for time, _ in images}) != len(images) for images in at):
+        return None
+    ordered = [[f for _, f in sorted(images, key=lambda p: p[0])] for images in at]
+    return [list(phase) for phase in zip(*ordered, strict=True)]
 
 
 def _split(frames: list[Frame], key: Callable[[Frame], Hashable]) -> list[list[Frame]]:

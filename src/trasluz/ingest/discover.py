@@ -40,6 +40,8 @@ class Limits:
     ratio_exempt_bytes: int = 64 << 20
     #: Pixels one stack may decode to. Headers can claim any size.
     max_voxels: int = 1_500_000_000
+    #: Memory that reading one stack may take. None: measured on the machine at the time.
+    max_memory_bytes: int | None = None
     #: Frames one file may claim.
     max_frames: int = 50_000
 

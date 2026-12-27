@@ -11,6 +11,7 @@ import numpy as np
 from ..core.gates import Outcome
 from ..core.structures import Tier
 from ..ingest import WITHOUT_IMAGE, SeriesRecord, StackRecord, StudyRecord
+from ..ingest.tolerances import FEW_SLICES
 from .records import Candidate, TriageRecord
 
 TIER_A_VOXEL_MM = 1.25
@@ -29,9 +30,15 @@ _CONTRAST_POINTS = {
     "FLAIR": 4.0,
     "STIR": 3.0,
     "TOF": 2.0,
-    "DWI": 0.0,
+    "DWI": -60.0,  # carries a model only when nothing else of its tier can
 }
 _UNKNOWN_CONTRAST_POINTS = 5.0
+#: A stack with fewer slices, or less depth, may support a model but never carries one: most of any
+#: structure would lie outside it. The number is that of the check ``slab_depth`` in gate 1.
+MIN_SLICES_TO_CARRY = FEW_SLICES
+MIN_DEPTH_MM = 10.0
+#: A series that may be computed from others ranks below every other stack of its tier.
+_POSSIBLY_COMPUTED_POINTS = -60.0
 #: PET, ultrasound, screenshots and projections do not give a volume of the anatomy.
 _ANATOMY = frozenset({"CT", "MR"})
 _NOT_FOR_FUSION = frozenset({"DWI"})
@@ -53,8 +60,16 @@ def triage(study: StudyRecord) -> TriageRecord:
 
     if not candidates:
         return _nothing_usable(pairs, rejected, without_image)
-    best = candidates[0]
+    best = next((c for c in candidates if can_carry(study.stack(c.stack_id)[1])), None)
+    if best is None:
+        return TriageRecord(
+            reason=f"Every stack that passed the checks is a thin slab, with fewer than "
+            f"{MIN_SLICES_TO_CARRY} slices or less than {MIN_DEPTH_MM:g} mm deep, so none was chosen.",
+            candidates=candidates + rejected,
+            n_objects_without_image=without_image,
+        )
     best.role = "primary"
+    candidates.sort(key=lambda c: c.role != "primary")  # stable: the rest keep their order
     chosen = study.stack(best.stack_id)
     for c in candidates[1:]:
         c.role = "fusion" if _can_fuse(chosen, study.stack(c.stack_id)) else "alternative"
@@ -83,6 +98,11 @@ def rejection(series: SeriesRecord, stack: StackRecord) -> str | None:
     if stack.voxel_size_mm is None or stack.shape is None:
         return "The stack has no known geometry."
     return None
+
+
+def can_carry(stack: StackRecord) -> bool:
+    """Deep enough to be the stack a model is built from."""
+    return stack.n_slices >= MIN_SLICES_TO_CARRY and _depth_mm(stack) >= MIN_DEPTH_MM
 
 
 def best_tier(stack: StackRecord) -> tuple[Tier, str]:
@@ -142,6 +162,8 @@ def _score(
     if series.modality == "MR":
         points["contrast"] = _CONTRAST_POINTS.get(series.sequence, _UNKNOWN_CONTRAST_POINTS)
         points["plane"] = _plane_points(series, stack, usable)
+    if any(g.check == "possibly_computed" for g in stack.gates):
+        points["possibly_computed"] = _POSSIBLY_COMPUTED_POINTS
     points = {name: round(value, 2) for name, value in points.items()}
     return Candidate(
         stack_id=stack.stack_id,

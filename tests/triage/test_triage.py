@@ -183,3 +183,48 @@ def test_record_round_trip(tmp_path):
     t = triage(_spine())
     t.save(tmp_path / "t.json")
     assert TriageRecord.load(tmp_path / "t.json") == t
+
+
+@pytest.mark.parametrize(
+    ("slices", "step", "chosen"),
+    [(3, 5.0, False), (9, 5.0, False), (12, 0.5, False), (10, 1.0, True)],
+)
+def test_too_few_slices_or_too_little_depth_carry_no_model(slices, step, chosen):
+    t = triage(study(({}, [stack(voxel=(0.7, 0.7, step), shape=(512, 512, slices))])))
+    assert (t.primary == "s01-1") is chosen
+    if not chosen:
+        assert t.primary is None and t.best_possible_tier is None
+        assert t.candidate("s01-1").role == "alternative"
+        assert "thin slab" in t.reason
+
+
+def test_a_thin_slab_does_not_win_over_a_coarser_full_scan():
+    t = triage(
+        study(
+            ({}, [stack(voxel=(0.4, 0.4, 0.6), shape=(512, 512, 8))]),
+            ({}, [stack(voxel=(0.7, 0.7, 5.0), shape=(512, 512, 60))]),
+        )
+    )
+    assert t.primary == "s02-1"
+
+
+def test_a_possible_projection_loses_to_ordinary_slices():
+    doubt = gate("possibly_computed", Outcome.WARN, kind="soft", caps_tier="B")
+    t = triage(
+        study(
+            ({}, [stack(voxel=(0.7, 0.7, 1.0), gates=[doubt], tier_cap="B")]),
+            ({}, [stack(voxel=(0.7, 0.7, 3.0), shape=(512, 512, 80))]),
+        )
+    )
+    assert t.primary == "s02-1"
+
+
+def test_diffusion_loses_to_any_ordinary_contrast():
+    mr = {"modality": "MR"}
+    t = triage(
+        study(
+            ({**mr, "sequence": "DWI"}, [stack(voxel=(1.0, 1.0, 2.0), shape=(256, 256, 60))]),
+            ({**mr, "sequence": "FLAIR"}, [stack(voxel=(0.9, 0.9, 6.0), shape=(256, 256, 24))]),
+        )
+    )
+    assert t.primary == "s02-1"
