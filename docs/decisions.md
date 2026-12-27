@@ -32,6 +32,8 @@ Status: **accepted** (in force), **proposed** (recommended, awaiting the owner),
 | 24 | For scanner DICOM, left and right rest on the scanner's record | Accepted; a known residual risk |
 | 25 | No Blender MCP server in the product; the studio is driven by typed tools | Accepted |
 | 26 | Which study-level warnings lower a structure's state | Accepted |
+| 27 | One self-hosted service: web page, automatic pipeline and Blender in the same environment | Accepted (owner) |
+| 28 | The AI agent may model in Blender; scripts decide what counts as measured | Accepted (owner); supersedes parts of 1, 5 and 25 |
 
 ---
 
@@ -294,3 +296,33 @@ This is the owner's choice. Nothing in the architecture depends on it.
 **Why the exception.** Routine 2D MRI always has slices further apart than they are thick. If that alone lowered the state, every such study would read "check with care" on every structure, and the state would no longer separate the structures that passed their checks from those that did not. The tier says how much was measured; the state says whether the checks agreed.
 
 **Rejected.** Lowering nothing (the state before the audit). Lowering everything for any warning (tried on 2026-12-27: a routine thick-slice study came out with all structures in the same state).
+
+## 27. One self-hosted service: web page, automatic pipeline and Blender in the same environment
+
+**Decided by the owner on 2026-12-27.**
+
+**Decision.** The product is one service that runs inside a single container or virtual machine, with the segmentation environment and Blender installed beside it. A person opens the web page, uploads a study, optionally enters a provider and an API key, and the service does the rest: reading, checking, segmentation, surfaces, pictures, report, and a chat about the result. Nothing has to be run by hand and nothing runs on the person's own computer except the browser.
+
+**What does not change.** The pipeline completes with no language model configured. A development machine is used for editing and quick tests only.
+
+**Consequences.** A job queue with one worker, an upload path with limits, a login, and a settings page for the key (`src/trasluz/app/`, see [app.md](app.md) when written). The command line stays as the way to run single stages.
+
+## 28. The AI agent may model in Blender; scripts decide what counts as measured
+
+**Decided by the owner on 2026-12-27.** Supersedes the sentence "language models never produce geometry" in decision 1, the limit of decision 5 to fixed templates, and the first two points of decision 25, for the modelling workspace described here. Rule 4 (nothing names or hints at disease) is untouched.
+
+**The owner's direction.** The agent inside the service is given tools, scripts, skills and prompts so that it can do 3D modelling in Blender with its own capabilities. Its work is audited: by itself, by a second independent agent, and by scripts that compare the model with the images.
+
+**Decision.**
+
+- The agent works on a copy of the model in a sandboxed Blender workspace inside the service. It may run the project's modelling scripts and write its own.
+- What it produces is a **candidate**. A candidate is never shown as it comes.
+- **Scripts, not a language model, decide what a candidate is.** Deterministic checks compare every structure of the candidate with the label map and the images. A structure that stays within the measured tolerance keeps its tier. A structure, or a part of one, that the scan does not confirm is either rejected or shown as **modelled by the AI**, with its own tier (C "estimated" or D "illustration"), its own visible mark and its own sentence. It is never presented as measured.
+- **A language model can lower trust and never raise it.** The agent's own audit and the independent auditor may reject a candidate, ask for a correction or lower a state. Only the scripts can accept.
+- **Measurements never come from a candidate.** Volumes, sides and every number in the report come from the label map on the scan's grid, as before. The candidate changes what is drawn, not what is stated.
+- The measured model is always kept, and a person can switch between it and the agent's version.
+- The sandbox has no network and no access to the original study files. The provider receives what the tools return; pictures of a person's study go to a provider only if the person switches that on.
+
+**Why this shape.** A language model that models freely will produce anatomy that looks right and is not the person's. A model that looks more detailed than the scan is the main way this product could mislead. The owner's direction is met by letting the agent model, and the product's claim is kept by never letting the agent be the judge of its own work.
+
+**What is to be measured before it is switched on by default.** On public scans with a thin-slice reference: whether the agent's version is closer to the truth than the pipeline's, structure by structure, and how often the checks catch a candidate that is worse.
