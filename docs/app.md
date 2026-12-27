@@ -17,7 +17,7 @@ It listens on `127.0.0.1:8080`. The first start prints a one-time code; the page
 | `--data DIR` | Everything the service keeps. One service per directory |
 | `--host`, `--port` | Where it listens |
 | `--allow-host NAME` | A name it may be reached by, besides `localhost` and addresses. Can be repeated |
-| `--behind-https` | A reverse proxy adds TLS: the cookie is then sent over HTTPS only |
+| `--behind-https` | A reverse proxy adds TLS: the cookie is then sent over HTTPS only. If the proxy hands requests on under another `Host` and puts the name the browser used in `X-Forwarded-Host`, that name counts as this application's own only when it was given with `--allow-host`; without `--behind-https` the header is ignored |
 | `--set-password` | Choose a new password at the terminal and end. The service must be stopped |
 
 From another computer, use an SSH tunnel and open `http://127.0.0.1:8088/`:
