@@ -164,7 +164,7 @@ Written on 2026-12-27. The phases above are the plan as it was drawn; the code h
 **Next, in this order.**
 
 1. Run the application in the lab container on the current code and repeat the automatic job there on a public CT and a public MRI.
-2. Finish and measure the agent as modeller (decision 28): on public scans with a thin-slice reference, is the agent's version closer to the truth, and do the checks catch a candidate that is worse? It stays off by default until that is measured.
+2. The agent as modeller is measured ([research/10-agent-as-modeller.md](research/10-agent-as-modeller.md), decision 30): practically as close to the truth as the pipeline, not closer. Next: move the hold-out choice of the fill between slices into `prepare` and measure it there; offer the modeller in the application as an option, with its parts marked.
 3. Close the open items of the two audits in [audits/](audits/): gate messages that could read as findings, the full notice on every export, the network block for the segmentation process, laterality in the exported codes.
 4. De-identification, tested, before any study that is not the owner's enters the lab (decision 17).
 5. Review of the fixed wording in both languages by a clinician, a lawyer and a native medical translator (decision 29), and human review of the two Blender templates.

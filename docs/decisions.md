@@ -35,6 +35,7 @@ Status: **accepted** (in force), **proposed** (recommended, awaiting the owner),
 | 27 | One self-hosted service: web page, automatic pipeline and Blender in the same environment | Accepted (owner) |
 | 28 | The AI agent may model in Blender; scripts decide what counts as measured | Accepted (owner); supersedes parts of 1, 5 and 25 |
 | 29 | The fixed wording is reviewed once, not per study; a text written by a language model still needs a person | Accepted; the review itself is open |
+| 30 | The agent as modeller is an option a person switches on, not a way to a more accurate model; its one measured gain moves into the pipeline | Accepted |
 
 ---
 
@@ -344,3 +345,24 @@ This is the owner's choice. Nothing in the architecture depends on it.
 **What this does not settle.** The review of the phrase set by a clinician, a lawyer and a native medical translator is still to be done, in both languages. The chat itself is a language model's writing too: it is limited by the comparison with the tool results described in [agent.md](agent.md#the-check-on-the-models-words), not by an approval.
 
 **Rejected.** Keeping the approval per study (the state before). Dropping the notice as well: then nothing would tell a reader that no clinician has read the wording.
+
+## 30. The agent as modeller is an option a person switches on, not a way to a more accurate model
+
+**Decided on 2026-12-27**, after the measurement that [decision 28](#28-the-ai-agent-may-model-in-blender-scripts-decide-what-counts-as-measured) asked for. The figures are in [research/10-agent-as-modeller.md](research/10-agent-as-modeller.md): public data, simulated thick slices with perfect outlines, ten held-out patients, in the lab container.
+
+**What was measured.**
+
+- The agent's version is practically as close to the truth as the pipeline's: mean surface error 0.352 mm against 0.341 mm, and 0.349 mm when only the parts that pass as measured are counted.
+- The gain there is comes from one choice, how far to fill between slices, made by hiding every second slice and predicting it. A fixed program makes that choice as well as a language model does.
+- The checks hold the line they were built for: no lump or dent of 1.5 pixels or more passed as measured in 720 tries. One of 1 pixel can pass. The checks measure what the slices support, not what is closer to the truth.
+
+**Decision.**
+
+- **The modeller is off unless a person switches it on for a study.** It is not presented as a way to a more accurate model, because it was not measured to be one.
+- **What it is offered for:** joining pieces of one structure, a tube or a continuation drawn on request, and cleaner surfaces. Each such part is marked as modelled by the AI, with tier C or D, as decision 28 says. The measured model stays the one that is shown first.
+- **The hold-out choice of the fill between slices goes into the pipeline** (`prepare`), where it needs no agent, no provider and no Blender. It is adopted only if it repeats on the public sets when run there.
+- **Parts of 1 pixel or less that differ from the pipeline's surface count as measured, as the rules stand.** That is within what an outline on a slice is known to. It is stated in [modeller.md](modeller.md) and not hidden.
+
+**What this does not settle.** Real thick slices with a real segmentation, where the outlines themselves are wrong, were not part of the measurement. Whether the independent auditor adds anything has not been shown. System calls inside the sandbox are not filtered.
+
+**Rejected.** Switching the modeller on by default: it would add a provider, a cost and a way to be wrong for no measured gain. Removing it: the owner asked for it, it is contained, and joining pieces and marked estimates are things the pipeline does not do.
