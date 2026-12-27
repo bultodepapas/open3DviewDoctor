@@ -1,0 +1,60 @@
+"""What was measured and what was filled in, per structure."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from trasluz.core.volume import Volume
+
+
+class StructureFill(BaseModel):
+    """Lengths are along the normal of the slices, in millimetres."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: int
+    measured_slices: int = Field(description="Slices of the scan that hold an outline.")
+    extent_mm: float = Field(description="From the first to the last output slice with this label.")
+    filled_mm: float = Field(
+        description="Length of the output slices with this label that are not measured slices."
+    )
+    beyond_outer_outlines_mm: tuple[float, float] = Field(
+        description="How far the surface goes past the first and the last measured outline."
+    )
+    cut_by_scan: bool = Field(description="An outline lies on the first or last slice of the scan.")
+    volume_mm3: float
+    volume_change_pct: float = Field(
+        description="Against repeating each slice (nearest). Report volumes from the label map "
+        "before interpolation: narrow structures lose volume here."
+    )
+
+
+class InterpolationRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: str = "0.1"
+    method: str
+    slice_axis: int = Field(description="Index axis along which slices were added.")
+    slice_interval_mm: float = Field(description="Between measured slices, along their normal.")
+    output_interval_mm: float
+    subdivisions: int = Field(description="Output slices per measured slice. Always odd.")
+    measured_output_slices: list[int] = Field(
+        description="Output indices, along slice_axis, that are slices of the scan."
+    )
+    structures: list[StructureFill]
+
+    def save(self, path: str | Path) -> None:
+        Path(path).write_text(self.model_dump_json(indent=2) + "\n", encoding="utf-8")
+
+    @classmethod
+    def load(cls, path: str | Path) -> InterpolationRecord:
+        return cls.model_validate_json(Path(path).read_text(encoding="utf-8"))
+
+
+@dataclass(frozen=True)
+class Interpolated:
+    volume: Volume
+    record: InterpolationRecord
