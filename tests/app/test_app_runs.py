@@ -410,7 +410,8 @@ def test_processing_again_on_the_page(start, window, monkeypatch):
     other.get_by_text("Run 2: Ready").wait_for(timeout=60_000)
     assert w.locator("#run").input_value() == "1"  # it does not jump
     other.get_by_role("link", name="Go to Run 2").click()
-    w.locator("#run").wait_for()
+    # The page is drawn again after the click: wait for the new choice, not for any.
+    w.wait_for_function("document.querySelector('#run')?.value === '2'")
     assert w.locator("#run").input_value() == "2"
     w.locator("#run-2").wait_for()
     until(lambda: not page.app.worker.busy_with(study))
