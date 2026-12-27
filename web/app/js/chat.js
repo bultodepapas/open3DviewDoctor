@@ -4,7 +4,7 @@
 import { el } from '../../js/dom.js';
 import { get, post, remove } from './api.js';
 import { audience } from './mode.js';
-import { announce, confirmed, report } from './parts.js';
+import { announce, confirmed, report, usageLink } from './parts.js';
 import { has, languageName, said, t } from './strings.js';
 
 export function chatPanel(node, run, { onOrder, onHandIn, onClose, mayScript, auditing }) {
@@ -113,6 +113,7 @@ export function chatPanel(node, run, { onOrder, onHandIn, onClose, mayScript, au
       el('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); send(input.value); } },
         el('label', { for: 'question' }, t('chat_message')), input,
         el('p', { class: 'note', id: 'question-note' }, t('chat_goes_to', { who: state.provider.recipient })),
+        state.provider.usage_page && el('p', { class: 'note' }, `${t('plan_in_use')} `, usageLink(state.provider.usage_page)),
         el('div', { class: 'actions' },
           el('button', { class: 'main', id: 'send', disabled: busy }, t('chat_send')),
           // Fixed once the conversation has begun.
@@ -153,6 +154,7 @@ export function chatPanel(node, run, { onOrder, onHandIn, onClose, mayScript, au
     if (e.kind === 'error') {
       const last = !busy && !events.slice(i + 1).some((x) => x.kind !== 'done');
       return el('div', { class: 'said problem' }, el('p', {}, e.text ? said(e.text) : t('test_failed')),
+        e.code === 'plan_limit' && state.provider?.usage_page && el('p', {}, usageLink(state.provider.usage_page, { class: 'button main' })),
         e.retry && last && el('button', { type: 'button', onclick: () => act(() => post(`${path}/retry`)) }, t('chat_retry')));
     }
     return null;

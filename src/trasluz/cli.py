@@ -159,6 +159,12 @@ def _app(args: argparse.Namespace) -> int:
     return 0
 
 
+def _chatgpt_signin(args: argparse.Namespace) -> int:
+    from trasluz.agent.chatgpt_signin import run
+
+    return run(args.send_to, args.out, args.new_account)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="trasluz",
@@ -244,6 +250,25 @@ def main(argv: list[str] | None = None) -> int:
     )
     app.add_argument("--set-password", action="store_true", help="choose a new password and end")
     app.set_defaults(func=_app)
+
+    signin = sub.add_parser(
+        "chatgpt-signin",
+        help="let the application use your ChatGPT plan; run this on the computer with your browser",
+    )
+    signin.add_argument(
+        "--send-to",
+        metavar="URL",
+        help="hand the sign-in to the application at this address; asks for its password",
+    )
+    signin.add_argument(
+        "--out",
+        type=Path,
+        help="where to write it without --send-to (default: ~/.config/trasluz/chatgpt-account.json)",
+    )
+    signin.add_argument(
+        "--new-account", action="store_true", help="another ChatGPT account than last time"
+    )
+    signin.set_defaults(func=_chatgpt_signin)
 
     args = parser.parse_args(argv)
     # What a run writes is health data: readable by the person who ran it, nobody else.

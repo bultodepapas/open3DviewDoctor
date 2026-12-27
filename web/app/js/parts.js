@@ -38,6 +38,19 @@ export const announce = (text) => { byId('live').textContent = text; };
 export const sentences = (items) =>
   (items?.length ? el('ul', {}, items.map((i) => el('li', {}, said(i.text)))) : null);
 
+/** Says something once, with one button. */
+export function told(title, ...children) {
+  const dialog = byId('dialog');
+  dialog.replaceChildren(el('h2', { id: 'dialog-title' }, title), ...children,
+    el('form', { method: 'dialog', class: 'actions' }, el('button', { class: 'main', autofocus: true }, t('got_it'))));
+  dialog.setAttribute('aria-labelledby', 'dialog-title');
+  dialog.onclose = null;
+  dialog.showModal();
+}
+
+/** A page of the provider, in a window of its own. The address comes from the server. */
+export const usageLink = (href, options = {}) => el('a', { href, target: '_blank', rel: 'noopener noreferrer', ...options }, t('plan_usage'));
+
 /** Asks before something that cannot be undone, or (harmless) that takes a while. */
 export function confirmed(question, yes, { harmless = false } = {}) {
   const dialog = byId('dialog');

@@ -375,6 +375,8 @@ class Chats:
             raise ChatRefused("no_provider")
         if p["kind"] == "standin":
             more["exchange_dir"] = private_folder(exchange_dir or self._exchange_dir)
+        if p["kind"] == "openai_chatgpt_plan":
+            more["account_file"] = self._settings.account_file
         fields = {k: p.get(k) for k in ("kind", "model", "api_key", "base_url")}
         try:
             return self.agent.ProviderConfig(**fields, **more)
@@ -386,6 +388,19 @@ class Chats:
         said = self.agent.test_provider(self.config(timeout_s=TEST_TIMEOUT_S)) if self.agent else {}
         reasons = getattr(self.agent, "REASONS", {})
         return {"ok": bool(said.get("ok")), "text": reasons.get(said.get("reason"))}
+
+    def plan_models(self) -> dict[str, Any]:
+        """The models of the signed-in ChatGPT account, or why there is no list."""
+        if self.agent is None:
+            return {"models": [], "text": None}
+        kind = "openai_chatgpt_plan"
+        config = self.agent.ProviderConfig(
+            kind, self.agent.DEFAULT_MODELS[kind][0], account_file=self._settings.account_file
+        )
+        try:
+            return {"models": self.agent.plan_models(config), "text": None}
+        except self.agent.ProviderError as error:
+            return {"models": [], "text": self.agent.REASONS[error.reason]}
 
     # -- conversations --------------------------------------------------------------------
 

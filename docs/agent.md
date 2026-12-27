@@ -1,8 +1,8 @@
 # The agent loop
 
-A person can talk about their model in a chat panel. A language model, reached with the person's own API key, chooses among the [typed tools](../src/trasluz/tools/README.md) and passes on what they return. This page describes the code in `src/trasluz/agent/`. What a language model may do at all is settled in [decision 1](decisions.md) and in [the language-model layer](architecture.md#the-language-model-layer); the pipeline finishes without any of this.
+A person can talk about their model in a chat panel. A language model, reached with the person's own API key or [ChatGPT plan](#a-chatgpt-plan-in-place-of-a-key), chooses among the [typed tools](../src/trasluz/tools/README.md) and passes on what they return. This page describes the code in `src/trasluz/agent/`. What a language model may do at all is settled in [decision 1](decisions.md) and in [the language-model layer](architecture.md#the-language-model-layer); the pipeline finishes without any of this.
 
-**State on 2026-12-27.** The loop, the stand-in and both HTTP adapters are tested offline. No request has been sent to a real provider: there was no key. The adapters fit the documentation listed [below](#providers); whether the services agree is unverified.
+**State on 2026-12-27.** The loop, the stand-in and the three HTTP adapters are tested offline. No request has been sent to a real provider: there was no key. The adapters fit the documentation listed [below](#providers); whether the services agree is unverified.
 
 ## The loop
 
@@ -86,13 +86,13 @@ This is the privacy boundary of the product. A request holds:
 How it is kept to that:
 
 1. **By construction.** A user turn (`messages.UserTurn`) has fields for result texts and typed text, and none for a picture, a file or a path. The tools withhold paths, names, dates and header text before that.
-2. **A last look at the bytes.** The loop inspects the encoded request before the adapter may send it. If it holds the API key, the home folder, the workspace folder or the path of a study, nothing is sent (`private_text`). That covers a person who pastes one of them.
+2. **A last look at the bytes.** The loop inspects the encoded request before the adapter may send it. If it holds the API key or a token, the home folder, the workspace folder or the path of a study, nothing is sent (`private_text`). That covers a person who pastes one of them.
 3. **DeepSeek's hosted API** gets nothing while the workspace offers a personal study ([decision 6](decisions.md)). The host decides, so the generic adapter pointed at `deepseek.com` is refused too.
 4. **The key** is in the adapter's headers only. It is left out of `repr`, refused at the start if it holds a character that would make the HTTP library quote it in an error, and never sent over plain HTTP outside the local network. Redirects are not followed and proxy variables are ignored.
 
 What it cannot do: recognise a name, a diagnosis or a report that a person types or pastes. That text goes to the provider. The application should say so next to the input field.
 
-A test asserts that `providers/_http.py` is the only module in the package that can open a connection to a language model, and that the pipeline runs without loading it.
+A test asserts that `providers/_http.py` is the only module in the package that can open a connection to a language model or to the sign-in of one, and that the pipeline runs without loading it.
 
 ### The audit log
 
@@ -215,17 +215,53 @@ The word lists await clinical and legal review, as those of the explain stage do
 | --- | --- | --- | --- | --- |
 | `anthropic` | Messages API, version `2026-10-21` | `https://api.anthropic.com/v1/messages` | `claude-opus-5-6` | `claude-sonnet-5-6`, `claude-haiku-5-5`, `claude-fable-5-2` |
 | `openai` | Chat Completions | `https://api.openai.com/v1/chat/completions` | `gpt-6-luna` | none, see below |
+| `openai_chatgpt_plan` | Responses API, streamed | `https://api.openai.com/v1/responses` | `gpt-6.3-astra` | those the account may use, see [below](#a-chatgpt-plan-in-place-of-a-key) |
 | `deepseek` | Chat Completions | `https://api.deepseek.com/chat/completions` | `deepseek-flash` | `deepseek-v4-pro` |
 | `openai_compatible` | Chat Completions | `base_url` + `/chat/completions` | none | |
 | `standin` | Files | a folder | | |
 
-No streaming in this version: a text appears when it is complete.
+A text appears when it is complete, also where the provider streams it.
 
 - **Anthropic.** `claude-opus-5-6` and `claude-fable-5-2` need an account with 30-day data retention; under zero retention use one of the other two. The current version of the API refuses `temperature`, `top_p` and `top_k`, so none is sent. Thinking blocks go back unchanged.
 - **Prompt caching (Anthropic).** Two breakpoints of the type `ephemeral`, which last five minutes. One is on the system prompt, sent as a list with one text block: it covers the tools too, because the cache follows the order tools, system, messages. The other is `cache_control` at the top level, which the API places on the last block by itself, so the history is read from the cache on the next step. The audit log counts `cache_read` and `cache_written` beside `input`, which leaves both out. Whether the cache is hit has not been seen: no request was sent.
-- **OpenAI.** Chat Completions takes tools only with `reasoning_effort` set to `none`. By OpenAI's pages, `gpt-6.1-terra` calls tools only through the Responses API, `gpt-6.2-sol` refuses `none`, and `gpt-6.3-astra` does not list it. They are refused here with `model_needs_other_api`, without a request. Using them needs an adapter for the Responses API, which does not exist yet. `store` is set to `false`.
+- **OpenAI.** Chat Completions takes tools only with `reasoning_effort` set to `none`. By OpenAI's pages, `gpt-6.1-terra` calls tools only through the Responses API, `gpt-6.2-sol` refuses `none`, and `gpt-6.3-astra` does not list it. They are refused here with `model_needs_other_api`, without a request. The adapter for the Responses API serves the ChatGPT plan only; with a key these models are not available yet. `store` is set to `false`.
 - **DeepSeek.** `reasoning_content` goes back with every later request; the service answers 400 otherwise. For the limit on personal studies see [above](#what-may-be-sent).
 - **Compatible servers.** The server must support function calling. A key is optional. Plain HTTP is allowed only to a host in the local network.
+
+### A ChatGPT plan in place of a key
+
+OpenAI lets an open-source or locally hosted application use the plan of a person who signs in with ChatGPT ([research 14](research/14-chatgpt-plan-as-provider.md)). The provider `openai_chatgpt_plan` does that: no key, a sign-in instead. By OpenAI's pages it is a preview, for the Plus and Pro plans. **It has not been tried with an account**: the tests play OpenAI on this machine, from the pages.
+
+**Signing in.** The browser comes back to `127.0.0.1`, which is the computer it runs on, so the sign-in is made there and handed to the server.
+
+1. On the computer with the browser, where this program is installed too, run
+   `trasluz chatgpt-signin --send-to ADDRESS`, with the address at which the application is open in the browser. It must be `https`, or `http` on this computer itself (an SSH tunnel). It asks for the password of the application.
+2. The browser opens at OpenAI. Sign in, and allow the use of the plan.
+3. In the settings of the application choose "OpenAI, with your ChatGPT plan", then a model, and save.
+
+Without `--send-to` the command writes the sign-in to `~/.config/trasluz/chatgpt-account.json` (0600). Choose that file in the settings, or copy it over SSH to `chatgpt-account.json` in the data directory, owned by the user that runs the application. Then delete it on the computer: a refresh token works once, so two places cannot use the same sign-in.
+
+`--new-account` is for another ChatGPT account than last time.
+
+**What is kept where.** The server has the tokens, the address of the account and an identifier of its own, in files with mode 0600. The computer keeps no token, only its identifier and the client ID that OpenAI gave this application for the account, which a later sign-in has to use again. No token is in a URL, a log, an answer of the application or the record of a run.
+
+Where a firewall lets the server out to named hosts only, it needs `auth.openai.com` for the renewal beside `api.openai.com`.
+
+**Renewal.** An access token lasts an hour and is renewed when less than five minutes are left, by one thread or process at a time. Every renewal gives the sign-in another 30 days; without use it ends. If OpenAI says that it has ended, the tokens are deleted and the page asks to sign in again. A failure that may pass deletes nothing. "Sign out" ends the session at OpenAI and deletes the tokens; if OpenAI does not confirm, the page says so.
+
+**What is sent.** The same as to any other provider ([above](#what-may-be-sent)), after the same consent per study, which names `openai_chatgpt_plan (api.openai.com)` and is not covered by one for `openai`. `store` is always `false`. OpenAI learns the name of this application and the random identifiers of the two machines. What OpenAI may do with such requests besides storing them is not stated on the pages that were read; the settings of the ChatGPT account may matter.
+
+**Requests.** The rules go into `instructions`, the tools into one namespace, and the whole history into `input`: every item that the model returned, unchanged, and each result under the id of its call. Fields that the preview does not support are not sent, so there is no limit to the length of an answer. An answer counts only once `response.completed` has arrived.
+
+| Reason | When |
+| --- | --- |
+| `sign_in_needed` | Nobody is signed in, or the sign-in ended; a token was refused also after a renewal |
+| `plan_limit` | `subscription_sharing_usage_limit_exceeded`: the limit of the plan, or the one the person set for this application. Nothing is lost; the turn can go on later |
+| `plan_not_allowed` | The account, its workspace or its permission does not allow this use |
+
+The other codes of OpenAI's page become the reasons that exist for every provider.
+
+**Limits of the preview.** The usage of a Plus plan within five hours is shared by all applications. Requests that use the plan cannot upload files or use OpenAI's own tools, which this program does not need. The pages do not say whether a plain list of tools is refused, so the namespace is the literal reading; it is made in one function (`_tool_fields` in `providers/responses.py`), with the other documented way beside it. Not built: more than one account at a time, and starting the sign-in on the settings page, because OpenAI describes no way to bring the callback of another computer back.
 
 ### Sources
 
@@ -235,6 +271,7 @@ Read on 2026-12-27.
 | --- | --- |
 | Anthropic | [versions](https://platform.claude.com/docs/en/api/versioning), [migration to 2026-10-21](https://platform.claude.com/docs/en/api/migration-2026-10-21), [errors](https://platform.claude.com/docs/en/api/errors), [stop reasons](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons), [models](https://platform.claude.com/docs/en/about-claude/models/overview), [prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) |
 | OpenAI | [create a chat completion](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), [function calling](https://developers.openai.com/api/docs/guides/function-calling), [migration to Responses](https://developers.openai.com/api/docs/guides/migrate-to-responses), [errors](https://developers.openai.com/api/docs/guides/error-codes), [models](https://developers.openai.com/api/docs/models) and the page of each model named above |
+| OpenAI, ChatGPT plan | [overview](https://developers.openai.com/siwc/token-sharing-open-source), [sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in), [accounts and sessions](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions), [token reference](https://developers.openai.com/siwc/token-sharing-open-source/token-reference), [models and inference](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference), [limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations), [errors](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery), [self-hosted VMs](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms), [UI guidelines](https://developers.openai.com/siwc/ui-ux-guidelines) |
 | DeepSeek | [create a chat completion](https://api-docs.deepseek.com/api/create-chat-completion), [thinking mode](https://api-docs.deepseek.com/guides/thinking_mode), [tool calls](https://api-docs.deepseek.com/guides/tool_calls), [errors](https://api-docs.deepseek.com/quick_start/error_codes), [models](https://api-docs.deepseek.com/quick_start/pricing) |
 
 ### Adding a provider
@@ -278,7 +315,7 @@ The difference is `get_skills`, which had sent the same skills four times. About
 ## Known weaknesses
 
 - Never run against a real provider.
-- OpenAI works only with the smallest current model, without reasoning.
+- With an API key, OpenAI works only with the smallest current model, without reasoning.
 - No streaming, so a long answer looks like a pause.
 - No session survives a restart, and none is shortened: at the size limit the person starts a new one.
 - A refusal by Anthropic's safety filter ends the turn. The API can fall back to another model by itself; that is not used, because the log would then name a model that did not answer.

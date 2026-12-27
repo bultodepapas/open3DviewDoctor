@@ -19,6 +19,18 @@ def make_provider(config: ProviderConfig) -> Provider:
         from .standin import StandIn
 
         return StandIn(config)
+    if config.kind == "openai_chatgpt_plan":
+        from .responses import PlanResponses
+
+        return PlanResponses(config)
     from .chat_completions import ChatCompletions
 
     return ChatCompletions(config)
+
+
+def plan_models(config: ProviderConfig) -> list[dict[str, str]]:
+    """``slug`` and ``display_name`` of the models that the signed-in ChatGPT account may use, in
+    OpenAI's order. Asks OpenAI, with nothing about a study. Raises ``ProviderError`` only."""
+    from .responses import list_models
+
+    return list_models(config)

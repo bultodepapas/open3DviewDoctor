@@ -9,7 +9,9 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-Kind = Literal["anthropic", "openai", "deepseek", "openai_compatible", "standin"]
+Kind = Literal[
+    "anthropic", "openai", "openai_chatgpt_plan", "deepseek", "openai_compatible", "standin"
+]
 
 #: Names to offer, the default first. Read from the providers' pages on 2026-12-27 (docs/agent.md).
 #: OpenAI has one entry because its larger models take tools only through another API.
@@ -21,6 +23,8 @@ DEFAULT_MODELS: dict[str, tuple[str, ...]] = {
         "claude-fable-5-2",
     ),
     "openai": ("gpt-6-luna",),
+    # What an account may use is in a list of its own (providers/responses.py: ``plan_models``).
+    "openai_chatgpt_plan": ("gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"),
     "deepseek": ("deepseek-flash", "deepseek-v4-pro"),
     "openai_compatible": (),
     "standin": ("standin",),
@@ -28,11 +32,22 @@ DEFAULT_MODELS: dict[str, tuple[str, ...]] = {
 BASE_URLS = {
     "anthropic": "https://api.anthropic.com",
     "openai": "https://api.openai.com/v1",
+    "openai_chatgpt_plan": "https://api.openai.com/v1",
     "deepseek": "https://api.deepseek.com",
 }
 #: Models that take pictures in the form that is sent here, read from the providers' pages on
-#: 2026-12-27 (docs/agent.md). Any other model of these three is taken to be blind.
-_SEEING = {"openai": ("gpt-6-luna",), "deepseek": ("deepseek-flash",)}
+#: 2026-12-27 (docs/agent.md). Any other model of these is taken to be blind.
+_SEEING = {
+    "openai": ("gpt-6-luna",),
+    "openai_chatgpt_plan": (
+        "gpt-6.3-astra",
+        "gpt-6.2-sol",
+        "gpt-6.1-sol",
+        "gpt-6.1-terra",
+        "gpt-6-luna",
+    ),
+    "deepseek": ("deepseek-flash",),
+}
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,119}")
 #: What a server says about itself may be a path or an address. Neither is a model's name.
 _NO_NAME = re.compile(r"://|\.\.|\.(?:local|lan|internal)\b|\d+\.\d+\.\d+\.\d+")
@@ -79,6 +94,8 @@ class ProviderConfig:
     api_key: str | None = field(default=None, repr=False)
     base_url: str | None = None
     exchange_dir: Path | None = None
+    #: Where the sign-in with ChatGPT is kept (``chatgpt_account.AccountFile``), in place of a key.
+    account_file: Path | None = None
     #: How long to wait for one answer. None: 300 s for a network provider, 900 s for a stand-in.
     timeout_s: float | None = None
     #: Whether the model can be shown a picture. None: by what is known of its name; a server of
@@ -100,6 +117,14 @@ class ProviderConfig:
             return
         if self.exchange_dir is not None:
             raise ValueError("exchange_dir is only for a stand-in")
+        if self.kind == "openai_chatgpt_plan":
+            if self.account_file is None:
+                raise ValueError("a ChatGPT plan needs account_file")
+            if self.api_key or self.base_url:  # its tokens go to OpenAI and nowhere else
+                raise ValueError("a ChatGPT plan takes no api_key and no base_url")
+            return
+        if self.account_file is not None:
+            raise ValueError("account_file is only for a ChatGPT plan")
         if self.api_key is None or self.api_key == "":
             if self.kind != "openai_compatible":
                 raise ValueError("this provider needs an api_key")

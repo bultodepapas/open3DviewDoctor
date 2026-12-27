@@ -12,6 +12,7 @@ from collections.abc import Iterable
 
 from trasluz.tools import Workspace
 
+from .chatgpt_account import AccountFile
 from .config import ProviderConfig
 
 #: Shorter strings ("/" as a home folder) are in every text.
@@ -27,9 +28,12 @@ def without_pictures(body: bytes, pictures: Iterable[bytes]) -> bytes:
 
 
 def holds_private_text(body: bytes, workspace: Workspace, config: ProviderConfig) -> bool:
-    """Whether the API key, or a folder of the workspace or of its studies, is in the body."""
+    """Whether the API key or a token, or a folder of the workspace or of its studies, is in the
+    body."""
     text = body.decode("utf-8", errors="replace")
     private = [*workspace.private_strings(), *filter(None, [config.api_key])]
+    if config.account_file is not None:
+        private += AccountFile(config.account_file).secrets()
     # As they are, and as they look inside JSON text and inside JSON text within JSON text.
     for value in private:
         if len(value) < _MIN_LENGTH:

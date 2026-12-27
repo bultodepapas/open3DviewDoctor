@@ -50,7 +50,7 @@ from .inbox import FOLDER as INBOX_FOLDER
 from .inbox import Inbox
 from .patients import Patient, Patients, UnknownPatient
 from .results import STAGES, NoResult, Results
-from .settings import MODES, Settings, SettingsRefused
+from .settings import MODES, USAGE_PAGE, Settings, SettingsRefused
 from .store import ENDED, Store, Study, UnknownStudy, WrongState
 from .uploads import UploadRefused, Uploads
 from .worker import Worker
@@ -94,6 +94,9 @@ _ROUTES: tuple[Route, ...] = (
     _route("PUT", "/api/settings", "change_settings"),
     _route("DELETE", "/api/settings", "forget_settings"),
     _route("POST", "/api/settings/test", "test_settings"),
+    _route("PUT", "/api/settings/chatgpt", "sign_in_with_chatgpt"),
+    _route("DELETE", "/api/settings/chatgpt", "sign_out_of_chatgpt"),
+    _route("GET", "/api/settings/chatgpt/models", "list_plan_models"),
     _route("POST", "/api/settings/<provider>/use", "use_provider"),
     _route("DELETE", "/api/settings/<provider>", "forget_provider"),
     _route("GET", "/api/studies", "list_studies"),
@@ -562,20 +565,64 @@ class _Handler(viewer.Answering):
             }
         )
 
-    def read_settings(self) -> None:
+    def _chatgpt(self) -> Any | None:
+        """The sign-in with ChatGPT, or None where the agent cannot be used."""
+        kept_in = getattr(self.server.chats.agent, "AccountFile", None)
+        return kept_in(self.server.settings.account_file) if kept_in else None
+
+    def read_settings(self, **more: Any) -> None:
         models = getattr(self.server.chats.agent, "DEFAULT_MODELS", {})
         settings = self.server.settings
         said = {"provider": settings.public(), "providers": settings.all_public()}
-        self._send(said | {"models": models})
+        account = self._chatgpt()
+        plan = account.state() | {"usage_page": USAGE_PAGE} if account else None
+        self._send(said | {"models": models, "chatgpt": plan} | more)
 
     def change_settings(self) -> None:
         data = self._json_body()
         optional = {k: self._text(data, k) for k in ("base_url", "api_key") if data.get(k)}
-        self.server.settings.change(self._text(data, "kind"), self._text(data, "model"), **optional)
+        kind = self._text(data, "kind")
+        if kind == "openai_chatgpt_plan":
+            account = self._chatgpt()
+            if account is None or not account.state()["signed_in"]:
+                raise SettingsRefused("sign_in_missing")
+        self.server.settings.change(kind, self._text(data, "model"), **optional)
         self._provider_changed()
+
+    def sign_in_with_chatgpt(self) -> None:
+        """Takes the sign-in that a person made on their own computer (``trasluz chatgpt-signin``).
+        It comes in the body, is kept like a key and is never in an answer."""
+        account, record = self._chatgpt(), self._json_body().get("account")
+        if account is None:
+            raise SettingsRefused("sign_in_malformed")
+        try:
+            account.take_in(record)
+        except ValueError:
+            raise SettingsRefused("sign_in_malformed") from None
+        self.server.audit("chatgpt_signed_in")
+        self._account_changed()
+
+    def sign_out_of_chatgpt(self) -> None:
+        """Forgets the tokens here in any case; ``revoked`` says whether OpenAI confirmed it."""
+        account = self._chatgpt()
+        revoked = account.sign_out() if account else True
+        self.server.audit("chatgpt_signed_out", revoked=revoked)
+        self._account_changed(revoked=revoked)
+
+    def _account_changed(self, **more: Any) -> None:
+        if (self.server.settings.provider or {}).get("kind") == "openai_chatgpt_plan":
+            self.server.chats.end_all()
+            self.server.auditors.stop_all()
+        self.read_settings(**more)
+
+    def list_plan_models(self) -> None:
+        """What the plan offers for this account. Asks OpenAI, with nothing about a study."""
+        self._send(self.server.chats.plan_models())
 
     def forget_settings(self) -> None:
         self.server.settings.forget()
+        if account := self._chatgpt():
+            account.sign_out()
         self._provider_changed()
 
     def use_provider(self, provider_id: str) -> None:

@@ -5,7 +5,8 @@ Several models may be set up, so that the same study can be given to one after t
 them is in use: the chat and the auditor ask that one.
 
 The keys are in ``settings.json`` (mode 0600) and nowhere else. No function here returns one to a
-page: ``public`` says that there is one and its last four characters.
+page: ``public`` says that there is one and its last four characters. A ChatGPT plan has no key; its
+tokens are in a file of their own beside this one, because they are replaced every hour.
 """
 
 from __future__ import annotations
@@ -20,14 +21,24 @@ from urllib.parse import urlsplit
 
 from .files import read_json, write_private
 
-Kind = Literal["anthropic", "openai", "deepseek", "openai_compatible", "standin"]
+Kind = Literal[
+    "anthropic", "openai", "openai_chatgpt_plan", "deepseek", "openai_compatible", "standin"
+]
 KINDS: tuple[str, ...] = get_args(Kind)
 _HOSTS = {
     "anthropic": "api.anthropic.com",
     "openai": "api.openai.com",
+    "openai_chatgpt_plan": "api.openai.com",
     "deepseek": "api.deepseek.com",
     "standin": "this machine",
 }
+#: Kinds that need no key: another sign-in, or none.
+_WITHOUT_KEY = ("openai_chatgpt_plan", "standin")
+#: The sign-in with ChatGPT, beside the settings. ``trasluz.agent.AccountFile`` reads and writes it.
+ACCOUNT_FILE = "chatgpt-account.json"
+#: Where a person sees and limits what this application uses of their plan. OpenAI's guidelines ask
+#: for a link to it wherever the plan is in use.
+USAGE_PAGE = "https://chatgpt.com/settings/usage"
 #: Who works with this installation. It changes what the pages put first and nothing about access.
 MODES = ("patient", "professional")
 _LOCAL_SUFFIXES = (".localhost", ".local", ".lan", ".internal", ".home.arpa")
@@ -44,6 +55,7 @@ class SettingsRefused(ValueError):
 class Settings:
     def __init__(self, path: Path):
         self._path = path
+        self.account_file = path.with_name(ACCOUNT_FILE)
         self._lock = threading.Lock()
         kept = read_json(path) or {}
         self._provider: dict[str, Any] | None = kept.get("provider")
@@ -109,7 +121,7 @@ class Settings:
             here = [p for p in known if (p["kind"], p.get("base_url")) == (kind, base_url)]
             if api_key is None:
                 api_key = next((p["api_key"] for p in here if p.get("api_key")), None)
-            if kind == "standin":
+            if kind in _WITHOUT_KEY:
                 api_key = None
             elif api_key is None and kind != "openai_compatible":
                 raise SettingsRefused("key_missing")  # a local server may need none
@@ -171,6 +183,7 @@ def _public(p: dict[str, Any]) -> dict[str, Any]:
         "base_url": p.get("base_url"),
         "recipient": _recipient(p),
         "only_public_data": _only_public_data(p),
+        "usage_page": USAGE_PAGE if p["kind"] == "openai_chatgpt_plan" else None,
         "key_set": bool(key),
         # Of a short key the last characters would be much of it.
         "key_ends": key[-4:] if key and len(key) >= 12 else None,

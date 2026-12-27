@@ -95,7 +95,7 @@ Every study can be processed again once its last run has ended, however it ended
 
 **Compare** puts two runs side by side, or two AI versions, or an AI version and the measured model it began with: what was made differently, the states, and a table of the structures with both states, tiers and volumes and the distance between the surfaces, sorted by the largest distance, the largest difference in volume or the name. A measured model of one run and an AI version of another are refused, because their distance would mix two causes. The measuring is done by `trasluz.compare` in a process of its own when a person asks, one at a time, and kept until one of the two sides changes. The page says by how much two results differ and never which one is better. The two models can be opened next to each other.
 
-**Several language models.** The settings keep every provider and model that was set up; one is in use. Another can be put in use in the settings or at the top of the chat, which ends the conversations. So one run can be given to one model after the other, and every version says who made it. The second agent uses the same model as the chat.
+**Several language models.** The settings keep every provider and model that was set up, with an API key or, for OpenAI, with a [ChatGPT plan](agent.md#a-chatgpt-plan-in-place-of-a-key); one is in use. Another can be put in use in the settings or at the top of the chat, which ends the conversations. So one run can be given to one model after the other, and every version says who made it. The second agent uses the same model as the chat.
 
 ## The data directory
 
@@ -103,6 +103,8 @@ Every study can be processed again once its last run has ended, however it ended
 DIR/
   password.json      scrypt hash
   settings.json      the way of using it; the providers with their keys, one of them in use
+  chatgpt-account.json   a sign-in with ChatGPT, if there is one: its tokens and the address of the account
+  chatgpt-host-id    the random name of this machine for OpenAI
   sessions.json      digests of the session tokens, with their times
   patients.json      the patients: a random id and a label each
   audit.jsonl        what was done, one line each
@@ -136,6 +138,7 @@ All under `/api/`, JSON in and out, and all but the first three need a session.
 | `POST logout`, `POST password` | |
 | `GET installation` | Whether segmentation, Blender and the agent are there; free space; limits |
 | `GET`, `PUT`, `DELETE settings`; `POST settings/test` | The providers. `PUT` adds one and puts it in use; `DELETE` removes all. A key is never in an answer |
+| `PUT`, `DELETE settings/chatgpt`; `GET settings/chatgpt/models` | The sign-in with ChatGPT ([agent.md](agent.md#a-chatgpt-plan-in-place-of-a-key)): take one that was made on the person's computer, sign out, the models of the account. A token is never in an answer |
 | `POST settings/<id>/use`, `DELETE settings/<id>` | Put another one in use; remove one |
 | `PUT mode` | `{"mode": "patient"}` or `"professional"`; `GET session` answers it |
 | `GET`, `POST patients`; `PUT`, `DELETE patients/<id>` | List, create, rename, delete. A patient with studies needs `?studies=keep` or `?studies=delete`; without it the answer is 409 with their number |
@@ -190,7 +193,7 @@ Made for one person on their own server.
 - It listens on this machine only, unless told otherwise. A request under an unknown host name is refused, which stops a web site that points its name at this address.
 - One password, stored as a scrypt hash. Wrong guesses are slowed down. The session cookie is `HttpOnly` and `SameSite=Strict`; a session ends after 12 hours without use, after 7 days, or with a new password. It survives a restart of the service: `sessions.json` (0600) holds a digest of the token, with which nobody can log in.
 - Every change needs the session's token in a header and must come from our own page.
-- The providers' keys are in `settings.json` (0600) and nowhere else. A stored key is used for the receiver it was given for and no other. The page shows that there is one and its last four characters.
+- The providers' keys are in `settings.json` (0600) and nowhere else; the tokens of a sign-in with ChatGPT are in `chatgpt-account.json` (0600). A stored key is used for the receiver it was given for and no other. The page shows that there is one and its last four characters.
 - Pages load nothing from elsewhere, which the content policy enforces. Files are looked up in tables; no address is joined to a folder. For pictures Blender runs reviewed templates only, offline, without automatic scripts, and with none of the service's settings in its environment.
 
 ### What is not protected

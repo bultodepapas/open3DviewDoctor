@@ -36,6 +36,37 @@ _REASONS: dict[str, tuple[bool, str, str]] = {
         "The provider account has no credit left or has reached a spending limit.",
         "La cuenta del proveedor no tiene saldo o llegó a un límite de gasto.",
     ),
+    # A ChatGPT plan in place of a key: the sentences above would speak of a key that is not there.
+    "sign_in_needed": (
+        False,
+        "Nobody is signed in with ChatGPT, or the sign-in has ended. Sign in again in the settings.",
+        (
+            "Nadie ha iniciado sesión con ChatGPT, o la sesión terminó. Vuelva a iniciarla en los "
+            "ajustes."
+        ),
+    ),
+    "plan_limit": (
+        True,
+        (
+            "Usage limit reached. It may be the limit of the ChatGPT plan or the one set for this "
+            "application. Look at both in the settings of ChatGPT, under Usage."
+        ),
+        (
+            "Se alcanzó el límite de uso. Puede ser el del plan de ChatGPT o el fijado para esta "
+            "aplicación. Revise ambos en los ajustes de ChatGPT, en Uso."
+        ),
+    ),
+    "plan_not_allowed": (
+        False,
+        (
+            "OpenAI does not let this application use the plan of this ChatGPT account. Trying again "
+            "does not help. Allow it when signing in, or choose another provider."
+        ),
+        (
+            "OpenAI no permite que esta aplicación use el plan de esta cuenta de ChatGPT. Reintentar "
+            "no ayuda. Permítalo al iniciar sesión o elija otro proveedor."
+        ),
+    ),
     "model_not_found": (
         False,
         "The provider does not offer this model to this key, or the address is wrong.",

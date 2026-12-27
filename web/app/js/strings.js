@@ -535,6 +535,7 @@ const STRINGS = {
   provider_none: ['None', 'Ninguno'],
   provider_anthropic: ['Anthropic', 'Anthropic'],
   provider_openai: ['OpenAI', 'OpenAI'],
+  provider_openai_chatgpt_plan: ['OpenAI, with your ChatGPT plan', 'OpenAI, con su plan de ChatGPT'],
   provider_deepseek: ['DeepSeek (public data and test objects only)', 'DeepSeek (solo datos públicos y objetos de prueba)'],
   provider_openai_compatible: ['Another server with the same interface as OpenAI', 'Otro servidor con la misma interfaz que OpenAI'],
   provider_standin: ['Stand-in, for tests: a program on this machine answers', 'Sustituto, para pruebas: responde un programa en esta máquina'],
@@ -563,6 +564,51 @@ const STRINGS = {
   test_ok: ['The provider answers.', 'El proveedor responde.'],
   test_failed: ['The provider does not answer as it should.', 'El proveedor no responde como debería.'],
   forget: ['Remove the provider and its key', 'Quitar el proveedor y su clave'],
+  forget_model: ['Remove this model', 'Quitar este modelo'],
+  got_it: ['Got it', 'Entendido'],
+
+  // -- a ChatGPT plan in place of a key
+  plan_title: ['Use your ChatGPT plan', 'Use su plan de ChatGPT'],
+  plan_about: [
+    'Complete eligible AI requests in this application with usage included in your ChatGPT plan or credits balance, without an API key. OpenAI offers this for the Plus and Pro plans. This application charges nothing itself.',
+    'Haga las solicitudes de IA admitidas en esta aplicación con el uso incluido en su plan de ChatGPT o con su saldo de créditos, sin clave de API. OpenAI lo ofrece para los planes Plus y Pro. Esta aplicación no cobra nada por su cuenta.',
+  ],
+  plan_ended: ['The sign-in of {who} has ended. Sign in with ChatGPT again.', 'La sesión de {who} terminó. Inicie sesión con ChatGPT de nuevo.'],
+  plan_step_run: [
+    'Sign in with ChatGPT from the computer with your browser, where this program is installed too. Run there:',
+    'Inicie sesión con ChatGPT desde el equipo donde tiene el navegador, con este programa también instalado. Ejecute allí:',
+  ],
+  plan_step_allow: [
+    'The browser opens. Sign in at OpenAI and allow the use of your ChatGPT plan.',
+    'Se abre el navegador. Inicie sesión en OpenAI y permita el uso de su plan de ChatGPT.',
+  ],
+  plan_step_back: ['Come back here.', 'Vuelva aquí.'],
+  plan_look: ['Look again', 'Volver a mirar'],
+  plan_file: [
+    'Without --send-to the command writes the sign-in to a file. Choose that file here, and delete it afterwards.',
+    'Sin --send-to, el comando guarda la sesión en un archivo. Elija aquí ese archivo y bórrelo después.',
+  ],
+  plan_choose: ['Sign-in file', 'Archivo de la sesión'],
+  plan_not_secure: [
+    'This page came over a connection that is not encrypted, so no sign-in is sent from here. Open it through https or an SSH tunnel, or copy the file that this command writes to the server over SSH:',
+    'Esta página llegó por una conexión sin cifrar, así que desde aquí no se envía ninguna sesión. Ábrala por https o con un túnel SSH, o copie por SSH al servidor el archivo que guarda este comando:',
+  ],
+  plan_who: ['Signed in with ChatGPT as {who}.', 'Sesión iniciada con ChatGPT como {who}.'],
+  plan_someone: ['an account without an address', 'una cuenta sin dirección'],
+  plan_until: ['The sign-in renews itself when it is used. Without use it ends on {date}.', 'La sesión se renueva sola al usarla. Sin uso, termina el {date}.'],
+  plan_usage: ['Manage usage', 'Gestionar el uso'],
+  plan_sign_out: ['Sign out', 'Cerrar sesión'],
+  plan_signed_out: ['Signed out. The sign-in is deleted here.', 'Sesión cerrada. Aquí ya no se guarda.'],
+  plan_not_revoked: [
+    'The sign-in is deleted here, but OpenAI did not confirm that it has ended. Disconnect open3DviewDoctor in the settings of ChatGPT.',
+    'La sesión se borró aquí, pero OpenAI no confirmó que haya terminado. Desconecte open3DviewDoctor en los ajustes de ChatGPT.',
+  ],
+  plan_welcome: ['You’re using your ChatGPT plan', 'Está usando su plan de ChatGPT'],
+  plan_welcome_text: [
+    'Eligible requests of this application now use your ChatGPT plan. You can see and limit that use in the settings of ChatGPT. Choose a model and save to begin.',
+    'Las solicitudes admitidas de esta aplicación usan ahora su plan de ChatGPT. Puede ver y limitar ese uso en los ajustes de ChatGPT. Elija un modelo y guarde para empezar.',
+  ],
+  plan_in_use: ['Using ChatGPT plan.', 'Usando el plan de ChatGPT.'],
   password_title: ['Password', 'Contraseña'],
 
   // -- why something was not done. The codes are the server's.
@@ -583,6 +629,8 @@ const STRINGS = {
   error_not_uploading: ['This upload is over. Start a new one.', 'Esta subida ya terminó. Empiece otra.'],
   error_key_missing: ['This provider needs an API key.', 'Este proveedor necesita una clave de API.'],
   error_key_malformed: ['This does not look like an API key.', 'Esto no parece una clave de API.'],
+  error_sign_in_missing: ['Sign in with ChatGPT first.', 'Primero inicie sesión con ChatGPT.'],
+  error_sign_in_malformed: ['This is not a sign-in that can be used here.', 'Esta no es una sesión que se pueda usar aquí.'],
   error_model_missing: ['Give the name of a model.', 'Escriba el nombre de un modelo.'],
   error_address_malformed: ['This is not a complete web address.', 'Esta no es una dirección web completa.'],
   error_address_not_encrypted: [
