@@ -352,7 +352,7 @@ This is the owner's choice. Nothing in the architecture depends on it.
 
 **What was measured.**
 
-- The agent's version is practically as close to the truth as the pipeline's: mean surface error 0.352 mm against 0.341 mm, and 0.349 mm when only the parts that pass as measured are counted.
+- The agent's version is practically as close to the truth as the pipeline's: mean surface error 0.341 mm for the agent's version against 0.352 mm for the pipeline's, and 0.349 mm when only the agent's parts that pass as measured are used.
 - The gain there is comes from one choice, how far to fill between slices, made by hiding every second slice and predicting it. A fixed program makes that choice as well as a language model does.
 - The checks hold the line they were built for: no lump or dent of 1.5 pixels or more passed as measured in 720 tries. One of 1 pixel can pass. The checks measure what the slices support, not what is closer to the truth.
 
