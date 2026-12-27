@@ -121,7 +121,7 @@ def test_a_gate_2_warning_about_the_study_lowers_what_it_casts_doubt_on(tmp_path
         s = report.structure(key)
         assert s.state is State.CARE, key
         assert outcomes(s.gates, "liver_spleen_size") == [Outcome.WARN]
-        assert any("liver label" in r for r in s.reasons)
+        assert any("may have been exchanged" in r for r in s.reasons)
     # A structure with no side, which the check does not compare, keeps its state.
     assert report.structure("block").state is State.CONSISTENT
 

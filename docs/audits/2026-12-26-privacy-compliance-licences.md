@@ -134,6 +134,8 @@ It omits: no authority has cleared it, do not use it for diagnosis, treatment or
 | `verify/anatomy.py:302`, `:340` | "This level lies further from the level above it than its neighbours do, so one may be missing. Its name may be wrong." | Hints at a missing vertebra or a widened space | "The computer may have skipped a level when naming the vertebrae. This name may be wrong." | "Es posible que el sistema haya omitido un nivel al nombrar las vértebras. Este nombre puede ser incorrecto." |
 | `verify/anatomy.py:316` | "The … labels are not a complete, ordered row. The level names may be wrong." | Same, milder | "The computer could not name every level in order. The names may be wrong." | "El sistema no pudo nombrar todos los niveles en orden. Los nombres pueden ser incorrectos." |
 
+> Note, 2026-12-27: the messages of `verify/orientation.py` and `verify/anatomy.py` are reworded along these lines (English, as the report stores them), and `tests/verify/test_messages_wording.py` keeps organ names and judgements of the body out of them. Still open: Spanish for the report's own record, and the same review of the messages of the other gates.
+
 `src/trasluz/tools/reasons.py` already does this well for language-model agents: approved sentences chosen by code ("Left and right could not be trusted. A person must check the orientation of the scan."). **Use the same approach for the report and the viewer**, with Spanish added.
 
 ### 2.3 Patient sentences built from `phrases.json`

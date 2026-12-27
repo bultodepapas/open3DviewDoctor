@@ -105,7 +105,7 @@ def _edge(volume: Volume, item: Labelled) -> GateResult:
         EDGE_CHECK,
         Outcome.WARN if near else Outcome.PASS,
         item.key,
-        "The structure ends so close to the edge of the scan that part of it may be missing."
+        "The structure ends so close to the edge of the scan that part of it may be outside the images."
         if near
         else "The structure lies inside the scan.",
         touches=False,
@@ -139,7 +139,9 @@ def _components(volume: Volume, item: Labelled) -> GateResult:
         "connected_components",
         Outcome.PASS if ok else Outcome.WARN,
         item.key,
-        "The structure is in one piece, or nearly so." if ok else "The label is broken into separate pieces.",
+        "The computer's outline is in one part, or nearly so."
+        if ok
+        else "The computer's outline is in several separate parts.",
         **values,
         min_largest_share=limit,
     )
@@ -164,7 +166,7 @@ def _minimum_volume(volume: Volume, item: Labelled, cut_off: bool) -> GateResult
             "minimum_volume",
             Outcome.NOT_RUN,
             item.key,
-            f"The size of this label was not judged: {reason}.",
+            f"The completeness of this outline was not checked: {reason}.",
             **values,
         )
     ok = mm3 >= limit
@@ -172,9 +174,9 @@ def _minimum_volume(volume: Volume, item: Labelled, cut_off: bool) -> GateResult
         "minimum_volume",
         Outcome.PASS if ok else Outcome.WARN,
         item.key,
-        "The label is large enough to be the whole structure."
+        "The automatic check of completeness gave no warning."
         if ok
-        else "The label is small for this structure and may be incomplete.",
+        else "The computer's outline may be incomplete.",
         **values,
         limit_mm3=limit,
     )
@@ -195,9 +197,9 @@ def _intensity(image: Volume, item: Labelled) -> GateResult:
         "ct_intensity",
         Outcome.PASS if ok else Outcome.WARN,
         item.key,
-        "The CT values under this label fit the kind of tissue it stands for."
+        "The automatic check of image values gave no warning."
         if ok
-        else "The CT values under this label differ from those expected, so the label may cover other tissue.",
+        else "The computer's outline may include neighbouring parts.",
         median_hu=round(median, 1),
         low_hu=low,
         high_hu=high,
@@ -220,11 +222,11 @@ def _pair_checks(volume: Volume, found: dict[str, Labelled]) -> list[GateResult]
             wrong_order = distance < PAIR_MARGIN_MM
             mixed = share[item.key] > _limit(item.key, "max_share_beyond_middle", MAX_WRONG_SIDE_SHARE)
             if wrong_order:
-                message = "The left and right labels of this pair are not clearly on their own sides of the patient."
+                message = "The left and right outlines of this pair are not clearly on their own sides."
             elif mixed:
-                message = "Part of this label lies on the other side of the body."
+                message = "Part of the computer's outline may be on the wrong side."
             else:
-                message = "The left and right labels of this pair are on the expected sides."
+                message = "The left and right outlines of this pair are on the expected sides."
             out.append(
                 _result(
                     "paired_side",
@@ -300,9 +302,9 @@ def _sequence(
 
     problems = {}
     for lv in reversed_at:
-        problems[lv] = "is out of order along the body"
+        problems[lv] = "The computer's names for the levels are not in order here."
     for lv in wide:
-        problems.setdefault(lv, "lies further from the level above it than its neighbours do, so one may be missing")
+        problems.setdefault(lv, "The computer may have skipped a level when naming them.")
     for lv in skipped:
         # The labels on both sides of a missing level may be off by one.
         i = levels.index(lv)
@@ -311,12 +313,12 @@ def _sequence(
             next((x for x in levels[i + 1 :] if x in items), None),
         ):
             if neighbour:
-                problems.setdefault(neighbour, "is next to a level that was not labelled")
+                problems.setdefault(neighbour, "The level next to this one was not named by the computer.")
     ok = not problems
     message = (
-        f"The {what} labels follow one another with no level left out."
+        f"The computer named every {what} level in order."
         if ok
-        else f"The {what} labels are not a complete, ordered row. The level names may be wrong."
+        else f"The computer could not name every {what} level in order. The names may be wrong."
     )
     out = [
         _result(
@@ -340,9 +342,9 @@ def _sequence(
                 check,
                 Outcome.WARN if lv in problems else Outcome.PASS,
                 items[lv].key,
-                f"This level {problems[lv]}. Its name may be wrong."
+                f"{problems[lv]} This name may be wrong."
                 if lv in problems
-                else "This level is in its place in the row.",
+                else "The name of this level is in its place in the row.",
                 level=lv,
             )
         )
@@ -358,7 +360,7 @@ def _vertebrae(volume: Volume, found: dict[str, Labelled]) -> list[GateResult]:
     reason = (
         "This model gives all vertebrae one label, so their levels cannot be checked."
         if "vertebrae" in found
-        else "Fewer than two vertebrae were labelled."
+        else "The computer named fewer than two vertebra levels, so their order was not checked."
     )
     return [_result("vertebra_sequence", Outcome.NOT_RUN, None, reason, count=len(items))]
 

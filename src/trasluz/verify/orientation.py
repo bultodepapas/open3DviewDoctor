@@ -111,7 +111,7 @@ def _heart_tip(volume: Volume, found: dict[str, Labelled]) -> GateResult:
         return GateResult(
             **common,
             outcome=Outcome.NOT_RUN,
-            message="There is no heart label, so a mirrored scan cannot be detected reliably from this result.",
+            message="The outline the shape check needs was not made, so mirrored images cannot be detected reliably from this result.",
             values={"detects_mirrored_scan": False},
         )
     distance = heart_tip_offset(heart.points(volume))
@@ -122,17 +122,20 @@ def _heart_tip(volume: Volume, found: dict[str, Labelled]) -> GateResult:
     if distance >= HEART_MARGIN_MM:
         # A cut heart has a different longest axis, so it cannot confirm anything either.
         outcome = Outcome.WARN if cut else Outcome.PASS
-        message = "The tip of the heart points to the patient's left."
+        message = "The shape check of left and right agreed with the file."
     elif distance <= -HEART_MARGIN_MM and (not cut or sizes_agree):
         outcome = Outcome.FAIL
-        message = "The tip of the heart points to the patient's right. A person must check whether this scan is mirrored."
+        message = (
+            "The computer could not confirm which side of the images is left. "
+            "No model is made until a person checks the orientation."
+        )
     else:
         outcome = Outcome.WARN
-        message = "The direction of the heart does not settle which side is left."
+        message = "The shape check could not settle which side of the images is left."
     if cut and outcome == Outcome.FAIL:
-        message += " The scan cuts the heart off, but the sizes of the liver and spleen labels point the same way."
+        message += " The outline this check uses is cut off by the scan, but a second check points the same way."
     elif cut:
-        message += " The scan cuts the heart off, so this is weak evidence."
+        message += " The outline this check uses is cut off by the scan, so this is weak evidence."
     return GateResult(
         **common,
         outcome=outcome,
@@ -151,17 +154,17 @@ def _liver_spleen_size(volume: Volume, found: dict[str, Labelled]) -> GateResult
     liver, spleen = _usable(volume, found, "liver"), _usable(volume, found, "spleen")
     if liver is None or spleen is None:
         return GateResult(
-            **common, outcome=Outcome.NOT_RUN, message="The liver and the spleen were not both labelled."
+            **common, outcome=Outcome.NOT_RUN, message="The two outlines this check compares were not both made."
         )
     ratio = liver.n_voxels / spleen.n_voxels
     ok = ratio >= MIN_LIVER_SPLEEN_RATIO
     return GateResult(
         **common,
         outcome=Outcome.PASS if ok else Outcome.WARN,
-        message="The liver label is clearly larger than the spleen label."
+        message="The automatic check for exchanged outlines gave no warning."
         if ok
-        else "The liver label is not clearly larger than the spleen label. The model may have exchanged them, "
-        "as it does on a mirrored scan. Check the orientation.",
+        else "The outlines of two organs may have been exchanged, as happens on mirrored images. "
+        "Check the orientation.",
         values={"liver_to_spleen_volume": round(ratio, 2), "min_ratio": MIN_LIVER_SPLEEN_RATIO},
     )
 
@@ -184,19 +187,22 @@ def _organ_sides(volume: Volume, found: dict[str, Labelled]) -> GateResult:
         return GateResult(
             **common,
             outcome=Outcome.NOT_RUN,
-            message="No usable liver or spleen label, so their sides cannot be checked.",
+            message="The outlines this check needs were not usable, so it did not run.",
             values={"detects_mirrored_scan": False},
         )
     against = [n for n, (d, _) in evidence.items() if d <= -ORGAN_MARGIN_MM]
     if any(evidence[n][1] for n in against):
         outcome = Outcome.FAIL
-        message = "Organs lie on the side opposite to the expected one. A person must check the orientation of this scan."
+        message = (
+            "The computer could not confirm which side of the images is left. "
+            "No model is made until a person checks the orientation."
+        )
     elif against or any(d < ORGAN_MARGIN_MM for d, _ in evidence.values()):
         outcome = Outcome.WARN
-        message = "The position of the liver and the spleen does not settle which side is left."
+        message = "This check could not settle which side of the images is left."
     else:
         outcome = Outcome.PASS
-        message = "The liver and the spleen lie on the expected sides. This does not rule out a mirrored scan."
+        message = "This check of left and right gave no warning. It cannot rule out mirrored images."
     return GateResult(
         **common,
         outcome=outcome,
@@ -225,20 +231,20 @@ def _paired_sides(volume: Volume, found: dict[str, Labelled]) -> GateResult:
         return GateResult(
             **common,
             outcome=Outcome.NOT_RUN,
-            message="No structure was labelled on both sides, so left and right labels cannot be compared.",
+            message="No pair of left and right outlines was made, so they cannot be compared.",
             values={"detects_mirrored_scan": False},
         )
     swapped = [n for n, d in zip(names, distances, strict=True) if d <= -PAIR_MARGIN_MM]
     unclear = [n for n, d in zip(names, distances, strict=True) if abs(d) < PAIR_MARGIN_MM]
     if [n for n in swapped if n not in small]:
         outcome = Outcome.FAIL
-        message = "A left label lies on the patient's right of its partner. A person must check left and right."
+        message = "A left outline and its right partner are on the wrong sides of each other. A person must check left and right."
     elif swapped or unclear or set(names) <= set(small):
         outcome = Outcome.WARN
-        message = "For some pairs the labels are too small or too close together to confirm left and right."
+        message = "Some pairs of outlines are too close together or hold too few voxels to confirm left and right."
     else:
         outcome = Outcome.PASS
-        message = "Every left label lies on the patient's left of its partner. This does not rule out a mirrored scan."
+        message = "Every left outline is on the expected side of its partner. This check cannot rule out mirrored images."
     return GateResult(
         **common,
         outcome=outcome,
@@ -271,18 +277,17 @@ def _vessel_sides(volume: Volume, found: dict[str, Labelled]) -> GateResult:
         return GateResult(
             **common,
             outcome=Outcome.NOT_RUN,
-            message="The aorta and the inferior vena cava were not both labelled over a common length.",
+            message="The two outlines this check compares were not both made over a common length.",
         )
     distance = float(np.median(slabs))
     if distance >= VESSEL_MARGIN_MM:
         outcome = Outcome.PASS
         message = (
-            "The aorta lies on the patient's left of the inferior vena cava. "
-            "This does not rule out a mirrored scan."
+            "This check of left and right gave no warning. It cannot rule out mirrored images."
         )
     else:
         outcome = Outcome.WARN
-        message = "The aorta is not clearly on the patient's left of the inferior vena cava. Check the orientation."
+        message = "The computer could not confirm which side of the images is left. Check the orientation."
     return GateResult(
         **common,
         outcome=outcome,

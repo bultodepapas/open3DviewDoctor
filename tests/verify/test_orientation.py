@@ -84,7 +84,7 @@ def test_liver_named_spleen_on_a_mirrored_scan():
     r = run(mirrored(volume), table)
     assert r["organ_sides"].outcome == Outcome.PASS
     assert r["organ_sides"].values["detects_mirrored_scan"] is False
-    assert "does not rule out a mirrored scan" in r["organ_sides"].message
+    assert "cannot rule out mirrored images" in r["organ_sides"].message
     assert r["liver_spleen_size"].outcome == Outcome.WARN
 
 
@@ -104,7 +104,7 @@ def test_mirrored_scan_without_organs_is_not_reported_as_checked():
     r = run(swap_labels(mirrored(volume), table), table)
     assert r["heart_tip"].outcome == r["organ_sides"].outcome == Outcome.NOT_RUN
     assert r["paired_sides"].outcome == Outcome.PASS
-    assert "does not rule out a mirrored scan" in r["paired_sides"].message
+    assert "cannot rule out mirrored images" in r["paired_sides"].message
     assert not heart_confirms_sides(list(r.values()))
 
 
