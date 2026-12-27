@@ -169,6 +169,6 @@ Written on 2026-12-27. The phases above are the plan as it was drawn; the code h
 4. De-identification, tested, before any study that is not the owner's enters the lab (decision 17).
 5. Review of the fixed wording in both languages by a clinician, a lawyer and a native medical translator (decision 29), and human review of the two Blender templates.
 6. The work items of Phase 1 that are still open: the golden set with recorded figures, the second model of gate 4, the container's restart test.
-7. Faster mesh levels: they are the longest stage of a run.
+7. Mesh levels: building them is 3 to 4 times faster since 2026-12-27 (measured on public CTs; see the commit of that day). What is left of the stage is mostly gate 5 on each level, which builds the surface of every mask again; reusing it is the next saving.
 
 **The owner's choices that are open.** The name, from the shortlist in [research/06-naming.md](research/06-naming.md) (the package is `trasluz` until then, decision 20). Whether to register for the datasets that need it ([research/09-more-public-data.md](research/09-more-public-data.md)).

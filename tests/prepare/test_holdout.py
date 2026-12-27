@@ -206,3 +206,20 @@ def test_a_choice_can_be_repeated_without_the_test():
     assert again.record.structures[0].hold_out is None
     with pytest.raises(ValueError, match="a reach is one of"):
         interpolate_labels(volume, target_spacing_mm=1.0, reaches={1: 3.0})
+
+
+def test_a_longer_reach_that_a_later_check_refused_gives_way_to_the_usual_one():
+    a = np.radians(55)
+    rod = Cylinder((0.3, -0.2, 0.4), (np.sin(a), 0, np.cos(a)), radius=11, length=36)
+    volume = thick([rod], 4.4)
+    assert chosen(volume).record.structures[0].hold_out.result == "other_reach_predicts_better"
+    held = interpolate_labels(volume, target_spacing_mm=1.0, usual_reach_for=[1])
+    fill = held.record.structures[0]
+    assert fill.reach_intervals == USUAL_REACH
+    assert fill.hold_out.result == "other_reach_not_accepted"
+    assert fill.hold_out.error_mm  # the test and its figures stay on record
+    assert np.array_equal(held.volume.data, usual(volume).volume.data)
+    # A label the test did not move is not marked.
+    column = thick([Cylinder((0, 0, 0), (0, 0, 1), radius=11, length=36)], 4.4)
+    kept = interpolate_labels(column, target_spacing_mm=1.0, usual_reach_for=[1])
+    assert kept.record.structures[0].hold_out.result == "usual_reach_kept"

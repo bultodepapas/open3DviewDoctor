@@ -32,7 +32,7 @@ experiments/thick-slice/README.md for the measurements.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from pathlib import Path
 
 import numpy as np
@@ -74,6 +74,7 @@ def interpolate_labels(
     slice_axis: int | None = None,
     choose_reach: bool = True,
     reaches: Mapping[int, float] | None = None,
+    usual_reach_for: Collection[int] = (),
 ) -> Interpolated:
     """Add slices until they are at most ``target_spacing_mm`` apart.
 
@@ -87,6 +88,8 @@ def interpolate_labels(
     outlines for the test keeps the usual reach, and so do all of them when this is off.
     ``reaches``: use these, by label and in slice intervals, instead of testing; for repeating a
     choice that was made before. Labels that are not named keep the usual reach.
+    ``usual_reach_for``: labels that keep the usual reach although the test prefers another one,
+    because a later check did not accept the surface the longer reach gave. The record says so.
     """
     data = labels.data
     if not np.issubdtype(data.dtype, np.integer):
@@ -122,6 +125,9 @@ def interpolate_labels(
         if choose_reach and reaches is None:
             tests = _hold_out(slices, pitch, interval)
         reach = {int(v): (reaches or {}).get(int(v), USUAL_REACH) for v in np.unique(slices) if v}
+        for v in usual_reach_for:
+            if v in tests and chosen_reach(tests[v]) != USUAL_REACH:
+                tests[v] = tests[v].model_copy(update={"result": "other_reach_not_accepted"})
         reach |= {v: chosen_reach(t) for v, t in tests.items()}
         limits = {v: r * interval for v, r in reach.items()}
         _fill(slices, out, n, pitch, limits, USUAL_REACH * interval)
@@ -328,6 +334,7 @@ def interpolate_files(
     target_spacing_mm: float,
     method: str = "shape",
     choose_reach: bool = True,
+    usual_reach_for: Collection[int] = (),
 ) -> InterpolationRecord:
     """The stage as a file-to-file step: ``labels.nii.gz`` and ``interpolation.json``."""
     if sidecar_path(labels_path).exists():
@@ -337,6 +344,7 @@ def interpolate_files(
         target_spacing_mm=target_spacing_mm,
         method=method,
         choose_reach=choose_reach,
+        usual_reach_for=usual_reach_for,
     )
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)

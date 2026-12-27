@@ -16,7 +16,16 @@ class HoldOut(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    result: Literal["other_reach_predicts_better", "usual_reach_kept", "too_few_slices"]
+    result: Literal[
+        "other_reach_predicts_better",
+        "usual_reach_kept",
+        "too_few_slices",
+        "other_reach_not_accepted",
+    ] = Field(
+        description="other_reach_not_accepted: the test preferred another reach, but the surface "
+        "it gave did not pass the comparison with the measured outlines (gate 5), so the usual "
+        "reach is used."
+    )
     hidden_slices: int = Field(description="Slices of the scan that could be predicted.")
     error_mm: dict[str, float] = Field(
         description="By reach: mean distance between the predicted and the measured outline. "

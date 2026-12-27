@@ -139,6 +139,8 @@ What this does and does not change:
 
 **Added on 2026-12-27: the study's own slices choose the reach.** Between two slices, the distance to an outline counts only up to a limit, the reach. Until now that was half a slice interval for every structure. Now `prepare` tests three reaches (0.5, 0.75 and 1 interval) on each structure: it hides each measured slice that has a neighbour on both sides, predicts it from the slices one and three steps away, and compares the prediction with the measured outline. Another reach than 0.5 is used only if it predicts at least 5 % better. No agent, provider or Blender is involved, and the same input gives the same output.
 
+Gate 5 has the last word on that choice. If the surface made with a longer reach does not pass the comparison with the measured outlines, the run fills that structure again with the usual reach and the prepare record says `other_reach_not_accepted`. Found on a full run on the day the choice went in; covered by a test in `tests/run`.
+
 Mean distance to the surface of the thin scan, reach 0.5 for all → chosen. Slices of 3.6 to 5 mm simulated from thin label maps (one patient 12 and 15 mm), perfect outlines (Ryzen 5 5500, NumPy 2.5.5, VTK 9.7.3, `trasluz` 0.0.1):
 
 | Public set | Mean | 95th percentile | Worst point |

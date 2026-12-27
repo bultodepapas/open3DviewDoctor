@@ -212,3 +212,48 @@ def test_a_coarse_level_that_fails_gate_5_keeps_the_finer_triangles(tmp_path, mo
         <= by_name["lod1"]["marker_right"]["n_triangles"]
     )
     assert len(calls) == 3
+
+
+class _Failed:
+    """A measurement of gate 5, reported as outside the limits."""
+
+    passed = False
+
+    def __init__(self, result):
+        self.deviation, self.facts, self.gates = result.deviation, result.facts, result.gates
+
+
+def test_a_longer_fill_between_slices_that_fails_gate_5_gives_way_to_the_usual_one(
+    tmp_path, monkeypatch
+):
+    """The study's own slices may choose a longer fill, but gate 5 has the last word."""
+    import trasluz.run as run_module
+    from trasluz.phantoms import Cylinder, make_grid
+    from trasluz.phantoms.generate import Item, render
+    from trasluz.prepare.records import InterpolationRecord
+
+    a = np.radians(55)
+    rod = Cylinder((0.3, -0.2, 0.4), (np.sin(a), 0, np.cos(a)), radius=11, length=36)
+    shape = (120, 120, 13)
+    grid = make_grid(shape, (0.5, 0.5, 4.4), centre=(0, 0, 0))
+    phantom = render("rod", [Item("rod", rod, 100.0)], shape, grid, subsamples=1)
+
+    real, calls, records = run_module.check_roundtrips, [], []
+
+    def check(meshes, labels, **kwargs):
+        results = real(meshes, labels, **kwargs)
+        calls.append(len(calls))
+        records.append(InterpolationRecord.load(tmp_path / "out" / "prepare" / "interpolation.json"))
+        if len(calls) == 1:  # the surface made with the longer fill
+            results = {**results, "rod": _Failed(results["rod"])}
+        return results
+
+    monkeypatch.setattr(run_module, "check_roundtrips", check)
+    result = _run(tmp_path, phantom)
+    assert result.status == "complete", result.reason
+    first, last = records[0].structures[0], records[-1].structures[0]
+    assert first.hold_out.result == "other_reach_predicts_better" and first.reach_intervals > 0.5
+    assert last.hold_out.result == "other_reach_not_accepted" and last.reach_intervals == 0.5
+    report = FidelityReport.load(result.report_path)
+    assert report.structure("rod").state is not State.NOT_RELIABLE
+    assert (result.out_dir / "model.glb").exists()

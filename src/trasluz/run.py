@@ -156,6 +156,22 @@ def _only_run_in(out: Path) -> Iterator[None]:
         yield
 
 
+def _longer_fill_not_accepted(record, meshes, roundtrip) -> set[int]:
+    """Labels that were filled further than usual between slices and then failed gate 5."""
+    if record is None:
+        return set()
+    longer = {
+        f.label
+        for f in record.structures
+        if f.hold_out is not None and f.hold_out.result == "other_reach_predicts_better"
+    }
+    return {
+        m.structure.label
+        for key, m in meshes.meshes.items()
+        if m.structure.label in longer and not roundtrip[key].passed
+    }
+
+
 def _checked_levels(levels, meshes, label_map, model_mm, roundtrip):
     """Gate 5 on every level. Returns the levels that may be served and their measured errors.
 
@@ -319,23 +335,35 @@ def _run_study(
 
     # 4b: fill in between thick slices, for the surfaces only. The gates above, the volumes and
     # the slice views keep the labels on the grid of the scan.
-    shape_map, shape_path = label_map, labels_path
-    filled: list[GateResult] = []
-    shutil.rmtree(out / "prepare", ignore_errors=True)  # an earlier run may have left one
-    if not stopped and needs_filling(label_map, TIER_A_MAX_VOXEL_MM):
-        record = interpolate_files(labels_path, out / "prepare", target_spacing_mm=FILL_TO_MM)
-        shape_path = out / "prepare" / "labels.nii.gz"
-        shape_map = load_nifti(shape_path)
-        filled = [check_measured_slices(label_map, Interpolated(shape_map, record))]
-        stopped += [g for g in filled if g.stops_pipeline]
-        best = lowest_tier(best, Tier.B)
-        clock.lap("prepare")
-
     # 5: meshes and gate 5, both on the map the surfaces are made from. Skipped when a hard
     # gate has already stopped the study.
+    # A structure whose own slices chose a longer fill between them keeps it only if its surface
+    # passes gate 5. If it does not, 4b and 5 are done once more with the usual fill for it.
+    shape_map, shape_path = label_map, labels_path
+    filled: list[GateResult] = []
     meshes = None
     roundtrip: dict[str, object] = {}
-    if not stopped:
+    fill_needed = not stopped and needs_filling(label_map, TIER_A_MAX_VOXEL_MM)
+    not_accepted: set[int] = set()
+    shutil.rmtree(out / "prepare", ignore_errors=True)  # an earlier run may have left one
+    for _ in range(2):
+        record = None
+        if fill_needed:
+            record = interpolate_files(
+                labels_path,
+                out / "prepare",
+                target_spacing_mm=FILL_TO_MM,
+                usual_reach_for=sorted(not_accepted),
+            )
+            shape_path = out / "prepare" / "labels.nii.gz"
+            shape_map = load_nifti(shape_path)
+            filled = [check_measured_slices(label_map, Interpolated(shape_map, record))]
+            best = lowest_tier(best, Tier.B)
+            clock.lap("prepare")
+            if any(g.stops_pipeline for g in filled):
+                break
+        if stopped:
+            break
         meshes = build_meshes(
             label_map,
             table,
@@ -350,6 +378,14 @@ def _run_study(
             model_resolution_mm=model_mm,
         )
         clock.lap("gate_5")
+        again = _longer_fill_not_accepted(record, meshes, roundtrip) - not_accepted
+        if not again:
+            break
+        not_accepted |= again
+    if any(g.stops_pipeline for g in filled):
+        stopped += [g for g in filled if g.stops_pipeline]
+        meshes, roundtrip = None, {}
+    if meshes is not None:
         tools.append(
             ToolRecord(
                 name="vtkSurfaceNets3D",
@@ -608,7 +644,8 @@ class _Clock:
 
     def lap(self, name: str) -> None:
         now = time.perf_counter()
-        self.laps[name] = round(now - self._last, 2)
+        # A stage that runs twice (see the second pass of 4b and 5) counts with both times.
+        self.laps[name] = round(self.laps.get(name, 0.0) + now - self._last, 2)
         self._last = now
 
 

@@ -20,11 +20,13 @@ What is never done:
 
 ``tolerance_mm`` limits the root mean square distance to the planes of the
 triangles a point stands for. That is an estimate, not a bound on the largest
-distance. ``levels.py`` measures the largest distance afterwards and enforces it.
+distance. ``levels.py`` measures the largest distance afterwards and enforces it: it
+takes back collapses (``Decimator.undo``) where the result is too far away.
 """
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
 from itertools import pairwise
 
@@ -42,6 +44,10 @@ _MIN_QUALITY = 0.02
 _MEMORY = 6
 #: Prefers short collapses where the surface is flat and every choice costs nothing.
 _LENGTH_WEIGHT = 1e-4
+#: Above this share of points to look at again, a pass looks at the whole surface at once.
+_MOST = 0.3
+#: Edges per job: few enough that what a job works with stays in the processor's cache.
+_PART = 30_000
 
 
 @dataclass(frozen=True)
@@ -60,13 +66,36 @@ class SurfaceComplex:
     voxels: np.ndarray
 
 
+def _slices(length: int, size: int = 200_000) -> list[slice]:
+    """Parts of an array for several threads. The same parts for any number of threads."""
+    cut = np.linspace(0, length, length // size + 2).astype(int)
+    return [slice(int(a), int(b)) for a, b in pairwise(cut)]
+
+
 def _edges(triangles: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
     """Sorted keys (low * n + high) of all distinct edges, and triangles per edge."""
-    a, b = triangles.ravel(), np.roll(triangles, -1, axis=1).ravel()
-    key = np.minimum(a, b) * n + np.maximum(a, b)
-    key.sort()
-    first = np.flatnonzero(np.concatenate([[True], key[1:] != key[:-1]]))
-    return key[first], np.diff(np.append(first, len(key)))
+    parts = _slices(len(triangles))
+    borders = np.linspace(0, n * n, len(parts) + 1)[1:-1].astype(np.int64)
+
+    def sort(rows: slice) -> list[np.ndarray]:
+        a, b, c = triangles[rows].T
+        key = np.concatenate(
+            [np.minimum(p, q) * n + np.maximum(p, q) for p, q in ((a, b), (b, c), (c, a))]
+        )
+        key.sort()
+        return np.split(key, np.searchsorted(key, borders))
+
+    def count(pieces: tuple[np.ndarray, ...]) -> tuple[np.ndarray, np.ndarray]:
+        key = np.concatenate(pieces)
+        if len(pieces) > 1:
+            key.sort()
+        first = np.flatnonzero(np.concatenate([[True], key[1:] != key[:-1]])[: len(key)])
+        return key[first], np.diff(np.append(first, len(key)))
+
+    # Equal keys fall between the same borders, so each stretch of keys stands alone.
+    stretches = in_threads(count, zip(*in_threads(sort, parts), strict=True))
+    keys, counts = zip(*stretches, strict=True)
+    return np.concatenate(keys), np.concatenate(counts)
 
 
 def fixed_points(surface: SurfaceComplex) -> np.ndarray:
@@ -114,7 +143,7 @@ def _seam_changes(surface, key, count, on_seam) -> np.ndarray:
     seam_side = count[at] != 2
     at, sides = at[seam_side], np.repeat(surface.sides, 3, axis=0)[seam_side]
     # An order-free signature of the labels around an edge.
-    mix = _hash(sides[:, 0]) + _hash(sides[:, 1])
+    mix = hash_numbers(sides[:, 0]) + hash_numbers(sides[:, 1])
     signature = np.zeros(len(key), dtype=np.uint64)
     np.add.at(signature, at, mix)
     seam = np.flatnonzero(count != 2)
@@ -127,7 +156,7 @@ def _seam_changes(surface, key, count, on_seam) -> np.ndarray:
     return (on_seam > 0) & (low != high)
 
 
-def _hash(values: np.ndarray) -> np.ndarray:
+def hash_numbers(values: np.ndarray) -> np.ndarray:
     """Mixes integers (splitmix64). Used for ties and signatures, always the same."""
     x = values.astype(np.uint64) + np.uint64(0x9E3779B97F4A7C15)
     x = (x ^ (x >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
@@ -154,19 +183,27 @@ class _Quadrics:
             self.terms[:, k] = np.bincount(corners, np.repeat(value, 3), n)
         self.weight = np.bincount(corners, np.repeat(area, 3), n)
 
-    def mean_square(self, removed: np.ndarray, target: np.ndarray, points: np.ndarray):
-        """Mean squared distance if ``removed`` moves onto ``target``."""
-        x, y, z = points[target].T
-        q = (self.terms[removed] + self.terms[target]).T
-        value = (
-            x * (q[0] * x + q[1] * y + q[2] * z + q[3])
-            + y * (q[4] * y + q[5] * z + q[6])
-            + z * (q[7] * z + q[8])
-            + q[9]
-        )
-        return np.maximum(value, 0) / np.maximum(
-            self.weight[removed] + self.weight[target], 1e-300
-        )
+    def mean_squares(self, a: np.ndarray, b: np.ndarray, points: np.ndarray):
+        """Mean squared distance if ``a`` moves onto ``b``, and if ``b`` moves onto ``a``."""
+        q = (self.terms.take(a, axis=0) + self.terms.take(b, axis=0)).T
+        weight = np.maximum(self.weight.take(a) + self.weight.take(b), 1e-300)
+
+        def at(target: np.ndarray) -> np.ndarray:
+            x, y, z = points.take(target, axis=0).T
+            value = (
+                x * (q[0] * x + q[1] * y + q[2] * z + q[3])
+                + y * (q[4] * y + q[5] * z + q[6])
+                + z * (q[7] * z + q[8])
+                + q[9]
+            )
+            return np.maximum(value, 0) / weight
+
+        return at(b), at(a)
+
+    def copy(self) -> _Quadrics:
+        other = copy.copy(self)
+        other.terms, other.weight = self.terms.copy(), self.weight.copy()
+        return other
 
     def keep(self, used: np.ndarray) -> None:
         self.terms, self.weight = self.terms[used], self.weight[used]
@@ -176,134 +213,294 @@ class _Quadrics:
         np.add.at(self.weight, target, self.weight[removed])
 
 
+@dataclass(frozen=True)
+class _Pass:
+    """What one pass did, in the numbering at the start of the run."""
+
+    removed: np.ndarray
+    target: np.ndarray
+    cost: np.ndarray
+    rows: np.ndarray
+    """Triangles that had a removed point as a corner."""
+    by: np.ndarray
+    """For each of ``rows``: position in ``removed`` of the point it had."""
+
+
 class Decimator:
-    """Keeps its state between calls, so that a coarser level continues from a finer one."""
+    """Keeps its state between calls, so that a coarser level continues from a finer one.
+
+    A pass looks only at the points whose surroundings changed in the pass before it, and
+    at their neighbours: every other point would decide what it decided then. Late passes,
+    where little is left to do, therefore cost little.
+
+    The collapses of the last run are remembered. ``undo`` takes back those that went too
+    far in some places, and leaves every other triangle exactly as it is.
+    """
 
     def __init__(self, surface: SurfaceComplex) -> None:
         self._original = surface.points
         self._ids = np.arange(len(surface.points))  # number of each kept point in the input
-        self._points = surface.points - surface.points.mean(axis=0)
-        self.triangles = surface.triangles.astype(np.int64)
-        self.sides, self.voxels = surface.sides, surface.voxels
+        # Row by row in memory: ``take`` copies the whole of any other array first.
+        self._points = np.ascontiguousarray(surface.points - surface.points.mean(axis=0))
+        self._triangles = np.ascontiguousarray(surface.triangles.astype(np.int64))
+        self._sides, self._voxels = surface.sides, surface.voxels
         self._fixed = fixed_points(surface)
-        self._quadrics = _Quadrics(self._points, self.triangles)
-        self._tie = _hash(np.arange(len(surface.points)))
-        self._refused = np.full((_MEMORY, len(surface.points)), -1, dtype=np.int32)
-        self._slot = np.zeros(len(surface.points), dtype=np.int8)
+        self._quadrics = _Quadrics(self._points, self._triangles)
+        self._tie = hash_numbers(np.arange(len(surface.points)))
+        self._alive = np.ones(len(surface.triangles), dtype=bool)
+        self._begin()
+
+    def _begin(self) -> None:
+        """Start a run: as if no move had ever been weighed, with nothing to undo."""
+        n = len(self._points)
+        self._refused = np.full((n, _MEMORY), -1, dtype=np.int32)
+        self._tries = np.zeros(n, dtype=np.int32)  # refused moves since then
+        self._target = np.full(n, -1, dtype=np.int64)  # cheapest allowed neighbour, or -1
+        self._cost = np.full(n, np.inf)
+        self._on_seam = np.zeros(n, dtype=bool)
+        self._stale = np.ones(n, dtype=bool)  # the three above must be worked out again
+        self._number, self._row = np.arange(n), np.arange(len(self._triangles))
+        self._start, self._passes = None, []
+        self._drop_unused()
+        self._start = copy.copy(self)
+        self._start._triangles = self._triangles.copy()
+        self._start._quadrics = self._quadrics.copy()
+        self._number = np.arange(len(self._points))  # of each point at the start of the run
+        self._row = np.arange(len(self._triangles))  # of each triangle at the start of the run
 
     def surface(self) -> SurfaceComplex:
         """The current surface, with the point numbers of the input."""
+        keep = self._alive
         return SurfaceComplex(
-            self._original, self._ids[self.triangles], self.sides, self.voxels
+            self._original,
+            self._ids[self._triangles[keep]],
+            self._sides[keep],
+            self._voxels[keep],
         )
 
-    def _drop_unused_points(self) -> None:
+    def _drop_unused(self) -> None:
+        """Forget collapsed triangles and removed points. The order of the others stays."""
+        keep = self._alive
+        self._triangles = self._triangles[keep]
+        self._sides, self._voxels = self._sides[keep], self._voxels[keep]
+        self._row = self._row[keep]
+        self._alive = np.ones(len(self._triangles), dtype=bool)
         used = np.zeros(len(self._points), dtype=bool)
-        used[self.triangles.ravel()] = True
+        used[self._triangles.ravel()] = True
         number = np.cumsum(used) - 1
-        self.triangles = number[self.triangles]
-        for name in ("_ids", "_points", "_fixed", "_tie", "_slot"):
+        self._triangles = number[self._triangles]
+        for name in (
+            "_ids", "_points", "_fixed", "_tie", "_tries", "_cost", "_on_seam", "_stale", "_number"
+        ):  # fmt: skip
             setattr(self, name, getattr(self, name)[used])
-        old = self._refused[:, used]
+        old = self._refused[used]
         self._refused = np.where((old >= 0) & used[old], number[old], -1).astype(np.int32)
+        old = self._target[used]
+        self._target = np.where((old >= 0) & used[old], number[old], -1)
         self._quadrics.keep(used)
 
     def run(self, tolerance_mm: np.ndarray | float, max_passes: int = 300) -> None:
         """Collapse until nothing more fits ``tolerance_mm`` (one value, or one per input point)."""
         wanted = np.asarray(tolerance_mm, float) ** 2
-        everywhere = np.broadcast_to(wanted, len(self._original))
-        self._refused[:] = -1
+        self._allowed = np.broadcast_to(wanted, len(self._original))
+        self._begin()
+        tolerance = self._allowed[self._ids]
+        alive = len(self._triangles)
         slow = 0
-        for n in range(max_passes):
-            if n % 5 == 0:
-                self._drop_unused_points()
-                tolerance = everywhere[self._ids]
-            before = len(self.triangles)
-            tried = self._one_pass(tolerance)
-            slow = slow + 1 if before - len(self.triangles) < 0.001 * before else 0
-            if not tried or slow == 6:
+        for _ in range(max_passes):
+            if alive < 0.8 * len(self._triangles):
+                self._drop_unused()
+                tolerance = self._allowed[self._ids]
+            gone = self._one_pass(tolerance)
+            if gone is None:
+                return
+            slow = slow + 1 if gone < 0.001 * alive else 0
+            alive -= gone
+            if slow == 6:
                 return
 
-    def _one_pass(self, tolerance: np.ndarray) -> bool:
-        n = len(self._points)
-        key, count = _edges(self.triangles, n)
-        low, high = key // n, key % n
-        seam_edge = count != 2
-        on_seam = np.zeros(n, dtype=bool)
-        on_seam[low[seam_edge]] = on_seam[high[seam_edge]] = True
+    def undo(self, tolerance_mm: np.ndarray) -> None:
+        """Take back the collapses of the last run that a lower tolerance would have refused.
 
-        target, cost = self._choose(low, high, seam_edge, on_seam, tolerance)
-        beaten = np.zeros(n, dtype=bool)
+        ``tolerance_mm``: one value per input point; only points where it is lower than in
+        the run matter. A later collapse that changed a triangle of one taken back was made
+        on ground that no longer exists, so it is taken back too. The others stand: two
+        collapses that share no triangle give the same surface in either order.
+        """
+        start = self._start
+        wanted = np.asarray(tolerance_mm, float) ** 2
+        lowered = (wanted < self._allowed)[start._ids]
+        allowed = wanted[start._ids]
+        undone = np.zeros(len(start._triangles), dtype=bool)  # triangles as they were before
+        kept = []
+        for p in self._passes:
+            v, u = p.removed, p.target
+            back = (lowered[v] | lowered[u]) & (p.cost > np.minimum(allowed[v], allowed[u]))
+            back[p.by[undone[p.rows]]] = True
+            undone[p.rows[back[p.by]]] = True
+            stays, number = ~back, np.cumsum(~back) - 1
+            rows = stays[p.by]
+            kept.append(_Pass(v[stays], u[stays], p.cost[stays], p.rows[rows], number[p.by[rows]]))
+        self._passes = kept
+        # Every remaining point stands for the points moved onto it, directly or by steps.
+        moved_to = np.arange(len(start._points))
+        for p in reversed(kept):
+            moved_to[p.removed] = moved_to[p.target]
+        for name in ("_ids", "_points", "_fixed", "_tie", "_sides", "_voxels"):
+            setattr(self, name, getattr(start, name))
+        t = self._triangles = moved_to[start._triangles]
+        self._alive = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 2] != t[:, 0])
+        self._quadrics = start._quadrics.copy()
+        gone = np.flatnonzero(moved_to != np.arange(len(moved_to)))
+        self._quadrics.merge(gone, moved_to[gone])
+
+    def _around(self, chosen: np.ndarray) -> np.ndarray:
+        """Row numbers of the triangles with a corner in ``chosen`` (boolean, one per point)."""
+
+        def part(rows: slice) -> np.ndarray:
+            a, b, c = (chosen.take(self._triangles[rows, k]) for k in range(3))
+            hit = (a | b | c) & self._alive[rows]
+            return np.flatnonzero(hit) + rows.start
+
+        return np.concatenate(in_threads(part, _slices(len(self._triangles))))
+
+    def _one_pass(self, tolerance: np.ndarray) -> int | None:
+        """One set of collapses. Number of triangles removed, or None if there was none to try."""
+        n = len(self._points)
+        stale = self._stale
+        whole = np.count_nonzero(stale) > _MOST * n
+        if whole:
+            ring, rows = np.ones(n, dtype=bool), np.flatnonzero(self._alive)
+        else:
+            ring = stale.copy()
+            ring[self._triangles.take(self._around(stale), axis=0)] = True
+            rows = self._around(ring)
+        if not len(rows):
+            return None
+        key, count = _edges(self._triangles.take(rows, axis=0), n)
+        low, high = key // n, key % n
+        self._choose(low, high, count != 2, stale, tolerance)
+        self._stale = np.zeros(n, dtype=bool)
+
+        target, cost = self._target, self._cost
         a, b = cost[low], cost[high]
         first_wins = (a < b) | ((a == b) & (self._tie[low] < self._tie[high]))
+        beaten = np.zeros(n, dtype=bool)
         beaten[high[first_wins]] = True
         beaten[low[~first_wins]] = True
-        selected = (target >= 0) & ~beaten
-        if not selected.any():
-            return False
-        bad = self._breaks_topology(key, low, high, count, seam_edge, on_seam, selected, target, cost)
-        bad |= self._turns_over(selected & ~bad, target)
-        bad &= selected
-        again = np.flatnonzero(bad)
-        self._refused[self._slot[again], again] = target[again]
-        self._slot[again] = (self._slot[again] + 1) % _MEMORY
-        selected &= ~bad
+        selected = ring & (target >= 0) & ~beaten
+        chosen = np.flatnonzero(selected)
+        if not len(chosen):
+            return None
+        if not whole:  # the edges around the targets are needed too
+            wide = selected.copy()
+            wide[target[chosen]] = True
+            rows = self._around(wide)
+            key, count = _edges(self._triangles.take(rows, axis=0), n)
+        bad = self._breaks_topology(key, count, selected)
+        near = self._triangles.take(rows, axis=0)
+        inside = selected.take(near).any(axis=1)
+        rows, near = rows[inside], near.compress(inside, axis=0)  # one selected corner each
+        bad |= self._turns_over(near, selected & ~bad)
+        again = chosen[bad[chosen]]
+        self._refused[again, self._tries[again] % _MEMORY] = target[again]
+        self._tries[again] += 1
+        self._stale[again] = True
 
-        removed = np.flatnonzero(selected)
-        self._quadrics.merge(removed, target[removed])
+        removed = chosen[~bad[chosen]]
+        onto = target[removed]
+        self._quadrics.merge(removed, onto)
+        place = np.zeros(n, dtype=np.int64)
+        place[removed] = np.arange(len(removed))
         move = np.arange(n)
-        move[removed] = target[removed]
-        t = move[self.triangles]
-        near = np.unique(t[np.any(t != self.triangles, axis=1)])
-        self._refused[:, near] = -1  # their surroundings changed: worth trying again
-        keep = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 2] != t[:, 0])
-        self.triangles = t[keep]
-        self.sides, self.voxels = self.sides[keep], self.voxels[keep]
-        return True
+        move[removed] = onto
+        t = move[near]
+        changed = np.any(t != near, axis=1)
+        rows, t, near = rows[changed], t[changed], near[changed]
+        had = near[np.arange(len(near)), np.argmax(t != near, axis=1)]
+        number = self._number
+        self._passes.append(
+            _Pass(
+                number[removed],
+                number[onto],
+                cost[removed],
+                self._row[rows],
+                place[had],
+            )
+        )
+        target[removed] = -1  # they are no longer there to be moved
+        self._triangles[rows] = t
+        gone = (t[:, 0] == t[:, 1]) | (t[:, 1] == t[:, 2]) | (t[:, 2] == t[:, 0])
+        self._alive[rows[gone]] = False
+        # Their surroundings changed: what was refused is worth trying again.
+        touched = np.zeros(n, dtype=bool)
+        touched[t.ravel()] = True
+        tried = touched & (self._tries > 0)
+        self._refused[tried] = -1
+        self._tries[tried] = 0
+        self._stale |= touched
+        # A move onto a point that now stands for more triangles costs something else.
+        heavier = np.zeros(n, dtype=bool)
+        heavier[onto] = True
+        self._stale[self._triangles.take(self._around(heavier), axis=0)] = True
+        return int(np.count_nonzero(gone))
 
-    def _choose(self, low, high, seam_edge, on_seam, tolerance):
-        """Per point: the cheapest allowed neighbour to move onto (-1 for none), and its cost."""
+    def _choose(self, low, high, seam_edge, stale, tolerance) -> None:
+        """For each stale point: the cheapest allowed neighbour to move onto, and its cost."""
+        self._on_seam[stale] = False
+        for end in (low, high):
+            at = end[seam_edge]
+            self._on_seam[at[stale[at]]] = True
 
-        def rate(job):
-            """Allowed moves in one part of the edges, in one direction."""
-            rows, forward = job
-            v, u = (low[rows], high[rows]) if forward else (high[rows], low[rows])
-            ok = ~self._fixed[v] & (~on_seam[v] | seam_edge[rows])
-            ok &= ~np.any(self._refused[:, v] == u, axis=0)
-            v, u = v[ok], u[ok]
-            error = self._quadrics.mean_square(v, u, self._points)
-            ok = error <= np.minimum(tolerance[v], tolerance[u])
-            v, u, error = v[ok], u[ok], error[ok]
-            step = self._points[v] - self._points[u]
-            return v, u, error + _LENGTH_WEIGHT * np.einsum("ij,ij->i", step, step)
+        allowed = stale & ~self._fixed
+        inside = allowed & ~self._on_seam  # may move along any edge, not only along a seam
 
-        cut = np.linspace(0, len(low), len(low) // 200_000 + 2).astype(int)
-        jobs = [(slice(int(a), int(b)), way) for way in (True, False) for a, b in pairwise(cut)]
-        parts = in_threads(rate, jobs)
+        def may_move(v: np.ndarray, u: np.ndarray, seam: np.ndarray) -> np.ndarray:
+            ok = np.where(seam, allowed.take(v), inside.take(v))
+            again = np.flatnonzero(ok & (self._tries.take(v) > 0))
+            refused = self._refused.take(v[again], axis=0) == u[again, None]
+            ok[again[refused.any(axis=1)]] = False
+            return ok
+
+        def rate(rows: slice):
+            """Allowed moves along one part of the edges, in both directions."""
+            a, b, seam = low[rows], high[rows], seam_edge[rows]
+            onto_b, onto_a = may_move(a, b, seam), may_move(b, a, seam)
+            some = np.flatnonzero(onto_b | onto_a)
+            a, b, onto_b, onto_a = a[some], b[some], onto_b[some], onto_a[some]
+            limit = np.minimum(tolerance.take(a), tolerance.take(b))
+            step = self._points.take(a, axis=0) - self._points.take(b, axis=0)
+            extra = _LENGTH_WEIGHT * np.einsum("ij,ij->i", step, step)
+            error_b, error_a = self._quadrics.mean_squares(a, b, self._points)
+            onto_b &= error_b <= limit
+            onto_a &= error_a <= limit
+            return (
+                np.concatenate([a[onto_b], b[onto_a]]),
+                np.concatenate([b[onto_b], a[onto_a]]),
+                np.concatenate([(error_b + extra)[onto_b], (error_a + extra)[onto_a]]),
+            )
+
+        parts = in_threads(rate, _slices(len(low), _PART))
         v, u, cost = (np.concatenate([p[k] for p in parts]) for k in range(3))
-        n = len(self._points)
-        best, target = np.full(n, np.inf), np.full(n, -1, dtype=np.int64)
-        np.minimum.at(best, v, cost)
-        cheapest = cost == best[v]
-        target[v[cheapest]] = -1
-        np.maximum.at(target, v[cheapest], u[cheapest])  # equal costs: the higher number
-        return target, best
+        self._cost[stale], self._target[stale] = np.inf, -1
+        np.minimum.at(self._cost, v, cost)
+        cheapest = cost == self._cost[v]
+        np.maximum.at(self._target, v[cheapest], u[cheapest])  # equal costs: the higher number
 
-    def _breaks_topology(
-        self, key, low, high, count, seam_edge, on_seam, selected, target, cost
-    ) -> np.ndarray:
+    def _breaks_topology(self, key, count, selected) -> np.ndarray:
         n = len(self._points)
+        low, high, seam_edge = key // n, key % n, count != 2
         a, b = selected[low], selected[high]  # never both: neighbours are not selected together
         v = np.concatenate([low[a], high[b]])
         w = np.concatenate([high[a], low[b]])
         edge_count = np.concatenate([count[a], count[b]])
         edge_seam = np.concatenate([seam_edge[a], seam_edge[b]])
-        u = target[v]
+        u = self._target[v]
         own = w == u
         on_edge = np.zeros(n, dtype=np.int64)
         on_edge[v[own]] = edge_count[own]
         valence = np.bincount(v, minlength=n)
-        bad = (valence <= 3) & ~on_seam
+        bad = (valence <= 3) & ~self._on_seam
         v, w, u, edge_seam = v[~own], w[~own], u[~own], edge_seam[~own]
         new_key = np.minimum(u, w) * n + np.maximum(u, w)
         at = np.minimum(np.searchsorted(key, new_key), len(key) - 1)
@@ -317,27 +514,28 @@ class Decimator:
         bad[v[exists & edge_seam]] = True
         # Two collapses in one pass may not create the same edge.
         v, new_key = v[~exists], new_key[~exists]
-        order = np.lexsort((self._tie[v], cost[v], new_key))
+        order = np.lexsort((self._tie[v], self._cost[v], new_key))
         v, new_key = v[order], new_key[order]
         bad[v[1:][new_key[1:] == new_key[:-1]]] = True
         return bad
 
-    def _turns_over(self, selected: np.ndarray, target: np.ndarray) -> np.ndarray:
-        n = len(self._points)
-        chosen = selected[self.triangles]  # at most one corner per triangle
-        row, corner = np.nonzero(chosen)
-        t = self.triangles[row]
+    def _turns_over(self, triangles: np.ndarray, selected: np.ndarray) -> np.ndarray:
+        n, target = len(self._points), self._target
+        row, corner = np.nonzero(selected[triangles])
+        t = triangles[row]
         v = t[np.arange(len(row)), corner]
         stays = ~np.any(t == target[v][:, None], axis=1)
         t, v, corner = t[stays], v[stays], corner[stays]
-        old = self._points[t]
+        old = self._points.take(t, axis=0)
         new = old.copy()
         new[np.arange(len(t)), corner] = self._points[target[v]]
         before, after = (np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]) for p in (old, new))
         size_before, size_after = (np.sqrt(np.einsum("ij,ij->i", x, x)) for x in (before, after))
         cosine = np.einsum("ij,ij->i", before, after)
         sides = new - np.roll(new, -1, axis=1)
-        quality = 2 * np.sqrt(3) * size_after / np.maximum(np.einsum("tij,tij->t", sides, sides), 1e-300)
+        quality = (
+            2 * np.sqrt(3) * size_after / np.maximum(np.einsum("tij,tij->t", sides, sides), 1e-300)
+        )
         wrong = (cosine <= _MIN_COSINE * size_before * size_after) | (quality < _MIN_QUALITY)
         bad = np.zeros(n, dtype=bool)
         bad[v[wrong]] = True
