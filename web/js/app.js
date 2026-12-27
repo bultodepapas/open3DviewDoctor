@@ -526,7 +526,10 @@ function setUpControls() {
   radios('mode', setMode);
   radios('language', setLanguage);
   // The application shows this page inside its own, which has the switches for both.
-  document.body.dataset.embedded = String(window.parent !== window);
+  const embedded = window.parent !== window;
+  document.body.dataset.embedded = String(embedded);
+  // What is left of the header there, the choice of the view, takes no row of its own.
+  if (embedded) document.querySelector('main').prepend(document.querySelector('header'));
   addEventListener('storage', (e) => {
     if (e.key === 'viewer.language') setLanguage(remembered('language', ['en', 'es']));
     if (e.key === 'viewer.theme') setTheme(remembered('theme', ['light', 'dark'], null));

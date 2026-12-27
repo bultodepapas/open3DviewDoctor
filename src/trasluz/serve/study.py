@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from trasluz.core.hashing import HashMismatch, sha256_file, sidecar_path, verify_sidecar
+from trasluz.tools.wording import draft_note
 
 #: Folder of the levels of detail in a run folder, and the index that names its files.
 LEVELS = "levels"
@@ -52,6 +53,7 @@ class StudyFiles:
                 sizes[name] = path.stat().st_size
         return {
             "schema_version": "1",
+            "draft_note": draft_note(),  # goes with every text of fixed wording
             "files": sizes,
             "withheld": self.withheld,
             "stop_reasons": self.reasons,

@@ -12,14 +12,16 @@ const LOOK_EVERY_MS = 1500;
 const ACTIVE = ['queued', 'running', 'uploading'];
 
 export function studyPage(id, { readNotice }) {
-  const head = el('div', { class: 'study-head' });
+  const title = el('div', {});
+  const actions = el('div', { class: 'actions' });
   const status = el('div', { class: 'status' });
   const tabs = el('div', { class: 'tabs', role: 'tablist' });
   // The viewer stays where it is: a frame that moves in the page loads everything again.
   const viewer = el('div', { class: 'panel viewer', role: 'tabpanel', id: 'panel-model', hidden: true });
   const panel = el('div', { class: 'panel', role: 'tabpanel', id: 'panel', hidden: true });
   const chatSide = el('aside', { class: 'chat', hidden: true });
-  const node = el('div', { class: 'study' }, head, status, tabs,
+  const node = el('div', { class: 'study' },
+    el('div', { class: 'study-head' }, title, tabs, actions), status,
     el('div', { class: 'result' }, viewer, panel, chatSide));
   let study = null;
   let tab = null;
@@ -30,6 +32,7 @@ export function studyPage(id, { readNotice }) {
   let clock = null;
   let closed = false;
   let withNumbers = false;
+  const unfolded = new Set(); // stays open when the next picture arrives
 
   async function look() {
     clearTimeout(timer);
@@ -74,15 +77,15 @@ export function studyPage(id, { readNotice }) {
       hasReport && study.result?.has_3d_model && 'pictures',
       Object.keys(study.downloads ?? {}).length && 'files',
     ].filter(Boolean);
-    head.replaceChildren(
-      el('div', {},
-        el('h1', {}, t('study', { n: study.number })),
-        el('p', { class: 'note' }, `${t(`kind_${study.kind}`)} · ${when(study.created)}`)),
-      el('span', { class: `state ${study.state}` }, t(`state_${study.state}`)),
-      el('div', { class: 'actions' },
-        study.state !== 'running' && el('button', { type: 'button', class: 'quiet', onclick: deleteStudy }, t('study_delete')),
-        hasReport && chatSide.hidden
-          && el('button', { type: 'button', class: 'main', id: 'ask', onclick: toggleChat }, t('ask'))));
+    title.replaceChildren(
+      el('h1', {}, t('study', { n: study.number }), ' ',
+        el('span', { class: `state ${study.state}` }, t(`state_${study.state}`))),
+      el('p', { class: 'note' }, `${t(`kind_${study.kind}`)} · ${when(study.created)}`));
+    actions.replaceChildren(...[
+      study.state !== 'running' && el('button', { type: 'button', class: 'quiet', onclick: deleteStudy }, t('study_delete')),
+      hasReport && chatSide.hidden
+        && el('button', { type: 'button', class: 'main', id: 'ask', onclick: toggleChat }, t('ask')),
+    ].filter(Boolean));
     status.replaceChildren(...[running ? job() : outcome()].flat().filter(Boolean));
     if (available.length && !available.includes(tab)) tab = available[0];
     if (!available.length) tab = null;
@@ -174,6 +177,7 @@ export function studyPage(id, { readNotice }) {
       reasons && el('h3', {}, t('why')), reasons,
       result?.next_step && el('h3', {}, t('next_step')),
       result?.next_step && el('p', {}, said(result.next_step)),
+      draft(result),
       state === 'failed' && !has(`job_${code}`) && el('p', { class: 'note' }, t('job_detail', { detail: code })),
       error?.detail && el('p', { class: 'note' }, t('job_detail', { detail: error.detail })),
       ['failed', 'cancelled'].includes(state)
@@ -181,6 +185,9 @@ export function studyPage(id, { readNotice }) {
       ['stopped', 'refused'].includes(state)
         && el('button', { type: 'button', onclick: lookPastStop }, t('after_stop')));
   }
+
+  /** Belongs with every fixed text about a result until its wording was reviewed. */
+  const draft = (about) => about && study.draft_note && el('p', { class: 'note' }, said(study.draft_note));
 
   async function lookPastStop() {
     if (await confirmed(t('after_stop_ask'), t('after_stop_yes'))) await act('again', { after_stop: true })();
@@ -219,6 +226,7 @@ export function studyPage(id, { readNotice }) {
       order.status === 'queued' ? el('p', { class: 'note' }, t('picture_waiting'))
         : order.status !== 'rendered' && el('p', {}, said(order.status_text), order.reason && ` ${said(order.reason.text)}`),
       sentences(order.warnings),
+      named(order, 'picture_hidden', order.hidden), named(order, 'picture_no_marks', order.marks_not_drawn),
       el('div', { class: 'gallery' }, order.pictures.filter((p) => p.file).map((p) => {
         const address = `api/studies/${id}/pictures/${order.job_id}/${p.file}`;
         return el('figure', {},
@@ -230,8 +238,22 @@ export function studyPage(id, { readNotice }) {
     return [
       about && has(about) && el('p', {}, t(about)),
       ...ready,
+      draft(ready.length),
       !ready.length && !about && el('p', { class: 'note' }, t('pictures_none')),
     ].filter(Boolean);
+  }
+
+  /** Structures that a picture leaves out or draws without a mark, with what the report says. */
+  function named(order, key, structures) {
+    if (!structures?.length) return null;
+    const name = `${order.job_id}/${key}`;
+    return el('details', {
+      open: unfolded.has(name),
+      ontoggle: (e) => { if (e.target.open) unfolded.add(name); else if (e.target.isConnected) unfolded.delete(name); },
+    }, el('summary', {}, t(key, { n: structures.length })),
+      el('ul', {}, structures.map((s) => el('li', {}, el('strong', {}, s.name ? said(s.name) : s.id),
+        s.state && ` · ${said(s.state.text)}`,
+        s.reasons.map((r) => ` · ${said(r.text)}`)))));
   }
 
   function filesPanel() {

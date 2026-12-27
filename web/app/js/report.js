@@ -28,6 +28,7 @@ export async function reportPanel(panel, id, withNumbers, onNumbers) {
     el('section', {}, el('h2', {}, t('summary')),
       said(report.summary).split('\n').filter(Boolean).map((p) => el('p', {}, p)),
       report.kind_note && el('p', {}, said(report.kind_note)),
+      [report.ai_label, report.draft_note].filter(Boolean).map((text) => el('p', { class: 'note' }, said(text))),
       sentences(report.warnings)),
     el('section', { class: 'columns' },
       el('div', {}, el('h2', {}, t('limits')), sentences(report.limits),

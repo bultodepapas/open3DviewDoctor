@@ -52,6 +52,8 @@ input[type='checkbox'] { accent-color: var(--ui-accent); width: 1.1rem; height: 
 /* relative: it holds hidden labels, which would otherwise widen the page when it scrolls. */
 .toolbar { position: relative; padding: var(--space-2) var(--space-3); }
 
+.pad { display: flex; gap: var(--space-2); }
+
 .segmented { display: flex; border: 1px solid var(--ui-border-strong); border-radius: var(--radius-sm); }
 .segmented label { position: relative; display: flex; }
 .segmented input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -228,6 +230,35 @@ body.no-model #list, body.no-model #scene-tools, body.no-model #legend { display
   }
 }
 
+/* ---- Room for the picture: the buttons that turn it lie in its corner, not in a second row ---- */
+@media (min-width: 720px) {
+  .pad {
+    position: absolute; right: var(--space-2); bottom: calc(100% + var(--space-2)); z-index: 1;
+    display: grid; grid-template-columns: repeat(2, auto); gap: var(--space-1);
+  }
+  .pad button { padding: 0; }
+  #scene-tools { flex-wrap: wrap; overflow: visible; }
+  body[data-embedded='true'] main { position: relative; }
+  body[data-embedded='true'] header {
+    position: absolute; inset: 0 0 auto auto; z-index: 1; padding: var(--space-1) var(--space-2);
+    border: 0; background: none;
+  }
+  body[data-embedded='true'] #slices > h2 {
+    display: flex; align-items: center; min-height: calc(var(--control) + 2 * var(--space-1) + 2px);
+    padding: 0 14rem 0 var(--space-3); font-size: var(--text-md);
+  }
+}
+@media (min-width: 1024px) and (max-width: 1439px) {
+  body[data-embedded='true'][data-mode='clinician'] main {
+    grid-template: 'list scene slices' minmax(0, 70%) 'list scene detail' minmax(0, 1fr) / var(--panel-tree) 1fr 1fr;
+  }
+}
+@media (min-width: 1440px) {
+  /* There the text is on the right, not the images. */
+  body[data-embedded='true'][data-mode='clinician'] #slices > h2 { padding-inline-end: var(--space-3); }
+  body[data-embedded='true'][data-mode='clinician'] #detail { padding-top: calc(var(--control) + var(--space-3)); }
+}
+
 /* ---- Small screens: one column, and the list in a sheet from the bottom ---- */
 @media (max-width: 1023px) {
   body { height: 100dvh; }
@@ -253,4 +284,17 @@ body.no-model #list, body.no-model #scene-tools, body.no-model #legend { display
   #list-body { display: none; }
   .sheet-open #list-body { display: flex; height: var(--sheet-half); }
   #list-help { display: none; }
+}
+
+/* ---- In between, inside the application: the model at full height beside the images ---- */
+@media (min-width: 720px) and (max-width: 1023px) {
+  body[data-embedded='true'] main {
+    display: grid; overflow: hidden;
+    grid-template: 'scene slices' minmax(0, 62%) 'scene detail' minmax(0, 1fr) 'list list' auto / 3fr 2fr;
+  }
+  body[data-embedded='true'] :is(#scene, #slices) { height: auto; }
+  body[data-embedded='true'] #scene { grid-area: scene; }
+  body[data-embedded='true'] #slices { grid-area: slices; }
+  body[data-embedded='true'] #detail { grid-area: detail; overflow-y: auto; }
+  body[data-embedded='true'] #list { grid-area: list; }
 }

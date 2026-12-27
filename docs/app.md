@@ -37,9 +37,9 @@ ssh -N -L 8088:127.0.0.1:8080 SERVER
 1. **Upload.** A ZIP, a folder with DICOM files or one NIfTI file. The page sends the files numbered; their names and folders stay on the person's computer. The limits are those of the ingest stage (50,000 files, 32 GiB), and 5 GiB of the disk stay free. A ZIP is not opened here: ingest does that, with its own checks. The person says whose images they are, and for NIfTI whether it is CT or MRI, because the file does not say.
 2. **Queue.** One job at a time, oldest first.
 3. **Job.** A process of its own: the tool `build_model`, then two orders to the [studio templates](../studio/README.md): stills from four sides and a short turntable. The model can be opened while the pictures are being made.
-4. **Result.** The viewer, the fidelity report in words, the pictures, the files to download, and the chat.
+4. **Result.** The viewer, the fidelity report in words, the pictures, the files to download, and the chat. Until the fixed wording has had its clinical review, a line beside it says that it is a draft ([decision 29](decisions.md)). Under the pictures stand the structures they leave out or draw without a mark, with the reasons.
 
-A person can stop a job, start a failed one again and delete a study with everything made from it. A study that a check stopped or refused can also be run again, after a question; the new run makes every check again.
+A person can stop a job, start a failed one again and delete a study with everything made from it. A study that a check stopped or refused can also be run again, after a question; the new run makes every check again. That question takes the place of the tool layer's own approval for a run after a stop, which never comes up here because the earlier run is deleted first.
 
 ### States
 
@@ -106,7 +106,9 @@ The loop, the providers and the check of what a model writes are described in [a
 - **Consent.** Nothing is sent until a person has allowed it for this study and this receiver, in a box that is not ticked beforehand, with the facts shown that are sent first. Another provider needs a new consent and ends every conversation.
 - **One study.** The model works in a workspace that holds only the study on the page. It can read facts at level L1 and order pictures. It cannot start a build.
 - **Orders.** Every picture it orders waits until a person approves it on the page.
-- **Words.** An answer with the verdict `withhold` is not sent to the browser; a fixed sentence says so. One marked `mark` carries a caution. An answer that quotes a text which no person has approved waits until that text is approved.
+- **Words.** An answer with the verdict `withhold` is not sent to the browser; a fixed sentence says so. One marked `mark` carries a caution. What the model says beside an order stands before the question about that order.
+- **A text the model wrote.** It waits on the page, whole, with what to do and the button to approve it beside it. A message in the chat approves nothing ([decision 29](decisions.md)). An answer that quotes such a text waits with it. Fixed wording needs no approval.
+- **The end.** A new conversation, another provider, a new run or a deleted study ends the conversation and tells the provider so. A turn that is still running stops at its next event first.
 - **DeepSeek.** Its hosted service is refused for studies marked as the person's own ([decision 6](decisions.md)).
 
 A conversation is kept in memory and ends with the service.
@@ -132,7 +134,7 @@ Made for one person on their own server.
 
 ### Moving the data directory
 
-The tool layer names a study by a hash of its full path. After the directory is moved or renamed, reports and pictures of finished studies are not found any more; the viewer and the downloads of the model still work. Keep the path, or build the studies again.
+Stop the service, move the folder with the times of its files (`mv`, `cp -a`, `rsync -a`) and start the service on the new path. Reports, pictures and approvals are found again. A picture that was ordered and not finished before the move has to be ordered again. A study without the file `private/paths.json`, which older versions did not write, has to be opened once at the old path first ([why](../src/trasluz/tools/README.md)).
 
 ## Not built
 
@@ -144,24 +146,32 @@ The tool layer names a study by a hash of its full path. After the directory is 
 
 ## Measured
 
-One whole job on 2026-12-27, version 0.0.1, from an upload over HTTP inside the container to the last picture. Lab container: 10 virtual cores of a Ryzen 5 5500, 24 GiB, RTX 3060 Ti with 8 GiB. Study: public CT of the trunk, CMB-LCA patient MSB-02936 (Imaging Data Commons), 1,491 files, 1.1 GB; the chosen series has 512 × 512 × 624 voxels of 0.82 × 0.82 × 1 mm. Result: 108 structures.
+Two whole jobs on 2026-12-27, one after the other, from the upload to the last picture. Version 0.0.1: commit `5c30403` with the changes to the application and the viewer that came into the repository together with this table. Lab container: 10 virtual cores of a Ryzen 5 5500, 24 GiB, RTX 3060 Ti with 8 GiB, Blender 5.2.6.
 
-**Other programs used most of the processor during this run**, so the processor-bound stages are slower than on an idle machine. It is one run, not an average. The levels stage has since been changed to measure less (commits `6b1752d` and `f99cc07`); its time here is from before that.
+- **CT.** Trunk, CMB-LCA patient MSB-02936 (Imaging Data Commons): 1,491 files, 1.1 GB; the chosen series has 512 × 512 × 624 voxels of 0.82 × 0.82 × 1 mm. Result: 108 structures. Uploaded inside the container.
+- **MRI.** Lumbar spine, CMB-MML patient MSB-08093 (Imaging Data Commons): 200 files, 53 MB; the chosen series is sagittal T2, 448 × 448 × 15 voxels of 0.67 × 0.67 × 5.5 mm. Result: 18 structures, all of tier B. Uploaded with the page, from a Mac through the SSH tunnel.
 
-| Stage | Seconds |
-| --- | ---: |
-| Upload, inside the container | 8 |
-| Ingest | 60 |
-| Segmentation, with its wait for the card | 164 |
-| Gates 2 and 3 | 25 |
-| Surfaces | 81 |
-| Gate 5 | 50 |
-| Levels of detail | 546 |
-| Export and texts | 3 |
-| Everything else before the pictures (hashing, triage, checks of files) | 61 |
-| Four stills (Blender 5.2.6) | 57 |
-| Turntable, 24 frames | 105 |
-| **From the start of the job to a model that can be opened** | **991** |
-| **To the last picture** | **1,155** |
+**Other programs used the processor at the same time**, mostly Blender and Python of another experiment: the one-minute load average was between 3 and 13, with a median of 4.9 (these jobs included). These are single runs, not averages.
 
-A picture ordered in the chat was ready 43 seconds after its approval. The viewer showed this model 7 seconds after the page opened, on a development Mac with the same files served locally, from the lightest level.
+| Stage, in seconds | CT | MRI |
+| --- | ---: | ---: |
+| Upload | 4 | 5 |
+| Ingest | 34 | 2 |
+| Segmentation, with its wait for the card | 128 | 19 |
+| Gates 2 and 3 | 19 | 0.3 |
+| Interpolation between slices | not needed | 0.6 |
+| Surfaces | 62 | 10 |
+| Gate 5 | 36 | 5 |
+| Levels of detail | 381 | 32 |
+| Export and texts | 3 | 0.3 |
+| Everything else before the pictures (hashing, triage, checks of files) | 45 | 2 |
+| Four stills | 57 | 40 |
+| Turntable, 24 frames | 97 | 79 |
+| **From the start of the job to a model that can be opened** | **709** | **72** |
+| **To the last picture** | **863** | **192** |
+
+The levels are more than half of the time to a model for the CT. An earlier run of the same CT on the same day, with a load average of 6 to 13, needed 545 seconds for them.
+
+The viewer was ready with the model, the images and the label map 15 seconds after the page opened for the CT and 1 second for the MRI, on a Mac through the SSH tunnel. In a window of 1440 × 790 the 3D view is 535 pixels high in the simple view, and 497 in the full view with the chat open.
+
+A picture ordered in the chat was ready 43 seconds after its approval, in an earlier run of the CT.

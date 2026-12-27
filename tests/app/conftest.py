@@ -4,7 +4,7 @@ import os
 import threading
 
 import pytest
-from app_helpers import PASSWORD, Page
+from app_helpers import PASSWORD, Page, stop
 
 from trasluz.app import make_app
 
@@ -35,9 +35,3 @@ def start(tmp_path, monkeypatch):
     for app in running:
         stop(app)
     os.umask(before)
-
-
-def stop(app):
-    if app.fileno() != -1:
-        app.shutdown()
-        app.close()

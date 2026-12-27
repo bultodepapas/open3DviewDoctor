@@ -125,6 +125,8 @@ export function chatPanel(node, study, { onOrder, onClose }) {
       const name = has(`tool_${e.name}`) ? e.name : 'other';
       return el('p', { class: 'note' }, t('tool_looked', { what: t(`tool_${name}`) }));
     }
+    // What went wrong with a call, in the words of the tool. The loop's own errors have none.
+    if (e.kind === 'tool_result') return e.text ? el('p', { class: 'note' }, said(e.text)) : null;
     if (e.kind === 'approval') return approval(e, decided.get(e.approval_id), i > lastPerson);
     if (e.kind === 'error') {
       const last = !busy && !events.slice(i + 1).some((x) => x.kind !== 'done');
@@ -227,11 +229,11 @@ export function chatPanel(node, study, { onOrder, onClose }) {
   async function lookAtTexts() {
     let waiting;
     try { ({ texts: waiting } = await get(path)); } catch { return; }
-    texts.replaceChildren(...waiting.map(({ approval_id: id, text }) => el('div', { class: 'said approval' },
-      el('strong', {}, t('text_title')), el('p', { class: 'note' }, t('text_help')),
+    texts.replaceChildren(...waiting.map(({ approval_id: id, text, what_to_do: help }) => el('div', { class: 'said approval' },
+      el('strong', {}, t('text_title')), el('p', { class: 'note' }, said(help)),
       // The whole text, as it would be shown.
       [text.summary, text.limits, ...text.structures.map((s) => s.text),
-        ...['not_assessed', 'notice', 'kind_note', 'ai_label'].map((k) => text.shared[k])]
+        ...['not_assessed', 'notice', 'kind_note', 'draft_note', 'ai_label'].map((k) => text.shared[k])]
         .filter(Boolean).map((part) => el('p', {}, part)),
       el('button', {
         type: 'button', class: 'main', onclick: () => act(async () => { await post(`${path}/texts/${id}`); await lookAtTexts(); }),

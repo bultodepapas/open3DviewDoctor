@@ -161,7 +161,7 @@ def open_orders(study: Path) -> list[Path]:
         for job in jobs
         if (job.parent / pictures.ORDER_FILE).is_file()
         and not (job.parent / "renders" / pictures.RENDER_RECORD).is_file()
-        and not (job.parent / pictures._FAILED).exists()
+        and not (job.parent / pictures.FAILED_FILE).exists()
     ]
 
 
@@ -175,7 +175,7 @@ def orders(study: Path) -> None:
             blender.render(job)
         except Exception as error:  # noqa: BLE001 - the next order may still work
             workspace.log_error("render", error)
-            (job.parent / pictures._FAILED).touch()
+            (job.parent / pictures.FAILED_FILE).touch()
         said.timed(job.parent.name, started)
     said.add(state="done")
 

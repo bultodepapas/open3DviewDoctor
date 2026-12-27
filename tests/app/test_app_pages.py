@@ -114,12 +114,27 @@ def test_a_person_gets_from_the_first_start_to_an_answer(start, chrome, tmp_path
     page.get_by_role("link", name="Studies").click()
     page.get_by_role("button", name="Add a test object").click()
     page.get_by_role("button", name="I have read this").click(timeout=60_000)
-    page.frame_locator("iframe").get_by_text("Marker right").first.wait_for(timeout=60_000)
+    viewer = page.frame_locator("iframe")
+    viewer.get_by_text("Marker right").first.wait_for(timeout=60_000)
+    draft = "The wording of this text is a draft that awaits clinical review."
+    viewer.locator("#detail").get_by_text(draft).wait_for()
+    # On a laptop the model has most of the height, with and without the chat beside it.
+    page.set_viewport_size({"width": 1440, "height": 790})
+    for view in ("patient", "clinician"):
+        viewer.locator(f"label:has(input[value={view}])").click()
+        assert viewer.locator("#scene .stage").bounding_box()["height"] > 0.6 * 790, view
+        turn = viewer.get_by_role("button", name="Turn left").bounding_box()
+        stage = viewer.locator("#scene .stage").bounding_box()
+        assert stage["y"] < turn["y"] < stage["y"] + stage["height"]
     page.get_by_role("tab", name="Report").click()
     page.locator("table.structures").wait_for()
+    page.locator("#panel").get_by_text(draft).wait_for()
     assert page.locator("table.structures tbody tr").count() == 4
     page.get_by_role("tab", name="Pictures").click()
     page.locator(".gallery img").first.wait_for(timeout=60_000)
+    page.locator("#panel").get_by_text(draft).wait_for()
+    page.get_by_text("Drawn without the mark for their state").first.click()
+    page.locator(".order li").get_by_text("right marker").first.wait_for()
 
     page.get_by_role("link", name="Settings").click()
     page.get_by_label("Provider").select_option("standin")

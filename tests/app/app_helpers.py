@@ -74,6 +74,12 @@ class Page:
         return until(lambda: (s := self.study(study_id))["state"] in states and s, timeout)
 
 
+def stop(app):
+    if app.fileno() != -1:
+        app.shutdown()
+        app.close()
+
+
 def until(condition, timeout=30):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
@@ -153,7 +159,7 @@ def fake_blender(folder: Path) -> Path:
 class Model(threading.Thread):
     """Plays the language model through the files of the stand-in provider.
 
-    Each step is a text or a list of (tool, arguments). An argument value ``"<name>"`` is replaced
+    Each step is a text, or a list of (tool, arguments) in which a text may stand too. An argument value ``"<name>"`` is replaced
     by the last value that a tool returned under that name.
     """
 
@@ -177,22 +183,19 @@ class Model(threading.Thread):
         request = json.loads(path.read_text())
         self.requests.append(request)
         step = self.steps.pop(0)
-        if isinstance(step, str):
-            content = [{"type": "text", "text": step}]
-        else:
-            seen = {}
-            _collect(request["request"]["messages"], seen)
-            content = [
-                {
-                    "type": "tool_use",
-                    "name": name,
-                    "input": {
-                        k: seen[v[1:-1]] if isinstance(v, str) and v[:1] == "<" else v
-                        for k, v in arguments.items()
-                    },
-                }
-                for name, arguments in step
-            ]
+        seen = {}
+        _collect(request["request"]["messages"], seen)
+        content = []
+        for part in [step] if isinstance(step, str) else step:
+            if isinstance(part, str):
+                content.append({"type": "text", "text": part})
+                continue
+            name, arguments = part
+            given = {
+                k: seen[v[1:-1]] if isinstance(v, str) and v[:1] == "<" else v
+                for k, v in arguments.items()
+            }
+            content.append({"type": "tool_use", "name": name, "input": given})
         target = path.with_name(request["answer_in"])
         part = target.with_name(target.name + ".part")
         part.write_text(json.dumps({"request_id": request["request_id"], "content": content}))

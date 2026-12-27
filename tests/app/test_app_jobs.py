@@ -9,8 +9,7 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
-from app_helpers import fake_blender, give_labels, phantom_files, until, zipped
-from conftest import stop
+from app_helpers import fake_blender, give_labels, phantom_files, stop, until, zipped
 
 from trasluz.app.uploads import KEEP_FREE_BYTES
 from trasluz.ingest.discover import Limits
@@ -152,6 +151,22 @@ def test_pictures_come_from_reviewed_templates(start, tmp_path, monkeypatch):
     assert len(names) == 6 and "NOTICE.txt" in names
 
 
+def test_results_are_still_there_after_the_data_directory_moved(start, tmp_path, monkeypatch):
+    monkeypatch.setenv("TRASLUZ_BLENDER", str(fake_blender(tmp_path)))
+    page = start()
+    study = page.ok("POST", "studies/example")["id"]
+    page.wait(study, "complete")
+    until(lambda: page.study(study)["pictures"]["state"] == "made")
+    report = page.ok("GET", f"studies/{study}/report")
+    orders = page.ok("GET", f"studies/{study}/pictures")["orders"]
+    stop(page.app)
+    moved = page.app.data.rename(tmp_path / "elsewhere")
+    page = start(moved)
+    assert page.ok("GET", f"studies/{study}/report") == report
+    assert page.ok("GET", f"studies/{study}/pictures")["orders"] == orders and orders
+    assert page.raw("GET", f"/api/studies/{study}/download/pictures.zip")[0] == 200
+
+
 def test_a_study_stopped_by_a_check_says_why(start):
     from trasluz.app.files import now
     from trasluz.tools.admin import add_phantom, swapped_trunk
@@ -169,8 +184,42 @@ def test_a_study_stopped_by_a_check_says_why(start):
     assert page.ok("GET", f"studies/{study}/report")["structures"]
     # A person may look past the stop, and must say so.
     assert page.ask("POST", f"studies/{study}/again", {})[1] == {"error": "stopped_by_a_check"}
+    first = _run_record(store, study)
     page.ok("POST", f"studies/{study}/again", {"after_stop": True})
-    assert page.wait(study, "stopped", "complete", "failed")["state"] == "stopped"
+    again = page.wait(study, "stopped", "complete", "failed")
+    assert again["state"] == "stopped" and _run_record(store, study)["started"] > first["started"]
+    # The tool layer has nothing left to ask: its own question about a new run never comes up.
+    assert "note" not in again["result"] and "new_run_approval_id" not in again["result"]
+
+
+def _run_record(store, study):
+    workspace = store.workspace(study)
+    (record,) = [r for key in workspace.studies() for r in workspace.runs(key)]
+    return record.model_dump(mode="json")
+
+
+def test_the_stage_comes_from_the_files_that_are_there(start):
+    page = start(worker=False)
+    store, results = page.app.store, page.app.results
+    study = store.create("public", "CT")
+    study = store.update(study.id, state="running")
+    out = store.folder(study.id) / "private" / "runs" / "r" / "out"
+    assert results.stage(study) == "read"
+    seen = []
+    for name in (
+        "ingest/study.json.sha256",
+        "segment/structures.json.sha256",
+        "mesh/meshes.json",
+        "fidelity-report.json.sha256",
+        "levels/levels.json",
+        "run.json.sha256",
+    ):
+        (out / name).parent.mkdir(parents=True, exist_ok=True)
+        (out / name).touch()
+        seen.append(results.stage(study))
+    assert seen == ["segment", "surface", "check", "levels", "export", "pictures"]
+    (out / "levels/levels.json").unlink()  # a run without a model writes none
+    assert results.stage(study) == "pictures"
 
 
 def test_without_a_segmentation_model_the_job_fails_with_a_reason(start, tmp_path):

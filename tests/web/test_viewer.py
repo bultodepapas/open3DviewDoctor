@@ -34,7 +34,9 @@ def selected(page) -> str | None:
 
 
 def white_outline(page) -> int:
-    """Pixels of the selection's outline. Nothing else in the 3D view is pure white."""
+    """Pixels of the selection's outline. Nothing else in the 3D view is pure white, except the
+    buttons over its corner."""
+    page.evaluate("document.querySelector('.pad').hidden = true")
     return int((pixels(page, "#model").min(axis=2) > 253).sum())
 
 
@@ -126,6 +128,7 @@ def test_the_two_languages(open_page, chiral_url):
     assert text(page, "#notice") == NOTICE_ES
     assert PHRASES["state"]["check_with_care"]["es"] in text(page, "#detail")
     assert PHRASES["state"]["check_with_care"]["en"] not in text(page, "main")
+    page.wait_for_load_state("networkidle")  # a request cut off by the reload counts as a failure
     page.reload()
     page.wait_for_selector("body[data-ready]")
     assert text(page, "#notice") == NOTICE_ES, "the choice is remembered"

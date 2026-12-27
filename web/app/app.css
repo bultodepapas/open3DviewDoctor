@@ -90,7 +90,7 @@ main:focus-visible { outline: 0; box-shadow: none; }
 }
 #main { overflow: auto; padding: var(--space-5) var(--space-4); }
 #main > * { max-width: 68rem; margin-inline: auto; }
-#main.wide { padding: var(--space-3) var(--space-4) 0; }
+#main.wide { padding: var(--space-2) var(--space-4) 0; }
 #main.wide > * { max-width: none; }
 
 .card {
@@ -138,9 +138,14 @@ dialog::backdrop { background: var(--ui-scrim); }
 
 /* ---- One study ---- */
 .study { display: grid; gap: var(--space-3); align-content: start; }
-.study.with-viewer { height: 100%; grid-template-rows: auto auto auto minmax(24rem, 1fr); }
-.study-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
-.study-head .actions { margin-inline-start: auto; }
+.study.with-viewer { height: 100%; gap: var(--space-2); grid-template-rows: auto auto minmax(24rem, 1fr); }
+.study-head {
+  display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--ui-border);
+}
+.study-head > div:first-child { padding-bottom: var(--space-1); }
+.study-head h1 { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-lg); }
+.study-head .actions { margin-inline-start: auto; padding-bottom: var(--space-1); }
 .status:empty { display: none; }
 .known { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); font-size: var(--text-sm); }
 .known p { max-width: none; }
@@ -156,7 +161,7 @@ dialog::backdrop { background: var(--ui-scrim); }
 .stages .now .note { color: inherit; }
 .stages .later { color: var(--ui-text-muted); }
 
-.tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); border-bottom: 1px solid var(--ui-border); }
+.tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
 .tabs button[aria-selected='true'] { border-color: var(--ui-accent); font-weight: var(--weight-medium); }
 .result { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-height: 0; }
@@ -221,12 +226,20 @@ figcaption { padding-top: var(--space-1); font-size: var(--text-sm); }
   .with-chat .panel { display: none !important; }
   .with-chat .chat { min-height: 60dvh; }
 }
+@media (max-width: 70rem) {
+  .tabs { order: 9; flex-basis: 100%; }
+}
+@media (max-height: 60rem) {
+  /* A laptop: the sentence that must always be there stays, the rest is one click away. */
+  body:has(#main.wide) #notice > span { display: none; }
+}
 @media (max-width: 45rem) {
   #main { padding: var(--space-3); }
   .card { padding: var(--space-4); }
   .switches { margin: 0; }
   /* The device's own setting decides there, and the full notice is one touch away. */
   .theme, #notice > span { display: none; }
+  .study.with-viewer { grid-template-rows: auto auto 80dvh; }
   .structures thead { display: none; }
   .structures, .structures tbody, .structures tr, .structures :is(th, td) { display: block; }
   .structures tr { padding: var(--space-2) 0; border-top: 1px solid var(--ui-border); }

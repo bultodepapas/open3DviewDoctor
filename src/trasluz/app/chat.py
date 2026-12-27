@@ -7,6 +7,7 @@ holds back a text that did not pass the check. Conversations are kept in memory 
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import re
 import secrets
@@ -17,6 +18,7 @@ from typing import Any
 
 from trasluz.tools import FileApprovals, Registry, TextApprovals
 from trasluz.tools.context import RunRequest
+from trasluz.tools.wording import own
 
 from .files import AuditLog, private_folder
 from .settings import Settings
@@ -86,9 +88,19 @@ class Chat:
         return self._busy
 
     def close(self) -> None:
+        """Ends it. A turn that is still running stops at its next event and ends the session."""
         with self._changed:
             self._closed = True
+            running = self._busy
             self._changed.notify_all()
+        if not running:
+            self._end_session()
+
+    def _end_session(self) -> None:
+        try:
+            self._session.close()
+        except OSError as error:  # a stand-in is told through a file
+            self._registry.workspace.log_error("chat", error)
 
     def _say(self, kind: str, **data: Any) -> None:
         with self._changed:
@@ -148,23 +160,28 @@ class Chat:
     def _in_background(self, turn: Callable[[], Iterator[Any]]) -> None:
         def run() -> None:
             try:
-                for event in turn():
-                    self._pass_on(event.kind, event.data)
-                    if self._closed:
-                        break
+                with contextlib.closing(turn()) as events:
+                    for event in events:
+                        self._pass_on(event.kind, event.data)
+                        if self._closed:
+                            break
             except Exception as error:  # noqa: BLE001 - its text could quote a request or a key
                 self._registry.workspace.log_error("chat", RuntimeError(type(error).__name__))
                 self._say("error", code="internal_error", retry=False)
             finally:
                 self._asked = {i: v for i, v in self._asked.items() if v is None}
-                self._busy = False
+                with self._changed:
+                    self._busy = False
+                    closed = self._closed
                 self._say("done")
+                if closed:
+                    self._end_session()
 
         threading.Thread(target=run, name="chat", daemon=True).start()
 
     def _assistant(self, text: str, verdict: str) -> None:
         """A text that may not be shown is not sent to the browser at all: a page could only hide
-        it. One that quotes a text nobody has approved waits for that approval."""
+        it. One that quotes a model's text nobody has approved waits for that approval."""
         if verdict == "withhold":
             return self._say("assistant", text=None, check=verdict)
         plain = " ".join(text.split())
@@ -188,8 +205,13 @@ class Chat:
             self._say("tool", name=data["name"])
         elif kind == "tool_result":
             ok = bool(data.get("ok"))
+            error = data.get("error") or {}
             self._say(
-                "tool_result", name=data["name"], ok=ok, code=(data.get("error") or {}).get("code")
+                "tool_result",
+                name=data["name"],
+                ok=ok,
+                code=error.get("code"),
+                text=error.get("text"),
             )
             if ok and data["name"] in _ORDERS:
                 self._on_order()
@@ -217,7 +239,8 @@ class Chat:
 
 
 def _unapproved(value: Any) -> Iterator[tuple[str, set[str]]]:
-    """The texts in a tool result that wait for a person: approval id and sentences."""
+    """The texts in a tool result that wait for a person, all of them written by a language model:
+    approval id and sentences."""
     if isinstance(value, dict):
         approval = value.get("approval")
         if isinstance(approval, dict) and approval.get("state") == "waiting":
@@ -330,6 +353,7 @@ class Chats:
                 caller="trasluz-app chat",
                 approver=FileApprovals(workspace),
                 runner=_no_build,
+                rendered_by="service",
             )
             session = self.agent.ChatSession(
                 registry,
@@ -359,14 +383,19 @@ class Chats:
     # -- texts that wait for a person ---------------------------------------------------------
 
     def waiting_texts(self, study_id: str) -> list[dict[str, Any]]:
+        """What a language model wrote and nobody has approved. Fixed wording never waits."""
         study = self._store.get(study_id)
         if study.run is None:
             return []
         waiting = TextApprovals(self._store.workspace(study_id)).waiting()
         return [
-            {"approval_id": r["approval_id"], "text": r["text"]}
+            {
+                "approval_id": r["approval_id"],
+                "text": r["text"],
+                "what_to_do": own("text_approval", "waiting"),
+            }
             for r in waiting
-            if r["run"] == study.run
+            if r["run"] == study.run and r["text"]["source"] == "model"
         ]
 
     def approve_text(self, study_id: str, approval_id: str) -> None:

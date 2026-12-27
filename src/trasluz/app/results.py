@@ -16,7 +16,7 @@ from typing import IO, Any
 
 from trasluz.core.report import NOTICE_EN, NOTICE_ES
 from trasluz.run import REPORT_NAME
-from trasluz.serve.study import StudyFiles, inside, study_files
+from trasluz.serve.study import LEVEL_INDEX, StudyFiles, inside, study_files
 from trasluz.tools import Registry, Session, ToolError, Workspace, pictures
 from trasluz.tools.context import Context
 from trasluz.tools.schemas import RenderStatusIn
@@ -26,13 +26,14 @@ from .job import JOB_FOLDER, OUTCOME, PROGRESS, service_registry
 from .store import Store, Study
 
 #: The stages a person sees, in order.
-STAGES = ("read", "segment", "surface", "check", "export", "pictures")
+STAGES = ("read", "segment", "surface", "check", "levels", "export", "pictures")
 #: The file whose presence says that a stage is over.
 _LEAVES = {
     "read": "ingest/study.json.sha256",
     "segment": "segment/structures.json.sha256",
     "surface": "mesh/meshes.json",
     "check": f"{REPORT_NAME}.sha256",
+    "levels": LEVEL_INDEX,
     "export": "run.json.sha256",
 }
 _VIDEO = "turntable.mp4"
@@ -74,10 +75,9 @@ class Results:
         runs = sorted((folder / "private" / "runs").glob("*/out"))
         if not runs:
             return "read"
-        for stage, name in _LEAVES.items():
-            if not (runs[-1] / name).is_file():
-                return stage
-        return "export"
+        left = [stage for stage, name in _LEAVES.items() if (runs[-1] / name).is_file()]
+        # After the last stage that left its file: a run without a model has no levels.
+        return STAGES[STAGES.index(left[-1]) + 1] if left else "read"
 
     def seconds(self, study: Study) -> dict[str, float]:
         """Measured on this machine, for the technical record: the pipeline's own stages, then
@@ -134,11 +134,15 @@ class Results:
             for part in ("structures", "measurements"):
                 if part in more:
                     whole[part] = [*whole.get(part, []), *more[part]]
-        whole["summary"] = {}
+        # The label of the text comes with the text: a draft of fixed wording, or a model's.
+        parts: dict[str, dict[str, str]] = {"summary": {}, "draft_note": {}, "ai_label": {}}
         for language in ("en", "es"):
             asked = {"report_id": report_id, "language": language, "audience": AUDIENCE}
             text = _ok(registry.call("get_report_text", asked))["text"]
-            whole["summary"][language] = text["summary"]
+            for part, said in parts.items():
+                if words := text["summary"] if part == "summary" else text["shared"].get(part):
+                    said[language] = words
+        whole |= {part: said for part, said in parts.items() if said}
         for name in ("report_id", "page", "pages", "must_say"):  # for an assistant, not a page
             whole.pop(name, None)
         self._reports[key] = whole
@@ -175,7 +179,8 @@ class Results:
         the order and says that no vertex moved."""
         if folder in self._pictures:
             return self._pictures[folder]
-        context = Context(workspace, session, workspace.config.policy)
+        policy = workspace.config.policy
+        context = Context(workspace, session, policy, rendered_by="service")
         said = pictures.render_status(context, RenderStatusIn(job_id=folder.name))
         order = said.model_dump(mode="json", exclude_none=True)
         done = order["status"] == "rendered"

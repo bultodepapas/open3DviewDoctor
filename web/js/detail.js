@@ -21,7 +21,7 @@ function modelDetail({ study, language, mode }) {
   const model = study.has('model.glb');
   return [
     el('h2', {}, ui(model ? 'about' : 'about_scan', language)),
-    aiLabel(study, mode, language),
+    origin(study, mode, language),
     model && paragraph('summary'),
     paragraph('acquisition'),
     paragraph('not_assessed'),
@@ -44,7 +44,7 @@ function structureDetail(s, { study, language, mode, opacity, only, actions }) {
       el('li', { class: 'chip' }, icon(`tier-${s.tier.toLowerCase()}`),
         clinician && `${ui('tier', language, { t: s.tier })}: `, wording.tier(s.tier, language)),
       s.partial && el('li', { class: 'chip' }, icon('partial'), ui('partial', language))),
-    aiLabel(study, mode, language),
+    origin(study, mode, language),
     el('p', {}, wording.section(mode, language, 'structure', s.key)),
     drawn && el('div', { class: 'actions' },
       el('button', { type: 'button', 'aria-pressed': String(only), onclick: actions.isolate },
@@ -100,7 +100,8 @@ const englishNote = (language) => {
   return text && el('p', { class: 'note' }, text);
 };
 
-function aiLabel(study, mode, language) {
-  const text = study.wording.aiLabel(mode, language);
+/** Who wrote the text: a language model, or us, while the fixed wording awaits its review. */
+function origin(study, mode, language) {
+  const text = study.wording.aiLabel(mode, language) || study.manifest.draft_note?.[language];
   return text && el('p', { class: 'note' }, text);
 }

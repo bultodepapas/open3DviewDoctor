@@ -110,7 +110,8 @@ const STRINGS = {
   stage_segment: ['Find the outlines of the structures', 'Hallar los contornos de las estructuras'],
   stage_surface: ['Make the surfaces', 'Crear las superficies'],
   stage_check: ['Check the model against the images', 'Comprobar el modelo con las imágenes'],
-  stage_export: ['Write the model and its report', 'Escribir el modelo y su informe'],
+  stage_levels: ['Make lighter versions and compare them with the model', 'Crear versiones más ligeras y compararlas con el modelo'],
+  stage_export: ['Write the files', 'Escribir los archivos'],
   stage_pictures: ['Make the pictures', 'Crear las imágenes del modelo'],
   stage_done: ['done', 'hecho'],
   stage_now: ['now', 'ahora'],
@@ -170,6 +171,11 @@ const STRINGS = {
   ],
   picture_waiting: ['Ordered. It appears here when it is ready.', 'Solicitada. Aparecerá aquí cuando esté lista.'],
   picture_save: ['Save', 'Guardar'],
+  picture_hidden: ['Left out of these pictures: {n}', 'No aparecen en estas vistas: {n}'],
+  picture_no_marks: [
+    'Drawn without the mark for their state or for the edge of the scan: {n}',
+    'Dibujadas sin la marca de su estado o del borde del estudio: {n}',
+  ],
   drawing_still: ['Pictures from fixed sides', 'Vistas desde lados fijos'],
   drawing_context: ['Chosen structures in context', 'Estructuras elegidas en contexto'],
   drawing_turntable: ['The model turning', 'El modelo girando'],
@@ -286,10 +292,6 @@ const STRINGS = {
   view_short: ['a short turn', 'un giro corto'],
   view_full: ['a smooth turn, which takes longer', 'un giro más suave, que tarda más'],
   text_title: ['A text waits for you', 'Un texto espera su revisión'],
-  text_help: [
-    'A language model wrote it and it passed the automatic check. Read it. Once you approve it, it may be used.',
-    'Lo escribió un modelo de lenguaje y pasó la comprobación automática. Léalo. Cuando lo apruebe, se podrá usar.',
-  ],
 
   // -- settings
   here_title: ['What this installation can do', 'Qué puede hacer esta instalación'],

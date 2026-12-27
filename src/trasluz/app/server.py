@@ -32,6 +32,7 @@ from trasluz.segment.settings import Settings as SegmentSettings
 from trasluz.serve import server as viewer
 from trasluz.tools import ToolError
 from trasluz.tools.admin import add_phantom
+from trasluz.tools.wording import draft_note
 
 from .auth import Auth, LoginSession, PasswordRefused, TooManyTries, cookie
 from .blender import find_blender
@@ -466,6 +467,7 @@ class _Handler(viewer.Answering):
             "stages": STAGES,
             "waiting_for": waiting_for,
             "viewer": study.result is not None and results.has_images(study),
+            "draft_note": draft_note() if study.result else None,
         }
 
     def list_studies(self) -> None:

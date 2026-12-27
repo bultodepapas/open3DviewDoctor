@@ -1,6 +1,7 @@
 """The chat, with a program that plays the language model through the stand-in provider."""
 
 import json
+import threading
 
 import pytest
 from app_helpers import KEY, Model, fake_blender, until
@@ -18,6 +19,16 @@ def ready(start, tmp_path, monkeypatch):
     page.wait(study, "complete")
     page.ok("PUT", "settings", STANDIN)
     return page, study
+
+
+class Unused:
+    """Stands where a registry goes, for a chat that calls no tool."""
+
+    name = "chat"
+    workspace = None
+
+
+Unused.session = Unused
 
 
 def allow(page, study):
@@ -93,6 +104,16 @@ def test_events_reach_the_browser_and_resume_where_it_left_off(ready):
     assert read({"Last-Event-ID": "0"}, len(events) - 1) == events[1:]
 
 
+def test_a_failed_call_is_told_in_the_words_of_the_tool(ready):
+    page, study = ready
+    allow(page, study)
+    Model(page.app.data / "standin", [("get_report", {"report_id": "rp_" + "0" * 16})], "No.")
+    page.ok("POST", f"studies/{study}/chat", QUESTION)
+    (failed,) = [e for e in turn(page, study) if e["kind"] == "tool_result"]
+    assert not failed["ok"] and failed["code"] == "unknown_id"
+    assert failed["text"]["en"] and failed["text"]["es"]
+
+
 def test_a_text_that_names_disease_is_never_sent_to_the_page(ready):
     page, study = ready
     allow(page, study)
@@ -111,7 +132,10 @@ def test_an_order_waits_for_a_persons_answer(ready, approved):
     Model(
         page.app.data / "standin",
         [("list_studies", {})],
-        [("render_view", {"report_id": "<report_id>", "views": ["superior"]})],
+        [
+            "This needs your answer first.",
+            ("render_view", {"report_id": "<report_id>", "views": ["superior"]}),
+        ],
         "Your answer was received.",
         "Your answer was received.",
     )
@@ -119,6 +143,9 @@ def test_an_order_waits_for_a_persons_answer(ready, approved):
     events = turn(page, study)
     asked = [e for e in events if e["kind"] == "approval"]
     assert len(asked) == 1, events
+    # What the model says beside its order stands before the question.
+    beside = events[events.index(asked[0]) - 2]
+    assert (beside["kind"], beside["text"]) == ("assistant", "This needs your answer first.")
     assert asked[0]["tool"] == "render_view" and asked[0]["arguments"]["views"] == ["superior"]
     assert len(page.ok("GET", f"studies/{study}/pictures")["orders"]) == before
     approval = f"studies/{study}/chat/approvals/{asked[0]['approval_id']}"
@@ -159,11 +186,6 @@ def test_an_answer_that_quotes_an_unapproved_text_waits_for_the_approval():
                 yield Event("assistant_text", {"text": words, "checked": {"verdict": "clear"}})
             yield Event("done", {"outcome": "answered"})
 
-    class Unused:
-        name = "chat"
-        session = workspace = None
-
-    Unused.session = Unused
     chat = Chat(Session(), Unused, lambda: None)
     chat.send("What does it say?")
     until(lambda: chat.after(0, 0)[-1]["kind"] == "done")
@@ -174,6 +196,63 @@ def test_an_answer_that_quotes_an_unapproved_text_waits_for_the_approval():
     assert chat.after(0, 0)[-1]["text"].endswith(text["summary"])
 
 
+def test_a_conversation_that_ends_tells_its_provider_once_no_turn_runs():
+    from trasluz.agent.events import Event
+    from trasluz.app.chat import Chat
+
+    go_on = threading.Event()
+
+    class Session:
+        running, closed = False, []
+
+        def send(self, _):
+            self.running = True
+            try:
+                yield Event("assistant_text", {"text": "One.", "checked": {"verdict": "clear"}})
+                go_on.wait(10)
+                yield Event("assistant_text", {"text": "Two.", "checked": {"verdict": "clear"}})
+                yield Event("assistant_text", {"text": "Three.", "checked": {"verdict": "clear"}})
+            finally:
+                self.running = False
+
+        def close(self):
+            self.closed.append(not self.running)
+            return not self.running
+
+    session = Session()
+    chat = Chat(session, Unused, lambda: None)
+    chat.send("Hello")
+    until(lambda: [e for e in chat.after(0, 0) if e["kind"] == "assistant"])
+    chat.close()
+    assert session.closed == []
+    go_on.set()
+    until(lambda: session.closed)
+    assert session.closed == [True]
+    assert "Three." not in [e.get("text") for e in chat.after(0, 0)]
+
+    quiet = Session()
+    quiet.closed = []
+    Chat(quiet, Unused, lambda: None).close()
+    assert quiet.closed == [True]
+
+
+def test_only_a_models_text_waits_and_the_page_says_what_to_do(ready):
+    from trasluz.tools import TextApprovals
+    from trasluz.tools.wording import own
+
+    page, study = ready
+    run = page.app.store.get(study).run
+    approvals = TextApprovals(page.app.store.workspace(study))
+    text = {"audience": "patient", "language": "en", "summary": "One.", "structures": []}
+    waiting, _ = approvals.submit(run, text | {"source": "model"})
+    approvals.submit(run, text | {"source": "templates"})
+    (shown,) = page.ok("GET", f"studies/{study}/chat")["texts"]
+    assert shown["approval_id"] == waiting and shown["text"]["summary"] == "One."
+    assert shown["what_to_do"] == own("text_approval", "waiting")
+    page.ok("POST", f"studies/{study}/chat/texts/{waiting}", {})
+    assert page.ok("GET", f"studies/{study}/chat")["texts"] == []
+
+
 def test_another_provider_ends_the_conversation_and_the_consent(ready):
     page, study = ready
     allow(page, study)
@@ -181,6 +260,7 @@ def test_another_provider_ends_the_conversation_and_the_consent(ready):
     page.ok("POST", f"studies/{study}/chat", QUESTION)
     turn(page, study)
     page.ok("PUT", "settings", {"kind": "anthropic", "model": "claude-opus-5-6", "api_key": KEY})
+    assert (page.app.data / "standin" / "SESSION-FINISHED").exists()
     now = page.ok("GET", f"studies/{study}/chat")
     assert now["state"] == "consent_needed" and not now["open"]
     page.app.store.update(study, kind="personal")
