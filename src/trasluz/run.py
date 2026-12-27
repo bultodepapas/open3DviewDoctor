@@ -8,7 +8,12 @@ GPU is segmentation, and a label map made elsewhere can be given in its place.
 
 from __future__ import annotations
 
+import fcntl
+import json
+import shutil
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -17,7 +22,7 @@ import numpy as np
 
 from . import __version__
 from .core.gates import GateResult, Outcome
-from .core.hashing import HashMismatch, sha256_file, write_sidecar
+from .core.hashing import HashMismatch, sha256_file, sidecar_path, write_sidecar
 from .core.report import (
     Acquisition,
     FidelityReport,
@@ -26,17 +31,18 @@ from .core.report import (
     ToolRecord,
 )
 from .core.structures import State, Structure, StructureTable, Tier, lowest_tier
-from .core.volume import load_nifti
+from .core.volume import load_nifti, save_nifti
 from .explain import FactsError, explain
 from .export import GlbStructure, write_glb
 from .ingest import ingest_study
+from .ingest.errors import IngestError
 from .mesh import build_meshes, save_mesh_set
 from .triage import triage
 from .verify.anatomy import check_anatomy, cut_off_structures, structure_state
-from .verify.orientation import check_orientation
+from .verify.orientation import check_orientation, mirrored_scan_was_checked
 from .verify.roundtrip import check_roundtrip
 
-Status = Literal["complete", "stopped", "refused"]
+Status = Literal["complete", "stopped", "refused", "error"]
 
 #: The segmentation task used when none is named.
 DEFAULT_TASK = {"CT": "total", "MR": "total_mr"}
@@ -45,6 +51,7 @@ DEFAULT_TASK = {"CT": "total", "MR": "total_mr"}
 TIER_A_MAX_VOXEL_MM = 1.25
 
 REPORT_NAME = "fidelity-report.json"
+RUN_NAME = "run.json"
 GLB_NAME = "model.glb"
 
 
@@ -61,7 +68,7 @@ class RunResult:
 
     @property
     def exit_code(self) -> int:
-        return {"complete": 0, "stopped": 2, "refused": 3}[self.status]
+        return {"complete": 0, "stopped": 2, "refused": 3, "error": 1}[self.status]
 
 
 def run_study(
@@ -80,13 +87,90 @@ def run_study(
     ``labels_path`` and ``table_path`` supply a label map on the grid of the chosen
     stack, and its structure table, instead of running a segmentation model. A hard
     gate that fails stops the run: nothing is corrected automatically.
+
+    However the run ends, ``run.json`` in the output folder says how: complete, stopped
+    or refused, with the reason and the stack that was chosen.
     """
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    with _only_run_in(out):
+        # What an earlier run left here must not be taken for the result of this one.
+        for name in (RUN_NAME, REPORT_NAME, GLB_NAME):
+            for stale in (out / name, sidecar_path(out / name)):
+                stale.unlink(missing_ok=True)
+        try:
+            result = _run_study(
+                source,
+                out,
+                task=task,
+                labels_path=labels_path,
+                table_path=table_path,
+                stack_id=stack_id,
+                second_reader=second_reader,
+                allow_preview=allow_preview,
+            )
+        except BaseException as error:
+            # The reason is the kind of error only: its text may quote a path or a header value.
+            _write_status(RunResult("error", type(error).__name__, out))
+            raise
+        _write_status(result)
+    return result
+
+
+class RunFolderBusy(RuntimeError):
+    """Another run is writing to this output folder."""
+
+
+@contextmanager
+def _only_run_in(out: Path) -> Iterator[None]:
+    """Hold the folder for one run. The lock goes when the process ends, however it ends."""
+    with open(out / ".run.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            raise RunFolderBusy(f"another run is writing to {out.name}") from error
+        yield
+
+
+def _write_status(result: RunResult) -> None:
+    def name(path: Path | None) -> str | None:
+        return path.relative_to(result.out_dir).as_posix() if path is not None else None
+
+    record = {
+        "tool": "trasluz",
+        "version": __version__,
+        "status": result.status,
+        "reason": result.reason,
+        "stack_id": result.stack_id,
+        "report": name(result.report_path),
+        "model": name(result.glb_path),
+        "states": result.states,
+        "seconds": result.seconds,
+    }
+    path = result.out_dir / RUN_NAME
+    path.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_sidecar(path)
+
+
+def _run_study(
+    source: str | Path,
+    out: Path,
+    *,
+    task: str | None,
+    labels_path: str | Path | None,
+    table_path: str | Path | None,
+    stack_id: str | None,
+    second_reader: bool,
+    allow_preview: bool,
+) -> RunResult:
     clock = _Clock()
 
     # 1 and 2: read the study, check its geometry, choose what to build from.
-    study = ingest_study(source, out / "ingest", second_reader=second_reader)
+    try:
+        study = ingest_study(source, out / "ingest", second_reader=second_reader)
+    except IngestError as error:
+        # Nothing usable was found. That is a refusal with a reason, not a crash.
+        return RunResult("refused", str(error), out, seconds=clock.laps)
     choice = triage(study)
     clock.lap("ingest")
     chosen = stack_id or choice.primary
@@ -112,6 +196,17 @@ def run_study(
             raise ValueError("a label map needs its structure table")
         label_map = load_nifti(labels_path)
         table = StructureTable.load(table_path)
+        # Kept in the run folder, like a model's result, so that a viewer can show the labels.
+        kept = out / "segment"
+        kept.mkdir(parents=True, exist_ok=True)
+        if Path(labels_path).resolve() != (kept / "labels.nii.gz").resolve():
+            # Written anew, not copied: a NIfTI header can hold free text from its source.
+            save_nifti(label_map, kept / "labels.nii.gz")
+        if Path(table_path).resolve() != (kept / "structures.json").resolve():
+            shutil.copyfile(table_path, kept / "structures.json")
+        for name in ("labels.nii.gz", "structures.json"):
+            write_sidecar(kept / name)
+        labels_path = kept / "labels.nii.gz"
         tools.append(
             ToolRecord(name="label map supplied by the caller", version="-", role="segmentation")
         )
@@ -140,7 +235,7 @@ def run_study(
     orientation = check_orientation(label_map, table)
     anatomy = check_anatomy(label_map, table, image, series.modality)
     present = [s for s in table.structures if np.any(label_map.data == s.label)]
-    unverified = _laterality_unverified(orientation, present)
+    unverified, sides_limit = _laterality_unverified(orientation, present, series.source)
     clock.lap("gates_2_3")
     stopped = [g for g in [*study.study_gates, *stack.gates, *orientation] if g.stops_pipeline]
 
@@ -209,6 +304,8 @@ def run_study(
     limits = ["small_detail"]
     if (stack.largest_voxel_side_mm or 0) > TIER_A_MAX_VOXEL_MM:
         limits.insert(0, "thick_slices")
+    if sides_limit:
+        limits.append(sides_limit)
     report = FidelityReport(
         pipeline_version=__version__,
         source=[
@@ -287,17 +384,21 @@ def run_study(
 
 
 def _laterality_unverified(
-    orientation: list[GateResult], present: list[Structure]
-) -> list[GateResult]:
-    """A warning for every sided structure when gate 2 found no evidence at all.
+    orientation: list[GateResult], present: list[Structure], source: str
+) -> tuple[list[GateResult], str | None]:
+    """What to say when gate 2 could not have exposed a mirrored source scan.
 
-    A check that did not run is not a pass. Without anatomical evidence a mirrored
-    scan cannot be told from a correct one, so a structure named "left" or "right"
-    is not shown as simply consistent with the images.
+    Only the shape of a whole heart exposes one (measured: see verify/orientation.py).
+    Without it, left and right rest on the orientation the scanner recorded. For DICOM
+    that record is the scanner's own, and the report states the limit once. For a file
+    that does not come straight from a scanner there is no such record to lean on, so
+    every sided structure also asks for care. A check that did not run is never a pass.
     """
-    if any(g.outcome is not Outcome.NOT_RUN for g in orientation):
-        return []
-    return [
+    if mirrored_scan_was_checked(orientation):
+        return [], None
+    if source == "dicom":
+        return [], "sides_from_scanner_record"
+    warnings = [
         GateResult(
             gate=2,
             check="laterality_unverified",
@@ -309,6 +410,7 @@ def _laterality_unverified(
         for s in present
         if s.side is not None
     ]
+    return warnings, "sides_unconfirmed"
 
 
 def _best_tier(from_triage: Tier | None, cap: Tier | None, largest_side_mm: float | None) -> Tier:

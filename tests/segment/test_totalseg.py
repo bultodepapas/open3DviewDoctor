@@ -106,7 +106,8 @@ def test_result_is_on_the_input_grid_and_written_with_hashes(lab):
 
 def test_disease_classes_are_removed(lab):
     r = lab.run()
-    assert r.label_map.data[4, 4, 5] == 0
+    # Decision 23: the class is not shown, and its voxels stay part of the organ they lie in.
+    assert r.label_map.data[4, 4, 5] == r.table.by_key("kidney_left").label
     assert 23 not in np.unique(load_nifti(r.label_map_path).data)
     assert "cyst" not in r.table_path.read_text()
     assert not any("cyst" in k for k in r.not_found)

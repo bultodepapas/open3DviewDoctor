@@ -1,9 +1,12 @@
 """The whole chain on phantoms, with the phantom's own labels in place of a model."""
 
+import json
+
 import numpy as np
 import pytest
 
 from trasluz import phantoms
+from trasluz.core.hashing import verify_sidecar
 from trasluz.core.report import FidelityReport
 from trasluz.core.structures import State, Tier
 from trasluz.core.volume import save_nifti
@@ -85,7 +88,7 @@ def test_a_mirror_that_cannot_be_detected_is_never_called_consistent(tmp_path):
     save_nifti(mirror_without_affine(phantom.labels, lateral), labels)
     result = run_study(source, tmp_path / "out", labels_path=labels, table_path=table)
     report = FidelityReport.load(result.report_path)
-    assert all(g.outcome.value == "not_run" for g in report.study_gates if g.gate == 2)
+    assert "sides_unconfirmed" in report.acquisition.limits
     marker = report.structure("marker_right")
     assert marker.state is State.CARE
     assert any(g.check == "laterality_unverified" for g in marker.gates)
@@ -95,3 +98,58 @@ def test_explanations_are_written_without_a_model(tmp_path):
     result = _run(tmp_path, phantoms.sphere(spacing=(1.0, 1.0, 1.0)))
     for audience in ("patient", "clinician"):
         assert (result.out_dir / f"explanation-{audience}.json").exists()
+
+
+def test_the_run_folder_says_how_the_run_ended_and_keeps_the_labels(tmp_path):
+    result = _run(tmp_path, phantoms.sphere(spacing=(1.0, 1.0, 1.0)))
+    record = json.loads((result.out_dir / "run.json").read_text())
+    assert record["status"] == "complete" and record["stack_id"] == result.stack_id
+    assert record["report"] == "fidelity-report.json" and record["model"] == "model.glb"
+    verify_sidecar(result.out_dir / "run.json")
+    for name in ("labels.nii.gz", "structures.json"):
+        verify_sidecar(result.out_dir / "segment" / name)
+
+
+def test_a_refused_run_leaves_its_reason_in_the_folder(tmp_path):
+    source = tmp_path / "empty"
+    source.mkdir()
+    result = run_study(source, tmp_path / "out")
+    assert result.status == "refused"
+    record = json.loads((tmp_path / "out" / "run.json").read_text())
+    assert record["status"] == "refused" and record["reason"] == result.reason
+    assert record["report"] is None and record["model"] is None
+
+
+def test_a_run_that_stops_does_not_keep_an_earlier_model(tmp_path):
+    first = _run(tmp_path, phantoms.sphere(spacing=(1.0, 1.0, 1.0)))
+    assert first.glb_path.exists()
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    second = run_study(empty, tmp_path / "out")
+    assert second.status == "refused"
+    assert not (tmp_path / "out" / "model.glb").exists()
+    assert not (tmp_path / "out" / "fidelity-report.json").exists()
+
+
+def test_a_crash_is_recorded_and_not_called_complete(tmp_path, monkeypatch):
+    _run(tmp_path, phantoms.sphere(spacing=(1.0, 1.0, 1.0)))
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("a path or a header value that must not be recorded")
+
+    monkeypatch.setattr("trasluz.run.build_meshes", broken)
+    source, labels, table = tmp_path / "study", tmp_path / "labels.nii.gz", tmp_path / "structures.json"
+    with pytest.raises(RuntimeError):
+        run_study(source, tmp_path / "out", labels_path=labels, table_path=table)
+    record = json.loads((tmp_path / "out" / "run.json").read_text())
+    assert record["status"] == "error" and record["reason"] == "RuntimeError"
+    assert not (tmp_path / "out" / "model.glb").exists()
+
+
+def test_two_runs_cannot_write_to_one_folder(tmp_path):
+    from trasluz.run import RunFolderBusy, _only_run_in
+
+    out = tmp_path / "out"
+    out.mkdir()
+    with _only_run_in(out), pytest.raises(RunFolderBusy), _only_run_in(out):
+        pass

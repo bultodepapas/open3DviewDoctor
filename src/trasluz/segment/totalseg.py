@@ -33,7 +33,13 @@ from trasluz.core.structures import StructureTable
 from trasluz.core.volume import Volume, load_nifti, save_nifti
 
 from .settings import SegmentationError, Settings, require_usage_stats_off
-from .table import build_table, excluded_classes, names_review_status, unnamed_classes
+from .table import (
+    build_table,
+    excluded_classes,
+    merged_classes,
+    names_review_status,
+    unnamed_classes,
+)
 
 OPEN_TASKS = ("total", "total_mr")
 LICENCE = "Apache-2.0 (code); weights of the open tasks need no licence key"
@@ -392,10 +398,23 @@ def segment(
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
-    drop = [i for i, k in info["classes"].items() if k in excluded_classes()]
-    labels[np.isin(labels, drop)] = 0
+    _fold_excluded(labels, info["classes"])
     label_map = reference.with_data(labels)
     return _write(label_map, info, used, attempts, notes, volume_path, out_dir, only, fallback_subset)
+
+
+def _fold_excluded(labels: np.ndarray, classes: dict[int, str]) -> None:
+    """Remove the classes that name a disease, in place.
+
+    Their voxels go to the organ they belong to when the table names one and the model
+    offers it, so that organ keeps the outline it has in the images. Otherwise they
+    become background.
+    """
+    by_name = {name: int(label) for label, name in classes.items()}
+    parents = merged_classes()
+    for label, name in classes.items():
+        if name in excluded_classes():
+            labels[labels == int(label)] = by_name.get(parents.get(name, ""), 0)
 
 
 def _write(
@@ -467,6 +486,7 @@ def _write(
         "steps_left_out": notes,
         "not_labelled": not_found,
         "classes_never_kept": sorted(excluded_classes()),
+        "classes_merged_into_their_organ": merged_classes(),
         "classes_without_authored_name": unnamed_classes(info["classes"].values()),
         "names_status": names_review_status(),
         "tasks_that_need_a_licence_and_are_not_used": info["licensed_tasks"],
