@@ -368,6 +368,10 @@ def _start(ctx: Context, record: RunRecord, args: s.BuildModelIn) -> RunRecord:
         stack_id=args.stack_id,
         labels=ws.path(entry.labels) if entry.labels else None,
         table=ws.path(entry.table) if entry.table else None,
+        earlier_runs=(
+            *(ws.run_dir(r.key) / "out" for r in ws.finished(record.study) if r.key != record.key),
+            *ctx.earlier_runs,
+        ),
     )
     if ctx.build_wait_s is None:
         _execute(ctx, record, request)

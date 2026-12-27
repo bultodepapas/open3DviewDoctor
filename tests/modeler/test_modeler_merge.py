@@ -56,7 +56,7 @@ def test_each_structure_is_there_once_with_its_marks(run, handed_in, tmp_path):
     assert asset["agent_version"] is True and asset["audit"] == "not_audited"
     assert asset["measured_model_sha256"] == before == sha256_file(run.path / "model.glb")
     assert record.changed and record.counts == {
-        "measured": 1, "modelled": 1, "illustration": 0, "rejected": 1
+        "measured": 1, "modelled": 1, "illustration": 0, "inferred": 0, "rejected": 1
     }  # fmt: skip
     rod = next(s for s in record.structures if s.key == "rod")
     assert rod.shown == "measured" and rod.parts[0].node is None and rod.parts[0].tier is None

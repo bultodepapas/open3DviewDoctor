@@ -54,6 +54,7 @@
           <legend class="hidden" data-ui="version"></legend>
           <label><input type="radio" name="version" value="measured" checked><span data-ui="version_measured"></span></label>
           <label><input type="radio" name="version" value="agent"><span data-ui="version_agent"></span></label>
+          <label hidden><input type="radio" name="version" value="inferred"><span data-ui="version_with_inferred"></span></label>
         </fieldset>
         <div id="version-note"></div>
       </div>
@@ -86,6 +87,7 @@
         <button type="button" id="fit" data-ui="fit"></button>
         <button type="button" id="save" data-ui-label="save" data-icon="picture"></button>
         <label class="tick"><input type="checkbox" id="fade" checked><span data-ui="fade"></span></label>
+        <label class="tick"><input type="checkbox" id="glass"><span data-ui="glass"></span></label>
         <label class="tick"><input type="checkbox" id="marks"><span data-ui="marks"></span></label>
         <label id="surface-choice" class="clinician-only" hidden><span class="hidden" data-ui="surface"></span>
           <select id="surface"></select></label>

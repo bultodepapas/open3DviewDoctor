@@ -21,6 +21,7 @@ from trasluz.run import run_study
 pytestmark = pytest.mark.lab
 
 STUDIO = Path(validate_job.__file__).parent
+TOKENS = json.loads((STUDIO.parent / "design" / "tokens.json").read_text(encoding="utf-8"))
 BLUE, GREEN, ORANGE = "marker_right", "marker_anterior", "block"
 
 
@@ -192,3 +193,85 @@ def test_refusals_inside_blender(model, tmp_path):
         assert done.returncode == 1
         assert reason in done.stderr
         assert not (out / "render.json").exists()
+
+
+# -- looks ------------------------------------------------------------------------------------
+
+#: The phantom's shapes under the names of a spine, so that every look has something to draw.
+SPINE = {
+    "block": "vertebrae_L3",
+    "marker_superior": "vertebrae_L2",
+    "marker_anterior": "intervertebral_disc_L3_L4",
+    "marker_right": "spinal_cord",
+}
+
+
+@pytest.fixture(scope="module")
+def spine(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("spine")
+    phantoms.chiral_block().save(folder / "phantom")
+    path = folder / "phantom" / "structures.json"
+    table = json.loads(path.read_text(encoding="utf-8"))
+    for structure in table["structures"]:
+        structure["key"] = SPINE[structure["key"]]
+    path.write_text(json.dumps(table), encoding="utf-8")
+    result = run_study(
+        folder / "phantom" / "image.nii.gz",
+        folder / "run",
+        labels_path=folder / "phantom" / "labels.nii.gz",
+        table_path=path,
+    )
+    assert result.status == "complete", result
+    return Path(result.glb_path), folder / "phantom" / "image.nii.gz"
+
+
+@pytest.mark.parametrize("look", validate_job.LOOKS)
+def test_every_look_keeps_the_shapes_the_sides_and_the_words(spine, tmp_path, look):
+    model, image = spine
+    more = {"lantern": {"focus": ["vertebrae_L3"]}, "cutaway": {"image": str(image)}}.get(look, {})
+    done, out = render(
+        model, tmp_path, "look", look=look, views=["anterior", "posterior_left"], samples=8, **more
+    )
+    assert done.returncode == 0, done.stdout[-2000:] + done.stderr[-2000:]
+    record = json.loads((out / "render.json").read_text())
+    assert record["look"] == look and record["geometry"]["unchanged"]
+    assert record["geometry"]["largest_offset_from_file_mm"] < 1e-3
+    front, back = record["pictures"]
+    sides = [{i["letter"]: i["x"] for i in p["letters"]} for p in (front, back)]
+    assert sides[0]["R"] < sides[0]["L"] and sides[1]["L"] < sides[1]["R"]
+    assert front["key"], "the picture does not say what its surfaces rest on"
+    picture = pixels(out / front["file"])
+    assert picture[150:420, 100:500].std() > 5, "nothing was drawn"
+    moved = record["geometry"].get("moved_apart_mm") or {}
+    assert bool(moved) == (look == "apart")
+    if moved:  # two vertebrae and a disc, straight up in equal steps. The middle one stays.
+        gap = TOKENS["look"]["preset"]["apart"]["gap_mm"]
+        assert sorted(by for _, _, by in moved.values()) == pytest.approx([-gap, 0, gap])
+        assert all(x == y == 0 for x, y, _ in moved.values())
+    # The cord lies on the patient's right: on the same side of the picture as the letter.
+    if look in ("atlas", "crystal", "clay"):
+        r, g, b = np.moveaxis(picture, -1, 0)
+        cord = np.nonzero((r > 1.5 * b) & (g > 1.25 * b) & (r > 110))[1]
+        assert len(cord) > 50 or look == "clay"
+        if len(cord) > 50:
+            assert np.median(cord) < 300
+
+
+@pytest.mark.parametrize(
+    "damage", ["obj.data.vertices[5].co.x += 1e-7", "obj.matrix_world.translation.z += 0.001"]
+)
+def test_a_look_that_moves_something_without_saying_so_fails(spine, tmp_path, damage):
+    copy = tmp_path / "studio"
+    shutil.copytree(STUDIO, copy / "studio", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(STUDIO.parent / "design", copy / "design")
+    script = copy / "studio" / "templates" / "look.py"
+    source, line = script.read_text(encoding="utf-8"), "    stage.finish(\n"
+    assert source.count(line) == 1
+    spoil = f"    import bpy; obj = stage.objects['vertebrae_L3']; {damage}; bpy.context.view_layer.update()\n"
+    script.write_text(source.replace(line, spoil + line), encoding="utf-8")
+    done, out = render(
+        spine[0], tmp_path / "job", "look", script=script, look="apart", samples=1, views=["left"]
+    )
+    assert done.returncode == 1
+    assert "the geometry changed inside Blender" in done.stderr
+    assert not (out / "render.json").exists()

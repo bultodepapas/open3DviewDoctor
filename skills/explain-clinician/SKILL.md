@@ -43,6 +43,7 @@ Quote the `text` of a reason. This table is for your own reading and for groupin
 | `preview_model` | The low-resolution preview model drew it. The same code is then among the `warnings` |
 | `gate_3` | Another anatomical rule. The tools do not say which one; the report file does |
 | `gate_5` | Its surface and its mask differ more than the limits allow |
+| `series_differ` | Two series of the study outline it differently. It does not lower the state |
 | `unchecked` | No check ran on it |
 
 These are statements about labels. The limits behind them find faulty labels and are not reference ranges for people. If asked for a reference range, say that the software has none to give.

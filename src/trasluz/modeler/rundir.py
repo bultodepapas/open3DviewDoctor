@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -12,6 +13,7 @@ from trasluz.core.hashing import HashMismatch, sha256_file
 from trasluz.core.report import FidelityReport, StructureReport
 from trasluz.core.structures import State, Structure
 from trasluz.core.volume import Volume, load_nifti
+from trasluz.ingest.records import StudyRecord
 from trasluz.mesh import MeshManifest, TriangleMesh, read_vtp
 from trasluz.mesh.store import MANIFEST_NAME
 from trasluz.mesh.voxelise import revoxelise
@@ -161,7 +163,20 @@ class RunFolder:
         return float(size.max()) / max(len(held), 1)
 
     def image(self) -> Volume | None:
-        """The images of the run, for the check of edges. None when they are not in the folder."""
-        found = sorted((self.path / "ingest" / "volumes").glob("*.nii.gz"))
+        """The images the model was made from, as a second witness. None when they are not in the
+        folder. A spine is often scanned twice on one grid: then the run says which was used."""
+        chosen = self._chosen_volume()
+        found = [chosen] if chosen else sorted((self.path / "ingest" / "volumes").glob("*.nii.gz"))
         fitting = [v for v in map(load_nifti, found) if v.same_grid(self.labels)]
         return fitting[0] if len(fitting) == 1 else None
+
+    def _chosen_volume(self) -> Path | None:
+        said, study = self.path / "run.json", self.path / "ingest" / "study.json"
+        if not said.is_file() or not study.is_file():
+            return None
+        chosen = json.loads(said.read_text(encoding="utf-8")).get("stack_id")
+        for _, stack in StudyRecord.load(study).stacks():
+            if stack.stack_id == chosen and stack.volume_file:
+                path = study.parent / stack.volume_file
+                return path if path.is_file() else None
+        return None

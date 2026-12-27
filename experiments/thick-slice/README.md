@@ -352,6 +352,66 @@ On MRI the vertebrae and discs of a run come from TotalSpineSeg, which works at 
 
 The rule was chosen on the development patients: refine the bones, leave the rest as drawn (`left_as_drawn`). The held-out patients confirm it for the bones, and for canal and cord. For discs they do not decide: refining as for a 1 mm model did better in both sets and is the next thing to try, on patients not used here. SPIDER is part of that model's training data, so its own outlines are at their best here. No surface error against a mask is given for that reason.
 
+### Between the slices: the spine model's own 1 mm map
+
+The spine model draws on an even grid of 1 mm. Until now a run read its labels at the slices and filled the gaps by itself. Now, for the vertebrae and discs that no other series helps with, the model's own map says how the shape goes on between two slices (`trasluz.fuse.own`). On the slices it changes nothing. It is the model's reading and not a measurement; `prepare/interpolation.json` marks it as `model_between`. Hidden slices cannot test it, because the model saw them all. Two other tests were made.
+
+**Against a truth**, held-out SPIDER patients (5, 7, 11, 18, 22), sagittal slices of 4.5 mm. Mean distance to the true surface in mm, mean of patients per level. "Series" is a simulated coronal and an axial series. "1 mm map" is the model's map drawn as it is.
+
+| Level | n | Before | Refined, plain fill | Refined, 1 mm map between | Refined, series between | 1 mm map |
+| --- | --- | --- | --- | --- | --- | --- |
+| T10 | 3 | 0.782 | 0.768 | 0.751 | 0.723 | 0.718 |
+| T11 | 5 | 0.637 | 0.618 | 0.585 | 0.582 | 0.578 |
+| T12 | 5 | 0.600 | 0.580 | 0.536 | 0.541 | 0.534 |
+| L1 | 5 | 0.644 | 0.633 | 0.596 | 0.583 | 0.582 |
+| L2 | 5 | 0.697 | 0.697 | 0.643 | 0.626 | 0.616 |
+| L3 | 5 | 0.643 | 0.645 | 0.605 | 0.586 | 0.585 |
+| L4 | 5 | 0.627 | 0.599 | 0.560 | 0.548 | 0.567 |
+| L5 | 5 | 0.642 | 0.608 | 0.596 | 0.590 | 0.602 |
+| **Vertebrae** | 38 | 0.652 | 0.637 | **0.602** (36 of 38 better than the fill) | 0.591 (37 of 38) | 0.592 (30 of 38) |
+| T10–T11 | 3 | 0.553 | 0.563 | 0.542 | 0.548 | 0.506 |
+| T11–T12 | 5 | 0.688 | 0.693 | 0.677 | 0.681 | 0.640 |
+| T12–L1 | 5 | 0.570 | 0.574 | 0.555 | 0.553 | 0.528 |
+| L1–L2 | 5 | 0.687 | 0.692 | 0.667 | 0.680 | 0.632 |
+| L2–L3 | 5 | 0.618 | 0.619 | 0.599 | 0.604 | 0.557 |
+| L3–L4 | 5 | 0.591 | 0.597 | 0.584 | 0.581 | 0.563 |
+| L4–L5 | 5 | 0.545 | 0.547 | 0.531 | 0.537 | 0.505 |
+| L5–S1 | 5 | 0.628 | 0.636 | 0.612 | 0.624 | 0.582 |
+| **Discs** | 38 | 0.613 | 0.618 | **0.599** (36 of 38) | 0.604 (34 of 38) | 0.567 (37 of 38) |
+
+SPIDER is part of that model's training data, so these gains are likely too good. With the other series in place the map adds next to nothing (vertebrae 0.591 to 0.588), so it is used only where they are not.
+
+**Against images nobody drew on** (`between.py`). Public spine studies outside SPIDER; whether the model was trained on them was not checked. The sagittal series was segmented and filled both ways. Then the images of the axial series, which had no part in either, were read at the surface away from the sagittal slices. Share of the surface on an edge there:
+
+| Study | Used for | Vertebrae | Discs |
+| --- | --- | --- | --- |
+| Lumbar (Hitachi) | choosing | 0.292 to 0.324, 5 of 6 better | 0.234 to 0.273, 3 of 4 |
+| Cervical (Toshiba) | choosing | 0.217 to 0.219, 6 of 9 | 0.205 to 0.219, 6 of 7 |
+| Thoracic (Philips) | held out | 0.300 to 0.323, 3 of 3 | none could be judged |
+
+Together 14 of 18 vertebrae and 9 of 11 discs gained. The surface pushed 1.5 mm aside did not (0.150 to 0.144, 0.165 to 0.161). This is a small set: of six studies, one was too coarse to refine, in one the registration was refused, and in one the spine model found nothing. The held-out part is three vertebrae. The canal gained in two studies and lost in one, the cord gained in one and lost in two, so both keep the plain fill. So does the sacrum: it could be judged in one study only (0.257 to 0.269).
+
+Every structure passed gate 5 both ways. The step adds about 1.6 seconds to a public lumbar MRI. At the size of a whole spine the change cannot be seen.
+
+For discs the 1 mm map drawn as it is was better than anything the pipeline makes from it. That is the next thing to look into, on patients not used here.
+
+### Two series that disagree
+
+`second_series` says how far apart the outlines of two series are. Does that say how wrong the chosen one is? Same five patients, spine model (`apart.py`); 38 vertebrae and 38 discs, each against two series.
+
+| | Mean distance apart, mm | Largest | Over the limit (2.1) | Rank correlation with the error | Same, patient means removed |
+| --- | --- | --- | --- | --- | --- |
+| Vertebrae, axial | 1.03 | 1.24 | 0 | 0.30 (p 0.064) | 0.29 (p 0.075) |
+| Vertebrae, coronal | 0.82 | 1.01 | 0 | 0.50 (p 0.001) | 0.34 (p 0.040) |
+| Discs, axial | 1.05 | 1.87 | 0 | 0.29 (p 0.081) | 0.18 (p 0.289) |
+| Discs, coronal | 0.54 | 1.10 | 0 | 0.33 (p 0.041) | 0.25 (p 0.126) |
+
+There is a weak link. The quarter farthest apart had a mean error of 0.68 to 0.71 mm, the rest 0.59 to 0.62. That is too little to tell a person to take care, and no structure here crossed the limit, so what crossing it means is unknown. The distance is therefore recorded and shown, keeps the other series from shaping that structure, and does not lower its state.
+
+### Muscles from another series
+
+Tried, not used. With perfect outlines (iliopsoas and back muscles of 12 subjects of the TotalSegmentator CT subset, slices of 4.5 mm, `muscles.py`), axial slices give the iliopsoas better than sagittal ones (0.349 against 0.387 mm) and the back muscles worse (0.390 against 0.363). With a registration wrong by 1 mm the axial slices were worse for all 48 muscles. On the public lumbar MRI the two series drew the back muscles 19 to 21 mm apart, and the rule refused them. The rule is in `trasluz.fuse.source`; nothing calls it.
+
 ### Registration
 
 Known movements of 2 to 3 mm were found with 0.02 to 0.09 mm left on two SPIDER cases and 0.17 to 0.21 mm on the knee (development data). The start of the search was changed afterwards; `tests/fuse` holds the present code to 0.35 mm on a phantom. A result is refused when registrations on every other slice differ from the whole by more than 1 mm.
@@ -368,7 +428,7 @@ One public lumbar MRI (5.5 mm slices, one series in another plane used) and one 
 | Surfaces | 11.9 | 10.8 | 77.8 | 45.6 |
 | Gate 5 | 5.7 | 6.2 | 40.8 | 43.0 |
 
-Each other series also has to be segmented once, which is not in the table: about 22 seconds on the lab's GPU when it is free. On the CT no structure changed its state (7 consistent, 40 to check with care). On the MRI one went from consistent to "check with care": its refined outline agrees less with the second series than the model's did.
+Each other series also has to be segmented once, which is not in the table: 91 seconds with the spine model on the public lumbar MRI (31 and 60). A later run of the same study takes those labels from the earlier one when images, models, versions and code are the same: the whole fusion step then took 13.5 seconds. On the CT no structure changed its state (7 consistent, 40 to check with care). On the MRI one went from consistent to "check with care": its refined outline agrees less with the second series than the model's did.
 
 ### Tried and dropped
 
@@ -376,7 +436,7 @@ Region statistics and gradient flux, solved voxel by voxel, carved holes into th
 
 ### To repeat
 
-`series.py` (simulated series), `fine_truth.py` (knee and CT), `soft.py` (the model's outlines), then `surfaces.py` (errors in 3D), `outlines.py` (on the slices), `edges.py` (second series as judge), `register_test.py`, `shots.py` and `overlay.py` (pictures). `soft.py` needs a GPU.
+`series.py` (simulated series), `fine_truth.py` (knee and CT), `soft.py` (the model's outlines), then `surfaces.py` (errors in 3D), `outlines.py` (on the slices), `edges.py` (second series as judge), `register_test.py`, `shots.py` and `overlay.py` (pictures). With the spine model: `surfaces.py --spine` (ways with `+own` use its 1 mm map), `between.py`, `apart.py`. `muscles.py` for the muscles. `soft.py` needs a GPU.
 
 ## Reproduce
 

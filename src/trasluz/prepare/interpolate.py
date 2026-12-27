@@ -90,6 +90,8 @@ def interpolate_labels(
     outline: Volume | None = None,
     subvoxel: bool = False,
     others: Sequence[SideView] = (),
+    model_view: SideView | None = None,
+    model_view_for: Collection[int] = (),
 ) -> Interpolated:
     """Add slices until they are at most ``target_spacing_mm`` apart.
 
@@ -114,6 +116,10 @@ def interpolate_labels(
     the grid of the result (``filled_grid``). They say how the shape departs, between two slices,
     from what the slices alone predict; on the slices themselves they change nothing. Used for a
     structure only when hidden slices are predicted better with them than without.
+    ``model_view``: what the segmentation model itself drew between the slices, on the same grid.
+    Used in the same way, for the labels in ``model_view_for`` that no other series helps. There is
+    no test for it here: the model saw every slice, so none can be hidden from it. It is the
+    model's reading, and the record says so.
     """
     data = labels.data
     if not np.issubdtype(data.dtype, np.integer):
@@ -147,12 +153,15 @@ def interpolate_labels(
     tests: dict[int, HoldOut] = {}
     reach: dict[int, float] = {}
     helped: set[int] = set()
-    if others and not all(o.labels.same_grid(filled_grid(labels, target_spacing_mm, slice_axis)) for o in others):
+    by_model: set[int] = set()
+    grid = filled_grid(labels, target_spacing_mm, slice_axis) if others or model_view else None
+    if not all(o.labels.same_grid(grid) for o in [*others, *([model_view] if model_view else [])]):
         raise ValueError("another series is not on the grid of the result")
-    views = [
-        tuple(np.moveaxis(v.data, slice_axis, 2) for v in (o.labels, o.outline, o.weight))
-        for o in others
-    ]
+
+    def turned(view: SideView) -> tuple[np.ndarray, ...]:
+        return tuple(np.moveaxis(v.data, slice_axis, 2) for v in (view.labels, view.outline, view.weight))
+
+    views = [turned(o) for o in others]
     if method == "shape" and n > 1:
         pitch = (labels.spacing[rows], labels.spacing[cols])
         if reaches is not None and not all(r in REACHES for r in reaches.values()):
@@ -166,7 +175,10 @@ def interpolate_labels(
                 tests[v] = tests[v].model_copy(update={"result": "other_reach_not_accepted"})
         reach |= {v: chosen_reach(t) for v, t in tests.items()}
         limits = {v: r * interval for v, r in reach.items()}
-        _fill(slices, out, n, pitch, limits, USUAL_REACH * interval, near, away, views, helped)
+        if model_view is not None:
+            by_model = (set(model_view_for) & set(reach)) - helped - set(usual_reach_for)
+        used = [(views, helped), ([turned(model_view)] if by_model else [], by_model)]
+        _fill(slices, out, n, pitch, limits, USUAL_REACH * interval, near, away, used)
     elif away is not None:
         away[...] = 0.5 if near is None else np.repeat(near, n, axis=2)
 
@@ -191,6 +203,7 @@ def interpolate_labels(
                     "reach_intervals": reach.get(f.label),
                     "hold_out": tests.get(f.label),
                     "other_series": f.label in helped,
+                    "model_between": f.label in by_model,
                 }
             )
             for f in _fills(slices, out, n, interval / n, volume.voxel_volume_mm3)
@@ -259,13 +272,13 @@ def _fill(
     usual: float,
     near=None,
     away=None,
-    views=(),
-    helped: Collection[int] = (),
+    used=(),
 ) -> None:
     """Overwrite the slices of ``out`` between measured ones. Holds one interval at a time.
 
     ``limits`` in mm, one per label and none below ``usual``. ``away``, when given, receives how
-    far each voxel is from the outline next to it.
+    far each voxel is from the outline next to it. ``used``: pairs of views and the labels they
+    shape between the slices.
 
     Two structures in contact share an outline. With one reach they give way to each other at the
     same place. With two reaches a thin gap can open between them. So where one structure follows
@@ -274,7 +287,7 @@ def _fill(
     if not limits:
         return
     fields = _Fields(slices, pitch, limits, near)
-    others = _Others(views, n, fields)
+    others = {v: aside for views, labels in used for aside in [_Others(views, n, fields)] for v in labels}
     limit_of = np.zeros(int(slices.max()) + 1)
     limit_of[list(limits)] = list(limits.values())
     shares = [_catmull_rom(m / n) for m in range(1, n)]
@@ -292,8 +305,8 @@ def _fill(
             def claim(to: _Claims, around, limit: float, v=v, box=box, far=far, k=k) -> None:
                 for m, share in enumerate(shares):
                     value = sum(w * f for w, f in zip(share, around, strict=True))
-                    if v in helped:
-                        more = others.adds(v, k * n + n // 2 + 1 + m, far, share, limit)
+                    if v in others:
+                        more = others[v].adds(v, k * n + n // 2 + 1 + m, far, share, limit)
                         room = BEYOND_PIXELS * min(pitch)
                         low = np.minimum(value, np.minimum(around[1], around[2]) - room)
                         high = np.maximum(value, np.maximum(around[1], around[2]) + room)
@@ -311,7 +324,8 @@ def _fill(
         if away is not None:
             away[:, :, start : start + n - 1] = np.moveaxis(claims.distance(), 0, 2)
         fields.forget_before(k)
-        others.forget_before((k - 1) * n)
+        for aside in others.values():
+            aside.forget_before((k - 1) * n)
     if away is None:
         return
     for k in range(slices.shape[2]):
@@ -516,6 +530,8 @@ def interpolate_files(
     usual_reach_for: Collection[int] = (),
     outline_path: str | Path | None = None,
     others: Sequence[SideView] = (),
+    model_view: SideView | None = None,
+    model_view_for: Collection[int] = (),
 ) -> InterpolationRecord:
     """The stage as a file-to-file step: ``labels.nii.gz`` and ``interpolation.json``, and
     ``outline.nii.gz`` when ``outline_path`` (``refine_files``) says where the outlines run."""
@@ -530,6 +546,8 @@ def interpolate_files(
         usual_reach_for=usual_reach_for,
         outline=None if outline_path is None else load_nifti(outline_path),
         others=others,
+        model_view=model_view,
+        model_view_for=model_view_for,
     )
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)

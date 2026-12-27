@@ -118,6 +118,7 @@ Rules:
 | Tier A, B | Icon and phrase | A thin line at each source slice (B) |
 | Partial | Icon and phrase; the cut face a little paler and flatter | The cut face hatched |
 | **Tier C, or modelled by the AI** | **See-through with slanted lines, and a line of words over the 3D view** | The same |
+| **Inferred** (a part inside the scan that no image confirms) | **No surface, only grey dots, and a line of words** | The same |
 | **Tier D** | **Grey, see-through, crossed lines, watermark, and a line of words** | The same |
 
 Every mark that is on has its words over the 3D view. A saved picture carries those words and the notice. The switch is off when a study is opened and is not remembered.
@@ -136,6 +137,7 @@ Three independent channels, so that any combination stays readable. The table be
 | **Tier B** | Lit, with a thin line at each source slice: on a line is measured, between lines is filled in | Disc with level lines | Measured, with gaps filled in |
 | **Tier C** | Paler, see-through where it faces the viewer and firm at its edge, diagonal hatch. Always on | Disc with slanted lines | Estimated from flat images |
 | **Tier D** | Flat grey, unlit, 35 % opaque, cross hatch, watermark. Always on | Broken circle with a cross | Illustration, not your anatomy |
+| **Inferred** | Grey dots without light, almost nothing between them, firmer at the edge. Always on. Tokens `inferred` and `pattern.dots` | Circle of dots | Inferred by the AI |
 | **Consistent** | Nothing added | Dot inside a ring | Consistent with the images |
 | **Check with care** | Dashed outline, 8 on, 5 off | Magnifier: look at the images | Check with care |
 | **Not reliable** | Not drawn | Eye with a stroke through it | Not reliable, not shown |
@@ -156,6 +158,8 @@ Tier and state labels come from `phrases.json`. The label for partial is new wor
 2. It uses one grey, never an anatomical colour.
 3. The words of `tier.D`, in the current language, are drawn into the picture itself at the size, angle and spacing in `watermark`. At least one whole instance lies over the illustration. An image export that cannot include it is refused.
 4. It cannot be measured, and cannot be selected as if it were the person's structure. The panel then shows only the tier phrase and the source of the illustration.
+
+**Inferred** parts carry tier D and `decision: "inferred"`. They stand inside the scan, where this person has something that the images do not show well enough. So they differ from an illustration: they are on when the AI version is opened, have no watermark, and the switch above the model takes them away ("Measured model", "With modelled", "With inferred"). The detail panel says what the part rests on. Single points of a surface that nothing in the images speaks for (`_EVIDENCE` 2) have the same dots. A viewer or a template that does not know the word shows the part as an illustration, or refuses it; never as measured.
 
 ## Anatomical colours
 
@@ -190,13 +194,44 @@ Kidneys and bladder are green, which no atlas does. The hue keeps them apart fro
 | Soft shade | Darkening within `radius_mm` of where surfaces come close | `scene.occlusion` |
 | Softened light | Light follows the shape over about `soften_mm`, so that the steps between voxels do not cover it with ripples. **Only the light: points, silhouette, cut lines and outlines on the images are those of the mesh.** Off with "Fidelity marks" | `scene.shading` |
 | Faded structures | Clear in the middle, visible at the edge. The selected one is drawn over them | `scene.context_opacity` |
-| Selection | One line around the silhouette, in the accent colour of the theme | `scene.selection` |
+| Selection | The structure gives light in its own colour, at its edge and a little around it. The light swells once, in `pulse_ms`, and then stays; with reduced motion it is there at once. One line around the silhouette, in the accent colour of the theme | `scene.focus`, `scene.selection` |
+| Around the selection | What touches it stays readable, with less colour and light. What stands in front of it opens, with a soft edge | `scene.focus.near`, `scene.focus.open` |
+| Under the pointer | The structure is lighter, most at its edge | `web/js/surface.js` |
+| Glass | A switch, off at opening. Every structure is clear where it faces the viewer and firm at its edge; the brain and the cord stay solid. What is not measured keeps its lines and dots | `look.finish.glass`, `look.finish.membrane` |
 | Background | Neutral, light or dark with the page, darker at the corners. No floor and no cast shadow | `scene.background`, `scene.background_edge` |
 | First view | From the front, 38° towards the patient's left and 12° from above, the model as large as fits | `web/js/scene.js` |
 
 On a slow device the picture has fewer pixels while the model turns, and all of them when it rests.
 
 On the images each outline has the colour of its structure, raised to `slice.outline_lightness`, because a dark red line is lost on black.
+
+## Looks
+
+A look is a named way to draw a still picture: light, material, and what is seen through. The looks are presets under `look` in `design/tokens.json`. The template `look` in [`studio/`](../studio/README.md) draws them. The three older templates look as before.
+
+| Look | `look` | What it is | For |
+| --- | --- | --- | --- |
+| Atlas | `atlas` | Warm solid bone, discs like gel, the canal as a clear wall with the cord giving light inside, muscles and vessels as a trace | The first picture |
+| Cutaway | `cutaway` | The near half is taken away. On the cut is the scan's own image, and around the model the image goes on, dimmed | Showing where the model comes from |
+| Lantern | `lantern` | The chosen structures give light, what touches them is quiet, the rest is a veil. Needs `focus` | One structure |
+| Crystal | `crystal` | Bone as glass around a solid cord | What lies inside |
+| See-through | `through` | Brighter where more of a structure lies behind each other | The whole at once |
+| Moved apart | `apart` | Vertebrae and discs lifted away from each other | Surfaces that hide each other |
+| Levels | `levels` | One hue for each region of the spine, two steps of lightness in turn | Counting and naming |
+| Layers | `layers` | The model side by side, each time with less in front | Explaining how it is built up |
+| Clay | `clay` | Almost one colour, hollows and ridges brought out | Shape, and two versions beside each other |
+
+Rules that hold in every look:
+
+1. **No look says how sure one is.** Measured surfaces (tiers A and B) take the material of the look. Modelled, inferred and illustrated ones never do: they have the see-through lines, the dots and the crossed lines of [How trust is shown](#how-trust-is-shown), the same in every look. A preset cannot name a tier; a test holds that.
+2. **The picture says it in words**: how many structures have which tier, how many are to be checked, which are cut by the edge of the scan.
+3. **No look changes a surface.** Every template compares the points after import and again after the last render. `apart` moves whole structures; the record holds by how much, and the picture says "Moved apart". Softened light changes only the light and is off with `marks: drawn`.
+4. **Nothing is bent.** Glass here has no refraction: a refracting canal would show the cord where it is not.
+5. **An image on a cut is one image**, the nearest, never a mixture of two. On what is not measured there is no image.
+6. **No alarm.** Glow is in the structure's own colour. No red among the colours of looks and levels, no blinking.
+7. **Colour means the body system**, as in [Anatomical colours](#anatomical-colours). The one exception is `levels`, and its picture says so.
+
+Letters, scale bar and notice are as in the other templates. The names beside the column are levels ("L3"), and the full name for what was chosen.
 
 ## The notice
 
@@ -514,6 +549,14 @@ Not in `phrases.json`. Written during development by a language model. Not revie
 | Refusal, images | Here are your images. | Aquí están sus imágenes. |
 | Refusal, record | Technical record | Registro técnico |
 | Views not linked | The images and the 3D model could not be aligned, so they are shown separately. | No se pudieron alinear las imágenes y el modelo 3D, así que se muestran por separado. |
+| Inferred, in a picture | Inferred, not seen in the images | Inferido, no se ve en las imágenes |
+| Look: apart | Moved apart. Sizes are true, distances between the parts are not. | Partes separadas. Los tamaños son reales; las distancias entre ellas, no. |
+| Look: see-through | Drawn from the 3D model. Not an X-ray image. | Dibujado a partir del modelo 3D. No es una radiografía. |
+| Look: levels | Here colour shows the level of the spine, nothing else. | Aquí el color indica el nivel de la columna, nada más. |
+| Look: cutaway | Cut open. On the cut: the image of the scan nearest to it. | Modelo cortado. En el corte: la imagen del estudio más cercana. |
+| Look: cutaway without an image | Cut open. The flat faces are the cut, not a surface of the body. | Modelo cortado. Las caras planas son el corte, no una superficie del cuerpo. |
+| Look: layers | The same model side by side, each time with less in front. | El mismo modelo repetido, cada vez con menos por delante. |
+| Regions, look levels | Neck (cervical) · Upper back (thoracic) · Lower back (lumbar) · Sacrum | Cuello (cervical) · Espalda alta (dorsal) · Espalda baja (lumbar) · Sacro |
 | Body systems | Bones · Cartilage and discs · Muscles · Arteries · Veins · Heart · Lungs and airways · Digestive system · Kidneys and bladder · Glands and spleen · Brain and spinal cord · Other | Huesos · Cartílagos y discos · Músculos · Arterias · Venas · Corazón · Pulmones y vías respiratorias · Sistema digestivo · Riñones y vejiga · Glándulas y bazo · Cerebro y médula espinal · Otros |
 
 Points for the reviewers:
@@ -526,6 +569,7 @@ Points for the reviewers:
 ## Open points
 
 - The patterns, the dashed outline, the see-through look of what the AI modelled and the cut face have not been judged with people, on a phone, or on a projector.
+- The looks and the glow have been judged by a language model on a few public studies, not by a person.
 - Whether a count over the 3D view is noticed as well as the marks on the model were has not been tried with people.
 - Colour separation is computed for flat colours. It has not been measured on shaded renders.
 - The tour, the three heights of the bottom sheet and the refusal screen depend on work in the viewer and the server.

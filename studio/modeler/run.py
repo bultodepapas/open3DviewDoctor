@@ -38,7 +38,7 @@ def _run_operations(job):
             piece.points, piece.triangles = points, triangles
             made = operations.CATALOGUE[step["name"]]["makes"]
             role = "surface" if step["name"] in ("reset", "rebuild", "fit_reference") else workshop.lowest(role, made)
-            if made in ("bridge", "ghost", "completion"):
+            if made in ("bridge", "ghost", "completion", "inferred"):
                 role = made
             log.append(
                 {
@@ -46,10 +46,18 @@ def _run_operations(job):
                     "name": step["name"],
                     "triangles": len(triangles),
                     "seconds": round(time.monotonic() - started, 2),
+                    "facts": piece.facts or {},
                 }
             )
         workshop.save(job["structure"], piece.points, piece.triangles, job["save_as"], role)
     return log
+
+
+def _support(job):
+    """What every basis says about one part, ``in/ID.asked.npz``. Nothing is saved."""
+    piece = workshop.load(job["structure"])
+    points, triangles = workshop.asked(job["structure"])
+    return operations.support(piece, points, triangles)
 
 
 def _run_script(job):
@@ -69,6 +77,9 @@ def main():
         bpy.ops.wm.read_factory_settings(use_empty=True)
     job = json.loads((workshop.BOX / "job.json").read_text("utf-8"))
     try:
+        if job["kind"] == "support":
+            workshop.finish({"ok": True, "support": _support(job)})
+            return
         log = _run_script(job) if job["kind"] == "script" else _run_operations(job)
         workshop.finish({"ok": True, "log": log})
     except operations.Refused as error:

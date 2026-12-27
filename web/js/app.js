@@ -9,7 +9,7 @@ import { Slices } from './slices.js';
 import { ui } from './strings.js';
 import { formatNumber } from './wording.js';
 import {
-  BIG_FILE_MB, MB, firstFew, getFile, getJson, openStudy, readAgent, withAgent,
+  BIG_FILE_MB, MB, askedVersion, firstFew, getFile, getJson, isInferred, openStudy, readAgent, withAgent,
 } from './study.js';
 
 /** docs/architecture.md, "Delivery targets". */
@@ -25,7 +25,8 @@ const state = {
   opacity: new Map(),
   isolated: null, // what was hidden before "show only this"
   marks: false, // the marks of state, slices and cuts, drawn on the model
-  version: 'measured', // or 'agent': the model that is drawn. Never remembered: measured is first
+  version: 'measured', // or 'agent': the model that is drawn. Never remembered: see askedVersion
+  inferred: true, // with the agent's version: also what no image confirms
   wholeList: false,
   query: '',
   warnings: new Map(),
@@ -55,7 +56,7 @@ function describe(s) {
   const name = state.mode === 'clinician' && state.language === 'en' ? s.clinical_name : everyday;
   const drawn = isDrawn(s);
   const whole = name.charAt(0).toUpperCase() + name.slice(1);
-  const kind = s.part_of && (['bridge', 'ghost'].includes(s.ai.role) ? s.ai.role : 'other');
+  const kind = isInferred(s.ai) ? 'inferred' : s.part_of && (['bridge', 'ghost'].includes(s.ai.role) ? s.ai.role : 'other');
   return {
     ...s,
     name: kind ? `${whole}: ${say(`part_${kind}`)}` : whole,
@@ -140,13 +141,16 @@ function setMode(mode) {
   scene?.fit();
 }
 
-/** An illustration is off until someone turns it on. What the AI modelled is never left out
+/** An illustration is off until someone turns it on. An inferred part is on with its version. */
+const isOff = (s) => (isInferred(s.ai) ? !state.inferred : s.tier === 'D');
+
+/** What is shown when a model is opened. What the AI modelled is never left out
  * without a word, so it is shown with the structure it belongs to. */
 function shownAtFirst(mode) {
   const few = firstFew(study.structures);
-  const modelled = new Set(study.structures.filter((s) => s.ai?.modelled_by_ai && s.tier !== 'D')
+  const modelled = new Set(study.structures.filter((s) => s.ai?.modelled_by_ai && !isOff(s))
     .flatMap((s) => [s.key, s.part_of ?? s.key]));
-  return new Set(study.structures.filter((s) => s.tier !== 'D')
+  return new Set(study.structures.filter((s) => !isOff(s))
     .filter((s) => mode !== 'patient' || few.has(s.key) || modelled.has(s.key)).map((s) => s.key));
 }
 
@@ -279,7 +283,8 @@ function renderTrust() {
   ] : [];
   byId('trust').replaceChildren(...[
     shown.some((s) => s.ai?.modelled_by_ai && s.tier !== 'D') && line('tier-c', say('glass_modelled'), 'ai'),
-    shown.some((s) => s.tier === 'D') && line('tier-d', say('glass_illustration'), 'ai'),
+    shown.some((s) => isInferred(s.ai)) && line('inferred', say('dots_inferred'), 'ai'),
+    shown.some((s) => s.tier === 'D' && !isInferred(s.ai)) && line('tier-d', say('glass_illustration'), 'ai'),
     ...(marks.some(Boolean) ? marks : [count]),
   ].filter(Boolean));
 }
@@ -534,6 +539,15 @@ function renderLevels() {
 
 // ---- The version an agent worked on (docs/decisions.md, 28 and 30) ----------------------------
 
+/** The three choices: measured only, with what the agent modelled, and also with what it inferred. */
+async function chooseVersion(value) {
+  state.inferred = value !== 'agent';
+  const wanted = value === 'measured' ? 'measured' : 'agent';
+  if (state.version !== wanted) return useVersion(wanted);
+  setVisible(study.structures.filter((s) => isInferred(s.ai)).map((s) => s.key), state.inferred);
+  render();
+}
+
 /** Swaps the whole model: the measured one, or the one with the agent's accepted changes. */
 async function useVersion(wanted) {
   if (!scene || switching) return;
@@ -556,7 +570,7 @@ async function useVersion(wanted) {
     surfaces.clear();
     const first = shownAtFirst(state.mode);
     for (const s of structures) {
-      if (s.tier === 'D' && !before.has(s.key)) state.hidden.add(s.key);
+      if (isOff(s) && (isInferred(s.ai) || !before.has(s.key))) state.hidden.add(s.key);
       else if (s.ai?.modelled_by_ai && first.has(s.key)) {
         state.hidden.delete(s.key);
         state.hidden.delete(s.part_of);
@@ -601,19 +615,28 @@ async function lookForAgent() {
 /** The choice, and with the agent's version always what it is and what its audit said. */
 function renderVersion() {
   byId('version').hidden = !study.agent || !scene;
+  const three = Boolean(study.agent?.record.structures.some((s) => s.parts.some(isInferred)));
   for (const input of document.querySelectorAll('input[name=version]')) {
-    input.checked = input.value === state.version;
+    const inferred = input.value === 'inferred';
+    if (inferred) input.closest('label').hidden = !three;
+    input.checked = input.value === (three && state.version === 'agent' && state.inferred ? 'inferred' : state.version);
     input.disabled = switching;
+    if (input.value === 'agent') {
+      input.nextElementSibling.dataset.ui = three ? 'version_with_modelled' : 'version_agent';
+      input.nextElementSibling.textContent = say(input.nextElementSibling.dataset.ui);
+    }
   }
   const { language } = state;
   const theirs = state.version === 'agent' && study.agent;
   const shapes = study.structures.filter((s) => s.ai?.modelled_by_ai);
-  const legend = (tier, key) => shapes.some((s) => (s.tier === 'D') === (tier === 'd'))
-    && el('p', { class: 'mark ai' }, icon(`tier-${tier}`), say(key));
+  const kindOf = (s) => (isInferred(s.ai) ? 'inferred' : s.tier === 'D' ? 'tier-d' : 'tier-c');
+  const legend = (kind, key) => shapes.some((s) => kindOf(s) === kind)
+    && el('p', { class: 'mark ai' }, icon(kind), say(key));
   byId('version-note').replaceChildren(...(theirs ? [
     el('p', {}, theirs.record.note[language]),
     el('p', {}, theirs.record.audit_text[language]),
-    legend('c', 'legend_modelled'), legend('d', 'legend_illustration'),
+    legend('tier-c', 'legend_modelled'), state.inferred && legend('inferred', 'legend_inferred'),
+    legend('tier-d', 'legend_illustration'),
   ].filter(Boolean) : []));
   scene?.setWatermark(study.wording.tier('D', language));
 }
@@ -743,7 +766,7 @@ function setUpControls() {
     renderList();
   });
   byId('show-all').addEventListener('click', () => {
-    setVisible(study.structures.filter((s) => s.tier !== 'D').map((s) => s.key), true);
+    setVisible(study.structures.filter((s) => !isOff(s)).map((s) => s.key), true);
     scene?.fit();
     render();
   });
@@ -767,10 +790,11 @@ function setUpControls() {
     renderOverlay();
   });
   byId('fade').addEventListener('change', (e) => scene?.setFade(e.target.checked));
+  byId('glass').addEventListener('change', (e) => scene?.setGlass(e.target.checked));
   byId('planes').addEventListener('change', (e) => slices?.setPlanes(e.target.value));
   byId('outlines').addEventListener('change', renderOverlay);
   for (const input of document.querySelectorAll('input[name=version]')) {
-    input.addEventListener('change', () => useVersion(input.value));
+    input.addEventListener('change', () => chooseVersion(input.value));
   }
   addEventListener('agent-version', lookForAgent);
   byId('surface').addEventListener('change', (e) =>
@@ -806,6 +830,10 @@ async function start() {
   setMode(state.mode);
   if (!study.has('model.glb')) showNoModel();
   await Promise.all([loadModel(), loadImages(), loadLabels()]);
+  if (askedVersion(location) === 'agent' && scene) {
+    if (study.agent) await useVersion('agent');
+    else warn('version', 'version_failed');
+  }
   renderMessages();
   document.body.dataset.ready = 'true';
   if (scene) await useLevel(suitedLevel());

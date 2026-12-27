@@ -33,6 +33,11 @@ _CONTRAST_POINTS = {
     "DWI": -60.0,  # carries a model only when nothing else of its tier can
 }
 _UNKNOWN_CONTRAST_POINTS = 5.0
+#: Sagittal slices of a spine carry the model whatever the other planes offer. "coverage" is counted
+#: along the slice axis, which for sagittal slices is the width of the body and says nothing of how
+#: much of the spine is in the picture, and the spine model is made for sagittal slices. The number
+#: is the most another stack can lead by on coverage (30), slices (20) and plane (10) together.
+_SPINE_SAGITTAL_POINTS = 60.0
 #: A stack with fewer slices, or less depth, may support a model but never carries one: most of any
 #: structure would lie outside it. The number is that of the check ``slab_depth`` in gate 1.
 MIN_SLICES_TO_CARRY = FEW_SLICES
@@ -188,7 +193,7 @@ def _score(
 def _plane_points(
     series: SeriesRecord, stack: StackRecord, usable: list[tuple[SeriesRecord, StackRecord]]
 ) -> float:
-    """Up to 10 for the plane most series were taken in, and 10 for sagittal slices of a spine.
+    """Up to 10 for the plane most series were taken in, and more for sagittal slices of a spine.
 
     Series, not stacks, are counted: one series split into five angled groups is one series.
     """
@@ -197,7 +202,7 @@ def _plane_points(
         per_plane.setdefault(k.orientation, set()).add(s.series_id)
     support = 10 * len(per_plane[stack.orientation]) / max(len(v) for v in per_plane.values())
     spine = series.spine or (series.body_part or "").startswith(("spine", "sacrum"))
-    return support + (10.0 if spine and stack.orientation == "sagittal" else 0.0)
+    return support + (_SPINE_SAGITTAL_POINTS if spine and stack.orientation == "sagittal" else 0.0)
 
 
 def _can_fuse(

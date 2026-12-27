@@ -39,6 +39,7 @@ from .explain import FactsError, explain, table_problem
 from .export import GlbStructure, MeshError, write_glb, write_levels
 from .fuse.companions import check_agreement
 from .fuse.companions import limits as fuse_limits
+from .fuse.own import model_between
 from .fuse.stage import fuse_study, judge_of
 from .ingest import SeriesRecord, StackRecord, ingest_study, tolerances
 from .ingest.errors import IngestError
@@ -196,6 +197,7 @@ def _longer_fill_not_accepted(record, meshes, roundtrip) -> set[int]:
         f.label
         for f in record.structures
         if f.other_series
+        or f.model_between
         or (f.hold_out is not None and f.hold_out.result == "other_reach_predicts_better")
     }
     return {
@@ -326,7 +328,7 @@ def _run_study(
     # 4: segmentation, or a label map made elsewhere.
     tools = [ToolRecord(name=n, version=v, role="reader") for n, v in sorted(study.readers.items())]
     preview: list[GateResult] = []
-    model_mm = None  # not known for a label map made elsewhere
+    model_mm, said = None, None  # not known for a label map made elsewhere
     if labels_path is not None:
         if table_path is None:
             raise ValueError("a label map needs its structure table")
@@ -453,7 +455,7 @@ def _run_study(
     fill_needed = not stopped and needs_filling(label_map, TIER_A_MAX_VOXEL_MM)
     not_accepted: set[int] = set()
     shutil.rmtree(out / "prepare", ignore_errors=True)  # an earlier run may have left one
-    views = []
+    views, own_view, own_labels = [], None, []
     if fill_needed and outline_path is not None:
         views, fused = fuse_study(
             study,
@@ -477,6 +479,7 @@ def _run_study(
                 used=[s.stack_id for s in fused.series if s.used],
                 **fuse_limits(),
             )
+        own_view, own_labels = model_between(out / "segment", said, label_map, table, FILL_TO_MM)
     for _ in range(2):
         record = None
         if fill_needed:
@@ -487,6 +490,8 @@ def _run_study(
                 usual_reach_for=sorted(not_accepted),
                 outline_path=outline_path,
                 others=views,
+                model_view=own_view,
+                model_view_for=own_labels,
             )
             shape_map = load_nifti(out / "prepare" / "labels.nii.gz")
             filled = [check_measured_slices(label_map, Interpolated(shape_map, record))]
@@ -910,6 +915,11 @@ def _reaches(record: InterpolationRecord, table: StructureTable) -> dict[str, di
         table.by_label(f.label).key: {
             "reach_intervals": f.reach_intervals,
             "test": _TEST_SAYS[f.hold_out.result] if f.hold_out else None,
+            "shape_between": "other series"
+            if f.other_series
+            else "the segmentation model's own finer map, not measured"
+            if f.model_between
+            else "the slices alone",
         }
         for f in record.structures
     }

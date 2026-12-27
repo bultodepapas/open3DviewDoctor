@@ -776,6 +776,9 @@ const STRINGS = {
   slices_apart: ['{mm} mm apart', 'cada {mm} mm'],
   outlines_by: ['Outlines found by {model}', 'Contornos hallados por {model}'],
   outlines_task: [', task {task}', ', tarea {task}'],
+  outlines_spine: ['; single vertebrae, discs, canal and cord by {model}', '; vértebras una a una, discos, canal y médula por {model}'],
+  made_refined: ['The outlines of the bones were moved onto the edges seen in the images', 'Los contornos de los huesos se ajustaron a los bordes vistos en las imágenes'],
+  made_other_series: ['Other series of the exam that shaped the surface between the slices: {n}', 'Otras series del examen que dieron forma a la superficie entre los cortes: {n}'],
   outlines_given: ['The outlines came with the test object; no model looked for them', 'Los contornos venían con el objeto de prueba; ningún modelo los buscó'],
   filled_from_to: [
     'The space between slices was filled in, from {from} mm to {to} mm: what lies between two slices is calculated, not scanned',
@@ -804,6 +807,7 @@ const STRINGS = {
   counted_as: ['The scripts counted: {what}', 'Los programas de control contaron: {what}'],
   counts_measured: ['{n} as measured', '{n} como medido'],
   counts_modelled: ['{n} as modelled by AI', '{n} como modelado por IA'],
+  counts_inferred: ['{n} inferred, not seen in the images', '{n} inferido, no visto en las imágenes'],
   counts_illustration: ['{n} as illustration', '{n} como ilustración'],
   counts_rejected: ['{n} rejected', '{n} rechazado'],
   counts_none: ['nothing', 'nada'],

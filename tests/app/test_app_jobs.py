@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from app_helpers import fake_blender, give_labels, phantom_files, stop, until, zipped
 
+from trasluz.app.job import earlier_outputs
 from trasluz.app.uploads import KEEP_FREE_BYTES
 from trasluz.ingest.discover import Limits
 
@@ -350,3 +351,15 @@ def test_the_command_starts_the_service_and_ends_on_sigterm(tmp_path):
     process.send_signal(signal.SIGTERM)
     rest, _ = process.communicate(timeout=20)
     assert process.returncode == 0 and "stopped after" in rest
+
+
+def test_a_run_is_told_where_the_earlier_runs_of_its_study_are(tmp_path):
+    study = tmp_path / "studies" / "a"
+    outs = {}
+    for run in (study, study / "runs/2", study / "runs/10", study / "runs/.deleted-3-1"):
+        outs[run.name] = run / "private/runs/k/out"
+        outs[run.name].mkdir(parents=True)
+    other = tmp_path / "studies" / "b/private/runs/k/out"
+    other.mkdir(parents=True)
+    assert earlier_outputs(study / "runs/10") == (outs["2"], outs["a"])
+    assert earlier_outputs(study) == (outs["10"], outs["2"])

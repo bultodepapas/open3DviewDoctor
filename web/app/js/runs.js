@@ -66,7 +66,10 @@ export function madeWords(run) {
       series.slice_spacing_mm && t('slices_apart', { mm: mm(series.slice_spacing_mm) })].filter(Boolean).join(', ') }),
     segmentation && (segmentation.by_model === false ? t('outlines_given')
       : t('outlines_by', { model: [segmentation.model, segmentation.version].filter(Boolean).join(' ') || '—' })
-        + (segmentation.task ? t('outlines_task', { task: segmentation.task }) : '')),
+        + (segmentation.task ? t('outlines_task', { task: segmentation.task }) : '')
+        + (segmentation.spine_model ? t('outlines_spine', { model: segmentation.spine_model }) : '')),
+    run.making.refined === true && t('made_refined'),
+    run.making.other_series_used > 0 && t('made_other_series', { n: run.making.other_series_used }),
     filled === true && (run.making.slice_interval_mm && run.making.output_interval_mm
       ? t('filled_from_to', { from: mm(run.making.slice_interval_mm), to: mm(run.making.output_interval_mm) }) : t('filled_yes')),
     filled === false && t('filled_no'),
@@ -95,7 +98,7 @@ function wholeRecord(study, run) {
 
 // -- the versions of agents ---------------------------------------------------------------------
 
-export const countWords = (counts) => ['measured', 'modelled', 'illustration', 'rejected']
+export const countWords = (counts) => ['measured', 'modelled', 'inferred', 'illustration', 'rejected']
   .filter((c) => counts?.[c]).map((c) => t(`counts_${c}`, { n: counts[c] })).join(', ') || t('counts_none');
 
 function versionItem(study, run, v, seen) {

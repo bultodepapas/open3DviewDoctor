@@ -1,7 +1,7 @@
 // The panel for the selected structure, or for the model as a whole when nothing is selected.
 
 import { el, icon } from './dom.js';
-import { aiMark } from './list.js';
+import { aiIcon, aiMark } from './list.js';
 import { ui } from './strings.js';
 import { formatNumber } from './wording.js';
 
@@ -45,7 +45,7 @@ function structureDetail(s, { study, language, mode, opacity, only, actions }) {
       s.state && el('li', { class: 'chip', 'data-state': s.state },
         icon(`state-${dashes(s.state)}`), wording.state(s.state, language)),
       // The phrase of tier C is about flat images. Of a shape the AI made, the page says that.
-      el('li', { class: byAi ? 'chip ai' : 'chip' }, icon(`tier-${s.tier.toLowerCase()}`),
+      el('li', { class: byAi ? 'chip ai' : 'chip' }, icon(byAi ? aiIcon(s) : `tier-${s.tier.toLowerCase()}`),
         clinician && `${ui('tier', language, { t: s.tier })}: `,
         byAi ? ui(aiMark(s), language) : wording.tier(s.tier, language)),
       s.partial && el('li', { class: 'chip' }, icon('partial'), ui('partial', language))),

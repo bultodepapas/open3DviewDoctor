@@ -162,7 +162,8 @@ class _Rows:
         self.corners, self.weights, self.way, self.by, self.trust = corners, weights, way, by, trust
 
 
-def _equations(piece, outline, seen, points, triangles, pairs, reach):
+def _equations(piece, outline, seen, points, triangles, pairs, reach, whole=True):
+    """``whole``: the outlines hold all of the structure, so that the shape ends where they end."""
     p, n = seen
     normal, _ = meshes.normals(points, triangles)
     near = _nearest(p, points)
@@ -178,7 +179,7 @@ def _equations(piece, outline, seen, points, triangles, pairs, reach):
         share = 0.7 * ok.sum() / len(a)
         t = share / (1 + (value / (0.4 * reach)) ** 2)
         rows.append(_Rows(np.column_stack([a, b]), np.column_stack([1 - w, w]), way, value, t))
-    back = _past_the_end(piece, points)
+    back = _past_the_end(piece, points) if whole else np.zeros(len(points))
     out = np.flatnonzero(back)
     if len(out):
         along = piece.affine[:3, 2] / piece.interval_mm
@@ -189,14 +190,14 @@ def _equations(piece, outline, seen, points, triangles, pairs, reach):
     return rows, float(far.mean())
 
 
-def _steps(piece, outline, seen, shape, pairs, state, reaches, used, rho, free_scale=True):
+def _steps(piece, outline, seen, shape, pairs, state, reaches, used, rho, free_scale=True, whole=True):
     """Gauss-Newton steps for turn, place, scale and the weights of the first ``used`` modes."""
     turn, centre, scale, weights = state
     misfit = np.inf
     for reach in reaches:
         local = shape.mean + np.tensordot(weights, shape.modes, 1)
         points = scale * local @ turn.T + centre
-        rows, misfit = _equations(piece, outline, seen, points, shape.triangles, pairs, reach)
+        rows, misfit = _equations(piece, outline, seen, points, shape.triangles, pairs, reach, whole)
         size = 7 + used
         left, right, total = np.zeros((size, size)), np.zeros(size), 0.0
         for r in rows:
@@ -270,8 +271,12 @@ def _bend(points, triangles, rows, stiff, hold, rounds=80):
     return d
 
 
-def fit(piece, outline, shape, *, modes=12, rho=0.02, bend=True):
-    """The reference in this person's place and size, with its cross-sections on the outlines."""
+def fit(piece, outline, shape, *, modes=12, rho=0.02, bend=True, whole=True):
+    """The reference in this person's place and size, with its cross-sections on the outlines.
+
+    ``whole=False``: something may be missing in the outlines. Then the shape is not held back where
+    the slices show nothing.
+    """
     p, n = contour_points(piece, outline)
     if len(p) < 60:
         raise ValueError("too little of the structure is shown to fit a reference shape")
@@ -295,19 +300,19 @@ def fit(piece, outline, shape, *, modes=12, rho=0.02, bend=True):
     for tilt in np.radians([-45, -30, -15, 0, 15, 30, 45]):
         for shift in shifts:
             state = _rotation(np.array([tilt, 0, 0])), middle + shift * along, 1.0, none
-            state, _ = _steps(piece, outline, few, shape, pairs, state, (15, 15, 12, 10, 8, 8), 0, rho)
-            _, misfit = _steps(piece, outline, few, shape, pairs, state, (8,), 0, rho)
+            state, _ = _steps(piece, outline, few, shape, pairs, state, (15, 15, 12, 10, 8, 8), 0, rho, whole=whole)
+            _, misfit = _steps(piece, outline, few, shape, pairs, state, (8,), 0, rho, whole=whole)
             tries.append((misfit, len(tries), state))
     used = min(modes, len(shape.modes))
     state = min(tries)[2]
-    state, _ = _steps(piece, outline, (p, n), shape, pairs, state, (8, 8, 6, 6), min(used, 4), rho)
-    state, _ = _steps(piece, outline, (p, n), shape, pairs, state, (6, 5, 5, 4, 4, 4, 4, 4), used, rho)
+    state, _ = _steps(piece, outline, (p, n), shape, pairs, state, (8, 8, 6, 6), min(used, 4), rho, whole=whole)
+    state, _ = _steps(piece, outline, (p, n), shape, pairs, state, (6, 5, 5, 4, 4, 4, 4, 4), used, rho, whole=whole)
     turn, centre, scale, weights = state
     points = scale * (shape.mean + np.tensordot(weights, shape.modes, 1)) @ turn.T + centre
-    rows, misfit = _equations(piece, outline, (p, n), points, shape.triangles, pairs, 4)
+    rows, misfit = _equations(piece, outline, (p, n), points, shape.triangles, pairs, 4, whole)
     if bend:
         for stiff, reach in ((30, 5), (10, 5), (4, 4), (2, 4), (1, 3), (1, 3)):
-            rows, _ = _equations(piece, outline, (p, n), points, shape.triangles, pairs, reach)
+            rows, _ = _equations(piece, outline, (p, n), points, shape.triangles, pairs, reach, whole)
             points = points + _bend(points, shape.triangles, rows, stiff, 0.002)
     return Fit(points, turn, scale, weights, misfit)
 
@@ -362,6 +367,21 @@ def _to_triangles(points, corners):
     return np.where(within, flat, best)
 
 
+def distance_to(places, points, triangles):
+    """Distance in mm from each place to the triangles around the nearest corner of a surface."""
+    first = _nearest(places, points)
+    order = np.argsort(triangles.ravel(), kind="stable")
+    owner = triangles.ravel()[order]
+    begin = np.searchsorted(owner, np.arange(len(points) + 1))
+    valence = np.diff(begin)
+    d = np.full(len(places), np.inf)
+    for n in range(int(valence.max())):
+        ok = np.flatnonzero(valence[first] > n)
+        tri = order[begin[first[ok]] + n] // 3
+        d[ok] = np.minimum(d[ok], _to_triangles(places[ok], points[triangles[tri]]))
+    return d
+
+
 def distance_field(points, triangles, low, shape, step):
     """Signed distance in mm on an even grid of LPS-aligned nodes, positive inside, cut at BAND."""
     inside = _inside((points - low) / step, triangles, shape)
@@ -383,16 +403,7 @@ def distance_field(points, triangles, low, shape, step):
         near = grown
     nodes = np.argwhere(near)
     places = low + nodes * step
-    first = _nearest(places, points)
-    order = np.argsort(triangles.ravel(), kind="stable")
-    owner = triangles.ravel()[order]
-    begin = np.searchsorted(owner, np.arange(len(points) + 1))
-    valence = np.diff(begin)
-    d = np.full(len(places), np.inf)
-    for n in range(int(valence.max())):
-        ok = np.flatnonzero(valence[first] > n)
-        tri = order[begin[first[ok]] + n] // 3
-        d[ok] = np.minimum(d[ok], _to_triangles(places[ok], points[triangles[tri]]))
+    d = distance_to(places, points, triangles)
     out = np.full(shape, BAND)
     out[tuple(nodes.T)] = np.minimum(d, BAND)
     return np.where(inside, out, -out)

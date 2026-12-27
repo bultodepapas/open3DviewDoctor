@@ -13,6 +13,7 @@ A template is a fixed script that reads a job description and refuses anything i
 | `templates/still.py` | Orthographic stills from named directions, with side letters and a scale bar | First version, 2026-12-26. Not reviewed by a person |
 | `templates/turntable.py` | One turn around the head-foot axis: PNG frames and, on request, an MP4 | First version, 2026-12-27. Not reviewed by a person |
 | `templates/context.py` | Chosen structures at full strength, the rest as a faint ghost around them | First version, 2026-12-27. Not reviewed by a person |
+| `templates/look.py` | Stills in a named look: `atlas`, `crystal`, `lantern`, `through`, `cutaway`, `apart`, `levels`, `layers`, `clay` | First version, 2026-12-27. Not reviewed by a person |
 
 The review list is section 11 of the report.
 
@@ -50,12 +51,40 @@ Tested with Blender 5.2.6 LTS. Success is exit code 0 **and** a `render.json` in
 - `labels`: only the header is read, to know where the scan ends and how its slices lie. Required when a structure drawn at full strength is partial.
 - `out_dir`: new or empty.
 
+## Job description for `look` (version 2)
+
+```json
+{
+  "template": "look",
+  "version": 2,
+  "model": "/path/to/model.glb",
+  "model_sha256": "<64 hexadecimal digits>",
+  "labels": "/path/to/labels.nii.gz",
+  "out_dir": "/path/to/new-folder",
+  "look": "lantern",
+  "focus": ["vertebrae_L3"],
+  "views": ["anterior_left", "left"]
+}
+```
+
+- `look`: a preset under `look.preset` in `design/tokens.json`. What each is for: [docs/design.md, "Looks"](../docs/design.md#looks).
+- `views`: the six sides, and `anterior_left`, `anterior_right`, `posterior_left`, `posterior_right` (38° around, 12° from above). Default: `anterior_left`.
+- `focus`: 1 to 24 structures. Required for `lantern`, refused in every other look.
+- `image`: only for `cutaway`: the prepared image (`.nii.gz`) the model was made from. Without it the cut faces are plain.
+- `marks`: `words` (default) says tier and state in the picture; `drawn` adds the lines, dashes and hatching of `context`.
+- `theme`: default is the one the look was made for.
+- `layers` draws columns side by side, so it wants a picture wider than high.
+
+`look` is the only template that takes tiers C and D and inferred parts, because it has a look for them.
+
+Measured on 2026-12-27, one run each on a shared RTX 3060 Ti with Blender 5.2.6: a public lumbar study with 27 structures, three views of 1200 × 1600 (`layers` 1600 × 1200), 32 samples. Rendering took 12 to 28 seconds per picture, and the whole job 24 to 43 seconds per picture. `clay` was the fastest and `lantern` the slowest. The rest of the job is loading, checking the geometry, preparing the marks and joining the layers.
+
 ## What the pictures promise
 
 - **Same geometry.** Every vertex is compared with the file after import (limit 0.001 mm), and a SHA-256 of all meshes is compared again after the last render. A difference stops the job.
 - **Sides and size from coordinates.** The "R" and "L" letters and the scale bar are computed from the camera and the model's axes (glTF +X is the patient's left). When the letters would overlap, only the side facing the viewer is named. The camera is orthographic, so the bar holds at any depth.
 - **Colours from the file**, shaded by a light fixed to the camera, with the view transform "Standard".
-- **Marks of trust** on structures at full strength, as in [docs/design.md](../docs/design.md): dashed outline for "check with care", hatching where the scan ends, lines for filled-in gaps (tier B). Tiers C and D are refused: their look is not built.
+- **Marks of trust** on structures at full strength, as in [docs/design.md](../docs/design.md): dashed outline for "check with care", hatching where the scan ends, lines for filled-in gaps (tier B). Tiers C and D are refused, except by `look`.
 - **The ghost carries no marks.** `render.json` lists the structures this concerns under `context_marks_not_drawn`.
 - **The notice** is in every picture and in the PNG metadata.
 
@@ -82,5 +111,5 @@ It has the geometry check, but not the marks, the model hash or the refusals of 
 ## Code and tests
 
 - `validate_job.py`: the job contract. Standard library only.
-- `kit/`: shared by the templates. `geometry.py` reads the GLB and the scan grid without Blender, `marks.py` draws the marks with numpy, `scene.py` is the only part that uses `bpy`, `words.py` holds the fixed sentences.
+- `kit/`: shared by the templates. `geometry.py` reads the GLB and the scan grid without Blender, `marks.py` draws the marks with numpy, `looks.py` joins the layers of a look, also with numpy. `scene.py` and `stage.py` are the parts that use `bpy`. `words.py` holds the fixed sentences.
 - `tests/studio/`: runs without Blender. The tests marked `lab` render the phantom and damage it on purpose; they need `blender` on the path and, on the lab server, `TRASLUZ_GPU_RUN` set to the GPU queue command.

@@ -54,6 +54,7 @@ Only if you are asked to fill in a job yourself. The person or the host program 
 | `still` | 1 | `views`, `hide` |
 | `context` | 2 | `views`, `focus`, `hide` |
 | `turntable` | 2 | `start`, `frames`, `fps`, `hide` |
+| `look` | 2 | `look`, `views`, `focus` (only the look lantern), `image` (only the look cutaway), `marks`, `hide` |
 
 A job for `context`, with invented values:
 

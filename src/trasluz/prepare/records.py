@@ -67,6 +67,11 @@ class StructureFill(BaseModel):
         description="Between the slices the shape comes from other series too, because with them "
         "the hidden slices were predicted better.",
     )
+    model_between: bool = Field(
+        default=False,
+        description="Between the slices the shape comes from the segmentation model's own finer "
+        "map. That is the model's reading, not a measurement, and no slice could test it.",
+    )
     volume_mm3: float
     volume_change_pct: float = Field(
         description="Against repeating each slice (nearest). Report volumes from the label map "
@@ -77,7 +82,7 @@ class StructureFill(BaseModel):
 class InterpolationRecord(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: str = "0.3"
+    schema_version: str = "0.4"
     method: str
     slice_axis: int = Field(description="Index axis along which slices were added.")
     slice_interval_mm: float = Field(description="Between measured slices, along their normal.")

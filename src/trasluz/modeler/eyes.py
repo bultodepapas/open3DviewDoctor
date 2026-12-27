@@ -167,7 +167,7 @@ class Eyes:
         ((i, (mesh, key, role)),) = given.items()
         before = _other(self._before(key, role), mesh)
         e = self.run.evidence(key)
-        if role in ("ghost", "completion"):
+        if role in ("ghost", "completion", "inferred"):
             of = np.full(len(mesh.points), INFERRED)
         else:
             of = classify(mesh.points, [e]).of

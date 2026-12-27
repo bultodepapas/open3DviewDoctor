@@ -17,7 +17,7 @@ Most spine exams are MR with thick sagittal slices. Take that as the usual case 
 | Front and back wall of a body, its upper and lower plate, near the middle | Seen on several slices, to about a pixel | None. Do not move them |
 | Left and right flank of a body | Between slices, or past the last one that shows the bone | Much. This is where filling the gaps decides the shape |
 | Rim of a disc at the sides | The same | Much |
-| Arch and processes | On one or two slices each, if at all | Little can be known. Do not complete them by hand |
+| Arch and processes | On one or two slices each, if at all | None on the surface itself. What is missing can be added apart, as `inferred` |
 | Canal and cord | Seen well in the middle slices | Little needed |
 
 On a CT with small voxels nothing is open. Clean up and leave the shapes alone.
@@ -53,7 +53,20 @@ They are the parts that look worst and can be helped least. With thick slices a 
 
 - Remove the terraces with small limits, and stop.
 - Do not join a process to its vertebra with `bridge` unless the label map shows one structure in two pieces with a gap of a slice or two.
-- Never build a process, an arch or a small joint that the labels do not hold. A vertebra without its arch stays without it, and you say that the images did not show it.
+- Never build a process, an arch or a small joint into the surface of a vertebra. What the labels do not hold stays out of it, and you say that the images did not show it.
+
+### Adding what the images do not show
+
+Only if the person asked to see whole vertebrae. Each addition is a part of its own, with `keep_modelled` and a `part` name of its own. It counts as `inferred`, is drawn apart from the model and never counts as measured. Work from the strongest basis to the weakest, and stop at the first one that is accepted:
+
+1. `infer_reference`. For the lower back only.
+2. `infer_symmetry`. For a process that is there on one side and not on the other. It cannot help with what lies on the middle, such as the spinous process.
+3. `infer_neighbour`, from the vertebra above and then from the one below. Not where one kind of vertebra ends and another begins.
+4. A script of your own that saves a part as `inferred`, last, and only if the person asked for free work. It has the smallest limits, and its sentence says that it was drawn without a reference.
+
+`which` 1 is the largest missing piece. The second and third are often only the difference between two people, so take them only where you can say which process they are. Expect refusals: on a vertebra that is nearly complete most pieces are wrong, and the checks say so with `other_bases_disagree` or `looks_like_surroundings`. Do not try to get such a piece through with other numbers. Three tries for one vertebra are enough.
+
+Look at the result on another series if there is one. Treat neighbours alike: if one vertebra gets its spinous process, ask the same for the others, and say for which ones it was refused.
 
 ## Neighbours
 
@@ -63,11 +76,12 @@ They are the parts that look worst and can be helped least. With thick slices a 
 
 ## What to tell the person
 
-Say which kinds you changed and what the gain was, in the words of `gains`. Say that the flanks of the bodies lie between slices and are estimates in the measured model as well. Name every part that is `modelled` or an `illustration`.
+Say which kinds you changed and what the gain was, in the words of `gains`. Say that the flanks of the bodies lie between slices and are estimates in the measured model as well. Name every part that is `modelled`, `inferred` or an `illustration`, and for an inferred one quote the sentence of its `decision`, which says what it rests on.
 
 ## Never say
 
 - That a shape you made shows how the vertebra, the disc or the canal really is.
 - That a vertebra, a disc or the canal is normal, worn, narrow, flat, slipped or broken, or that your model shows no such thing.
 - That a process or an arch is missing in the person. It is missing in the model.
+- That an inferred process is this person's, or that agreement with a reference shape proves it.
 - A height, a width or an angle taken from your own version.

@@ -29,7 +29,7 @@ Part = tuple[str, str]  #: structure id and part, as ("s3", "main")
 #: Lists of numbers that are readings of the checks and never the size of anything.
 NOT_SIZES = frozenset({"readings", "held_out", "limits", "operations", "rows", "drawn"})
 _MAIN = "main"
-_RANK = {"rejected": 0, "illustration": 1, "modelled": 2, "measured": 3}
+_RANK = {"rejected": 0, "illustration": 1, "inferred": 2, "modelled": 3, "measured": 4}
 
 
 @dataclass(frozen=True)
@@ -265,12 +265,14 @@ _MORE_REAL = re.compile(
 _PIECE = [
     *("pieza", "puente", "union", "tramo", "prolongacion", "bridge", "piece", "ghost"),
     *("continuation", "completado", "complemento", "completion"),
+    *("inferida", "inferidas", "inferido", "inferred"),
 ]
 #: Of these words, the kind of added part that they can mean. "Piece" can be either.
 _ROLES = {
     **dict.fromkeys(("puente", "union", "bridge"), "bridge"),
     **dict.fromkeys(("prolongacion", "continuation", "ghost"), "ghost"),
     **dict.fromkeys(("completado", "complemento", "completion"), "completion"),
+    **dict.fromkeys(("inferida", "inferidas", "inferido", "inferred"), "inferred"),
 }
 #: What an operation of a call makes, as a decision. All others make a surface that is judged first.
 _MAKES = {
@@ -278,6 +280,7 @@ _MAKES = {
     "complete": "illustration",
     "bridge": "modelled",
     "tube": "modelled",
+    **dict.fromkeys(("infer_reference", "infer_symmetry", "infer_neighbour"), "inferred"),
 }
 #: Beside the names of the operations: which part a call keeps although it is no measured surface.
 KEEPS = "keeps "
@@ -325,6 +328,7 @@ _SWEEPING = frozenset(("todo", "tambien", "also", "mismo", "misma", "same"))
 _CALLED = {
     "modelled": ["estimacion*", "modelad*"],
     "illustration": ["ilustracion*"],
+    "inferred": ["inferid*", "inferred"],
 }
 _MY_VERSION = re.compile(r"(?:mi|my) (?:\w+ )?version")
 _LIMIT_WORDS = ["limit*", "hasta", "within", "up", "permitid*", "allowed"]
@@ -454,7 +458,7 @@ class ModellingCheck:
         self._never_kept: set[Part] = set()  #: Nothing that was tried on it held.
         self._as_tubes: set[Part] = set()
         self._not_used: set[Part] = set()  #: Handed in, or objected to, and not in use.
-        self._role: dict[Part, str] = {}  #: "bridge", "ghost" or "completion", of an added part
+        self._role: dict[Part, str] = {}  #: "bridge", "ghost", "completion" or "inferred", of an added part
         self._decision_texts: dict[Words, str] = {}
         self._decision_pairs: set[tuple[Words, Words]] = set()  #: The two sentences of one text.
         self._compared: set[Words] = set()  #: "Lower is smoother": what is said of a reading.
@@ -536,7 +540,7 @@ class ModellingCheck:
         self._better |= bool((x.get("held_out") or {}).get("better"))
         if x.get("kind") == "estimate":
             self._as_tubes.add(part)
-        elif x.get("kind") in ("bridge", "ghost", "completion"):
+        elif x.get("kind") in ("bridge", "ghost", "completion", "inferred"):
             self._role[part] = x["kind"]
         self._decision_text(x["decision"], split)
         for r in _dicts(x.get("readings")):
@@ -870,7 +874,7 @@ class ModellingCheck:
 
     def _below_measured(self, named: set[Part]) -> bool:
         of = named or set(self._decision)
-        return any(self._decision[x] in ("modelled", "illustration") for x in of)
+        return any(self._decision[x] in ("modelled", "illustration", "inferred") for x in of)
 
     def _measured(self, s: _Sentence, i: int, named: set[Part]) -> Iterator[Problem]:
         words = s.words

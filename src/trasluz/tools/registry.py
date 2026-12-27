@@ -8,6 +8,7 @@ import re
 import secrets
 import time
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
@@ -73,6 +74,7 @@ class Registry:
         renderer: Renderer | None = None,
         build_wait_s: float | None = None,
         rendered_by: RenderedBy | None = None,
+        earlier_runs: tuple[Path, ...] = (),
     ):
         if not _CALLER.fullmatch(caller):
             raise ValueError("a caller label is up to 80 letters, digits, spaces and ._:/@-")
@@ -89,6 +91,7 @@ class Registry:
             renderer,
             build_wait_s,
             rendered_by=rendered_by or ("service" if renderer else "person"),
+            earlier_runs=earlier_runs,
         )
 
     def specs(self) -> list[ToolSpec]:

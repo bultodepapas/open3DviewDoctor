@@ -3,7 +3,9 @@
     OUT_DIR/model-agent.glb                 every structure of model.glb: the accepted parts of the
                                             candidate, and the measured surface wherever nothing was
                                             accepted. Never an illustration
-    OUT_DIR/model-agent-illustrations.glb   what continues past the scan (tier D). Only if there is any
+    OUT_DIR/model-agent-illustrations.glb   what the images do not confirm (tier D): what continues
+                                            past the scan, and what was inferred inside it. Every node
+                                            says which in its extras. Only if there is any
     OUT_DIR/agent-model.json                what each part counts as, why, and in which words
 
 The candidate is judged again here, from its files. The measured model is not touched. An audit can
@@ -36,6 +38,7 @@ from . import phrases, rules
 from .classes import INFERRED, classify
 from .records import (
     MAIN,
+    Basis,
     CandidateManifest,
     Decision,
     HeldOut,
@@ -53,6 +56,8 @@ AGENT_GLB = "model-agent.glb"
 #: nor that it is off by default (docs/design.md, "Tier D").
 ILLUSTRATIONS_GLB = "model-agent-illustrations.glb"
 AGENT_RECORD = "agent-model.json"
+#: What goes into that file and never into the model itself.
+UNCONFIRMED = ("illustration", "inferred")
 
 AuditDecision = Literal["no_objection", "care", "correct", "reject"]
 #: ``rejected_before``: an earlier form of the part was rejected and the new one was not looked at.
@@ -88,6 +93,9 @@ class PartRecord(_Model):
     reference: dict[str, str | int | None] | None = Field(
         default=None, description="From 0.4 on. Source and licence of the reference shape, if any."
     )
+    basis: Basis | None = Field(
+        default=None, description="From 0.5 on. What an inferred part rests on. None: another kind."
+    )
     numbers: dict[str, float | int | bool | str | None]
 
 
@@ -105,7 +113,7 @@ class Illustrations(_Model):
 
 
 class AgentModel(_Model):
-    schema_version: str = "0.4"
+    schema_version: str = "0.5"
     rules_version: str
     made_by: str
     measured_model: str = GLB_NAME
@@ -206,7 +214,7 @@ def merge(
     marks: dict[str, dict] = {}
     records = []
     counts: dict[Decision, int] = dict.fromkeys(
-        ("measured", "modelled", "illustration", "rejected"), 0
+        ("measured", "modelled", "illustration", "inferred", "rejected"), 0
     )
     for key in run.shown():
         structure, said = run.structure(key), run.said(key)
@@ -217,7 +225,7 @@ def merge(
             node = None
             if v.decision != "rejected":
                 node = key if v.part == MAIN else f"{key}__{v.part}"
-                (drawn if v.decision == "illustration" else items).append(
+                (drawn if v.decision in UNCONFIRMED else items).append(
                     GlbStructure(
                         _named(structure, node),
                         read_mesh(Path(candidate) / given.file, given.sha256),
@@ -230,6 +238,11 @@ def merge(
                     "source": "agent", "part": v.part, "part_of": key, "role": v.role,
                     "decision": v.decision, "modelled_by_ai": v.modelled_by_ai,
                 }  # fmt: skip
+                if v.decision == "inferred":
+                    said_so = phrases.decision(v.decision, v.reasons, v.basis.people)
+                    marks[node] |= {
+                        "basis": v.basis.kind, "text_en": said_so["en"], "text_es": said_so["es"],
+                    }  # fmt: skip
                 if v.part == MAIN:
                     own.shown = "agent"
             own.parts.append(
@@ -237,9 +250,9 @@ def merge(
                     node=node, file=_file_of(v), part=v.part, role=v.role, decision=v.decision,
                     tier=v.tier,
                     state=v.state, modelled_by_ai=v.modelled_by_ai,
-                    text=phrases.decision(v.decision, v.reasons), reasons=_said("reason", v.reasons),
+                    text=phrases.decision(v.decision, v.reasons, v.basis and v.basis.people), reasons=_said("reason", v.reasons),
                     cautions=_said("caution", v.cautions), history=given.history, held_out=given.held_out,
-                    reference=given.reference, numbers=v.numbers,
+                    reference=given.reference, basis=v.basis, numbers=v.numbers,
                 )
             )  # fmt: skip
         if own.shown == "measured":
@@ -314,7 +327,7 @@ def merge(
 def _file_of(v: PartVerdict) -> str | None:
     if v.decision == "rejected":
         return None
-    return ILLUSTRATIONS_GLB if v.decision == "illustration" else AGENT_GLB
+    return ILLUSTRATIONS_GLB if v.decision in UNCONFIRMED else AGENT_GLB
 
 
 def _named(structure: Structure, node: str) -> Structure:
@@ -325,11 +338,12 @@ def _named(structure: Structure, node: str) -> Structure:
 def _classes(
     run: RunFolder, items: list[GlbStructure], marks: dict[str, dict]
 ) -> dict[str, np.ndarray]:
-    """What each point of each surface rests on, by ``classes.classify``. Past the scan: nothing."""
+    """What each point of each surface rests on, by ``classes.classify``. Past the scan, and
+    for an inferred part: nothing."""
     found = {}
     for item in items:
         name, mesh = item.structure.key, item.mesh
-        if marks[name]["role"] in ("ghost", "completion"):
+        if marks[name]["role"] in ("ghost", "completion", "inferred"):
             found[name] = np.full(len(mesh.points), INFERRED)
         else:
             found[name] = classify(mesh.points, [run.evidence(marks[name]["part_of"])]).of

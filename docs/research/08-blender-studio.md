@@ -188,6 +188,14 @@ Measured with flat patches of the system colours in `design/tokens.json`. PBR Ne
 | **Subsurface scattering, wet highlights, procedural texture** | Bioxel Nodes and MedBlend render volumes this way ([report 02](02-prior-art-and-ecosystem.md)); the data there is the image itself | **No on segmented surfaces.** Pores, vessels or gloss on a smooth mask show detail that was never measured. Scattering also softens the very steps that show the voxel size |
 | Bespoke anatomy (Z-Anatomy) | A generic atlas in Blender, CC BY-SA 4.0 | Tier D only, never in the same picture |
 
+*Note of 2026-12-27.* The template `look` was built after this table. Cutaway and exploded view exist now, under the conditions named here. Three verdicts changed, for named looks only:
+
+- Scattering: Cycles' own is not used (it gave coloured noise on thin discs). Light is spread a few millimetres on the finished picture, inside one structure at a time, so its outline stays. It does soften the light on voxel steps; `marks: drawn` turns the softened directions off, not the spread.
+- Shine: a soft one on discs and on glass. No texture anywhere.
+- Plain translucency is still not used: a shell is clear where it faces the viewer and only its nearest surface counts.
+
+See [design.md, "Looks"](../design.md#looks).
+
 Data-driven scenes, in the manner of building-information tools: the scene is rebuilt from the data each time, and nobody edits it by hand. There is no `.blend` to keep.
 
 ### 4.2 Realism

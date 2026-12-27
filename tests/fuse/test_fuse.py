@@ -125,10 +125,10 @@ def test_the_stage_registers_compares_and_offers():
     assert row.offered and row.apart_mm < 0.6
     assert len(views) == 1
     (gate,) = check_agreement(record, table())
-    assert gate.outcome is Outcome.PASS
+    assert gate.outcome is Outcome.PASS and gate.values["differs"] is False
 
 
-def test_two_series_that_draw_a_structure_differently_lower_its_state():
+def test_two_series_that_draw_a_structure_differently_are_recorded_and_not_combined():
     first, own = image("sag", noise=4, seed=1), labels("sag")
     c = companion()
     thinner = labels("ax", bumps=())
@@ -139,7 +139,8 @@ def test_two_series_that_draw_a_structure_differently_lower_its_state():
     assert not row.offered
     assert not (views[0].labels.data > 0).any()
     (gate,) = check_agreement(record, table())
-    assert gate.outcome is Outcome.WARN
+    assert gate.values["differs"] is True
+    assert gate.outcome is Outcome.PASS  # it does not lower the state
     assert gate.structure == "solid"
 
 

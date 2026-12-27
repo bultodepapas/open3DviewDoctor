@@ -92,7 +92,11 @@ def test_a_fill_that_gate_5_took_back_is_named(tmp_path, slanted, monkeypatch):
 
     monkeypatch.setattr(run_module, "check_roundtrips", check)
     rod = _stages(_run(tmp_path, slanted).making)["prepare"].structures["rod"]
-    assert rod == {"reach_intervals": 0.5, "test": "other_reach_taken_back_by_gate_5"}
+    assert rod == {
+        "reach_intervals": 0.5,
+        "test": "other_reach_taken_back_by_gate_5",
+        "shape_between": "the slices alone",
+    }
 
 
 @pytest.mark.parametrize("device", ["gpu", "cpu"])

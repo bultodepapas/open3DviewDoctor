@@ -196,6 +196,9 @@ def test_a_run_says_how_it_was_made(start):
     made = page.ok("GET", f"studies/{study}/runs/1/making")["making"]
     assert made["recorded"] and made["record"]["run_id"]
     assert made["segmentation"]["by_model"] is False  # the labels came with the phantom
+    # The phantom has one series and no spine for a spine model to look at.
+    assert made["segmentation"]["spine_model"] is None and made["other_series_used"] == 0
+    assert made["refined"] in (True, False)
     assert made["machine"]["cores"] and made["seconds"] > 0 and made["filled"] in (True, False)
     assert set(made["series"]) >= {"modality", "slices", "orientation"}
     assert str(page.app.data) not in json.dumps(made)

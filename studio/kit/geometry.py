@@ -126,3 +126,53 @@ def read_grid(path) -> Grid:
     if abs(np.linalg.det(to_blender[:3, :3])) < 1e-15:
         raise ValueError("the label map's grid is flat")
     return Grid(tuple(int(n) for n in dim[1:4]), to_blender)
+
+
+@dataclass(frozen=True)
+class Image:
+    """A scan as it was read: values on their own grid, and how to show them in grey."""
+
+    grid: Grid
+    values: np.ndarray
+
+    def grey(self, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Grey from 0 to 1 at these places (Blender metres), and whether the image covers them.
+
+        Straight lines between the pixels of a slice, never between two slices: every value
+        shown comes from one image, the one nearest to the place.
+        """
+        at = self.grid.to_index(points.reshape(-1, 3))
+        size = np.array(self.grid.shape)
+        covered = ((at > -0.5) & (at < size - 0.5)).all(axis=1)
+        at = np.clip(at, 0, size - 1)
+        axis = self.grid.slice_axis
+        if axis is not None:
+            at[:, axis] = np.rint(at[:, axis])
+        low = np.minimum(np.floor(at).astype(int), np.maximum(size - 2, 0))
+        part = at - low
+        total = np.zeros(len(at))
+        for corner in range(8):
+            step = np.array([corner >> k & 1 for k in range(3)])
+            weight = np.prod(np.where(step, part, 1 - part), axis=1)
+            where = np.minimum(low + step, size - 1)
+            total += weight * self.values[where[:, 0], where[:, 1], where[:, 2]]
+        dark, bright = np.percentile(self.values[self.values > 0], (1.0, 99.3))
+        grey = np.clip((total - dark) / max(bright - dark, 1e-9), 0.0, 1.0)
+        return grey.reshape(points.shape[:-1]), covered.reshape(points.shape[:-1])
+
+
+_NIFTI = {2: "<u1", 4: "<i2", 8: "<i4", 16: "<f4", 64: "<f8", 256: "<i1", 512: "<u2", 768: "<u4"}
+
+
+def read_image(path) -> Image:
+    """A NIfTI-1 image written by the pipeline."""
+    grid = read_grid(path)
+    with gzip.open(path, "rb") as file:
+        raw = file.read()
+    kind = struct.unpack("<h", raw[70:72])[0]
+    start = int(struct.unpack("<f", raw[108:112])[0])
+    if kind not in _NIFTI:
+        raise ValueError(f"unknown kind of number in the image: {kind}")
+    count = int(np.prod(grid.shape))
+    values = np.frombuffer(raw, _NIFTI[kind], count, start).reshape(grid.shape, order="F")
+    return Image(grid, values.astype(np.float32))

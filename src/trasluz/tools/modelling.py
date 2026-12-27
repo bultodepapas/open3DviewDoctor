@@ -49,7 +49,8 @@ ROUNDS = 2
 #: The auditor's reasons are codes, so that no free text passes from one agent to the other.
 AUDIT_REASONS = (
     "close_to_limit", "no_benefit", "looks_like_local_change", "too_much_modelled",
-    "pair_treated_differently", "numbers_missing", "doubtful_join",
+    "pair_treated_differently", "numbers_missing", "doubtful_join", "images_say_little",
+    "drawn_without_reference",
 )  # fmt: skip
 
 
@@ -64,8 +65,8 @@ PartName = Annotated[
     str,
     Field(
         pattern=r"^[a-z][a-z0-9]{0,19}$",
-        description="'main' is the structure itself. A bridge, a ghost or a completion needs a name of its own, "
-        "for example 'bridge1'.",
+        description="'main' is the structure itself. A bridge, a ghost, a completion or an inferred part "
+        "needs a name of its own, for example 'bridge1'.",
     ),
 ]
 
@@ -110,7 +111,7 @@ class ModelApplyIn(_Model):
     keep_modelled: bool = Field(
         default=False,
         description="true also keeps a result that does not count as measured, such as a bridge, a "
-        "ghost or a completion. Only when a person wants that estimate in the model. Without it the result is judged "
+        "ghost, a completion or an inferred part. Only when a person wants that in the model. Without it the result is judged "
         "and not kept.",
     )
 
@@ -202,10 +203,23 @@ class HeldOut(_Model):
     better: bool | None = Field(default=None, description="By more than 3 percent.")
 
 
+class BasisSaid(_Model):
+    kind: Literal["reference_shape", "symmetry", "neighbour", "drawn"]
+    residual_mm: float | None = Field(
+        default=None, description="Mean distance between it and what the scan shows, laid over it."
+    )
+    from_structure_id: str | None = Field(default=None, description="With 'neighbour'.")
+    people: int | None = Field(default=None, description="In the reference shape.")
+    agrees_pct: dict[str, float] = Field(
+        description="Share of the part that each basis that could be asked would put there too. "
+        "They are all shapes of vertebrae, so agreement is no evidence from the scan."
+    )
+
+
 class PartSaid(_Model):
     structure_id: str
     part: str
-    kind: Literal["surface", "estimate", "bridge", "ghost", "completion"]
+    kind: Literal["surface", "estimate", "bridge", "ghost", "completion", "inferred"]
     decision: Coded
     reasons: list[Coded] = Field(default_factory=list)
     cautions: list[Coded] = Field(default_factory=list)
@@ -224,6 +238,9 @@ class PartSaid(_Model):
     change_between_slices: bool | None = Field(
         default=None,
         description="Whether that place lies between two slices, where nothing was seen.",
+    )
+    basis: BasisSaid | None = Field(
+        default=None, description="Of an inferred part: what it was taken from."
     )
     held_out: HeldOut | None = Field(
         default=None,
@@ -259,7 +276,8 @@ class OpenStructure(_Model):
         "edge of the picture within a slice."
     )
     has_reference: bool = Field(
-        description="There is a mean shape of many people for it, for 'fit_reference' and 'complete'."
+        description="There is a mean shape of many people for it, for 'fit_reference', 'complete' "
+        "and 'infer_reference'."
     )
 
 
@@ -453,8 +471,8 @@ def _coded(section: str, code: str) -> Coded:
     return Coded(code=code, text=phrases.say(section, code))
 
 
-def _decided(code: str, reasons: list[str]) -> Coded:
-    return Coded(code=code, text=phrases.decision(code, reasons))
+def _decided(code: str, reasons: list[str], people: int | None = None) -> Coded:
+    return Coded(code=code, text=phrases.decision(code, reasons, people))
 
 
 def _folder(ctx: Context, workspace_id: str) -> tuple[str, Path]:
@@ -512,11 +530,12 @@ _ALSO = {
         "crossing_triangles", "seen_pct", "between_pct", "inferred_pct",
     ),
     "bridge": ("gap_empty_slices", "smaller_piece_voxels"),
+    "inferred": ("slices_cut", "bases_asked", "added_volume_mm3", "other_outline_pct"),
 }  # fmt: skip
 
 
 def _also(v: PartVerdict) -> list[Reading]:
-    names = _ALSO["surface" if v.role in ("surface", "estimate") else "bridge"]
+    names = _ALSO.get("surface" if v.role == "estimate" else v.role, _ALSO["bridge"])
     return [
         Reading(number=n, value=_round(v.numbers[n]), before=_round(v.numbers.get(f"{n}_measured")))
         for n in names
@@ -534,8 +553,9 @@ def _part(m: Modelling, structure_id: str, v: PartVerdict, history: list[Step]) 
         "structure_id": structure_id,
         "part": v.part,
         "kind": v.role,
-        "decision": _decided(v.decision, v.reasons),
+        "decision": _decided(v.decision, v.reasons, v.basis and v.basis.people),
         "reasons": [_coded("reason", r) for r in v.reasons],
+        "basis": _basis(m, v),
         "cautions": [_coded("caution", c) for c in v.cautions],
         "readings": [
             Reading(
@@ -550,6 +570,17 @@ def _part(m: Modelling, structure_id: str, v: PartVerdict, history: list[Step]) 
         "change_between_slices": v.numbers.get("change_alone_between"),
         "held_out": None if test is None else _held_out(structure_id, test),
     }  # fmt: skip
+
+
+def _basis(m: Modelling, v: PartVerdict) -> BasisSaid | None:
+    if v.basis is None:
+        return None
+    b = v.basis
+    return BasisSaid(
+        kind=b.kind, residual_mm=_round(b.residual_mm), people=b.people,
+        from_structure_id=next((i for i, k in m.state.ids.items() if k == b.from_structure), None),
+        agrees_pct={name: round(share, 1) for name, share in b.agrees.items()},
+    )  # fmt: skip
 
 
 def _errors(test: Any) -> tuple[float, float] | None:
@@ -651,8 +682,12 @@ own and limited time and memory. Units are millimetres in patient LPS axes.
 on each slice in mm, positive inside; 'affine' takes an index to millimetres; 'pixel_mm' is \
 reading_pixel_mm from model_open, not the spacing of the voxels. In a hold-out test \
 every second slice is taken away and load() gives no surface, so start from the outlines. Roles: \
-surface, estimate, bridge, ghost; the last two need a part name of their own. A script never gets the \
-reference shape: that is for 'fit_reference' and 'complete' alone."""
+surface, estimate, bridge, ghost, inferred; the last three need a part name of their own. 'inferred' is \
+anatomy inside the scan that no slice confirms: it always counts as drawn without a reference, whatever \
+the script did, and has the smallest limits. piece.room.left(points) gives the millimetres to the nearest \
+other structure or edge of the images, negative inside. workshop.trim(piece, points, triangles, \
+reach_mm=14) cuts a closed body of yours to where such a part may lie and joins it to its structure. A script never gets the reference shape: that is \
+for 'fit_reference', 'complete' and 'infer_reference' alone."""
 
 
 def model_operations(ctx: Context, _: ModelOperationsIn) -> ModelOperationsOut:
@@ -898,7 +933,7 @@ def _as_verdict(key: str, p: Any) -> PartVerdict:
     return PartVerdict(
         key=key, part=p.part, role=p.role, decision=p.decision,
         reasons=[r.code for r in p.reasons], cautions=[c.code for c in p.cautions],
-        numbers=p.numbers,
+        numbers=p.numbers, basis=p.basis,
     )  # fmt: skip
 
 
@@ -920,7 +955,9 @@ def _version(m: Modelling) -> list[PartInVersion]:
     return [
         PartInVersion(
             structure_id=_id(m, s.key), part=p.part, used=p.node is not None,
-            decision=_decided(p.decision, [r.code for r in p.reasons]),
+            decision=_decided(
+                p.decision, [r.code for r in p.reasons], p.basis and p.basis.people
+            ),
             reasons=[_coded("reason", r.code) for r in p.reasons],
             as_in_workspace=given.get((s.key, p.part)) == now_.get((s.key, p.part)),
         )
@@ -945,7 +982,7 @@ def _opened(m: Modelling, record: dict[str, Any]) -> bool:
 def _kept_on_request(m: Modelling, structure_id: str, v: PartVerdict) -> bool | None:
     """The record holds what was kept. What does not count as measured is kept only if the call
     said ``keep_modelled``."""
-    estimates = ("modelled", "illustration")
+    estimates = ("modelled", "illustration", "inferred")
     if v.decision not in estimates:
         return None
     return any(
@@ -1158,7 +1195,7 @@ def specs(spec: Any) -> tuple[Any, ...]:
             "model_apply", model_apply, ModelApplyIn, ModelApplyOut,
             "Run operations of the library on one or more structures. Each result is checked at once "
             "against the scan's slices and kept only if it still counts as measured; an estimate, a "
-            "bridge or a ghost is kept only with keep_modelled. 'gains' says what a script found "
+            "bridge, a ghost or an inferred part is kept only with keep_modelled. 'gains' says what a script found "
             "better than before. 'readings' lists the numbers with their limits, the closest one "
             "first: use them to correct. With hold_out nothing is changed; you learn how well this "
             "way of filling the gaps predicts slices it was not shown. Say 'decision', 'reasons' and "
