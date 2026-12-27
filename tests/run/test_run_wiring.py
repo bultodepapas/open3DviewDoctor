@@ -214,18 +214,17 @@ def _phantom_run(tmp_path, phantom, **kw):
 def test_a_gate_5_failure_hides_the_structure(tmp_path, monkeypatch):
     from trasluz import run
 
-    real = run.check_roundtrip
+    real = run.check_roundtrips
 
-    def failing(mesh, labels, label, key, *args, **kw):
-        found = real(mesh, labels, label, key, *args, **kw)
-        if key != "block":
-            return found
+    def failing(items, *args, **kw):
+        checked = real(items, *args, **kw)
+        found = checked["block"]
         bad = GateResult(
-            gate=5, check="x", kind="hard", outcome=Outcome.FAIL, structure=key, message="m"
+            gate=5, check="x", kind="hard", outcome=Outcome.FAIL, structure="block", message="m"
         )
-        return replace(found, gates=[*found.gates, bad])
+        return {**checked, "block": replace(found, gates=[*found.gates, bad])}
 
-    monkeypatch.setattr(run, "check_roundtrip", failing)
+    monkeypatch.setattr(run, "check_roundtrips", failing)
     result = _phantom_run(tmp_path, phantoms.chiral_block())
     assert states(result)["block"] is State.NOT_RELIABLE
     assert states(result)["marker_anterior"] is State.CONSISTENT
@@ -561,20 +560,20 @@ def test_header_text_of_a_label_map_does_not_reach_the_run_folder(tmp_path):
 # -- filling in between thick slices ------------------------------------------------------------
 
 
-def test_surfaces_of_thick_slices_come_from_the_filled_map_and_are_checked_on_it(
+def test_surfaces_of_thick_slices_come_from_the_filled_map_and_are_checked_on_the_scan(
     tmp_path, monkeypatch
 ):
     from trasluz import run
     from trasluz.mesh import build_meshes, load_mesh_set
 
     checked_on = []
-    real = run.check_roundtrip
+    real = run.check_roundtrips
 
     def watched(mesh, labels, *args, **kw):
         checked_on.append(labels)
         return real(mesh, labels, *args, **kw)
 
-    monkeypatch.setattr(run, "check_roundtrip", watched)
+    monkeypatch.setattr(run, "check_roundtrips", watched)
     phantom = phantoms.sphere(radius=20.0, spacing=(0.5, 0.5, 4.4))
     result = _phantom_run(tmp_path, phantom)
     assert result.status == "complete"
@@ -586,7 +585,7 @@ def test_surfaces_of_thick_slices_come_from_the_filled_map_and_are_checked_on_it
     slabs = build_meshes(phantom.labels, phantom.table).meshes["sphere"].display
     assert error(made) < error(slabs)
     filled = load_nifti(result.out_dir / "prepare" / "labels.nii.gz")
-    assert checked_on and all(labels.same_grid(filled) for labels in checked_on)
+    assert checked_on and all(labels.same_grid(phantom.labels) for labels in checked_on)
     assert not filled.same_grid(phantom.labels)
     # The volume stays the one counted on the scan's own grid.
     voxels = np.count_nonzero(phantom.labels.data) * phantom.labels.voxel_volume_mm3

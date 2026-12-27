@@ -167,3 +167,13 @@ def test_two_runs_cannot_write_to_one_folder(tmp_path):
     out.mkdir()
     with _only_run_in(out), pytest.raises(RunFolderBusy), _only_run_in(out):
         pass
+
+
+def test_the_limits_of_the_study_travel_with_the_model_files(tmp_path):
+    result = _run(tmp_path, phantoms.chiral_block(spacing=(0.5, 0.5, 4.4)))
+    report = FidelityReport.load(result.report_path)
+    assert "thick_slices" in report.acquisition.limits
+    for path in (result.glb_path, *sorted((result.out_dir / "levels").glob("*.glb"))):
+        _, extras = read_glb(path)
+        assert extras["limits"] == report.acquisition.limits, path.name
+        assert extras["best_possible_tier"] == "B"

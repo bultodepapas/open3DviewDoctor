@@ -33,10 +33,10 @@ from .core.report import (
 from .core.structures import State, Structure, StructureTable, Tier, lowest_tier
 from .core.volume import load_nifti, save_nifti
 from .explain import FactsError, explain, table_problem
-from .export import GlbStructure, write_glb
+from .export import GlbStructure, MeshError, write_glb, write_levels
 from .ingest import ingest_study
 from .ingest.errors import IngestError
-from .mesh import build_meshes, save_mesh_set
+from .mesh import DisplayParameters, build_levels, build_meshes, save_mesh_set
 from .prepare import Interpolated, check_measured_slices, interpolate_files, needs_filling
 from .triage import TriageRecord, rejection, triage
 from .verify.anatomy import (
@@ -46,7 +46,7 @@ from .verify.anatomy import (
     study_warnings_by_structure,
 )
 from .verify.orientation import check_orientation, heart_confirms_sides
-from .verify.roundtrip import check_roundtrip
+from .verify.roundtrip import check_roundtrips
 
 Status = Literal["complete", "stopped", "refused", "error"]
 
@@ -223,6 +223,7 @@ def _run_study(
     # 4: segmentation, or a label map made elsewhere.
     tools = [ToolRecord(name=n, version=v, role="reader") for n, v in sorted(study.readers.items())]
     preview: list[GateResult] = []
+    model_mm = None  # not known for a label map made elsewhere
     if labels_path is not None:
         if table_path is None:
             raise ValueError("a label map needs its structure table")
@@ -262,6 +263,7 @@ def _run_study(
             return RunResult("refused", problem, out, stack_id=chosen, seconds=clock.laps)
         labels_path = done.label_map_path
         preview = done.preview_gates()
+        model_mm = done.provenance.get("model_resolution_mm")
         tools.append(done.tool)
     clock.lap("segment")
     if not label_map.same_grid(image):
@@ -294,11 +296,19 @@ def _run_study(
     meshes = None
     roundtrip: dict[str, object] = {}
     if not stopped:
-        meshes = build_meshes(shape_map, table)
-        save_mesh_set(meshes, out / "mesh", shape_path)
+        meshes = build_meshes(
+            label_map,
+            table,
+            DisplayParameters(model_resolution_mm=model_mm),
+            filled=shape_map if shape_map is not label_map else None,
+        )
+        save_mesh_set(meshes, out / "mesh", labels_path)
         clock.lap("mesh")
-        for key, item in meshes.meshes.items():
-            roundtrip[key] = check_roundtrip(item.display, shape_map, item.structure.label, key)
+        roundtrip = check_roundtrips(
+            {key: (m.display, m.structure.label) for key, m in meshes.meshes.items()},
+            label_map,
+            model_resolution_mm=model_mm,
+        )
         clock.lap("gate_5")
         tools.append(
             ToolRecord(
@@ -413,18 +423,58 @@ def _run_study(
                 s.tier,
                 s.state,
                 partial=bool(s.touches_scan_edge),
+                mesh_facts={
+                    "between_slices": (
+                        "filled in" if meshes.meshes[s.key].filled else "measured slices only"
+                    )
+                },
             )
             for s in structures
             if s.key in meshes.meshes
         ]
+        # The study's limits travel with every export (decision 24): a model file opened
+        # elsewhere must still say, for example, where its left and right come from.
+        extras = {
+            "fidelity_report_sha256": sha256_file(report_path),
+            "pipeline_version": __version__,
+            "limits": list(limits),
+            "best_possible_tier": best.value,
+        }
+        shutil.rmtree(out / "levels", ignore_errors=True)  # an earlier run may have left some
+        levels = build_levels(meshes)
+        errors = {}
+        for level in levels:
+            checks = check_roundtrips(
+                {k: (m.mesh, meshes.meshes[k].structure.label) for k, m in level.meshes.items()},
+                label_map,
+                model_resolution_mm=model_mm,
+            )
+            errors[level.name] = {
+                k: MeshError(
+                    mean_mm=c.deviation.mean_mm,
+                    p95_mm=c.deviation.p95_mm,
+                    max_mm=c.deviation.max_mm,
+                )
+                for k, c in checks.items()
+            }
+            # A coarser level that fails gate 5 must not be served.
+            if any(not c.passed for k, c in checks.items() if roundtrip[k].passed):
+                raise ValueError(f"level {level.name} failed gate 5")
+        write_levels(
+            levels,
+            items,
+            out / "levels",
+            errors=errors,
+            smoothing_bound_mm=meshes.display_bound_mm,
+            model_resolution_mm=model_mm,
+            asset_extras=extras,
+        )
+        clock.lap("levels")
         glb_path = out / GLB_NAME
         write_glb(
             items,
             glb_path,
-            asset_extras={
-                "fidelity_report_sha256": sha256_file(report_path),
-                "pipeline_version": __version__,
-            },
+            asset_extras=extras,
         )
         write_sidecar(glb_path)
     clock.lap("export")
