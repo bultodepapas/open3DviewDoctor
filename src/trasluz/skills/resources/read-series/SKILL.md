@@ -44,7 +44,7 @@ The limit is a starting value of the project (docs/accuracy-and-verification.md)
 
 ## Choosing the task
 
-Leave `task` out. The kind of scan decides: `total` for CT, `total_mr` for MR. A NIfTI file does not say which it is, and the result is then the reason `no_task`. Ask the person which kind of scan it is. Do not infer it from the voxel size. If they do not know, stop.
+Leave `task` out. The kind of scan decides: `total` for CT, `total_mr` for MR. A NIfTI file does not say which it is. Call `build_model` all the same: if outlines were supplied with the study, they are used, no task is needed, and `labels_from` says `supplied_label_map`. No tool shows this beforehand. Otherwise the call starts nothing and gives the reason `no_task`: then ask the person which kind of scan it is. Do not infer it from the voxel size. If they do not know, stop.
 
 If a person asks for another stack, pass its `stack_id`. A `rejected` stack stays rejected.
 

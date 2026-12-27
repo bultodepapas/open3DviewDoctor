@@ -408,3 +408,23 @@ def test_wrong_settings_are_refused(ws):
     for bad in ({"language": "fr"}, {"audience": "child"}, {"max_tool_rounds": 0}):
         with pytest.raises(ValueError, match="must be"):
             ChatSession(registry, CLAUDE, **bad)
+
+
+@pytest.mark.parametrize(("view", "verdict"), [("left", "clear"), ("anterior", "withhold")])
+def test_a_text_may_place_the_camera_where_the_call_beside_it_does(ws, view, verdict):
+    seen = {}
+
+    def report(body):
+        seen["report_id"] = from_result("report_id")(body)
+        arguments = {"report_id": seen["report_id"], "views": [view]}
+        native = [
+            {"type": "text", "text": "Pido una vista con la cámara a la izquierda."},
+            {"type": "tool_use", "id": "toolu_x", "name": "render_view", "input": arguments},
+        ]
+        call = ToolCall("toolu_x", "render_view", json.dumps(arguments))
+        return Reply("tools", native[0]["text"], (call,), native, 10)
+
+    chat, _ = session(ws, [("list_studies", {})], build_first, report, "Listo.")
+    events = run(chat.send("Una imagen desde la izquierda"))
+    first = next(e for e in events if e.kind == "assistant_text")
+    assert first.data["checked"]["verdict"] == verdict

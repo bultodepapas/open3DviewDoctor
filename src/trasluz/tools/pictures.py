@@ -45,7 +45,9 @@ from .workspace import RunRecord
 VALIDATOR = Path(__file__).resolve().parents[3] / "studio" / "validate_job.py"
 ORDER_FILE = "order.json"
 RENDER_RECORD = "render.json"
-_FAILED = "failed"
+#: Whoever runs the renderer puts an empty file of this name beside a job that it gave up.
+FAILED_FILE = "failed"
+_FAILED = FAILED_FILE  # the old name, until trasluz.app uses the new one
 _BLENDER_VERSION = re.compile(r"\d{1,2}(\.\d{1,3}){1,2}")
 MAX_RENDER_RECORD_BYTES = 4_000_000
 
@@ -231,7 +233,7 @@ def _place(
     out = s.RenderOut(
         job_id=job_id,
         status="queued",
-        status_text=wording.own("picture", "queued"),
+        status_text=_status_text(ctx, "queued", job.template),
         warnings=warnings,
         drawing=job.template,
         pictures=made,
@@ -249,10 +251,10 @@ def _place(
             ctx.renderer(path)
         except Exception as error:  # noqa: BLE001 - the agent gets a code, the operator the error
             ctx.workspace.log_error("render", error)
-            (folder / _FAILED).touch()
+            (folder / FAILED_FILE).touch()
     recorded = _recorded(folder, structure_ids(order.report), out)
     out.must_say = _due(ctx, order.record, out)
-    return _with_status(out, recorded)
+    return _with_status(ctx, out, recorded)
 
 
 def _due(ctx: Context, record: RunRecord, out: s.RenderOut) -> list[Coded]:
@@ -289,12 +291,18 @@ def render_status(ctx: Context, args: s.RenderStatusIn) -> s.RenderStatusOut:
     recorded = _recorded(folder, structure_ids(ctx.workspace.report(run_key)), order)
     out = s.RenderStatusOut(**order.model_dump())
     out.must_say = _due(ctx, record, order)
-    return _with_status(out, recorded)
+    return _with_status(ctx, out, recorded)
 
 
-def _with_status(out: s.RenderOut, recorded: dict[str, Any]) -> Any:
+def _status_text(ctx: Context, status: str, drawing: s.Drawing) -> wording.Text:
+    if status == "queued" and ctx.rendered_by == "service":
+        status = "queued_by_service"
+    return wording.own("video" if drawing == "turntable" else "picture", status)
+
+
+def _with_status(ctx: Context, out: s.RenderOut, recorded: dict[str, Any]) -> Any:
     fields = {k: v for k, v in recorded.items() if k in type(out).model_fields}
-    text = wording.own("picture", recorded["status"])
+    text = _status_text(ctx, recorded["status"], out.drawing)
     return out.model_copy(update={**fields, "status_text": text})
 
 
@@ -305,7 +313,7 @@ def _failed(code: str) -> dict[str, Any]:
 def _recorded(folder: Path, ids: dict[str, str], order: s.RenderOut) -> dict[str, Any]:
     """What the renderer wrote down, checked against the order. Its own words are not repeated."""
     path = folder / "renders" / RENDER_RECORD
-    if (folder / _FAILED).exists():
+    if (folder / FAILED_FILE).exists():
         return _failed("renderer_error")
     if not path.is_file():
         # Pictures without a record are not usable: the renderer is at work, or it stopped.

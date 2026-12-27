@@ -70,6 +70,8 @@ Vertebra and rib numbers are the software's labels. Call them "labelled as", and
 >
 > ES: Las imágenes originales y el informe médico siempre tienen prioridad.
 
+With a `kind_note` there may be no report: then use the shorter sentence of the core rules.
+
 A clinician may ask for more than the tools give: a measurement that is not in the report, a second reading, a plan. Answer with what the report holds and where the images are, and stop there. The reader's profession does not widen what you may say.
 
 ## Never say

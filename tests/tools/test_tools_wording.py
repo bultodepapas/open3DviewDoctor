@@ -16,7 +16,7 @@ from trasluz.explain import build_facts
 from trasluz.explain.phrases import LANGUAGES, find_terms, load, words
 from trasluz.ingest import SeriesRecord
 from trasluz.phantoms import chiral_block
-from trasluz.tools import Policy, Registry, StudyEntry, wording
+from trasluz.tools import Policy, Registry, StudyEntry, errors, wording
 from trasluz.tools import handlers as tools_handlers
 from trasluz.tools.admin import add_phantom, check_alias
 from trasluz.tools.names import approved_key
@@ -455,3 +455,20 @@ def test_the_codes_are_those_of_the_explain_stage(built):
     run = registry.session.resolve("rp", complete["report_id"])
     facts = build_facts(registry.workspace.report(run))
     assert codes(report_of(built)["not_assessed"]) == list(facts.not_assessed)
+
+
+def test_every_error_has_a_text_for_a_person(built):
+    assert set(wording._load()["error"]) == set(errors.MESSAGES)
+    registry, (_, stopped) = built
+    args = {"report_id": stopped["report_id"], "views": ["left"]}
+    error = registry.call("render_view", args)["error"]
+    assert error["text"] == wording.own("error", "no_model")
+    assert error["message"] == errors.MESSAGES["no_model"]  # what the agent does next
+
+
+def test_whoever_is_in_charge_may_be_the_reader():
+    """In an installation with one user, the person who reads is the person in charge."""
+    text = json.dumps(wording._load(), ensure_ascii=False)
+    assert "a cargo de este programa, que puede ser usted, debe" in text
+    assert "a cargo de este programa debe" not in text and "persona encargada" not in text
+    assert "in charge of this software must" not in text and "The person in charge" not in text

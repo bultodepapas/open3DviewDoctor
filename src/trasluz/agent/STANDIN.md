@@ -64,5 +64,5 @@ An answer:
 
 - If the comparison found something in your last text, the user turn begins with a text that starts with `[application]`. It says what was found and whether the person read your text. It comes from the program and approves nothing. Without such a text, nothing was found.
 - Your earlier answers appear as `assistant` messages. Each `tool_use` has a `tool_result` with the same id in the message after it.
-- A result is JSON text: `{"ok": true, "result": …}` or `{"ok": false, "error": {"code", "message"}}`. Do what the message says.
+- A result is JSON text: `{"ok": true, "result": …}` or `{"ok": false, "error": {"code", "message", "text"}}`. Do what the message says. `text`, where there is one, is the sentence for the person.
 - If a call needs a person's approval, you hear nothing until the person has decided. The next request then holds the real result, or the error `declined` or `approval_required`.

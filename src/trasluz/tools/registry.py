@@ -12,7 +12,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from .context import Context, Renderer, Runner, pipeline_runner
+from .context import Context, RenderedBy, Renderer, Runner, pipeline_runner
 from .errors import ToolError
 from .handlers import KNOWN_ERRORS, TOOLS, ToolSpec
 from .policy import ApprovalRequest, Approver, Policy, deny
@@ -58,7 +58,7 @@ class Registry:
     """The tools of one session on one workspace.
 
     ``call`` never raises: it returns ``{"ok": true, "result": …}`` or
-    ``{"ok": false, "error": {"code", "message", "details"?}}``.
+    ``{"ok": false, "error": {"code", "message", "text", "details"?}}``.
     """
 
     def __init__(
@@ -72,6 +72,7 @@ class Registry:
         runner: Runner = pipeline_runner,
         renderer: Renderer | None = None,
         build_wait_s: float | None = None,
+        rendered_by: RenderedBy | None = None,
     ):
         if not _CALLER.fullmatch(caller):
             raise ValueError("a caller label is up to 80 letters, digits, spaces and ._:/@-")
@@ -80,7 +81,15 @@ class Registry:
         self.policy = policy or workspace.config.policy
         self.approver = approver
         self.session = session or Session(f"mem-{secrets.token_hex(6)}")
-        self.context = Context(workspace, self.session, self.policy, runner, renderer, build_wait_s)
+        self.context = Context(
+            workspace,
+            self.session,
+            self.policy,
+            runner,
+            renderer,
+            build_wait_s,
+            rendered_by=rendered_by or ("service" if renderer else "person"),
+        )
 
     def specs(self) -> list[ToolSpec]:
         """The tools that exist here and that this policy allows, always in the same order."""
@@ -241,7 +250,9 @@ class Registry:
                 "data_level": spec.level if spec else None,
                 "approval": approval,
                 "ok": envelope["ok"],
-                "result": _summary(envelope["result"]) if envelope["ok"] else envelope["error"],
+                "result": _summary(envelope["result"])
+                if envelope["ok"]
+                else {k: v for k, v in envelope["error"].items() if k != "text"},
                 "result_bytes": len(body.encode()),
                 "result_sha256": hashlib.sha256(body.encode()).hexdigest(),
                 "ms": round((time.perf_counter() - started) * 1000),

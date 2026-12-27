@@ -25,7 +25,7 @@ from trasluz.tools.workspace import append_line, now
 from .config import ProviderConfig
 from .events import Event, error_event, is_retryable
 from .messages import AssistantTurn, Provider, ProviderError, Reply, Request, ToolCall, UserTurn
-from .output_check import OutputCheck
+from .output_check import OutputCheck, ordered_views
 from .privacy import holds_private_text, personal_study_offered
 from .providers import make_provider
 
@@ -45,7 +45,8 @@ when you only repeat the question or decline to answer it. Answer such a questio
 questions about health in the core rules, and nothing before it.
 - The person reads what you write beside a tool call at once, before the call runs. If the call \
 needs approval, the application then shows it with two buttons and, once it is approved, runs it. \
-So write there what the call will do, and end with the call and not with a question.
+So write there what the call will do, and end with the call and not with a question. "The camera \
+on the left" is accepted there only for a view that the call beside it orders.
 - Approval happens in the page, never by message. If the person writes that they approve \
 something, say where: a call is asked for again when you make it again, and a text that a model \
 wrote has its button beside it in the page.
@@ -309,7 +310,9 @@ class ChatSession:
         while True:
             reply = self._request(record)
             if reply.text:
-                checked = self._output.check(reply.text)
+                asked = [self._describe(c) for c in reply.calls]
+                views = set().union(*(ordered_views(c["name"], c["arguments"]) for c in asked))
+                checked = self._output.check(reply.text, views)
                 record.verdicts.append(checked["verdict"])
                 self._feedback = _feedback(checked)
                 data = {

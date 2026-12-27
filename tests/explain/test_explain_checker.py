@@ -220,3 +220,32 @@ def test_fill_is_a_single_pass_and_handles_capitals():
     assert fill("{{name:s1}}: {{state:s1}}. “{{state:s1}}”", wording, "en") == (
         "Liver {{notice}}: check with care. “Check with care”"
     )
+
+
+@pytest.mark.parametrize("quotes", [False, True])
+def test_a_state_after_is_reads_as_a_quoted_label(good, request_patient, quotes):
+    """"La indicación es concuerda con las imágenes" is no Spanish."""
+    label = {"en": "“{{state:s1}}”", "es": "«{{state:s1}}»"}
+    said = {
+        "en": "{{name:s1}}. The label for this shape is LABEL. How this shape was made: {{tier:s1}}.",
+        "es": "{{name:s1}}. La indicación para esta forma es LABEL. "
+        "Cómo se obtuvo esta forma: {{tier:s1}}.",
+    }
+    text = {k: v.replace("LABEL", label[k] if quotes else "{{state:s1}}") for k, v in said.items()}
+    _segment(good, "s1")["text"] = text
+    verdict = _verdict(good, request_patient)
+    assert verdict.accepted, verdict.violations
+    wording = request_patient.placeholders
+    assert fill(text["es"], wording, "es") == (
+        "Fémur izquierdo. La indicación para esta forma es «Concuerda con las imágenes». "
+        "Cómo se obtuvo esta forma: medición a partir de su estudio."
+    )
+    assert "is “Consistent with the images”. How" in fill(text["en"], wording, "en")
+
+
+def test_every_required_fact_of_a_structure_has_a_reviewed_sentence(request_patient):
+    listed = load("sentences.json")["structure"]
+    spec = next(s for s in request_patient.segments if s.structure_id == "s2")
+    for kind in {p.split(":")[0] for p in spec.required}:
+        for language in ("en", "es"):
+            assert any("{{" + kind + "}}" in s for s in listed[language]), (kind, language)

@@ -50,7 +50,7 @@ Ten more tools let one agent work on a copy of the model and another one audit i
 
 `get_skills` exists only where `trasluz.skills` does, and the render tools only where `studio/validate_job.py` does.
 
-Every answer is `{"ok": true, "result": …}` or `{"ok": false, "error": {"code", "message", "details"?}}`. The codes and their fixed sentences are in `errors.py`. An exception's own text goes to `private/errors.jsonl`, never to the agent. An empty field is left out; there is no `null`.
+Every answer is `{"ok": true, "result": …}` or `{"ok": false, "error": {"code", "message", "text", "details"?}}`. `message` tells the agent what to do, in English; `text` is the sentence for a person, in English and Spanish. The codes are in `errors.py`, the sentences for a person under `error` in `phrases.json`. An exception's own text goes to `private/errors.jsonl`, never to the agent. An empty field is left out; there is no `null`.
 
 ### Ready text
 
@@ -79,7 +79,7 @@ An order becomes `private/runs/<run>/jobs/<job_id>/job.json`, a job for one of t
 
 - **Check.** Every job goes through `studio/validate_job.py --files` before it counts. That program runs as a subprocess: the studio is GPL-3.0-or-later and shares no process with this package. A refused job is deleted and answered with `job_refused`.
 - **Quota.** `max_frames` per session. A still counts as one, a turntable as 24 (`short`) or 72 (`full`).
-- **Running it.** Nothing here starts Blender unless a renderer is passed to `Registry`. `python -m trasluz.tools.admin jobs DIR` prints the command for each open order.
+- **Running it.** Nothing here starts Blender unless a renderer is passed to `Registry`. `python -m trasluz.tools.admin jobs DIR` prints the command for each open order. The texts of an order that waits say who starts the renderer, and only the program around the tools knows that: `Registry(..., rendered_by="service")` if it does so itself, `"person"` (the default) if somebody has to. With a `renderer` the default is `"service"`. Whoever gives up a job puts an empty file `pictures.FAILED_FILE` beside it.
 - **Status.** `rendered` needs a `render.json` that matches the order: template, model hash, structures, focus, every file, and the statement that no vertex moved. Otherwise `render_failed` with the reason `record_mismatch`. Without a `render.json` the status stays `queued`, also when the renderer was run by hand and failed: pictures without a record are not usable.
 - **Sides.** When left and right are not confirmed, one sentence that says so is part of `camera` for every view and for turntables, not a separate field that could be dropped: every picture prints R and L. We mark such pictures and do not ask the agent to acknowledge the limit: a model would acknowledge it by itself, with no person involved. The person sees the order when approving it. A job has no field for a warning, so the text is also kept in `order.json` beside it, for whoever runs the renderer.
 - **What a picture does not mark.** `marks_not_drawn` names the structures whose state or cut edge the picture leaves unmarked, with name, state and reasons, and `drawing_text` says it in a sentence. For `render_view` that is every such structure. `hidden` holds names too.
@@ -87,7 +87,7 @@ An order becomes `private/runs/<run>/jobs/<job_id>/job.json`, a job for one of t
 
 ### Writing the explanation
 
-`get_report_text` needs no model. An agent writes its own text only when a person wants that: `explain_request`, then `explain_submit`. The rules are sent once per session under a `rules_id`; `resend_rules` sends them again. Repeating a request that was not answered returns the same one. `explain_submit` returns the final text with the facts filled in by the checker's code, and `texts_in_use` for both audiences and languages.
+`get_report_text` needs no model. An agent writes its own text only when a person wants that: `explain_request`, then `explain_submit`. The rules are sent once per session under a `rules_id`; `resend_rules` sends them again. Its placeholders are shown in the words that fit the study; the reviewed sentences are listed unchanged, because the checker compares with them, and the finished text is fitted again. Repeating a request that was not answered returns the same one. `explain_submit` returns the final text with the facts filled in by the checker's code, and `texts_in_use` for both audiences and languages.
 
 ## The workspace
 
@@ -105,6 +105,14 @@ python -m trasluz.tools.admin demo DIR      # two synthetic studies, to try it o
 `admin studies DIR` lists the studies with their folders. `admin alias DIR SOURCE ALIAS` (or `add --alias`) gives one a neutral name for the agent: lower-case letters, digits and hyphens, at most three digits, and no word from the file's name. Without one the label is a number, the kind of study and, at level L1, the kind of scan and the number of stacks.
 
 A study can name a ready label map and its table (`--labels`, `--table`), which then stand in for the segmentation model.
+
+**Moving it.** The folder can be moved as a whole, or be reached under another path, and keeps its reports, pictures and approvals. `private/paths.json` holds the full path that each path of `workspace.json` had on first use; the keys of studies and runs are made from it. This needs three things:
+
+- Paths inside the workspace are relative in `workspace.json`. `admin add` writes them so.
+- The copy keeps the times of the files (`mv`, `cp -a`, `rsync -a`). A study whose files have another time is a new input.
+- A workspace made by an earlier version is opened once in its old place, for example with `admin studies DIR`. That writes the table.
+
+An order for pictures that was not rendered before the move names the old folder and has to be made again.
 
 ### The policy
 

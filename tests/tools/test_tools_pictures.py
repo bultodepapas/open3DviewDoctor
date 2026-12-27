@@ -426,3 +426,36 @@ def test_warnings_go_with_the_pictures(built):
     registry, (complete, _) = built
     out = order(registry, complete["report_id"], preset="standard")
     assert codes(out["warnings"]) == codes(complete["warnings"])
+
+
+def test_the_text_of_an_order_says_who_starts_the_renderer(built):
+    registry, (complete, _) = built
+    service = Registry(registry.workspace, session=registry.session, rendered_by="service")
+    said = {}
+    for name, r in (("person", registry), ("service", service)):
+        for template in ("still", "turntable"):
+            out = order(r, complete["report_id"], **JOBS[template])
+            assert out["status"] == "queued"
+            # The same words when it is asked again.
+            again = ok(r.call("render_status", {"job_id": out["job_id"]}))
+            assert again["status_text"] == out["status_text"]
+            said[name, template] = out["status_text"]
+    for (name, template), text in said.items():
+        assert ("debe ejecutar el programa" in text["es"]) == (name == "person")
+        assert ("run the renderer" in text["en"]) == (name == "person")
+        assert ("video" in text["es"] and "video" in text["en"]) == (template == "turntable")
+        assert ("imágenes" in text["es"]) == (template == "still")
+
+
+def test_a_registry_with_a_renderer_starts_it_by_itself(built):
+    registry, _ = built
+    assert registry.context.rendered_by == "person"
+    with_one = Registry(registry.workspace, renderer=lambda job: None)
+    assert with_one.context.rendered_by == "service"
+
+
+def test_the_mark_of_a_job_that_was_given_up_has_a_public_name(built):
+    registry, (complete, _) = built
+    job = order(registry, complete["report_id"], views=["left"])["job_id"]
+    (folder_of(registry, complete["report_id"], job) / pictures.FAILED_FILE).touch()
+    assert ok(registry.call("render_status", {"job_id": job}))["status"] == "render_failed"

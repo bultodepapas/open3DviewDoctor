@@ -107,6 +107,7 @@ What the model writes in the chat did not go through the [explanation checker](a
 A chat answer is mostly quotation. What a tool returned in this session is set aside first, as are the sentences that the skills give for literal use. Case, accents, spaces, quotation marks, list marks and emphasis do not count.
 
 - **Names, labels, counts and names of views** may stand inside a sentence of the model's own.
+- **Where the camera stands**, in the model's own words ("with the camera at the left"), may stand beside a call that orders pictures, if that call orders this view: the tool's own sentence comes only with the result. The words must speak of a camera, a view or a picture, and may not go on to a part of the body. Any other side is judged as before, also in the same answer.
 - **Sentences** (warnings, `camera`, `next_step`, notices) count as quoted only from beginning to end. "It is not true that …" in front of one makes it the model's own.
 - **What was not assessed** names diseases, so it counts only in a list that begins with "not assessed".
 - **Nearly a quotation.** A sentence that shares most of its words with a tool's, in the same order, is reported as `altered_quote`: withheld if the difference is a negation, a side or a number, otherwise marked. The threshold (0.65 of 1) comes from one recorded chat, where the model's own sentences reached at most 0.56.
@@ -125,7 +126,7 @@ The loop does not change or hold back anything. The application decides: we reco
 
 **The model is told.** After a verdict other than `clear`, the next request to any provider begins its user turn with a text that starts with `[application] Not from the person.` It names the problems. After `withhold` it says that the model must assume that the person has not read the text; after `mark`, that they read it with a mark. Nothing is added after `clear`. The model is told that such a text never approves anything.
 
-**Tested on** the four answers of a chat recorded on 2026-12-27 with a stand-in, on synthetic studies (`tests/agent/recorded/`). All four are `clear`; before, one was withheld and two were marked. The same answers with one side, one number, one reassurance or one changed word in a tool's sentence are withheld in all the cases tested. Four answers are a small sample, and the threshold was set on them.
+**Tested on** two chats recorded on 2026-12-27 with a stand-in, on synthetic studies (`tests/agent/recorded/`): the four final answers of the first and all 14 texts of the second. All are `clear` now. On the day, the first chat had one text withheld and two marked, and the second had one withheld, about the camera. Copies of these texts with one side, number, reassurance or word of a tool's sentence changed are withheld in all the cases tested. The rules were adjusted on these same texts, so they say little about how often another chat is stopped.
 
 **It is a word check, and `clear` does not mean correct.** It does not see:
 

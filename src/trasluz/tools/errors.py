@@ -1,8 +1,14 @@
-"""Errors an agent may see: a code and a fixed sentence, never an exception's own text."""
+"""Errors an agent may see: a code and fixed sentences, never an exception's own text.
+
+``message`` tells the agent what to do next. ``text`` is for a person, in both languages, from the
+section ``error`` of ``resources/phrases.json`` (a test keeps the codes of the two equal).
+"""
 
 from __future__ import annotations
 
 from typing import Any
+
+from .wording import own
 
 MESSAGES: dict[str, str] = {
     "unknown_tool": "There is no tool with this name. 'details' lists the tools there are.",
@@ -66,6 +72,7 @@ class ToolError(Exception):
 
     def payload(self) -> dict[str, Any]:
         out: dict[str, Any] = {"code": self.code, "message": MESSAGES[self.code]}
+        out["text"] = own("error", self.code)
         if self.details:
             out["details"] = self.details
         return out

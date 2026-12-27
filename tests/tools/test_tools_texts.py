@@ -159,3 +159,34 @@ def test_the_instructions_name_only_fields_that_are_there(one_study):
     fields = set(request) | set(request["rules"]) | {k for s in request["segments"] for k in s}
     for name in ("segments", "placeholders", "required", "optional", "verbatim", "max_chars"):
         assert f"`{name}`" in text and name in fields
+
+
+def test_the_request_shows_the_words_that_fit_the_study(one_study):
+    registry = one_study()
+    report_id = build(registry)["report_id"]
+    args = {"report_id": report_id, "audience": "patient"}
+    request = ok(registry.call("explain_request", args))
+    shown = request["placeholders"]
+    assert shown["modality"] == {
+        "en": "kind of scan not stated",
+        "es": "tipo de estudio no indicado",
+    }
+    assert "su médico" not in shown["not_assessed"]["es"]
+    assert "your clinician" not in shown["not_assessed"]["en"]
+    # The sentences to copy stay as the checker knows them, and the finished text fits again.
+    rules = request["rules"]["instructions"]
+    sentence = "Este modelo 3D se creó de forma automática a partir de las imágenes de su estudio."
+    assert sentence in rules and "software puts the right words in its place" in rules
+    answer = _answer(request)
+    summary = answer["segments"][0]["text"]
+    summary["es"] = f"{sentence} {summary['es']}"
+    out = ok(
+        registry.call(
+            "explain_submit",
+            {"report_id": report_id, "exchange_id": request["exchange_id"], "response": answer},
+        )
+    )
+    assert out["accepted"], out["violations"]
+    spanish = next(t for t in out["texts"] if t["language"] == "es")
+    assert spanish["summary"].startswith(fitted(sentence))
+    assert spanish["shared"]["not_assessed"] == shown["not_assessed"]["es"]

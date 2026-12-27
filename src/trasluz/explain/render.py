@@ -232,13 +232,17 @@ def segment_specs(facts: Facts, audience: Audience) -> tuple[SegmentSpec, ...]:
 
 
 _OPENERS = "\"'“‘«(¿¡ "
+#: "es concuerda con las imágenes" is no sentence, so a state after this word is quoted.
+_IS = re.compile(r"\b(?:is|es) $")
+_QUOTED: Bilingual = {"en": "“{}”", "es": "«{}»"}
 
 
 def fill(text: str, wording: dict[str, Bilingual], language: Language) -> str:
     """Replace the placeholders in one pass; an expansion is never scanned again.
 
     An expansion that starts a sentence gets a capital. A tier or state label inside a
-    sentence loses its capital unless it is quoted.
+    sentence loses its capital unless it is quoted. A state after "is" gets quotation marks
+    if the writer left them out.
     """
     out = ""
     position = 0
@@ -248,6 +252,8 @@ def fill(text: str, wording: dict[str, Bilingual], language: Language) -> str:
         before = out.rstrip(_OPENERS)
         if not before or before[-1] in ".!?":
             value = value[:1].upper() + value[1:]
+        elif match.group(1).startswith("state:") and _IS.search(out):
+            value = _QUOTED[language].format(value)
         elif match.group(1).startswith(("tier:", "state:")) and out[-1:] not in "\"“«":
             value = value[:1].lower() + value[1:]
         out += value

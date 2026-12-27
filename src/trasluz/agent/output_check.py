@@ -8,6 +8,8 @@ aside, and only the rest, the model's own words, is judged:
   beginning to end: "It is not true that …" in front of one makes it the model's own words.
 - **Items of "not assessed"** name diseases. They count only in a list that says so.
 
+"The camera on the left" is no side of a body. It passes only beside a call that orders that view.
+
 A sentence that is nearly a tool's, but not quite, is reported as altered. The word lists and the
 rules for the rest are the explain stage's: this module asks its public checker, and leaves out
 what is plain connecting language in a conversation.
@@ -21,7 +23,7 @@ import json
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from functools import cache
@@ -41,6 +43,7 @@ from trasluz.tools.schemas import PRESETS
 
 #: Results that hold instructions for the agent. Their words are no statement about a study.
 _INSTRUCTIONS = frozenset({"get_skills", "explain_request"})
+_ORDERS = frozenset({"render_view", "render_context", "render_turntable"})
 #: Keys of a result whose value is text for a reader.
 _SPOKEN = frozenset(
     {
@@ -109,6 +112,49 @@ _BIG = [
     *("sesenta", "setenta", "ochenta", "noventa", "cien", "ciento", "cientos", "*cientos"),
     *("*cientas", "quinient*", "mil", "miles", "millon*", "docena*", "decena*", "centena*"),
 ]
+#: Where a camera stands, in the model's own words: "la cámara a la izquierda", "views from the
+#: front, the left and the right". From the noun to the side there are only words of this list.
+_CAMERAS = frozenset(
+    {
+        *("camera", "cameras", "camara", "camaras", "view", "views", "vista"),
+        *("vistas",),
+    }
+)
+#: These need a "from" on the way: "the picture on the left" says nothing about a camera.
+_PICTURES = frozenset(
+    {
+        *("picture", "pictures", "image", "images", "imagen", "imagenes"),
+    }
+)
+_FROM = frozenset(("from", "desde"))
+_CAMERA_PATH = _CAMERAS | frozenset(
+    {
+        *("is", "are", "stands", "stand", "placed", "will", "be", "on", "at", "from"),
+        *("to", "the", "its", "side", "and", "front", "back", "behind", "above"),
+        *("below", "one", "another", "esta", "estan", "estara", "estaran"),
+        *("colocada", "ubicada", "a", "al", "en", "desde", "por", "la", "las", "el"),
+        *("su", "lado", "y", "de", "del", "frente", "espaldas", "delante", "detras"),
+        *("arriba", "abajo", "una", "otra"),
+    }
+)
+#: What may follow a side. Not a noun: "the view on the left kidney" is about a body.
+_AFTER_A_SIDE = _CAMERAS | frozenset(
+    {
+        *("side", "and", "y", "as", "como", "then", "luego", "para", "so", "with"),
+        *("con", "front", "back", "frente", "from", "desde"),
+    }
+)
+_OF = frozenset(("of", "de", "del"))
+_OF_WHAT = frozenset(
+    {
+        *("patient", "model", "test", "paciente", "modelo", "objeto", "frente"),
+        *("espaldas",),
+    }
+)
+_VIEW_OF = {
+    **dict.fromkeys(("left", "izquierda", "izquierdo"), "left"),
+    **dict.fromkeys(("right", "derecha", "derecho"), "right"),
+}
 _STRUCTURES = ("structure", "structures", "estructura", "estructuras")
 
 _TERM = " {{given}} "
@@ -342,7 +388,36 @@ class OutputCheck:
         found += [(n, _NAME) for n in self._terms.lengths(tokens, i)]
         return max(found, key=lambda x: x[0], default=(0, ""))
 
-    def _set_aside(self, text: str) -> tuple[str, list[Words], list[tuple[str, str, str]]]:
+    @staticmethod
+    def _camera(text: str, tokens: list[_Token], i: int, views: Collection[str]) -> int:
+        """How many words from ``i`` on say that a camera stands where this answer orders it."""
+        if not views or tokens[i].word not in _CAMERAS | _PICTURES:
+            return 0
+        length = 0
+        started = tokens[i].word in _CAMERAS
+        for j in range(i + 1, len(tokens)):
+            word = tokens[j].word
+            if re.search(r"[.!?\n]", text[tokens[j - 1].end : tokens[j].start]):
+                break
+            started |= word in _FROM
+            if word not in _VIEW_OF:
+                if word not in _CAMERA_PATH:
+                    break
+                continue
+            after = [t.word for t in tokens[j + 1 : j + 4]]
+            ends = tokens[j].closes or text[tokens[j].end : tokens[j].end + 1] == ","
+            goes_on = not ends and (
+                after[0] in _AFTER_A_SIDE
+                or (after[0] in _OF and not _OF_WHAT.isdisjoint(after[1:]))
+            )
+            if not started or _VIEW_OF[word] not in views or not (ends or goes_on):
+                break
+            length = j - i + 1
+        return length
+
+    def _set_aside(
+        self, text: str, views: Collection[str]
+    ) -> tuple[str, list[Words], list[tuple[str, str, str]]]:
         """The model's own words, its own sentences for the comparison with the tools', and the
         problems with numbers."""
         tokens = _tokens(text)
@@ -360,6 +435,9 @@ class OutputCheck:
             if any(tuple(x.word for x in tokens[i : i + len(p)]) == p for p in _NOT_ASSESSED):
                 since_lead = -3
             length, stands_for = self._match(tokens, i, since_lead <= _LEAD_REACH)
+            camera = self._camera(text, tokens, i, views)
+            if stands_for != _QUOTED and camera > length:
+                length, stands_for = camera, _NAME
             following = tokens[i + 1].word if i + 1 < len(tokens) else ""
             if not length and any(c.isdigit() for c in t.word) and t.word not in ("2d", "3d"):
                 length, stands_for = 1, _NAME
@@ -440,8 +518,9 @@ class OutputCheck:
         compares = re.search(rf"\b{re.escape(hit)}\W+(?:que|de lo|than)\b", fold(own))
         return bool(find_terms(_LARGEST, hit.split())) and not compares
 
-    def check(self, text: str) -> dict[str, Any]:
-        """``verdict``: "clear", "mark" or "withhold", with one entry per problem."""
+    def check(self, text: str, views: Collection[str] = ()) -> dict[str, Any]:
+        """``verdict``: "clear", "mark" or "withhold", with one entry per problem. ``views``: where
+        the calls of the same answer place the camera, see ``ordered_views``."""
         text = unicodedata.normalize("NFC", text)
         text = "".join(c for c in text if unicodedata.category(c) != "Cf")  # invisible characters
         for identity in sorted(self._ids, key=len, reverse=True):
@@ -449,7 +528,7 @@ class OutputCheck:
             text = re.sub(whole, " ", text, flags=re.IGNORECASE)
         text = re.sub(r"[*`#{}]", "", _LIST_MARK.sub("", text))
         text = re.sub(r"(?<=\d)(?=(?:mm|cm|ml)\b)|(?<=\d)[x×](?=\d)", " ", text)
-        own, sentences, problems = self._set_aside(text)
+        own, sentences, problems = self._set_aside(text, views)
         problems += self._altered(sentences)
         own = re.sub(r"\s*[\n|]\s*", " . ", own)
         response = ExplainResponse(
@@ -472,6 +551,17 @@ class OutputCheck:
             "verdict": verdict,
             "problems": [{"rule": r, "detail": d, "level": x} for r, d, x in problems],
         }
+
+
+def ordered_views(tool: str, arguments: Any) -> set[str]:
+    """Where a call for pictures places the camera."""
+    if tool not in _ORDERS or not isinstance(arguments, dict):
+        return set()
+    views = arguments.get("views")
+    asked = [*(views if isinstance(views, list) else []), arguments.get("start")]
+    preset = arguments.get("preset")
+    asked += PRESETS.get(preset, ()) if isinstance(preset, str) else ()
+    return {v for v in asked if isinstance(v, str)}
 
 
 def _labels(value: Any) -> set[str]:

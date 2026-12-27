@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from trasluz.core.gates import Outcome
 from trasluz.core.report import FidelityReport
@@ -33,6 +34,8 @@ class RunRequest:
 Runner = Callable[[RunRequest], RunResult]
 #: Renders a job description. Raises on failure.
 Renderer = Callable[[Path], None]
+#: Who starts the renderer for an order: a person by hand, or the program around these tools.
+RenderedBy = Literal["person", "service"]
 
 
 def pipeline_runner(r: RunRequest) -> RunResult:
@@ -59,6 +62,8 @@ class Context:
     past_stop: bool = False
     #: Set per call by the registry: names the approval that would allow it.
     approval_id: str | None = None
+    #: Said in the text of an order that waits. Whoever embeds the tools knows it; nothing here does.
+    rendered_by: RenderedBy = "person"
 
 
 def load_report(ctx: Context, report_id: str) -> tuple[RunRecord, FidelityReport]:

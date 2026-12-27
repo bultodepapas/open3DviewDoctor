@@ -115,6 +115,12 @@ def _init(args: argparse.Namespace) -> None:
     print(f"wrote {args.dir / CONFIG}")
 
 
+def _written(root: Path, path: Path) -> str:
+    """Relative inside the workspace, so that the workspace can be moved as a whole."""
+    root, path = root.resolve(), path.resolve()
+    return str(path.relative_to(root) if path.is_relative_to(root) else path)
+
+
 def _add(args: argparse.Namespace) -> None:
     if (args.labels is None) != (args.table is None):
         raise ValueError("--labels and --table go together")
@@ -126,10 +132,10 @@ def _add(args: argparse.Namespace) -> None:
         print(ALIAS_NOTE)
     config.studies.append(
         StudyEntry(
-            source=str(args.source.resolve()),
+            source=_written(args.dir, args.source),
             data_class=args.data_class,
-            labels=str(args.labels.resolve()) if args.labels else None,
-            table=str(args.table.resolve()) if args.table else None,
+            labels=_written(args.dir, args.labels) if args.labels else None,
+            table=_written(args.dir, args.table) if args.table else None,
             alias=args.alias,
         )
     )

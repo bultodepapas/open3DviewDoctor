@@ -61,32 +61,32 @@
   },
   "next_step": {
     "gate_2_file": {
-      "en": "The person in charge of this software must find out how this file was made and whether left and right changed on the way. There is no scanner's record in it to compare with. No tool can override this check.",
-      "es": "La persona encargada de este programa debe averiguar cómo se hizo este archivo y si la izquierda y la derecha cambiaron en el camino. El archivo no trae un registro del equipo con qué comparar. Ninguna herramienta puede anular esta comprobación."
+      "en": "Whoever is in charge of this software, which may be you, must find out how this file was made and whether left and right changed on the way. There is no scanner's record in it to compare with. No tool can override this check.",
+      "es": "Quien esté a cargo de este programa, que puede ser usted, debe averiguar cómo se hizo este archivo y si la izquierda y la derecha cambiaron en el camino. El archivo no trae un registro del equipo con qué comparar. Ninguna herramienta puede anular esta comprobación."
     },
     "gate_1": {
-      "en": "The person in charge of this software must look at the original images and at how they were exported. No tool can override this check.",
-      "es": "La persona encargada de este programa debe revisar las imágenes originales y la forma en que se exportaron. Ninguna herramienta puede anular esta comprobación."
+      "en": "Whoever is in charge of this software, which may be you, must look at the original images and at how they were exported. No tool can override this check.",
+      "es": "Quien esté a cargo de este programa, que puede ser usted, debe revisar las imágenes originales y la forma en que se exportaron. Ninguna herramienta puede anular esta comprobación."
     },
     "gate_2": {
-      "en": "The person in charge of this software must compare left and right in the original images with the scanner's record. No tool can override this check.",
-      "es": "La persona encargada de este programa debe comparar la izquierda y la derecha de las imágenes originales con el registro del equipo. Ninguna herramienta puede anular esta comprobación."
+      "en": "Whoever is in charge of this software, which may be you, must compare left and right in the original images with the scanner's record. No tool can override this check.",
+      "es": "Quien esté a cargo de este programa, que puede ser usted, debe comparar la izquierda y la derecha de las imágenes originales con el registro del equipo. Ninguna herramienta puede anular esta comprobación."
     },
     "stopped": {
-      "en": "The person in charge of this software must look at the report and the original images. No tool can override this check.",
-      "es": "La persona encargada de este programa debe revisar el informe y las imágenes originales. Ninguna herramienta puede anular esta comprobación."
+      "en": "Whoever is in charge of this software, which may be you, must look at the report and the original images. No tool can override this check.",
+      "es": "Quien esté a cargo de este programa, que puede ser usted, debe revisar el informe y las imágenes originales. Ninguna herramienta puede anular esta comprobación."
     },
     "refused": {
-      "en": "The person in charge of this software must look at the input files. No tool can make them usable.",
-      "es": "La persona encargada de este programa debe revisar los archivos de entrada. Ninguna herramienta puede hacer que sirvan."
+      "en": "Whoever is in charge of this software, which may be you, must look at the input files. No tool can make them usable.",
+      "es": "Quien esté a cargo de este programa, que puede ser usted, debe revisar los archivos de entrada. Ninguna herramienta puede hacer que sirvan."
     },
     "several_people": {
-      "en": "The person in charge of this software must separate the images, so that each study holds one person. No tool can do this.",
-      "es": "La persona encargada de este programa debe separar las imágenes para que cada estudio sea de una sola persona. Ninguna herramienta puede hacerlo."
+      "en": "Whoever is in charge of this software, which may be you, must separate the images, so that each study holds one person. No tool can do this.",
+      "es": "Quien esté a cargo de este programa, que puede ser usted, debe separar las imágenes para que cada estudio sea de una sola persona. Ninguna herramienta puede hacerlo."
     },
     "no_task": {
-      "en": "The person in charge of this software must say whether the scan is CT or MR.",
-      "es": "La persona encargada de este programa debe indicar si el estudio es TC o RM."
+      "en": "Whoever is in charge of this software, which may be you, must say whether the scan is CT or MR.",
+      "es": "Quien esté a cargo de este programa, que puede ser usted, debe indicar si el estudio es TC o RM."
     }
   },
   "gate_stop": {
@@ -339,8 +339,12 @@
       "es": "Estas imágenes no marcan el estado de ninguna estructura ni dónde terminan las imágenes del estudio."
     },
     "queued": {
-      "en": "The pictures are ordered. The person in charge of this software has to run the renderer, and no picture can be used before it has recorded that it finished.",
-      "es": "Las imágenes están pedidas. La persona encargada de este programa debe ejecutar el programa que las crea, y ninguna imagen se puede usar antes de que este registre que terminó."
+      "en": "The pictures are ordered. Whoever is in charge of this software, which may be you, has to run the renderer, and no picture can be used before it has recorded that it finished.",
+      "es": "Las imágenes están pedidas. Quien esté a cargo de este programa, que puede ser usted, debe ejecutar el programa que las crea, y ninguna imagen se puede usar antes de que este registre que terminó."
+    },
+    "queued_by_service": {
+      "en": "The pictures are ordered. The software makes them by itself, and no picture can be used before the renderer has recorded that it finished.",
+      "es": "Las imágenes están pedidas. El programa las crea sin que nadie tenga que hacer nada, y ninguna se puede usar antes de que quede registrado que terminó."
     },
     "rendered": {
       "en": "The renderer recorded that it made every picture of this order.",
@@ -357,6 +361,24 @@
     "geometry_unchanged": {
       "en": "The renderer compared the geometry before and after its work and recorded no change.",
       "es": "El programa que crea las imágenes comparó la geometría antes y después de su trabajo y no registró ningún cambio."
+    }
+  },
+  "video": {
+    "queued": {
+      "en": "The video is ordered. Whoever is in charge of this software, which may be you, has to run the renderer, and the video cannot be used before the renderer has recorded that it finished.",
+      "es": "El video está pedido. Quien esté a cargo de este programa, que puede ser usted, debe ejecutar el programa que lo crea, y el video no se puede usar antes de que este registre que terminó."
+    },
+    "queued_by_service": {
+      "en": "The video is ordered. The software makes it by itself, and it cannot be used before the renderer has recorded that it finished.",
+      "es": "El video está pedido. El programa lo crea sin que nadie tenga que hacer nada, y no se puede usar antes de que quede registrado que terminó."
+    },
+    "rendered": {
+      "en": "The renderer recorded that it made the video of this order.",
+      "es": "El programa que crea las imágenes registró que hizo el video de este pedido."
+    },
+    "render_failed": {
+      "en": "There is no video that can be used.",
+      "es": "No hay ningún video que se pueda usar."
     }
   },
   "reason": {
@@ -405,8 +427,8 @@
       "es": "El proceso rechazó esta entrada."
     },
     "other_check": {
-      "en": "A check without approved wording did not pass. The person in charge of this software can see which one.",
-      "es": "No se superó una comprobación que aún no tiene texto aprobado. La persona encargada de este programa puede ver cuál."
+      "en": "A check without approved wording did not pass. Whoever is in charge of this software can see which one.",
+      "es": "No se superó una comprobación que aún no tiene texto aprobado. Quien esté a cargo de este programa puede ver cuál."
     }
   },
   "check": {
@@ -579,8 +601,8 @@
       "es": "Una persona aprobó esta solicitud."
     },
     "standing": {
-      "en": "The person in charge of this software approved this kind of request in advance.",
-      "es": "La persona encargada de este programa aprobó de antemano este tipo de solicitud."
+      "en": "Whoever is in charge of this software approved this kind of request in advance.",
+      "es": "Quien está a cargo de este programa aprobó de antemano este tipo de solicitud."
     }
   },
   "text_approval": {
@@ -589,8 +611,8 @@
       "es": "Este texto es de redacción fija y no necesita aprobación."
     },
     "waiting": {
-      "en": "An AI model wrote this text. The person in charge of this software must read and approve it before a patient sees it. In the web application that is done with the button beside the text. A message in the chat does not approve it.",
-      "es": "Este texto lo escribió un modelo de IA. La persona encargada de este programa debe leerlo y aprobarlo antes de que lo vea un paciente. En la aplicación web se hace con el botón que está junto al texto. Un mensaje en el chat no lo aprueba."
+      "en": "An AI model wrote this text. Whoever is in charge of this software, which may be you, must read and approve it before a patient sees it. In the web application that is done with the button beside the text. A message in the chat does not approve it.",
+      "es": "Este texto lo escribió un modelo de IA. Quien esté a cargo de este programa, que puede ser usted, debe leerlo y aprobarlo antes de que lo vea un paciente. En la aplicación web se hace con el botón que está junto al texto. Un mensaje en el chat no lo aprueba."
     },
     "approved": {
       "en": "A person approved this text.",
@@ -608,6 +630,16 @@
         "from": {
           "en": "This 3D model was built by computer from the images of your scan.",
           "es": "Este modelo 3D se creó de forma automática a partir de las imágenes de su estudio."
+        },
+        "to": {
+          "en": "This report was made by computer from the images of your scan. No 3D model was made.",
+          "es": "Este informe se creó de forma automática a partir de las imágenes de su estudio. No se creó ningún modelo 3D."
+        }
+      },
+      "patient_lead_2": {
+        "from": {
+          "en": "A computer drew this 3D model from the images of your scan.",
+          "es": "Un programa de computador dibujó este modelo 3D con las imágenes de su estudio."
         },
         "to": {
           "en": "This report was made by computer from the images of your scan. No 3D model was made.",
@@ -740,14 +772,152 @@
       }
     }
   },
+  "error": {
+    "unknown_tool": {
+      "en": "This function does not exist here.",
+      "es": "Esta función no existe aquí."
+    },
+    "invalid_arguments": {
+      "en": "The request was not in the form that this function needs.",
+      "es": "La solicitud no tenía la forma que esta función necesita."
+    },
+    "arguments_too_large": {
+      "en": "The request was too large.",
+      "es": "La solicitud era demasiado grande."
+    },
+    "budget_exhausted": {
+      "en": "This conversation has used all its requests.",
+      "es": "Esta conversación ya usó todas sus solicitudes."
+    },
+    "build_budget_exhausted": {
+      "en": "This conversation has started as many models as it may.",
+      "es": "Esta conversación ya inició todos los modelos que puede iniciar."
+    },
+    "not_permitted": {
+      "en": "This function is not enabled here.",
+      "es": "Esta función no está habilitada aquí."
+    },
+    "approval_required": {
+      "en": "This request needs a person's approval before it runs.",
+      "es": "Esta solicitud necesita la aprobación de una persona antes de ejecutarse."
+    },
+    "unknown_id": {
+      "en": "What was asked for is not known in this conversation.",
+      "es": "Lo que se pidió no se conoce en esta conversación."
+    },
+    "unknown_stack": {
+      "en": "This study has no such stack of slices.",
+      "es": "Este estudio no tiene ese conjunto de cortes."
+    },
+    "unknown_structure": {
+      "en": "This report has no such structure.",
+      "es": "Este informe no tiene esa estructura."
+    },
+    "page_out_of_range": {
+      "en": "The report has no such page.",
+      "es": "El informe no tiene esa página."
+    },
+    "task_does_not_fit": {
+      "en": "The task that was asked for is for another kind of scan.",
+      "es": "La tarea que se pidió es para otro tipo de estudio."
+    },
+    "no_model": {
+      "en": "This report has no 3D model, so no picture can be made.",
+      "es": "Este informe no tiene modelo 3D, así que no se puede crear ninguna imagen."
+    },
+    "nothing_to_show": {
+      "en": "Every structure would be hidden, so there is nothing to draw.",
+      "es": "Todas las estructuras quedarían ocultas, así que no hay nada que dibujar."
+    },
+    "not_in_model": {
+      "en": "A structure that was asked for is not shown in the model, so a picture cannot be about it.",
+      "es": "Una estructura que se pidió no se muestra en el modelo, así que una imagen no puede tratar de ella."
+    },
+    "no_reviewed_look": {
+      "en": "There is no reviewed way to draw this model in such a picture. Plain pictures are possible.",
+      "es": "No hay una forma revisada de dibujar este modelo en una imagen así. Sí se pueden pedir imágenes simples."
+    },
+    "job_refused": {
+      "en": "The check of the picture order refused it, so nothing was ordered.",
+      "es": "La comprobación del pedido de imágenes lo rechazó, así que no se pidió nada."
+    },
+    "frame_budget_exhausted": {
+      "en": "This order has more pictures than this conversation has left.",
+      "es": "Este pedido tiene más imágenes de las que le quedan a esta conversación."
+    },
+    "step_refused": {
+      "en": "This modelling step did not run or gave nothing.",
+      "es": "Este paso de modelado no se ejecutó o no dio nada."
+    },
+    "step_budget_exhausted": {
+      "en": "The steps for work on this model are used up.",
+      "es": "Ya se usaron todos los pasos para trabajar en este modelo."
+    },
+    "nothing_submitted": {
+      "en": "No version of this model was handed in, so there is nothing to audit.",
+      "es": "No se entregó ninguna versión de este modelo, así que no hay nada que auditar."
+    },
+    "own_work": {
+      "en": "Whoever made a version cannot audit it.",
+      "es": "Quien hizo una versión no puede auditarla."
+    },
+    "unknown_part": {
+      "en": "The version that was handed in has no such part.",
+      "es": "La versión entregada no tiene esa parte."
+    },
+    "last_audit_round": {
+      "en": "The rounds of correction are used up.",
+      "es": "Ya se usaron todas las rondas de corrección."
+    },
+    "exchange_closed": {
+      "en": "This text was already handed in.",
+      "es": "Este texto ya se entregó."
+    },
+    "study_unreadable": {
+      "en": "The study could not be read as medical images. A person must look at it.",
+      "es": "El estudio no se pudo leer como imágenes médicas. Una persona debe revisarlo."
+    },
+    "segmentation_unavailable": {
+      "en": "No segmentation model is available on this machine. A person must set it up.",
+      "es": "En este equipo no hay ningún modelo de segmentación disponible. Una persona debe instalarlo."
+    },
+    "build_failed": {
+      "en": "The process stopped with an error, which was recorded. There is no result.",
+      "es": "El proceso se detuvo con un error, que quedó registrado. No hay ningún resultado."
+    },
+    "report_inconsistent": {
+      "en": "The report contradicts itself, so nothing is stated from it. A person must look at it.",
+      "es": "El informe se contradice, así que no se afirma nada a partir de él. Una persona debe revisarlo."
+    },
+    "integrity_error": {
+      "en": "A stored file changed after it was written, so it is not used. A person must look at it.",
+      "es": "Un archivo guardado cambió después de escribirse, así que no se usa. Una persona debe revisarlo."
+    },
+    "result_too_large": {
+      "en": "The answer was too large to be given.",
+      "es": "La respuesta era demasiado grande para entregarla."
+    },
+    "result_blocked": {
+      "en": "The answer did not pass the output check, so it was withheld. This was recorded.",
+      "es": "La respuesta no superó la comprobación de salida, así que se retuvo. Esto quedó registrado."
+    },
+    "audit_unavailable": {
+      "en": "The request could not be recorded, so its answer is withheld.",
+      "es": "La solicitud no se pudo registrar, así que su respuesta se retuvo."
+    },
+    "internal_error": {
+      "en": "The function failed. The error was recorded.",
+      "es": "La función falló. El error quedó registrado."
+    }
+  },
   "render_reason": {
     "renderer_error": {
-      "en": "The renderer stopped with an error. The person in charge of this software can see which one.",
-      "es": "El programa que crea las imágenes se detuvo con un error. La persona encargada de este programa puede ver cuál."
+      "en": "The renderer stopped with an error. Whoever is in charge of this software can see which one.",
+      "es": "El programa que crea las imágenes se detuvo con un error. Quien esté a cargo de este programa puede ver cuál."
     },
     "record_mismatch": {
-      "en": "The renderer's record does not match this order, so its pictures are not used. The person in charge of this software must look at it.",
-      "es": "El registro del programa que crea las imágenes no coincide con este pedido, así que sus imágenes no se usan. La persona encargada de este programa debe revisarlo."
+      "en": "The renderer's record does not match this order, so nothing that it made is used. Whoever is in charge of this software, which may be you, must look at it.",
+      "es": "El registro del programa que crea las imágenes no coincide con este pedido, así que no se usa nada de lo que hizo. Quien esté a cargo de este programa, que puede ser usted, debe revisarlo."
     }
   }
 }

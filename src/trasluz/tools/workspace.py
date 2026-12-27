@@ -38,6 +38,7 @@ from .policy import ApprovalRequest, DataClass, Policy
 
 CONFIG = "workspace.json"
 AUDIT = "audit.jsonl"
+PATHS = "paths.json"
 SESSION_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 
 IdKind = Literal["st", "rp", "ex", "jb", "im", "mw"]
@@ -233,6 +234,7 @@ class Workspace:
         self.private = self.root / "private"
         self.private.mkdir(mode=0o700, exist_ok=True)
         self.audit_path = self.private / AUDIT
+        self._first_paths = self._keep_paths()
         self._studies = {self._study_key(e): e for e in self.config.studies}
 
     # -- studies ------------------------------------------------------------
@@ -240,8 +242,28 @@ class Workspace:
     def path(self, relative: str) -> Path:
         return (self.root / relative).resolve()
 
+    def _keep_paths(self) -> dict[str, str]:
+        """Each path as the configuration writes it, to the full path it had on first use.
+
+        Keys and fingerprints are made from the kept path. So they are those of workspaces made
+        before this table existed, and they stay when the whole folder is moved.
+        """
+        table = self.private / PATHS
+        kept = json.loads(table.read_text(encoding="utf-8")) if table.is_file() else {}
+        written = [p for e in self.config.studies for p in (e.source, e.labels, e.table) if p]
+        new = [p for p in dict.fromkeys(written) if p not in kept]
+        for p in new:
+            full = str(self.path(p))
+            # After a move, another study may lie where one of these lay before.
+            while any(v == full and self.path(k) != self.path(p) for k, v in kept.items()):
+                full += "+"
+            kept[p] = full
+        if new:
+            _write(table, json.dumps(kept, indent=1, ensure_ascii=False) + "\n")
+        return kept
+
     def _study_key(self, entry: StudyEntry) -> str:
-        return hashlib.sha256(str(self.path(entry.source)).encode()).hexdigest()[:16]
+        return hashlib.sha256(self._first_paths[entry.source].encode()).hexdigest()[:16]
 
     def studies(self) -> dict[str, StudyEntry]:
         """The studies the policy offers to an agent."""
@@ -256,7 +278,7 @@ class Workspace:
 
     def private_strings(self) -> list[str]:
         """What must never appear in a tool result."""
-        paths = [str(self.root), str(Path.home())]
+        paths = [str(self.root), str(Path.home()), *self._first_paths.values()]
         for e in self.config.studies:
             paths += [str(self.path(p)) for p in (e.source, e.labels, e.table) if p]
         return paths
@@ -272,7 +294,8 @@ class Workspace:
             files = [top] if top.is_file() else sorted(p for p in top.rglob("*") if p.is_file())
             for f in files:
                 stat = f.stat()
-                digest.update(f"{f}|{stat.st_size}|{stat.st_mtime_ns}\n".encode())
+                name = self._first_paths[item] + str(f).removeprefix(str(top))
+                digest.update(f"{name}|{stat.st_size}|{stat.st_mtime_ns}\n".encode())
         return digest.hexdigest()
 
     def number(self, key: str) -> int:

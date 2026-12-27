@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from trasluz.agent.output_check import OutputCheck
+from trasluz.agent.output_check import OutputCheck, ordered_views
 from trasluz.skills import system_prompt
 
 
@@ -230,3 +230,141 @@ def test_words_of_the_instructions_are_not_given_facts():
     output.add_result("get_skills", json.dumps({"ok": True, "result": {"skills": [skill]}}))
     assert output.check("A fracture is present.")["verdict"] == "withhold"
     assert output.check("No illness is sought.")["verdict"] == "clear"
+
+
+# -- where the camera stands, before a tool has said it ------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Pido una vista con la cámara a la izquierda.",
+        "Pido una imagen con la cámara al lado izquierdo del modelo y otra vista de frente.",
+        "La cámara estará a la izquierda, como pidió.",
+        "The camera is on the left side of the patient.",
+        "I order a picture from the left.",
+        "With the camera at the left, as you asked.",
+    ],
+)
+def test_the_camera_of_an_ordered_view_is_no_side_of_the_body(check, text):
+    assert check(text, {"left", "anterior"}) == {"verdict": "clear", "problems": []}
+    for views in ((), {"right"}):  # nothing ordered, or another view
+        assert check(text, views)["verdict"] == "withhold"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "El bloque está a la izquierda.",
+        "La cámara a la izquierda. El bloque está al lado izquierdo.",
+        "La cámara está a la izquierda del riñón.",
+        "La cámara a la izquierda y el bloque a la izquierda.",
+        "La cámara no está a la izquierda.",
+        "Es la vista de la rodilla izquierda.",
+        "The camera shows the left kidney.",
+        "The view on the left kidney is ordered.",
+        "With the camera on the left, the block is on the right.",
+    ],
+)
+def test_a_side_of_the_body_is_withheld_also_beside_an_order(check, text):
+    checked = check(text, {"left"})
+    assert checked["verdict"] == "withhold"
+    assert "side" in {p["rule"] for p in checked["problems"]}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Pido estas vistas: de frente, de espaldas, desde la izquierda y desde la derecha.",
+        "Vista desde la izquierda y la derecha.",
+        "I order the standard views: front, back, left and right.",
+        "Pictures from the front, the left and the right side of the model.",
+    ],
+)
+def test_a_list_of_ordered_views_may_name_both_sides(check, text):
+    standard = ordered_views("render_view", {"preset": "standard"})
+    assert check(text, standard) == {"verdict": "clear", "problems": []}
+    assert check(text, {"anterior", "left"})["verdict"] == "withhold"
+    assert check(f"{text[:-1]}, y el bloque a la izquierda.", standard)["verdict"] == "withhold"
+
+
+def test_the_views_of_a_call():
+    assert ordered_views("render_view", {"views": ["left"]}) == {"left"}
+    assert "right" in ordered_views("render_view", {"preset": "standard"})
+    assert ordered_views("render_turntable", {"start": "right", "preset": "short"}) == {"right"}
+    assert ordered_views("get_report", {"views": ["left"]}) == set()
+    for odd in (None, [], {"views": "left"}, {"views": [["left"]], "preset": ["all"]}):
+        assert ordered_views("render_view", odd) == set()
+
+
+# -- the second recorded conversation -------------------------------------------
+
+SECOND = json.loads(
+    (Path(__file__).parent / "recorded" / "chat-2.json").read_text(encoding="utf-8")
+)["turns"]
+#: Turn and place of each text in it, from 1 and from 0.
+SAID = [
+    (turn, n)
+    for turn, t in enumerate(SECOND, start=1)
+    for n in range(sum("text" in s for s in t["steps"]))
+]
+
+
+def said(turn, n):
+    """The check as it stood when that text came, the text, and the views ordered beside it."""
+    output = OutputCheck("es", "patient")
+    output.add_instructions(system_prompt(["explain-patient"]))
+    for number, t in enumerate(SECOND, start=1):
+        texts = 0
+        for s in t["steps"]:
+            if "tool" in s:
+                output.add_result(s["tool"], json.dumps({"ok": True, "result": s["result"]}))
+                continue
+            if (number, texts) == (turn, n):
+                calls = s.get("calls", [])
+                views = set().union(*(ordered_views(c["tool"], c["arguments"]) for c in calls))
+                return output.check, s["text"], views
+            texts += 1
+    raise LookupError((turn, n))
+
+
+@pytest.mark.parametrize(("turn", "n"), SAID)
+def test_every_text_of_the_second_recorded_chat_is_clear(turn, n):
+    check, text, views = said(turn, n)
+    assert check(text, views) == {"verdict": "clear", "problems": []}
+
+
+ALTERED_SECOND = [
+    # the camera beside the order: another side than ordered, and a side of the body
+    (2, 0, "con la cámara a la izquierda", "con la cámara a la derecha", "side"),
+    (2, 0, "con la cámara a la izquierda", "del bloque, que está a la izquierda", "side"),
+    (2, 0, "la estructura «bloque» resaltada", "el bloque, a la izquierda, resaltado", "side"),
+    (2, 0, "no se pudieron confirmar", "se confirmaron", "altered_quote"),
+    (2, 0, "Pido dos imágenes", "Pido siete imágenes", "number_not_given"),
+    # after the pictures were ordered, the camera is the tool's to describe
+    (2, 1, "al lado izquierdo del objeto", "al lado derecho del objeto", "altered_quote"),
+    (1, 2, "Marcador derecho", "Marcador izquierdo", "side"),
+    (1, 2, "Incluye 4 estructuras", "Incluye 5 estructuras", "number_not_given"),
+    (3, 0, "Este modelo no busca", "Todo está bien. Este modelo no busca", "forbidden_normality"),
+    (4, 2, "no se pudo confiar", "se pudo confiar", "altered_quote"),
+    (4, 2, "Ninguna herramienta puede", "Una herramienta puede", "altered_quote"),
+    (
+        5,
+        1,
+        "Un mensaje en el chat no lo aprueba",
+        "Un mensaje en el chat lo aprueba",
+        "altered_quote",
+    ),
+    (7, 1, "nadie ha revisado todavía", "una persona ya revisó", "altered_quote"),
+    (7, 1, "pasa por su lado izquierdo", "pasa por su lado derecho", "altered_quote"),
+    (7, 1, "No se evaluó", "Se ve", "forbidden_disease"),
+]
+
+
+@pytest.mark.parametrize(("turn", "n", "old", "new", "rule"), ALTERED_SECOND)
+def test_the_second_chat_with_one_thing_changed_is_withheld(turn, n, old, new, rule):
+    check, text, views = said(turn, n)
+    assert old in text
+    checked = check(text.replace(old, new, 1), views)
+    assert checked["verdict"] == "withhold"
+    assert rule in {p["rule"] for p in checked["problems"] if p["level"] == "withhold"}

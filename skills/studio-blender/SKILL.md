@@ -22,7 +22,7 @@ Structures are given as ids from `get_report`, such as `s3`. Colours, light, siz
 
 1. If the wish names what to show, order it, and say beside the call which views, focus and hidden structures you chose. Ask first only if you cannot tell which structures the person means. Another choice is another order, so do not order to try things out. An order that needs approval waits by itself until a person agreed.
 2. Each frame counts against the session's limit: a still as one, a video as 24 (`short`) or 72 (`full`). Use `short` unless the person asks for a smoother one. On `frame_budget_exhausted`, say what is `left`; do not split the order to get around it.
-3. The answer is `queued`. A person still has to run the renderer. Give the `status_text`, and ask `render_status` later, not again and again.
+3. The answer is `queued`. Give the `status_text`: it says who starts the renderer, a person or the software itself. Ask `render_status` later, not again and again.
 4. `rendered`: every picture exists. Until then, never speak of a picture as if it did.
 5. `render_failed`: give the `reason` (`renderer_error` or `record_mismatch`) and stop. A person must look at it.
 
