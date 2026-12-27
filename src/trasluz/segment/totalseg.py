@@ -34,6 +34,7 @@ from trasluz.core.structures import StructureTable
 from trasluz.core.volume import Volume, load_nifti, save_nifti
 
 from . import spine as spine_model
+from .handover import HandedOver, hand_over
 from .settings import SegmentationError, Settings, require_usage_stats_off
 from .table import (
     build_table,
@@ -413,7 +414,10 @@ def segment(
     attempts: list[dict] = []
     try:
         # A fixed name, so that no path of a study appears in a log or a record.
-        if volume_path.suffix == ".gz":
+        handed = hand_over(reference, info["weights"]["full_mm"])
+        if handed.images is not None:
+            save_nifti(handed.images, work / "input.nii.gz")
+        elif volume_path.suffix == ".gz":
             shutil.copyfile(volume_path, work / "input.nii.gz")
         else:
             nib.save(nib.load(str(volume_path)), str(work / "input.nii.gz"))
@@ -435,7 +439,8 @@ def segment(
             attempt.record["failure"] = "out of memory"
         if used is None:
             raise SegmentationError(f"every step ran out of memory: {[a['step'] for a in attempts]}")
-        labels = _read_output(work / "output.nii.gz", reference, info["classes"])
+        labels = _read_output(work / "output.nii.gz", handed.images or reference, info["classes"])
+        labels = handed.at_the_slices(labels)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -449,7 +454,7 @@ def segment(
         if added.used:
             label_map = label_map.with_data(added.labels)
     return _write(
-        label_map, info, used, attempts, notes, volume_path, out_dir, only, fallback_subset, added
+        label_map, info, used, attempts, notes, volume_path, out_dir, only, fallback_subset, handed, added
     )
 
 
@@ -579,6 +584,7 @@ def _write(
     out_dir: Path,
     only: Sequence[str] | None,
     fallback_subset: Sequence[str] | None,
+    handed: HandedOver,
     added: _Added | None = None,
 ) -> SegmentationResult:
     versions, task = info["versions"], info["task"]
@@ -618,6 +624,7 @@ def _write(
             "preview": used.preview,
             "model_resolution_mm": resolution,
             "arguments": " ".join(used.arguments),
+            **handed.record,
             "torch": versions["torch"],
             "nnunetv2": versions["nnunetv2"],
         },
@@ -632,6 +639,7 @@ def _write(
         "step": used.name,
         "preview": used.preview,
         "model_resolution_mm": resolution,
+        **handed.record,
         "versions": versions,
         "gpu": info["gpu"],
         "weights_sha256": weights_hash,

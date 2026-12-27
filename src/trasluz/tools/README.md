@@ -33,6 +33,7 @@ Run `python -m trasluz.tools.call --workspace DIR --list` for the rules, the ful
 | `describe_structure` | `report_id`, `structure_id`, `language`, `audience` | The part of that text about one structure | L1 | no; the same |
 | `render_view` | `report_id`, `preset` or `views`, `hide?` | A job for plain stills | L1 | **yes** |
 | `render_context` | `report_id`, `views`, `focus`, `hide?`, `language?` | A job for stills with some structures solid and the rest faint | L1 | **yes** |
+| `render_look` | `report_id`, `look`, `views?`, `focus?` (only `lantern`), `close?`, `model?` (`measured` or `ai_version`), `hide?`, `language?` | A job for stills in one of nine [looks](../../../docs/design.md#looks) | L1 | **yes** |
 | `render_turntable` | `report_id`, `start?`, `preset?` (`short` or `full`), `hide?`, `language?` | A job for a video of one turn | L1 | **yes** |
 | `render_status` | `job_id` | `queued`, `rendered`, or `render_failed` with a fixed reason | L1 | no |
 | `explain_request` | `report_id`, `audience`, `languages?`, `resend_rules?` | Segments, placeholders and, once per session, the rules | L1 | **yes**, for a new request |
@@ -46,7 +47,7 @@ Ten more tools let one agent work on a copy of the model and another one audit i
 | `model_open`, `model_operations`, `model_apply`, `model_verify`, `model_undo`, `model_status` | the modeller | no |
 | `model_script` | the modeller, for a script of its own, in the sandbox | **yes** |
 | `model_submit` | the modeller, to hand in | **yes** |
-| `model_look` | the modeller; a ready picture beside the images, and its numbers | no; the picture holds pixels of the study only if the policy or the study's entry allows it |
+| `model_look` | the modeller; a ready picture beside the images, and its numbers; also the last result that was refused, at the place where it failed | no; the picture holds pixels of the study only if the policy or the study's entry allows it |
 | `audit_look` | the auditor; the same of the version handed in | as `model_look` |
 | `audit_get`, `audit_decide` | the auditor, in a session of its own | no; it can only take away |
 
@@ -85,7 +86,7 @@ An order becomes `private/runs/<run>/jobs/<job_id>/job.json`, a job for one of t
 - **Status.** `rendered` needs a `render.json` that matches the order: template, model hash, structures, focus, every file, and the statement that no vertex moved. Otherwise `render_failed` with the reason `record_mismatch`. Without a `render.json` the status stays `queued`, also when the renderer was run by hand and failed: pictures without a record are not usable.
 - **Sides.** When left and right are not confirmed, one sentence that says so is part of `camera` for every view and for turntables, not a separate field that could be dropped: every picture prints R and L. We mark such pictures and do not ask the agent to acknowledge the limit: a model would acknowledge it by itself, with no person involved. The person sees the order when approving it. A job has no field for a warning, so the text is also kept in `order.json` beside it, for whoever runs the renderer.
 - **What a picture does not mark.** `marks_not_drawn` names the structures whose state or cut edge the picture leaves unmarked, with name, state and reasons, and `drawing_text` says it in a sentence. For `render_view` that is every such structure. `hidden` holds names too.
-- Models with a structure of tier C or D get only plain stills: the other two templates have no reviewed look for them.
+- Models with a structure of tier C or D get no `context` and no `turntable`: these two templates have no look for them.
 
 ### Writing the explanation
 

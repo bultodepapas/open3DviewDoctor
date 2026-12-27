@@ -79,6 +79,7 @@ DEMO_APPROVED = (
     "explain_request",
     "render_view",
     "render_context",
+    "render_look",
     "render_turntable",
 )
 

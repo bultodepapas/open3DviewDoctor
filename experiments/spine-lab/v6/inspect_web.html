@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Surface inspection · V6</title>
+<style>
+:root{color-scheme:dark;--bg:#0e171e;--line:#30414e;--muted:#adc0cd;--ink:#eef6fb;--mint:#80e3cd}
+*{box-sizing:border-box}body{margin:0;font:15px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);height:100dvh;display:flex;flex-direction:column}
+h1,h2,p{margin:0}h1{font-size:clamp(20px,2.5vw,29px);font-weight:590;letter-spacing:-.035em}h2{font-size:15px;font-weight:600}header,.bar,nav,.row,footer,.legend{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+header,footer,.bar{padding:14px 24px;justify-content:space-between;border-bottom:1px solid var(--line)}
+header{background:#101b24}nav{gap:3px;padding:3px;background:#0a121a;border-radius:10px}
+button,select{appearance:auto;font:inherit;font-weight:550;color:inherit;background:#1a2a36;border:1px solid var(--line);padding:8px 14px;border-radius:7px;cursor:pointer;min-height:38px}
+select{max-width:100%}nav button{border:0;background:none}button:hover,select:hover{background:#243e4d}
+[aria-pressed="true"]{background:var(--mint)!important;color:#0b2224}button:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 290px;flex:1;min-height:360px}
+#screen{position:relative;min-height:0;min-width:0;background:radial-gradient(ellipse at center,#1c2b36,#101a22)}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+aside{background:#121f28;padding:20px;overflow:auto;border-left:1px solid var(--line)}
+section+section{margin-top:20px;border-top:1px solid var(--line);padding-top:18px}section p,small,footer,.small{font-size:13px;color:var(--muted)}section p{margin-top:10px}
+#status{position:absolute;top:43%;width:100%;text-align:center;padding:10px;background:#10202c}
+.legend{margin-top:12px;align-items:flex-start;flex-direction:column;font-size:14px}.legend span{display:flex;align-items:center;gap:10px}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px}
+#scale{width:100%;height:8px;border-radius:3px;background:linear-gradient(90deg,#30455c,#42d4c0,#ffce76)}
+#ticks{display:flex;justify-content:space-between;width:100%;font-size:13px}
+#sample{font-variant-numeric:tabular-nums;white-space:pre-line;line-height:1.75;margin-top:10px}
+#counter{position:absolute;top:13px;left:16px;font-size:13px;color:var(--muted);pointer-events:none}
+#pin{position:absolute;border:2px solid white;width:12px;height:12px;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2px #071519;pointer-events:none}
+footer{border-top:1px solid var(--line);border-bottom:none;padding-block:10px}
+@media(max-width:800px){
+body{height:auto}header,.bar,footer{padding:12px}main{grid-template-columns:1fr}
+#screen{height:55dvh;min-height:330px}aside{padding:16px;border-left:none;border-top:1px solid var(--line);overflow:visible}
+button,select{font-size:13px;padding:7px 10px}nav{width:100%}nav button{padding:6px;flex:1;font-size:12px}
+.legend{flex-direction:row;gap:10px 14px}.row{max-width:100%}section+section{margin-top:14px;padding-top:14px}}
+</style>
+</head>
+<body>
+<header><div><h1>Surface inspection</h1><small>V6 tools · V5 geometry · Private</small></div>
+<nav aria-label="Surface display"><button data-mode="materials">Materials</button><button data-mode="evidence" aria-pressed="true">Edge evidence</button><button data-mode="distance">Change in mm</button></nav></header>
+<div class="bar">
+<div class="row"><select id="part" aria-label="Isolate structure"><option value="all">Whole model</option></select><button id="discs">Discs only</button><button id="all">Show all</button></div>
+<div class="row"><select id="view" aria-label="Camera direction"><option value="oblique">Oblique</option><option value="front">Front</option><option value="back">Back</option><option value="side">Side</option><option value="top">Top</option><option value="free" disabled>Free</option></select>
+<button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit</button></div></div>
+<main>
+<div id="screen"><canvas tabindex="0" aria-label="3D surface. Drag to rotate, scroll to zoom or press arrow keys."></canvas><span id="counter"></span><div id="pin" hidden></div><p id="status" role="status">Preparing meshes…</p></div>
+<aside><section><h2 id="heading">Edge evidence</h2><div class="legend" id="legend"></div><p id="detail"></p></section>
+<section><h2>Vertex readout</h2><div id="sample">Point at a surface or tap it.</div><p>Readout uses the closest corner of the selected triangle. Click to pin or release a sample.</p></section>
+<section><h2>How to read the map</h2><p>Colors blend between vertices. Agreement between fitted views cannot prove anatomical accuracy. Levels are estimates.</p></section></aside>
+</main>
+<footer><span>Drag to rotate · Scroll to zoom · Double-click to isolate · Esc to reset</span><span>Experimental use only</span></footer>
+<!--LICENSE-->
+<script id="models" type="application/json"><!--PARTS--></script>
+<script type="module">
+const modules = /*MODULES*/;
+/*SCRIPT*/
+</script>
+</body></html>

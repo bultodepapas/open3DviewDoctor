@@ -14,6 +14,8 @@ from typing import Any
 from trasluz.core.hashing import HashMismatch, sha256_file, sidecar_path, verify_sidecar
 from trasluz.tools.wording import draft_note
 
+from .focus import around_the_spine, is_spine_exam
+
 #: Folder of the levels of detail in a run folder, and the index that names its files.
 LEVELS = "levels"
 LEVEL_INDEX = f"{LEVELS}/levels.json"
@@ -47,6 +49,8 @@ class StudyFiles:
     report_sha256: str | None = None
     agent: Any | None = None
     """The record of the agent's version (``AgentModel``), if there is one that is whole."""
+    around: list[str] = field(default_factory=list)
+    """In an exam of the spine: what is not the spine, drawn faintly at first (focus.py)."""
 
     def open_path(self, name: str) -> Path | None:
         """The file for a served name, or None. Checked again on every request."""
@@ -66,6 +70,7 @@ class StudyFiles:
             "withheld": self.withheld,
             "stop_reasons": self.reasons,
             "report_sha256": self.report_sha256,
+            "around_the_spine": self.around,
         }
 
 
@@ -108,6 +113,8 @@ def study_files(run_dir: str | Path) -> StudyFiles:
         add_agent_version(study)
     if "report.json" in study.files:
         study.report_sha256 = sha256_file(study.files["report.json"])
+        if is_spine_exam(record, _read_json(root, "run.json") or {}):
+            study.around = around_the_spine((report or {}).get("structures", []))
     return study
 
 

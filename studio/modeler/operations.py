@@ -578,21 +578,26 @@ def _cut_face(piece, end):
     return k
 
 
-def complete(piece, end, length_mm, modes):
-    """What the fitted reference has beyond the scan, joined to the cut face."""
-    _needs_shape(piece)
+def complete(piece, end, length_mm, modes, basis="reference_shape"):
+    """What a whole surface laid over the structure has beyond the scan, joined to the cut face."""
     _cut_face(piece, end)
-    outline, found = _fitted(piece, modes, 0.0)
-    if found.misfit_mm > MISFIT_MM:
-        raise Refused(f"the reference shape does not fit: {found.misfit_mm:.1f} mm from the outlines")
+    outline = piece.outline
+    if basis == "symmetry":
+        donor, triangles, facts = _from_mirror(piece)
+    else:
+        outline, found = _fitted(piece, modes, 0.0)
+        if found.misfit_mm > MISFIT_MM:
+            raise Refused(f"the reference shape does not fit: {found.misfit_mm:.1f} mm from the outlines")
+        donor, triangles = found.points, piece.shape.triangles
+        facts = {"residual_mm": found.misfit_mm, "scale": found.scale}
     layers, step = reference.continued_field(
-        piece, outline, found.points, piece.shape.triangles, end=end, length_mm=length_mm,
+        piece, outline, donor, triangles, end=end, length_mm=length_mm,
         limit=reference.BAND, step_mm=max(piece.pixel_mm, 0.8),
     )  # fmt: skip
     if not (layers[:, :, 1:] > 0).any():
-        raise Refused("the reference shape has nothing beyond that end of the scan")
-    points, triangles = _continued(piece, end, layers, step)
-    return points, triangles
+        raise Refused("this basis has nothing beyond that end of the scan")
+    piece.facts = {k: facts[k] for k in ("residual_mm", "scale", "plane_lean_deg") if k in facts}
+    return _continued(piece, end, layers, step)
 
 
 def ghost(piece, end, length_mm, taper):

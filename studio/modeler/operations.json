@@ -42,14 +42,15 @@
       }
     },
     "complete": {
-      "does": "Add a separate part that goes on past the first or the last slice of the scan as the fitted reference shape does, from the cut face on. Only for structures that have a reference and are cut by that end.",
-      "bound": "Lies wholly outside the scan. All of it is inferred, is an illustration and is marked, however well the reference fits.",
+      "does": "Add a separate part that goes on past the first or the last slice of the scan, from the cut face on, with the form of a whole surface that is laid over the structure: the fitted reference shape, or the structure's own mirror image. The mirror image needs one side that the scan shows further out than the other.",
+      "bound": "Lies wholly outside the scan. All of it is inferred, is an illustration and is marked, however well its basis fits.",
       "makes": "completion",
       "needs_blender": false,
       "parameters": {
         "end": {"type": "choice", "of": ["first", "last"], "default": "last", "does": "Which end of the scan: that of the first or of the last slice."},
-        "length_mm": {"type": "number", "low": 3.0, "high": 60.0, "default": 40.0, "unit": "mm", "does": "How far to go at most. It ends where the reference ends."},
-        "modes": {"type": "integer", "low": 0, "high": 24, "default": 12, "does": "As in fit_reference."}
+        "length_mm": {"type": "number", "low": 3.0, "high": 60.0, "default": 40.0, "unit": "mm", "does": "How far to go at most. It ends where its basis ends."},
+        "basis": {"type": "choice", "of": ["reference_shape", "symmetry"], "default": "reference_shape", "does": "What gives the form."},
+        "modes": {"type": "integer", "low": 0, "high": 24, "default": 12, "does": "As in fit_reference. Not used with symmetry."}
       }
     },
     "sharpen": {

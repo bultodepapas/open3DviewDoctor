@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Columna · Resonancia y modelo</title>
+<style>
+/*TOKENS*/
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{--rule:1px solid var(--ui-border);--hit:36px;
+margin:0;display:grid;grid-template-rows:auto auto minmax(280px,1fr) auto auto auto auto;
+height:100vh;height:100dvh;color:var(--ui-text);background:var(--ui-surface);
+font:var(--text-sm)/1.4 var(--font-sans);font-variant-numeric:tabular-nums}
+h1,p{margin:0}h1{font-size:var(--text-lg)}
+header,.row,.switch,.group,nav,label,#tools,#track,#legend,#names{display:flex;align-items:center;gap:8px}
+header,nav,#tools,#track,#legend,footer{padding:9px 16px}
+header,nav,#tools{justify-content:space-between;flex-wrap:wrap}
+header,nav,#tools,#track{border-bottom:var(--rule)}
+header{gap:16px}.group{gap:16px}.hint,footer,#legend{font-size:var(--text-xs);color:var(--ui-text-muted)}
+#legend{justify-content:center;flex-wrap:wrap;gap:8px 16px}
+#legend span{display:inline-flex;align-items:center;gap:6px}
+#legend i{display:inline-block;width:13px;height:13px;border:1px solid var(--ui-border-strong);border-radius:2px}
+#zero{background:black}#low{background:#65ead9}#high{background:#ffcb7d}
+input{margin:0;accent-color:var(--ui-accent);cursor:pointer}
+input[type=checkbox]{width:17px;height:17px}
+label{min-height:var(--hit);cursor:pointer}
+button,select{font:inherit;color:inherit;min-height:var(--hit);border:var(--rule);border-radius:var(--radius-sm);
+background:var(--ui-surface);cursor:pointer;padding:0 12px}
+button:enabled:hover,select:hover{color:var(--ui-on-accent-soft);background:var(--ui-accent-soft)}
+button:disabled{color:var(--ui-text-muted);cursor:default;background:none}
+.switch{background:var(--ui-surface-sunken);border-radius:var(--radius-md);padding:3px;gap:0}
+.switch button{background:transparent;border-color:transparent}
+.switch button[aria-pressed=true]{color:var(--ui-on-accent);background:var(--ui-accent)}
+button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{
+outline:var(--focus-ring-width) solid var(--ui-focus);outline-offset:2px}
+#pic{background:var(--slice-background);position:relative;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr)}
+#names{padding:12px 0 4px;gap:0;text-align:center;font-weight:var(--weight-medium);color:var(--slice-text)}
+#names span{flex:1}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+canvas:active{cursor:grabbing}canvas:focus-visible{outline-offset:-4px}
+#message{position:absolute;top:45%;width:100%;text-align:center;pointer-events:none}
+#tools{background:var(--scene-background)}
+#zoom{min-width:48px;text-align:center}
+#reset{color:var(--ui-accent)}
+#track input{min-width:50px;width:100%;height:var(--hit)}
+#track output{min-width:90px;text-align:center;white-space:nowrap}
+.icon{width:var(--hit);flex:none;display:grid;place-items:center;padding:0}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+footer{background:var(--ui-notice-bg);color:var(--ui-notice-text);text-align:center;text-wrap:pretty}
+::selection{background:var(--ui-accent);color:var(--ui-on-accent)}
+@media(pointer:coarse){body{--hit:44px}}
+@media(max-width:860px){
+header,nav,#tools,#track,#legend,footer{padding:7px 10px}
+header{gap:8px}header>div:first-child{width:100%}
+header label{flex:1;min-width:130px}header label span{display:none}
+header select{width:100%;min-width:0;padding:0 4px}.group{gap:8px}
+.switch button{padding:0 8px}
+#tools .hint{display:none}#tools{justify-content:center}
+#legend{gap:5px 12px}
+#names{font-size:var(--text-xs)}#track output{min-width:65px}
+}
+@media(max-width:650px){
+body{font-size:var(--text-xs)}
+nav{justify-content:center;gap:3px}.views{width:100%}
+.views button{flex:1;white-space:nowrap;padding:0 4px}
+#legend strong{width:100%;text-align:center}
+#legend .hint{width:100%;text-align:center}
+nav label{min-height:32px}
+}
+</style>
+</head>
+<body>
+<header>
+<div><h1>Resonancia y modelo</h1><p class="hint">El modelo se corta en los mismos planos que la resonancia.</p></div>
+<label><span>Serie</span><select id="series" aria-label="Serie"></select></label>
+<div class="row"><span>Modelo</span><div class="switch" role="group" aria-label="Versión del modelo">
+<button id="prior" aria-pressed="false">V3</button><button id="final" aria-pressed="true">V4</button>
+</div></div>
+</header>
+<nav aria-label="Vistas y superposición">
+<div class="switch views" role="group" aria-label="Paneles visibles">
+<button data-view="all">Las tres</button><button data-view="original">RM</button>
+<button data-view="model">Proyección</button><button data-view="error">Diferencia</button>
+</div>
+<div class="group">
+<label><input type="checkbox" checked id="outline">Contorno en la RM</label>
+<label><input type="checkbox" checked id="pointer">Cursor común</label>
+</div>
+</nav>
+<main id="pic">
+<div id="names"></div>
+<canvas tabindex="0" aria-label="Comparación por corte. Flechas para navegar, más y menos para ampliar, V para cambiar de versión y espacio para ocultar contornos."></canvas>
+<p role="status" id="message">Preparando imágenes…</p>
+</main>
+<div id="tools">
+<p class="hint">Arrastra para mover. Pulsa V para alternar versiones y mantén espacio para ocultar el contorno.</p>
+<div class="row">
+<button id="minus" class="icon" aria-label="Alejar"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+<output id="zoom">100 %</output>
+<button id="plus" class="icon" aria-label="Acercar"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+<button id="reset">Ver corte completo</button>
+</div>
+</div>
+<div id="track">
+<button id="prev" class="icon" aria-label="Corte anterior"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+<input type="range" id="frame" min="0" step="1" aria-label="Corte">
+<output id="counter" for="frame" aria-live="polite"></output>
+<button id="next" class="icon" aria-label="Corte siguiente"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+</div>
+<div id="legend"><strong>Diferencia en los contornos</strong>
+<span><i id="zero"></i>Cero</span><span><i id="low"></i>Baja</span><span><i id="high"></i>Alta</span>
+<span class="hint">Fuera de los contornos, el negro indica una zona sin evaluar.</span></div>
+<footer>Archivo privado. La proyección simula la geometría, sin reproducir la señal de RM. Se desconoce el exterior de las estructuras modeladas. Uso educativo.</footer>
+<script type="application/json" id="payload"><!--PAYLOAD--></script>
+<script>
+/*APP*/
+</script>
+</body>
+</html>

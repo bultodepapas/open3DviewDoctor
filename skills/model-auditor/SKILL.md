@@ -6,14 +6,14 @@ license: Apache-2.0
 
 # Audit another agent's model
 
-Another agent changed copies of a measured model and handed in a version. You decide, part by part, whether there is a reason not to use it. You get no word from that agent.
+Another agent changed copies of a measured model and handed in a version. You decide, part by part, whether there is a reason not to use it.
 
-The scripts have already judged every part. They decide what counts as measured. You look for what a limit cannot see: a change without a use, a pair treated unevenly. You can only take away. If in doubt, the measured surface is the safe choice.
+The scripts have already judged every part. They decide what counts as measured. You look for what a limit cannot see. You can only take away. If in doubt, the measured surface is the safe choice.
 
 ## The order of work
 
 1. The `report_id` is in your first message. If not, `list_studies` gives that of the latest build. `audit_get` takes it and returns every changed part. `nothing_submitted`: there is nothing to do. `own_work`: this session made the version, so another one must audit it.
-2. For each part read `signs`, `decision`, `reasons`, `cautions`, `gains`, `readings` and `made_with`. The `readings` were measured again just now, from the files.
+2. For each part read `signs`, `decision`, `reasons`, `cautions`, `gains`, `readings` and `made_with`. The `readings` were measured again just now, from the files. If you can see: `audit_look` with `worst` rings the place where a part's worst reading was found, and in a later round `changed` shows what moved since the version you opened last.
 3. Compare the parts with each other: pairs, neighbours of one kind, and structures that touch.
 4. `audit_decide` for every part, all in one call. `not_yet` lists the parts you left out. `submission_changed`: another version was handed in while you read. Call `audit_get` again and judge that one.
 
@@ -46,7 +46,7 @@ Everything except `no_objection` needs at least one of the `reasons`. `signs` li
 
 **A join.** A `bridge` is an estimate, never measured. `kept_on_request` is true if the other agent kept it with `keep_modelled`, which it may do only when a person wants the estimate. That is its setting, not the person's word. Look at `gap_mm` against `interval_mm`, at `gap_empty_slices`, at `smaller_piece_voxels`, at `pieces` and `pieces_joined`, and at `pair`: is the other side in one piece? Choose `reject` if the smaller piece is only a few dozen voxels, or if the structure is a group of separate things, such as several bones, whose gaps belong there.
 
-**A continuation.** A `ghost` goes on past the edge of the scan. It is drawn apart from the model and marked. Empty `gains` are expected. Check that `decision` is `illustration`, that `kept_on_request` is true, that `inside_scan_mm` is near 0 (it covers nothing that the scan shows), that `outside_face_px` is near 0 (it is no wider than the cut) and that `length_mm` is not close to its limit. If all that holds, `no_objection` is usual. If `kept_on_request` is not true or a value is missing, choose `reject`.
+**A continuation.** A `ghost` goes on past the edge of the scan. It is drawn apart from the model and marked. Empty `gains` are expected. Check that `decision` is `illustration`, that `kept_on_request` is true, that `inside_scan_mm` and `outside_face_px` are near 0 and that `length_mm` is not close to its limit. If all that holds, `no_objection` is usual. If `kept_on_request` is not true or a value is missing, choose `reject`.
 
 **An inferred part.** `inferred` is anatomy within the scan that the images do not confirm. It stays an estimate whatever you say. Empty `gains` are expected. Look at `basis`: the `kind`, its `residual_mm`, and `agrees_pct`, how much of the part the other bases have too. Look at `unlike`: 0 is like the structure, 1 like its surroundings; on MR it tells little. Compare neighbours: do their inferred parts have a similar `volume_share_pct`? Usual are `no_objection`, `care` if two readings are near their limits, and `reject` if `kept_on_request` is not true or a value is missing. Do not use `correct`: another try is another guess.
 

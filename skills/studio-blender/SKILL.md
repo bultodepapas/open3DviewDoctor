@@ -1,6 +1,6 @@
 ---
 name: studio-blender
-description: How to order pictures and turntable videos of a verified model with the render tools, or by filling in a job file for the fixed Blender templates. Use it when a person wants a still, a picture of a few structures with the rest faint around them, or a rotating video.
+description: How to order pictures and turntable videos of a verified model with the render tools, or by filling in a job file for the fixed Blender templates. Use it when a person wants a still, a picture in a certain look, a picture of a few structures with the rest faint around them, or a rotating video.
 license: Apache-2.0
 ---
 
@@ -14,9 +14,26 @@ Blender makes pictures of meshes that the pipeline has already checked. It never
 | --- | --- | --- |
 | The whole model, plain | `render_view` | `preset` `standard` (front, back, left and right) or `all`, or a list of `views`; `hide` |
 | A few structures, with the rest faint around them | `render_context` | `views`, `focus` (1 to 24 structures), `hide`, `language` |
+| A clear or beautiful picture, or to see inside | `render_look` | `look`, `views`, `focus` (only for `lantern`), `close`, `model` (`measured` or `ai_version`), `hide`, `language` |
 | A rotating video | `render_turntable` | `start`, `preset` `short` or `full`, `hide`, `language` |
 
 Structures are given as ids from `get_report`, such as `s3`. Colours, light, size and camera angle cannot be chosen. If a wish does not fit these fields, say so. A new look needs a new template, reviewed by a person.
+
+The looks of `render_look`:
+
+| `look` | For |
+| --- | --- |
+| `atlas` | The model as in an anatomy book. The first choice |
+| `crystal` | Discs, canal and cord inside glass bones |
+| `lantern` | One to three structures in `focus`, bright among the others |
+| `cutaway` | The model cut open, with the study's own image on the cut |
+| `through` | Everything at once, seen through |
+| `apart` | Structures that hide each other, lifted apart |
+| `levels` | The regions of the spine by colour |
+| `layers` | Muscles, bones and nerves, one after the other |
+| `clay` | The shape alone |
+
+`close` frames the structures in it instead of the whole model. A look never changes a shape.
 
 ## Ordering
 
@@ -26,7 +43,7 @@ Structures are given as ids from `get_report`, such as `s3`. Colours, light, siz
 4. `rendered`: every picture exists. Until then, never speak of a picture as if it did.
 5. `render_failed`: give the `reason` (`renderer_error` or `record_mismatch`) and stop. A person must look at it.
 
-Errors with a clear next step: `no_model` and `nothing_to_show` mean that there is nothing to draw. `not_in_model`: a structure in `focus` is not shown in the model; choose another. `no_reviewed_look`: the model holds a structure of tier `C` or `D`, and only `render_view` can draw it.
+Errors with a clear next step: `no_model` and `nothing_to_show` mean that there is nothing to draw. `not_in_model`: a structure in `focus` is not shown in the model; choose another. `no_reviewed_look`: the model holds a structure of tier `C` or `D`, and only `render_view` and `render_look` can draw it. `no_ai_version`: use `measured`.
 
 ## Choosing well
 
@@ -54,7 +71,8 @@ Only if you are asked to fill in a job yourself. The person or the host program 
 | `still` | 1 | `views`, `hide` |
 | `context` | 2 | `views`, `focus`, `hide` |
 | `turntable` | 2 | `start`, `frames`, `fps`, `hide` |
-| `look` | 2 | `look`, `views`, `focus` (only the look lantern), `image` (only the look cutaway), `marks`, `hide` |
+| `look` | 2 | `look`, `views`, `focus` (only `lantern`), `image` (only `cutaway`), `close`, `more` and `more_sha256` (what an AI version holds beside the model), `marks`, `hide` |
+| `compare` | 2 | `views`, `close`, `hide`, and for the second model `other_model`, `other_model_sha256`, `other_labels`; `run` and `other_run` are the numbers in the titles |
 
 A job for `context`, with invented values:
 

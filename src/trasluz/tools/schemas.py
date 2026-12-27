@@ -42,7 +42,15 @@ Status = Literal["complete", "stopped", "refused", "running"]
 Standing = Literal["complete", "stopped", "refused", "running", "failed", "never_run"]
 PictureStatus = Literal["queued", "rendered", "render_failed"]
 #: The template of studio/templates that makes the pictures.
-Drawing = Literal["still", "context", "turntable"]
+Drawing = Literal["still", "context", "turntable", "look"]
+#: The looks of design/tokens.json. Each is a preset of light and material; none moves a surface.
+Look = Literal[
+    "atlas", "crystal", "lantern", "through", "cutaway", "apart", "levels", "layers", "clay"
+]  # fmt: skip
+LookView = Literal[
+    "anterior", "posterior", "left", "right", "superior", "inferior",
+    "anterior_left", "anterior_right", "posterior_left", "posterior_right",
+]  # fmt: skip
 StudyId = Annotated[str, Field(pattern=r"^st_[0-9a-f]{16}$", description="From list_studies.")]
 ReportId = Annotated[str, Field(pattern=r"^rp_[0-9a-f]{16}$", description="From build_model.")]
 ExchangeId = Annotated[
@@ -152,6 +160,51 @@ class RenderContextIn(_Model):
     def _apart(self) -> RenderContextIn:
         if set(self.focus) & set(self.hide):
             raise ValueError("a structure cannot be both in 'focus' and in 'hide'")
+        return self
+
+
+class RenderLookIn(_Model):
+    report_id: ReportId
+    look: Look = Field(
+        description="'atlas': solid, as in an anatomy book. 'crystal': glass bones, discs, canal "
+        "and cord inside. 'lantern': the structures in 'focus' glow among the others. 'through': "
+        "seen through, as light through glass. 'cutaway': cut open, with the study's own image on "
+        "the cut. 'apart': lifted off each other. 'levels': coloured by region of the spine. "
+        "'layers': side by side, each time with less in front. 'clay': shape alone."
+    )
+    views: list[LookView] = Field(
+        default=["left"], min_length=1, max_length=6,
+        description="Where the camera stands, relative to the patient. One picture each.",
+    )  # fmt: skip
+    focus: list[StructureId] = Field(
+        default_factory=list, max_length=MAX_FOCUS,
+        description="Only for 'lantern', and needed there: the structures that glow.",
+    )  # fmt: skip
+    close: list[StructureId] = Field(
+        default_factory=list, max_length=MAX_FOCUS,
+        description="Frame these structures. Empty: the whole model. Not for 'layers'.",
+    )  # fmt: skip
+    model: Literal["measured", "ai_version"] = Field(
+        default="measured",
+        description="'ai_version': the current version that an AI agent worked on. What is not "
+        "measured in it carries its marks in the picture.",
+    )
+    spine_first: bool = Field(
+        default=True,
+        description="In an exam of the spine, what is not the spine is drawn faintly, or left out "
+        "where parts are cut or lifted. No effect in other exams.",
+    )
+    hide: Hide = Field(default_factory=list)
+    language: Notice = "en"
+
+    @model_validator(mode="after")
+    def _fits_the_look(self) -> RenderLookIn:
+        if (self.look == "lantern") != bool(self.focus):
+            raise ValueError("'focus' belongs to 'lantern', which needs it")
+        if self.look == "layers" and self.close:
+            raise ValueError("'layers' shows the whole model")
+        if {*self.focus, *self.close} & set(self.hide):
+            raise ValueError("a structure cannot be hidden and be in 'focus' or 'close'")
         return self
 
 
@@ -453,7 +506,7 @@ class NamedStructure(_Model):
 
 class Picture(_Model):
     image_id: str = Field(description="Names the picture for the person. You cannot open it.")
-    view: View | None = Field(default=None, description="Absent for a video.")
+    view: LookView | None = Field(default=None, description="Absent for a video.")
     view_text: Text | None = Field(default=None, description="The name of the view.")
     camera: Text = Field(description="Where the camera stands, with what is not confirmed.")
 
@@ -467,6 +520,7 @@ class RenderOut(_Model):
     must_say: MustSay
     warnings: Warnings
     drawing: Drawing
+    look: Look | None = Field(default=None, description="Set for a picture of render_look.")
     drawing_text: Text | None = Field(default=None, description="Say it with the pictures.")
     pictures: list[Picture]
     focus: list[str] | None = Field(default=None, description="Ids of the structures drawn solid.")
@@ -626,6 +680,44 @@ class TurntableJob(_StudioJob):
     start: Start
     frames: int
     fps: int = 12
+
+
+class LookJob(_StudioJob):
+    """The job description of studio/templates/look.py, version 2."""
+
+    template: Literal["look"] = "look"
+    look: Look
+    views: list[LookView]
+    focus: list[str] = Field(default_factory=list)
+    close: list[str] = Field(default_factory=list, description="Framed on these, not on the whole.")
+    around: list[str] = Field(default_factory=list, description="Drawn faintly: not the subject.")
+    image: str | None = None
+    more: str | None = Field(default=None, description="The file of tier D of an AI version.")
+    more_sha256: str | None = None
+
+
+class CompareJob(_StudioJob):
+    """The job description of studio/templates/compare.py, version 2. ``run`` and
+    ``agent_version`` are the numbers in the titles."""
+
+    template: Literal["compare"] = "compare"
+    width: int = 1800
+    height: int = 1100
+    samples: int = 32
+    views: list[LookView]
+    more: str | None = None
+    more_sha256: str | None = None
+    run: int | None = None
+    agent_version: int | None = None
+    other_model: str
+    other_model_sha256: str
+    other_labels: str | None = None
+    other_more: str | None = None
+    other_more_sha256: str | None = None
+    other_run: int | None = None
+    other_agent_version: int | None = None
+    close: list[str] = Field(default_factory=list, description="Framed on these, not on the whole.")
+    titled: Literal["by_run", "before_and_now"] = "by_run"
 
 
 def json_schema(

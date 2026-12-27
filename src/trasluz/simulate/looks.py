@@ -287,8 +287,9 @@ def _view_of(meshes: Sequence[TriangleMesh], name: str, side: int) -> tuple[View
     pixel = float(size.max()) / side
     if ray is None:
         view = standard_view(name, centre, tuple(size), pixel, parallel=True)
-        if name in ("back", "left_side"):
-            # A surface is looked at from the outside, not as a radiograph is read.
+        if np.cross(view.per_column, view.per_row) @ (centre - view.source) < 0:
+            # A surface is looked at from the outside, not as a radiograph is read: that would be
+            # its mirror image.
             view = View(view.source, view.corner + (view.shape[1] - 1) * view.per_column,
                         -view.per_column, view.per_row, view.shape)  # fmt: skip
         return view, pixel
@@ -329,6 +330,16 @@ def shaded(mesh: TriangleMesh, view: View, colours: np.ndarray) -> np.ndarray:
     return out.astype(np.uint8)
 
 
+def together(a: TriangleMesh, b: TriangleMesh | None) -> TriangleMesh:
+    """Two surfaces in one mesh, the first one's points first."""
+    if b is None:
+        return a
+    return TriangleMesh(
+        np.concatenate([a.points, b.points]),
+        np.concatenate([a.triangles, b.triangles + len(a.points)]),
+    )
+
+
 def surface_look(
     now: TriangleMesh,
     side: str,
@@ -337,13 +348,26 @@ def surface_look(
     classes: np.ndarray | None = None,
     colour: tuple[int, int, int] = (222, 206, 178),
     size: int = 600,
+    beside: TriangleMesh | None = None,
 ) -> p.Picture:
     """The model from one side; with ``before``, the earlier surface on the left at the same scale.
 
     ``classes``: per point 0, 1 or 2, drawn in ``CLASS_COLOURS`` instead of the structure's colour.
+    ``beside``: for a separate part, the structure it belongs to. It has the structure's colour and
+    the part another.
     """
     if side not in SIDES:
         raise ValueError(f"side is one of {', '.join(SIDES)}")
+    if beside is not None:
+        part = np.tile(p.FRESH, (len(now.points), 1)) if classes is None else CLASS_COLOURS[classes]
+        paint = np.concatenate([part, np.tile(colour, (len(beside.points), 1))]).astype(float)
+        now = together(now, beside)
+        view, pixel = _view_of([now], side, size)
+        rgb = shaded(now, view, paint)
+        p.mark_sides(rgb, view.sides())
+        p.mark_scale(rgb, 1 / pixel)
+        return p.Picture(rgb, {"seen_from": side, "sides": view.sides(),
+                               "drawn_with_its_structure": True}, False)  # fmt: skip
     view, pixel = _view_of([now] if before is None else [now, before], side, size)
     paint = np.array(colour) if classes is None else CLASS_COLOURS[classes]
     pictures = [shaded(now, view, paint)]

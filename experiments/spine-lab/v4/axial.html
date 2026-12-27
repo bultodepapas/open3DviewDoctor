@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Columna · Músculos por corte axial</title>
+<style>
+/*BASE*/
+#info{flex:1;min-width:min(330px,100%);text-wrap:pretty}
+#info.warn{color:#ffd897}
+#legend label{font-size:var(--text-sm);color:var(--ui-text);gap:6px}
+#legend i{border:none}
+#legend{padding:4px 10px}
+#opacity{width:110px}
+#amount{min-width:36px}
+header select{min-width:130px}
+#controls{display:flex;gap:16px;flex-wrap:wrap}
+@media(max-width:720px){
+#legend{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
+#legend label{font-size:var(--text-xs);min-height:36px}
+#controls{gap:6px 12px}
+#opacity{width:70px}header label{flex:0}
+#info{padding:5px 0}
+}
+</style>
+</head>
+<body>
+<header>
+<div><h1>Músculos por corte axial</h1><p class="hint">Predicciones de MuscleMap sobre cada imagen original en su propia rejilla.</p></div>
+<label>Grupo<select id="series" aria-label="Grupo axial"></select></label>
+<div class="switch" role="group" aria-label="Imágenes visibles">
+<button data-view="both">Ambas</button><button data-view="t1">T1</button><button data-view="t2">T2</button>
+</div>
+</header>
+<nav aria-label="Capas y registro">
+<p id="info" class="hint"></p>
+<div id="controls">
+<label><input type="checkbox" id="hide">Solo RM</label>
+<label>Opacidad<input id="opacity" type="range" min="0" max="100" value="53" aria-label="Opacidad de la máscara"><output id="amount" for="opacity"></output></label>
+</div>
+</nav>
+<main id="pic">
+<div id="names"></div>
+<canvas tabindex="0" aria-label="Cortes axiales. Usa las flechas para navegar, más y menos para ampliar y mantén espacio para ver la resonancia sin máscaras."></canvas>
+<p id="message" role="status">Preparando imágenes…</p>
+</main>
+<div id="tools">
+<p class="hint">Arrastra para mover ambas vistas. Mantén espacio para ver las imágenes sin máscaras.</p>
+<div class="row">
+<button id="minus" class="icon" aria-label="Alejar"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+<output id="zoom">100 %</output>
+<button id="plus" class="icon" aria-label="Acercar"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+<button id="reset">Ver corte completo</button>
+</div>
+</div>
+<div id="track">
+<button id="prev" class="icon" aria-label="Par anterior"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+<input type="range" id="frame" min="0" step="1" aria-label="Par de cortes">
+<output id="counter" for="frame" aria-live="polite"></output>
+<button id="next" class="icon" aria-label="Par siguiente"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+</div>
+<div id="legend" role="group" aria-label="Familias musculares"></div>
+<footer>Imágenes privadas. Los cortes se eligen por proximidad física y pueden diferir en posición y ángulo. Los colores son estimaciones. Uso educativo.</footer>
+<script type="application/json" id="payload"><!--PAYLOAD--></script>
+<script>
+/*APP*/
+</script>
+</body>
+</html>

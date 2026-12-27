@@ -20,7 +20,7 @@ After an edit:
 
 The tests fail if a generated file is out of date, if a structure has no colour, if two colours come too close in normal or simulated colour-deficient vision, or if a text contrast falls below WCAG 2.2 AA.
 
-**Key names are a contract.** Add keys; do not rename or remove them. Keys that start with `$` are notes. Keys ending in `_px` are CSS pixels.
+**Key names are a contract.** Add keys; do not rename or remove them. (`watermark` was removed on 2026-12-27, when nothing used it any more.) Keys that start with `$` are notes. Keys ending in `_px` are CSS pixels.
 
 ## Who uses what
 
@@ -30,7 +30,7 @@ The tests fail if a generated file is out of date, if a structure has no colour,
 | `tier`, `pattern` | Surface shader | — | Shader nodes |
 | `state` | Chips; dashes when "Fidelity marks" is on | — | Outline pass |
 | `partial` | Cut face, chip | Supplies `partial` per node | Cut face |
-| `watermark` | Drawn into the canvas when Tier D is visible | Tier D goes to its own file | Composited into the image |
+| `beside` | — | — | How many parts without a measured shape get their word beside the model |
 | `scene` | Background, light, finish, soft shade, selection | — | Background, light |
 | `slice` | Outlines on the images | — | — |
 | `ui`, `icons` | Everything else | — | — |
@@ -56,7 +56,7 @@ colour_for("femur_left", "bone")  # (r, g, b), sRGB 0-255
 - Colours: use the imported materials. Set the view transform to Standard, or the colours shift.
 - Lengths: a token of *n* CSS pixels is *n* × (short side of the image in pixels) / `scene.reference_short_side_px`. A 1.5 px hatch in a 1800-pixel still is 3 pixels wide.
 - Patterns belong in the material and outlines in a render pass. Neither may move a vertex: the geometry lock (gate 6) compares them.
-- Any image that contains Tier D gets the watermark in the image itself.
+- Any image that contains Tier D says so in the image itself: once in the caption, with the pattern and a count, and in a short word beside the part. Nothing is written across the model.
 
 The template does not implement these marks yet.
 

@@ -177,6 +177,7 @@ export function chatPanel(node, run, { onOrder, onHandIn, onClose, mayScript, au
       el('strong', {}, t(title)),
       e.tool === 'model_submit' ? el('p', {}, t('approval_submit_help')) : script ? el('p', {}, t('approval_script_help'))
         : el('p', {}, t(`tool_${has(`tool_${e.tool}`) ? e.tool : 'other'}`)),
+      a.look && el('p', { class: 'note' }, `${t(`look_${a.look}`)}: ${t(`look_${a.look}_about`)}`),
       sides.length > 0 && el('p', { class: 'note' }, t('approval_views', { what: sides.map((v) => t(`view_${v}`)).join(', ') })),
       a.focus?.length > 0 && el('p', { class: 'note' }, t('approval_focus', { what: list(a.focus) })),
       script && !mayScript() && el('p', {}, t('modelling_no_scripts')),

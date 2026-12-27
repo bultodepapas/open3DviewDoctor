@@ -330,3 +330,39 @@ def test_both_agents_see_what_it_rests_on_and_the_auditor_can_only_take_away(pla
     assert decide("care", "images_say_little")["inferred"] == 1
     counts = decide("reject", "drawn_without_reference")
     assert counts["inferred"] == 0 and counts["rejected"] == 1
+
+
+def test_the_mirror_goes_on_past_the_edge_of_the_scan(tmp_path):
+    """The block's right wing ends at x = -28, and the scan at -20. Its left wing is whole."""
+    items = [
+        Item("vertebrae_L3", BoxUnion((
+            Box((0, 0, 0), (28, 24, 20)), Box((21, 6, 0), (14, 9, 12)),
+            Box((-21, 6, 0), (14, 9, 12)), Box((0, 20, 0), (8, 20, 12)),
+        )), 100.0),
+        Item("other_left", Box((24, -20, 0), (12, 8, 20)), 100.0, side="left"),
+    ]  # fmt: skip
+    size, sagittal = (70, 40, 14), np.array([[0, 0, 1], [1, 0, 0], [0, 1, 0]])
+    grid = make_grid(size, (1.0, 1.0, 4.0), centre=(8.0, 0.0, 0.0), direction=sagittal)
+    render("cut", items, size, grid).save(tmp_path / "given")
+    done = run_study(
+        tmp_path / "given/image.nii.gz", tmp_path / "run",
+        labels_path=tmp_path / "given/labels.nii.gz", table_path=tmp_path / "given/structures.json",
+    )  # fmt: skip
+    assert done.status == "complete"
+    run = RunFolder(tmp_path / "run")
+    ids = {"s1": "vertebrae_L3", "s2": "other_left"}
+    m = Modelling.create(tmp_path / "ws", run, ids, made_by="test", opened_by="a")
+    given = step("complete", end="first", basis="symmetry")
+    verdict, kept = m.apply("s1", given, part="more", keep_modelled=True)
+    assert (verdict.decision, verdict.reasons, kept) == ("illustration", ["completion_mirror"], True)
+    assert (verdict.tier, verdict.modelled_by_ai) == (Tier.D, True)
+    assert verdict.basis.kind == "symmetry" and verdict.basis.residual_mm < 1
+    item = m.state.parts["s1"]["more"]
+    assert item.basis == verdict.basis
+    x = read_mesh(m.folder / item.file, item.sha256).points[:, 0]
+    assert x.max() <= -20 and x.min() == pytest.approx(-28, abs=1.5)
+    # The candidate is judged again from its files, and says the same.
+    (again,) = [p for p in verify(run, m.candidate()).parts if p.part == "more"]
+    assert (again.decision, again.reasons, again.basis) == ("illustration", verdict.reasons, verdict.basis)
+    with pytest.raises(StepRefused, match="reference"):
+        m.apply("s1", step("complete", end="first"), part="other")  # there is no reference shape here

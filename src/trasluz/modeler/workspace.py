@@ -3,6 +3,7 @@
     FOLDER/workspace.json   which structures, the parts as they stand, every step
     FOLDER/parts/           the meshes that were kept
     FOLDER/steps/NNN/       what was run in each step, its verdict, the script if there was one
+    FOLDER/not-kept/        per part the last result that did not stay, for whoever has to correct it
     FOLDER/candidate/       written by ``candidate()``: what the checks and the merge read
 
 Every step runs on a fresh box. The box holds the measured surface, the label map of the one or
@@ -48,6 +49,7 @@ from .rundir import RunFolder
 from .verify import judge_mesh, run_image
 
 STATE = "workspace.json"
+NOT_KEPT = "not-kept"
 #: Operations that build the surface from the outlines alone.
 STARTS = ("rebuild", "fit_reference", "tube")
 #: What is a part of its own beside the structure.
@@ -139,6 +141,11 @@ def _reads_edges(step: dict[str, Any]) -> bool:
 
 def _infers(step: dict[str, Any]) -> bool:
     return operations()[step["name"]]["makes"] == "inferred"
+
+
+def _has_basis(step: dict[str, Any]) -> bool:
+    """It takes the form of a part from something named, inside the scan or past its edge."""
+    return operations()[step["name"]]["makes"] in ("inferred", "completion")
 
 
 def _history(steps: list[dict[str, Any]]) -> list[Step]:
@@ -240,8 +247,9 @@ class Modelling:
             supporting = job["kind"] == "support"
             if shape and (supporting or any(o["name"] in REFERENCE_OPERATIONS for o in wants)):
                 shutil.copyfile(shape, box / "in" / f"{s}.reference.npz")
-            if supporting or any(_infers(o) for o in wants):
+            if supporting or any(_has_basis(o) for o in wants):
                 more["paired"] = self.run.structure(key).side is not None
+            if supporting or any(_infers(o) for o in wants):
                 for which, other in references.neighbours(key, self.run.shown()).items():
                     write_mesh(self.run.measured(other), box / "in" / f"{s}.{which}.npz")
             if supporting or job["kind"] == "script" or any(_infers(o) for o in wants):
@@ -345,7 +353,7 @@ class Modelling:
             )  # fmt: skip
             history += _history(steps)
             basis = before.basis if before else None
-            if separate and _infers(steps[0]):
+            if separate and _has_basis(steps[0]):
                 basis = self._basis(structure, steps[0], result)
             return self._settle(
                 "operations", structure, part, made["role"], mesh, history, keep_modelled,
@@ -355,7 +363,8 @@ class Modelling:
     def _basis(self, structure: str, step: dict[str, Any], result: dict[str, Any]) -> Basis:
         """What an operation took a part from. The numbers come from the library, not from an agent."""
         facts = (result.get("log") or [{}])[-1].get("facts") or {}
-        key, kind = self.key(structure), operations()[step["name"]]["basis"]
+        key = self.key(structure)
+        kind = operations()[step["name"]].get("basis") or step["parameters"]["basis"]
         shape = references.source_of(key) if kind == "reference_shape" else None
         which = step["parameters"].get("neighbour")
         return Basis(
@@ -434,8 +443,33 @@ class Modelling:
                     role=role, file=file, sha256=sha, history=history, verdict=verdict,
                     basis=verdict.basis,
                 )  # fmt: skip
+        self._set_aside(structure, part, None if kept else (role, mesh, verdict))
         self._log(kind, structure, part, verdict.decision, verdict.reasons, kept)
         return verdict, kept
+
+    def _set_aside(
+        self, structure: str, part: str, tried: tuple[Role, TriangleMesh, PartVerdict] | None
+    ) -> None:
+        """Keep the last result that did not stay, or forget it once another one did."""
+        place = self.folder / NOT_KEPT / f"{structure}.{part}"
+        said, shape = (place.with_name(f"{place.name}{end}") for end in (".json", ".npz"))
+        said.unlink(missing_ok=True)
+        if tried is None:
+            shape.unlink(missing_ok=True)
+            return
+        role, mesh, verdict = tried
+        place.parent.mkdir(exist_ok=True)
+        record = {"role": role, "sha256": write_mesh(mesh, shape), "verdict": verdict.model_dump(mode="json")}
+        said.write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+    def not_kept(self, structure: str, part: str) -> tuple[TriangleMesh, Role, PartVerdict] | None:
+        """The last result of a part, if it did not stay. It is in no version and in no candidate."""
+        path = self.folder / NOT_KEPT / f"{structure}.{part}.json"
+        if not path.is_file():
+            return None
+        said = json.loads(path.read_text(encoding="utf-8"))
+        mesh = read_mesh(path.with_suffix(".npz"), said["sha256"])
+        return mesh, said["role"], PartVerdict.model_validate(said["verdict"])
 
     def _inferred_beside(
         self, structure: str, part: str
@@ -468,6 +502,7 @@ class Modelling:
         """Back to the measured surface (``main``), or remove an added part."""
         self.key(structure)
         removed = self.state.parts.get(structure, {}).pop(part, None)
+        self._set_aside(structure, part, None)
         if removed is not None:
             self._log("undo", structure, part, "reset", [], True)
         return removed is not None

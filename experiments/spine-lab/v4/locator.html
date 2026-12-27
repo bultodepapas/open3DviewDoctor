@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Columna · Localizador T2</title>
+<style>
+/*BASE*/
+body{grid-template-rows:auto auto minmax(310px,1fr) auto auto auto}
+main{display:flex;min-height:0;background:black}
+section{flex:1;min-width:0;display:grid;grid-template-rows:auto auto minmax(0,1fr);text-align:center;padding-top:12px}
+section+section{border-left:var(--rule)}
+h2{font-size:var(--text-sm);margin:0;font-weight:var(--weight-medium)}
+.distance{font-size:var(--text-xs);color:#79e4d2;margin:5px 8px}
+.warn{color:#ffcb7d}
+#info{flex:1}
+#message{background:var(--ui-surface);padding:8px;left:0}
+canvas{cursor:crosshair}
+#status{font-size:var(--text-xs);color:var(--ui-text-muted)}
+#frame{min-width:38px}
+#track output{min-width:105px}
+@media(max-width:730px){
+nav{gap:5px}
+nav .switch{flex:1}
+nav .switch button{min-width:0;flex:1;padding:0 5px}
+nav #info{text-align:center;flex-basis:100%}
+#track output{min-width:85px}
+h2{font-size:var(--text-xs);margin:0 4px}
+section{padding-top:8px}
+#status{width:100%;text-align:center}
+}
+</style>
+</head>
+<body>
+<header>
+<div><h1>Localizador T2</h1><p class="hint">Pulsa en una imagen para situar el mismo punto en las otras vistas.</p></div>
+<label>Axial<select id="series" aria-label="Grupo axial"></select></label>
+<button id="centre">Centrar en el canal</button>
+</header>
+<nav aria-label="Vistas">
+<div class="switch" role="group" aria-label="Cortes visibles">
+<button data-view="all">Las tres</button><button data-view="0">Sagital</button><button data-view="1">Coronal</button><button data-view="2">Axial</button>
+</div>
+<p class="hint" id="info">La distancia indica cuánto se separa el punto del centro del plano adquirido más próximo. En ámbar queda fuera del espesor nominal o del campo.</p>
+</nav>
+<main>
+<section><h2></h2><div class="distance"></div><canvas tabindex="0" aria-label="Localizar en plano sagital"></canvas></section>
+<section><h2></h2><div class="distance"></div><canvas tabindex="0" aria-label="Localizar en plano coronal"></canvas></section>
+<section><h2></h2><div class="distance"></div><canvas tabindex="0" aria-label="Localizar en plano axial"></canvas></section>
+</main>
+<p id="message" role="status">Preparando imágenes…</p>
+<div id="tools">
+<p id="status" aria-live="polite"></p>
+<div class="row">
+<button id="minus" class="icon" aria-label="Alejar"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+<output id="zoom">100 %</output>
+<button id="plus" class="icon" aria-label="Acercar"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+<button id="reset">Ver corte completo</button>
+</div>
+</div>
+<div id="track">
+<button id="prev" class="icon" aria-label="Axial anterior"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+<input type="range" id="frame" min="0" step="1" aria-label="Corte axial">
+<output id="counter" for="frame" aria-live="polite"></output>
+<button id="next" class="icon" aria-label="Axial siguiente"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+</div>
+<footer>Imágenes privadas. Cada vista conserva el corte original. El registro y el centro del canal son estimaciones. Uso educativo.</footer>
+<script type="application/json" id="payload"><!--PAYLOAD--></script>
+<script>
+/*APP*/
+</script>
+</body>
+</html>

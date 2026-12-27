@@ -119,7 +119,7 @@ Rules:
 | Partial | Icon and phrase; the cut face a little paler and flatter | The cut face hatched |
 | **Tier C, or modelled by the AI** | **See-through with slanted lines, and a line of words over the 3D view** | The same |
 | **Inferred** (a part inside the scan that no image confirms) | **No surface, only grey dots, and a line of words** | The same |
-| **Tier D** | **Grey, see-through, crossed lines, watermark, and a line of words** | The same |
+| **Tier D** | **Grey, see-through, crossed lines, and a line of words** | The same |
 
 Every mark that is on has its words over the 3D view. A saved picture carries those words and the notice. The switch is off when a study is opened and is not remembered.
 
@@ -136,7 +136,7 @@ Three independent channels, so that any combination stays readable. The table be
 | **Tier A** | Lit, solid, no pattern | Full disc | Measured from your scan |
 | **Tier B** | Lit, with a thin line at each source slice: on a line is measured, between lines is filled in | Disc with level lines | Measured, with gaps filled in |
 | **Tier C** | Paler, see-through where it faces the viewer and firm at its edge, diagonal hatch. Always on | Disc with slanted lines | Estimated from flat images |
-| **Tier D** | Flat grey, unlit, 35 % opaque, cross hatch, watermark. Always on | Broken circle with a cross | Illustration, not your anatomy |
+| **Tier D** | Flat grey, unlit, 35 % opaque, cross hatch. Always on | Broken circle with a cross | Illustration, not your anatomy |
 | **Inferred** | Grey dots without light, almost nothing between them, firmer at the edge. Always on. Tokens `inferred` and `pattern.dots` | Circle of dots | Inferred by the AI |
 | **Consistent** | Nothing added | Dot inside a ring | Consistent with the images |
 | **Check with care** | Dashed outline, 8 on, 5 off | Magnifier: look at the images | Check with care |
@@ -156,10 +156,11 @@ Tier and state labels come from `phrases.json`. The label for partial is new wor
 
 1. It is off until someone turns it on, lives in its own layer, and is never in the same file as patient structures.
 2. It uses one grey, never an anatomical colour.
-3. The words of `tier.D`, in the current language, are drawn into the picture itself at the size, angle and spacing in `watermark`. At least one whole instance lies over the illustration. An image export that cannot include it is refused.
+3. The words of `tier.D`, in the current language, are part of every picture that shows it, and stand once: as a line of the caption with the sign of the pattern and a count ("XXX Illustration, not your anatomy: 1"). In a rendered picture each part also has the word "illustration" beside the model, at the end of a thin line, in the grey of its pattern. In the viewer the word stands beside the pointer, and a saved picture has the caption. Nothing is written across the model or the background. If a picture shows illustrations alone, a line at the top says so.
+   *Changed on 2026-12-27:* the words used to be tiled across the whole picture. They covered the measured anatomy and the level names, and one illustrated part made the picture look as if nothing in it were the person's own. What tells the kinds apart is the surface and the counted caption.
 4. It cannot be measured, and cannot be selected as if it were the person's structure. The panel then shows only the tier phrase and the source of the illustration.
 
-**Inferred** parts carry tier D and `decision: "inferred"`. They stand inside the scan, where this person has something that the images do not show well enough. So they differ from an illustration: they are on when the AI version is opened, have no watermark, and the switch above the model takes them away ("Measured model", "With modelled", "With inferred"). The detail panel says what the part rests on. Single points of a surface that nothing in the images speaks for (`_EVIDENCE` 2) have the same dots. A viewer or a template that does not know the word shows the part as an illustration, or refuses it; never as measured.
+**Inferred** parts carry tier D and `decision: "inferred"`. They stand inside the scan, where this person has something that the images do not show well enough. So they differ from an illustration: they are on when the AI version is opened, have the word "inferred" beside them in a rendered picture, and the switch above the model takes them away ("Measured model", "With modelled", "With inferred"). The detail panel says what the part rests on. Single points of a surface that nothing in the images speaks for (`_EVIDENCE` 2) have the same dots. A viewer or a template that does not know the word shows the part as an illustration, or refuses it; never as measured.
 
 ## Anatomical colours
 
@@ -198,10 +199,16 @@ Kidneys and bladder are green, which no atlas does. The hue keeps them apart fro
 | Around the selection | What touches it stays readable, with less colour and light. What stands in front of it opens, with a soft edge | `scene.focus.near`, `scene.focus.open` |
 | Under the pointer | The structure is lighter, most at its edge | `web/js/surface.js` |
 | Glass | A switch, off at opening. Every structure is clear where it faces the viewer and firm at its edge; the brain and the cord stay solid. What is not measured keeps its lines and dots | `look.finish.glass`, `look.finish.membrane` |
+| Cut | A switch, off at opening. The model is cut where an image of the scan stands, the half towards the viewer is left out, and the image stands on the cut: whole on the cut faces, `around` as strong beside them. It is always one image as it is, never a mixture of two, and a slider goes from image to image together with the image panel. **Only what was measured has the image on its cut face**: on a shape by the AI it would look like a confirmation | `scene.cut`, `web/js/slices.js` |
 | Background | Neutral, light or dark with the page, darker at the corners. No floor and no cast shadow | `scene.background`, `scene.background_edge` |
 | First view | From the front, 38° towards the patient's left and 12° from above, the model as large as fits | `web/js/scene.js` |
+| The spine first | In an exam of the spine: vertebrae, discs, sacrum, canal and cord in full, everything else faint. See below | `scene.context_opacity`, `src/trasluz/serve/focus.py` |
 
 On a slow device the picture has fewer pixels while the model turns, and all of them when it rests.
+
+**The spine first.** In an exam of the spine the muscles and the pieces of vessels, bowel and hip at the edge of the scan hide what the exam is about. The viewer therefore opens with the spine in full and the rest faint, and the pictures do the same. Rules decide, from the run's own records: the exam is one of the spine if the coded body part of the primary series says so, or, where none is stated, if the model for single vertebrae was used. Everything that is not the spine is faint, and so is a vertebra or disc that the edge of the scan cuts and that has less than half the middle volume of its kind in the exam.
+
+This is a choice of display. Nothing leaves the model, the list, the report or the counts. It is never silent: the line "Showing the spine; other structures are faint" stands in the picture with the switch beside it, a faint structure says so in the list, and its box turns it on alone. A structure that is chosen is never faint. In a still picture the words under it say "What is around the spine is faint" or, where parts are cut or moved apart, "What is around the spine is left out"; the order takes `spine_first: false` to draw the look as in any other exam.
 
 On the images each outline has the colour of its structure, raised to `slice.outline_lightness`, because a dark red line is lost on black.
 
@@ -232,6 +239,19 @@ Rules that hold in every look:
 7. **Colour means the body system**, as in [Anatomical colours](#anatomical-colours). The one exception is `levels`, and its picture says so.
 
 Letters, scale bar and notice are as in the other templates. The names beside the column are levels ("L3"), and the full name for what was chosen.
+
+**No dots at the rim of a disc.** The surface of a disc and that of its vertebra are made each on its own, so a slit narrower than a voxel stays between them in places, and from the side it is a row of black and bright dots. A slit of up to `look.slit.wide_mm` between a disc and a vertebra is drawn as what is beside it. No point moves, wider gaps stay open, and the record of the picture says how many pixels were filled. The template `still` is kept as it was and still shows the dots.
+
+**A close view** (`close`) frames the chosen structures, and what lies around them fades towards the words. The colour key then stands beside the scale bar, not on the model.
+
+### Two models beside each other
+
+The template `compare` draws the first model, the second, and the second once more by its distance from the first, all in `clay` and from the same side. It is how a person walks through the [history](app.md#the-history-of-a-study-and-remarks) of a study.
+
+- **One hue, from pale to deep** (`compare` in `design/tokens.json`). More is farther. No red, no green, no second hue: nothing here is a fault, and the picture says "Neither one is the truth: this says by how much they differ."
+- **The numbers come from the two files**, worked out by the program that draws: the end of the scale, and how far 95 % and all of the surface lie.
+- **What has no counterpart** has a colour of its own and is counted. Where the two models name their parts differently, the words say how many were compared with the nearest of their kind.
+- **Each model carries its own marks and counts** of measured, modelled, inferred and illustrated, under its own column.
 
 ## The notice
 
@@ -427,7 +447,7 @@ Every name, mark and value in these drawings is invented to show the layout. Non
 | Letters | Jump to a name | List |
 | ← → ↑ ↓ | Turn by 15° | 3D |
 | + − | Zoom | 3D |
-| 0 | Fit to view | 3D |
+| 0 | Fit | 3D |
 | ↑ ↓, Page Up, Page Down | One slice, ten slices | Slices |
 | Escape | Close the sheet or a dialog; then clear the selection | Everywhere |
 

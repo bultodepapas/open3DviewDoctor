@@ -3,6 +3,8 @@
 
 Every group of structures is rendered by itself and the groups are joined in ``looks.join``, so
 that a shell never hides which structure a pixel belongs to and the marks can be drawn on each.
+The graphics card is needed for the rendering alone, so a picture is arranged twice: once to take
+every shot of it while the card is ours, and once to join the shots when others can have it.
 No surface bends what lies behind it: a refracting canal would show the cord where it is not.
 """
 
@@ -11,31 +13,242 @@ from __future__ import annotations
 import atexit
 import itertools
 import math
+import os
 import shutil
+import subprocess
 import tempfile
+import time
+from collections import deque
+from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 import bpy
 import numpy as np
+import OpenImageIO as oiio
 from mathutils import Matrix, Vector
 
 from . import looks, marks, words
-from .scene import SCALE, Studio, fail, view_of
+from .scene import _TOP, SCALE, Studio, fail, view_of
 
 #: Room for the names beside the model, as a share of the picture's width.
 _NAMES = 0.16
 _FAR = 1e9
+#: Memory that must be free before the layers are kept in it.
+_PLENTY = 12 * 2**30
+#: Pictures are arranged at this fraction of their size while the shots are taken.
+_SKETCH = 32
+#: How much wider the picture may get so that its key stands beside the model.
+_WIDER = (1.0, 1.04, 1.08, 1.12)
 #: The parts that stay readable around a chosen structure when they touch it.
 AROUND = ("bone", "disc", "canal", "cord")
 #: What is drawn in the same way in every look, because no look may lend it a material.
 UNMEASURED = ("estimate", "inferred", "illustration")
+#: Of these, what has no measured shape behind it: each part has its word beside the model.
+TOLD = ("illustration", "inferred")
 #: What a finish gives when it does not say otherwise.
 _PLAIN = {"scatter": 0, "ridge": 0, "hollow": 0, "hollow_mm": 6, "hollow_tint": "#808080",
           "edge": 0}  # fmt: skip
 
 
+def memory_left():
+    """Bytes that programs can still get without pushing others out. 0 if nobody says."""
+    try:
+        lines = Path("/proc/meminfo").read_text(encoding="ascii").splitlines()
+    except OSError:
+        return 0
+    said = dict(line.split(":", 1) for line in lines)
+    return int(said.get("MemAvailable", "0 kB").split()[0]) * 1024
+
+
+@contextmanager
+def the_card():
+    """The graphics card, one program at a time: ``TRASLUZ_GPU_RUN`` names a command that waits for
+    its turn and then runs another one. The one it runs here only waits until we are done."""
+    queue = os.environ.get("TRASLUZ_GPU_RUN")
+    if not queue:
+        yield
+        return
+    held = subprocess.Popen(
+        [queue, "sh", "-c", "echo ours; exec cat"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+    )
+    try:
+        if held.stdout.readline().strip() != b"ours":
+            fail("the queue for the graphics card gave no turn")
+        yield
+    finally:
+        held.stdin.close()  # also closed if this program ends in any other way
+        held.wait()
+
+
+@dataclass(frozen=True)
+class Shot:
+    """A rendered file: which structures, and which part of the large picture it covers."""
+
+    names: tuple
+    path: Path
+    window: tuple
+    """First and last column, first and last row, counted from the top."""
+    around: float
+    """What every layer holds outside the window."""
+
+
+@dataclass(frozen=True)
+class Spot:
+    """Something said beside the model, and the place on the picture that it is about."""
+
+    said: str
+    x: float
+    y: float
+    large: bool
+    ink: tuple | None  # None: the colour of the text
+    dot: tuple | None  # the colour of the structure, if a look has no other key to it
+
+
 class Stage(Studio):
     """A :class:`Studio` with the materials and the light of a named look."""
+
+    shooting = False
+    #: The part of the picture's width that is drawn in, for a picture with several columns.
+    column = (0.0, 1.0)
+    #: Whether the picture has a key, and places that must be in it besides the structures.
+    keyed, besides = True, None
+    #: Down which part of its height the faint surroundings may be drawn.
+    between = 0.0, 0.86
+
+    # -- taking the shots, then joining them ----------------------------------------------
+
+    def make(self, arrange, view):
+        """One picture. ``arrange(stage, view)`` is called twice and must ask for the same shots
+        both times: no shot may depend on what another one showed."""
+        self.shots, asked = deque(), time.monotonic()
+        with the_card():
+            ours = time.monotonic()
+            self.scene.cycles.device = "CPU" if self.device == "CPU" else "GPU"
+            self.scene.render.use_persistent_data = self.shooting = True
+            arrange(self, view)
+            self.shooting = False
+            self.scene.render.use_persistent_data = False  # gives the card's memory back
+        self._spent(waiting=ours - asked, card=time.monotonic() - ours)
+        self.scene.cycles.device = "CPU"
+        done = arrange(self, view)
+        if self.shots:
+            fail("a shot was taken and not used")
+        return done
+
+    def _spent(self, **seconds):
+        for name, some in seconds.items():
+            self.more_seconds[name] = self.more_seconds.get(name, 0.0) + some
+
+    def draw(self, names, *, overlay):
+        if overlay:
+            return self._written_on(names)
+        if self.shooting:
+            self.shots.append(self._shoot(names))
+            return self._read_layers(self.shots[-1])
+        shot = self.shots.popleft()
+        if shot.names != tuple(names):
+            fail("the shots are used in another order than they were taken")
+        try:
+            return self._read_layers(shot)
+        finally:
+            shot.path.unlink()
+
+    def _written_on(self, names):
+        """Letters and lines: no light and no surface, so the processor is enough, and a picture
+        without layers."""
+        if names:
+            fail("structures and words are drawn apart")
+        started, cycles = time.monotonic(), self.scene.cycles
+        path, file = self.scratch / ".words.exr", self.scene.render.image_settings
+        samples, cycles.samples = cycles.samples, 2
+        for obj in self.objects.values():
+            obj.hide_render = True
+        for obj in self.overlay:
+            obj.hide_render = False
+        self.scene.render.filepath = str(path)
+        file.media_type, file.file_format = "IMAGE", "OPEN_EXR"
+        file.color_mode, file.color_depth = "RGBA", "16"
+        try:
+            bpy.ops.render.render(write_still=True)
+            found = super()._channels(path)
+        finally:
+            path.unlink(missing_ok=True)
+            cycles.samples = samples
+            file.media_type, file.file_format = "MULTI_LAYER_IMAGE", "OPEN_EXR_MULTILAYER"
+            file.color_depth = "32"
+            self._spent(writing=time.monotonic() - started)
+        cover = np.clip(found["A"], 0.0, 1.0)
+        colour = np.stack([found[c] for c in "RGB"], axis=-1) / np.maximum(cover, 1e-4)[..., None]
+        return {"colour": colour, "cover": cover}
+
+    def _shoot(self, names):
+        render = self.scene.render
+        height, width = SCALE * self.size[1], SCALE * self.size[0]
+        left, right, top, bottom = window = self._window(names)
+        # A quarter of a pixel more: Blender cuts these down to whole pixels.
+        render.border_min_x, render.border_max_x = ((n + 0.25) / width for n in (left, right))
+        render.border_min_y = (height - bottom + 0.25) / height
+        render.border_max_y = (height - top + 0.25) / height
+        render.use_border = render.use_crop_to_border = True
+        around = 0.0 if render.film_transparent else 1.0
+        shot = Shot(tuple(names), self.scratch / f".shot-{len(self.shots)}.exr", window, around)
+        keep, self._read_layers = self.__dict__.get("_read_layers"), lambda path: path
+        try:
+            super().draw(names, overlay=False, path=shot.path)
+        finally:
+            del self._read_layers
+            if keep is not None:
+                self._read_layers = keep
+            render.use_border = render.use_crop_to_border = False
+        return shot
+
+    def _window(self, names):
+        """The part of the large picture that these structures can reach, with some room."""
+        height, width = SCALE * self.size[1], SCALE * self.size[0]
+        x, y = self.on_picture(np.concatenate([self.moved_points(n) for n in names]))
+        low, high = self.column
+        left, right = max(x.min(), low) * width - 8, min(x.max(), high) * width + 8
+        ends = (left, right, y.min() * height - 8, y.max() * height + 8)
+        left, right, top, bottom = (int(n) for n in np.clip(ends, 0, (width, width, height, height)))
+        if right - left < 16 or bottom - top < 16:  # nothing of it is in the picture
+            return 0, 16, 0, 16
+        return left, right, top, bottom
+
+    def on_picture(self, points):
+        """Where places of the scene are seen: shares of the picture from its left and its top."""
+        back = np.array(self.camera.matrix_world.inverted())
+        seen = points @ back[:2, :3].T + back[:2, 3]
+        return seen[:, 0] / self.metres_wide + 0.5, 0.5 - seen[:, 1] / self.metres_high
+
+    def _channels(self, shot):
+        if not isinstance(shot, Shot):
+            return super()._channels(shot)
+        source = oiio.ImageInput.open(str(shot.path))
+        if source is None:
+            fail("a shot cannot be read")
+        left, right, top, bottom = shot.window
+        found, part = {}, 0
+        try:
+            while source.seek_subimage(part, 0):
+                spec = source.spec()
+                names = [".".join(n.split(".")[-2:]) for n in spec.channelnames]
+                if (spec.width, spec.height) != (right - left, bottom - top):
+                    fail("a shot does not have the size that was asked for")
+                if self.shooting:
+                    found |= {n: np.full(self.shape, shot.around, np.float32) for n in names}
+                else:
+                    pixels = source.read_image(part, 0, 0, spec.nchannels, "float")
+                    for i, name in enumerate(names):
+                        whole = np.zeros(self.shape, np.float32)
+                        if shot.around:
+                            whole += shot.around
+                        whole[top:bottom, left:right] = pixels[..., i]
+                        found[name] = whole
+                part += 1
+        finally:
+            source.close()
+        return found
 
     # -- set up -------------------------------------------------------------------------
 
@@ -50,7 +263,7 @@ class Stage(Studio):
         self.corner = marks.hex_colour(edge)
 
     def _refuse_what_cannot_be_shown(self):
-        named = set(self.job["hide"]) | set(self.job["focus"])
+        named = {n for k in ("hide", "focus", "close") for n in self.job[k]}
         unknown = sorted(named - set(self.objects))
         if unknown:
             fail(f"the model has no structure called {', '.join(unknown)}")
@@ -66,7 +279,9 @@ class Stage(Studio):
         self.finishes = {
             k: {**_PLAIN, **v} for k, v in self.tokens["look"]["finish"].items() if k[0] != "$"
         }
-        self.part = {n: looks.part_of(n, self.tokens) for n in self.names}
+        self.slits_closed = 0
+        around = set(self.job.get("around", ()))  # what is not the subject is drawn as organs are
+        self.part = {n: "organ" if n in around else looks.part_of(n, self.tokens) for n in self.names}
         self.role = self._roles()
         self.coat = {n: self._coat_of(n) for n in self.names}
         self.inferred = {
@@ -222,25 +437,45 @@ class Stage(Studio):
     def frame(self, centre, wide_m, high_m, depth_m):
         super().frame(centre, wide_m, high_m, depth_m)
         self.distance = depth_m + 1.0
-        if self.preset["names"]:
+        if self.beside:
             width, height = self.size
-            self.metres_wide = max(self.metres_wide, wide_m / (1 - _NAMES - 0.1))
+            room = _NAMES + 0.1 if self.beside == "right" else 2 * _NAMES + 0.06
+            self.metres_wide = max(self.metres_wide, wide_m / (1 - room))
             self.metres_high = self.metres_wide * height / width
             self.camera.data.ortho_scale = self.metres_wide
-            self.aside = self.metres_wide * _NAMES / 2
+            self.aside = self.metres_wide * _NAMES / 2 if self.beside == "right" else 0.0
+
+    @property
+    def beside(self):
+        """On which side of the model names stand, if any do. "both" is for a picture of two."""
+        return "right" if self.preset["names"] or any(self.of_kind(k) for k in TOLD) else None
 
     def stand(self, view, names, columns=1):
-        """Frame these structures from a named side, and point camera and lamps."""
+        """Frame these structures from a named side, or the ones to come close to, and point
+        camera and lamps. The picture gets a little wider if its key would cover the model."""
         toward, up = view_of(view)
         axes = np.array([up.cross(toward), up, toward])
-        points = np.concatenate([self.moved_points(n) for n in names]) @ axes.T
+        self.near = [n for n in self.shown if n in self.job["close"]]
+        points = [self.moved_points(n) for n in self.near or names]
+        points = np.concatenate(points if self.besides is None else [self.besides]) @ axes.T
         low, high = points.min(axis=0), points.max(axis=0)
         wide, tall, deep = high - low
-        self.pitch = 1.18 * wide  # from one column of a picture with several to the next
-        self.frame((low + high) / 2 @ axes, wide + (columns - 1) * self.pitch, tall, deep)
-        self.sun, self.key_direction = bpy.data.objects.new("unused", None), Vector((0, 0, 1))
-        facts = self.look(toward, up)
-        bpy.data.objects.remove(self.sun)
+        rows = self.key_rows(names)
+        for more in _WIDER if self.keyed and not self.near else (1.0,):
+            self.pitch = 1.18 * wide  # from one column of a picture with several to the next
+            across = more * (wide + (columns - 1) * self.pitch)
+            self.frame((low + high) / 2 @ axes, across, more * tall, deep)
+            self.sun, self.key_direction = bpy.data.objects.new("unused", None), Vector((0, 0, 1))
+            if columns > 1 and not self.keyed:  # room for the words under each column
+                free = (0.9 * self.metres_wide - wide) / (columns - 1)
+                self.pitch = max(self.pitch, min(1.7 * wide, free))
+            facts = self.look(toward, up)
+            bpy.data.objects.remove(self.sun)
+            if not self.keyed or self.near:
+                break
+            self.key_at, covered = self._free_place(names, rows, columns)
+            if not covered:
+                break
         turn = self.camera.matrix_world.to_3x3()
         for obj, away in self.lamps:
             at = turn @ away
@@ -257,28 +492,27 @@ class Stage(Studio):
 
         Only the column around it is rendered.
         """
-        render = self.scene.render
         middle = 0.5 + (metres - self.aside) / self.metres_wide
         half = self.pitch / 2 / self.metres_wide
-        render.use_border, render.use_crop_to_border = True, False
-        render.border_min_x, render.border_max_x = max(0, middle - half), min(1, middle + half)
+        self.column = max(0.0, middle - half), min(1.0, middle + half)
         self.stood = self.camera.matrix_world.copy()
         self.camera.matrix_world = Matrix.Translation(-self.right * metres) @ self.stood
 
     def step_back(self):
         self.camera.matrix_world = self.stood
-        self.scene.render.use_border = False
+        self.column = 0.0, 1.0
 
     def at(self, row, col):
         """The place of a pixel of the large picture, in metres from the picture's middle."""
-        height, width = SCALE * self.size[1], SCALE * self.size[0]
+        height, width = self.shape
         x = (np.asarray(col) + 0.5) / width - 0.5
         y = 0.5 - (np.asarray(row) + 0.5) / height
         return x * self.metres_wide, y * self.metres_high
 
     @property
     def shape(self):
-        return SCALE * self.size[1], SCALE * self.size[0]
+        whole = SCALE * self.size[1], SCALE * self.size[0]
+        return tuple(max(n // _SKETCH, 8) for n in whole) if self.shooting else whole
 
     # -- layers -------------------------------------------------------------------------
 
@@ -316,6 +550,7 @@ class Stage(Studio):
         """Solid structures, lit, with hollows and thin edges brought out. ``lit_by``: structures
         that give light to these and are not drawn themselves."""
         got = self.draw([*names, *lit_by], overlay=False) if lit_by else self.draw(names, overlay=False)
+        self._close_slits(got, names)
         colour = got["colour"].astype(np.float32)
         for coat, here in self._by_coat(got["ids"], names):
             finish = self.finishes[coat]
@@ -324,7 +559,8 @@ class Stage(Studio):
             own = colour[here] * (1 - deep) + colour[here] * tint * deep
             thin = np.clip(1 - got["ridge"][here], 0, 1)[:, None]
             own = own * (1 + finish["ridge"] * (2 * thin - 1)) * finish.get("light", 1.0)
-            glow = finish.get("glow", 0.0)
+            # Close by, the shape is what one looks for: its own light would wash it out.
+            glow = finish.get("glow", 0.0) * (0.35 if self.near else 1.0)
             own = own * (1 - glow) + self.colours[got["ids"][here]] * 1.25 * glow
             if finish["edge"]:  # as if light came through the thin rim
                 turned = 1 - np.abs(got["soft"][here] @ np.asarray(self.toward, dtype=np.float32))
@@ -334,6 +570,30 @@ class Stage(Studio):
         self._scatter(colour, got["ids"], names)
         got["colour"] = looks.neutral(colour)
         return self._marked(got, names)
+
+    def _close_slits(self, got, names):
+        """A disc and its vertebra share a border in the outlines, but the surface of each is made
+        on its own, so that a slit narrower than a voxel stays between them here and there. Seen
+        from the side it is a row of black and bright dots. The picture shows what is beside the
+        slit instead. No point of the model moves, and wider gaps stay open."""
+        numbers = {p: [self.names.index(n) + 1 for n in names if self.part[n] == p] for p in ("disc", "bone")}
+        if self.shooting or not all(numbers.values()):
+            return
+        disc, bone = (np.isin(got["ids"], numbers[p]) for p in ("disc", "bone"))
+        if not disc.any():
+            return
+        look = self.tokens["look"]["slit"]
+        per_mm = SCALE * self.size[0] / (self.metres_wide * 1000)
+        reach = max(1, round(look["wide_mm"] * per_mm / 2))
+        rows, cols = np.nonzero(disc)
+        pad = 4 * reach
+        box = np.s_[max(0, rows.min() - pad) : rows.max() + pad, max(0, cols.min() - pad) : cols.max() + pad]
+        to_r, to_c, from_r, from_c = looks.slits(
+            got["depth"][box].astype(np.float32), disc[box], bone[box], reach, look["deep_mm"] / 1000
+        )
+        self.slits_closed += len(to_r)
+        for layer in got.values():
+            layer[box][to_r, to_c] = layer[box][from_r, from_c]
 
     def _by_coat(self, ids, names):
         for coat in sorted({self.coat[n] for n in names}):
@@ -604,42 +864,85 @@ class Stage(Studio):
         said = self.facts[name].get(f"name_{self.job['language']}") or name
         return said[:1].upper() + said[1:]
 
-    def names_beside(self, ids, names):
-        """The level of every vertebra in view, and the name of what was chosen, each with a thin
-        line to where it is seen."""
-        found, boxes = [], marks.boxes(ids, len(self.names), margin=0)
-        for name in names:
+    def _said_beside(self, names, seen=None):
+        """What is written beside the model, by structure: the level of every vertebra, the name of
+        what was chosen, and the word for a part that has no measured shape behind it. Of many such
+        parts the first of each kind has the word, and the caption counts them."""
+        out = {}
+        for name in names if self.preset["names"] else ():
             chosen = self.role[name] == "focus"
-            said = looks.level_of(name) or (looks.in_lines(self.name_of(name)) if chosen else None)
-            number = self.names.index(name) + 1
-            if said is None or number not in boxes:
-                continue
-            box = boxes[number]
+            if said := looks.level_of(name) or (looks.in_lines(self.name_of(name)) if chosen else None):
+                out[name] = said
+        told = {k: [n for n in self.of_kind(k) if seen is None or n in seen] for k in TOLD}
+        few = sum(map(len, told.values())) <= self.tokens["beside"]["most_parts"]
+        for kind, parts in told.items():
+            for name in parts if few else parts[:1]:
+                word = words.KIND[kind][self.job["language"]]
+                own = out.get(name)
+                out[name] = word if own is None else own + ("\n" if "\n" in own else ", ") + word
+        return out
+
+    def spots(self, ids, names):
+        """What is said beside the model, and where each of these structures is seen."""
+        points = {}
+        for number, box in marks.boxes(ids, len(self.names), margin=0).items():
             seen = (ids[box] == number)[..., None].astype(np.float32)
-            if seen.sum() < 40 * (SCALE * self.px) ** 2:
+            if seen.sum() < (400 if self.near else 40) * (SCALE * self.px) ** 2:
                 continue
             # A pixel well inside what is seen of it, the nearest to the middle of that.
             deep = looks.blur(seen, 6 * SCALE * self.px)[..., 0] * seen[..., 0]
+            if deep.max() < 0.3:
+                # Only a thin line: where two others meet, their numbers mix to a third one.
+                continue
             rows, cols = np.nonzero(deep >= 0.9 * deep.max())
             near = np.argmin((rows - np.median(rows)) ** 2 + (cols - np.median(cols)) ** 2)
-            row, col = rows[near] + box[0].start, cols[near] + box[1].start
-            found.append((said, name, *self.at(row, col)))
+            points[self.names[number - 1]] = rows[near] + box[0].start, cols[near] + box[1].start
+        found = []
+        # Chosen among those that can be pointed at: the first of a kind may be hidden.
+        for name, text in self._said_beside(names, set(points)).items():
+            if name not in points:
+                continue
+            (row, col), number = points[name], self.names.index(name) + 1
+            told, own = self._kind(name) in TOLD, tuple(self.colours[number])
+            found.append(Spot(
+                text, *self.at(row, col), large=self.role[name] == "focus",
+                ink=self._grey_of(self._kind(name)) if told else None,
+                dot=own if self.preset["colour"] == "level" and not told else None,
+            ))  # fmt: skip
+        return found
+
+    def names_beside(self, ids, names):
+        """The names beside the model, each with a thin line to where it is seen."""
+        return self.write_beside(self.spots(ids, names), ids)
+
+    def write_beside(self, found, ids, left=False):
+        """``found`` is from :meth:`spots`. A part without a measured shape has the grey of the
+        lines or dots that it is drawn with."""
         if not found:
             return []
-        size = self.size_px(17)
-        ys = looks.spread([y for *_, y in found], 1.5 * size)
-        cols = np.nonzero(np.isin(ids, [self.names.index(n) + 1 for n in names]).any(axis=0))[0]
-        x = self.at(0, cols.max())[0] + 0.05 * self.metres_wide
-        coloured = self.preset["colour"] == "level"
-        for (said, name, px, py), y in zip(found, ys, strict=True):
-            chosen = self.role[name] == "focus"
-            self._line([(px, py), (x - 0.022 * self.metres_wide, y), (x - 0.5 * size, y)], 0.9)
-            self._dot(px, py, 2.6)
-            if coloured:
-                self._dot(x + 0.1 * size, y, 7, tuple(self.colours[self.names.index(name) + 1]))
-            shift = 0.95 * size if coloured else 0.0
-            self._text(said, x + shift, y, size * (1.15 if chosen else 1.0), "LEFT")
-        return [said for said, *_ in found]
+        size, way = self.size_px(17), -1 if left else 1
+        ys = looks.spread([spot.y for spot in found], 1.5 * size)
+        cols = np.nonzero((ids > 0).any(axis=0))[0]
+        x = way * self.at(0, cols.min() if left else cols.max())[0] + 0.05 * self.metres_wide
+        x = way * min(x, (0.5 - _NAMES) * self.metres_wide)
+        for spot, y in zip(found, ys, strict=True):
+            elbow, end = x - way * 0.022 * self.metres_wide, x - way * 0.5 * size
+            self._line([(spot.x, spot.y), (elbow, y), (end, y)], 0.9, spot.ink)
+            self._dot(spot.x, spot.y, 2.6, spot.ink)
+            if spot.dot:
+                self._dot(x + 0.1 * size, y, 7, spot.dot)
+            shift = 0.95 * size if spot.dot else 0.0
+            large = size * (1.15 if spot.large else 1.0)
+            self._text(spot.said, x + shift, y, large, "RIGHT" if left else "LEFT", spot.ink)
+        return [spot.said for spot in found]
+
+    def _grey_of(self, kind):
+        """The grey of the lines or dots that mark this kind."""
+        if kind == "inferred":
+            look, lines = self.tokens["inferred"]["surface"], self.tokens["pattern"]["dots"]
+        else:
+            look, lines = self.tokens["tier"]["D"]["surface"], self.tokens["pattern"]["cross_hatch"]
+        return tuple(self._line_on(marks.to_linear(marks.hex_colour(look["colour"])), lines))
 
     def _line(self, points, thick_px, colour=None):
         half = self.size_px(thick_px) / 2
@@ -665,56 +968,120 @@ class Stage(Studio):
         self._place("dot", mesh, x, y, colour)
         self.overlay[-1].matrix_world @= Matrix.Translation((0, 0, near))
 
-    def _free_corner(self, ids, rows, size):
-        """Where the key starts: the corner of the picture where it covers least of the model."""
-        wide = (1.2 + 0.5 * max((len(said) for said, _ in rows), default=0)) * size
-        high = (len(rows) - 1) * 1.55 * size
+    def key_rows(self, names):
+        if self.preset["colour"] == "level":
+            return looks.region_rows(names, self.tokens, self.job["language"])
+        chosen = set(self.of_role("focus"))
+        return looks.key_rows(names, self.tokens, self.job["language"], self.name_of, chosen)
+
+    def _free_place(self, names, rows, columns):
+        """Where the key starts, and how much of the model it covers there. Known before anything
+        is rendered, from the points of the surfaces."""
+        size = self.size_px(13.5)
+        wide = (1.2 + 0.46 * max((len(said) for said, _ in rows), default=0)) * size
+        high = max(len(rows) - 1, 0) * 1.55 * size
         left, right = -0.455 * self.metres_wide, 0.455 * self.metres_wide - wide
         low, top = -0.35 * self.metres_high + high, 0.41 * self.metres_high
+        clear = self._reached(names, columns)
+        around = np.pad(clear, 1)
+        clear = clear | around[2:, 1:-1] | around[:-2, 1:-1] | around[1:-1, 2:] | around[1:-1, :-2]
+        if self.beside:
+            self._keep_for_names(clear, names)
+        faint = self._reached([n for n in self.shown if n not in names], columns)
 
-        def covered(corner):
-            x, y = corner
-            col = (x / self.metres_wide + 0.5) * ids.shape[1]
-            row = (0.5 - y / self.metres_high) * ids.shape[0]
-            per_m = ids.shape[1] / self.metres_wide
-            first = max(0, int(row - size * per_m))
-            last = int(row + (high + size) * per_m)
-            return np.count_nonzero(ids[first:last, max(0, int(col)) : int(col + wide * per_m)])
+        def covered(there, place):
+            x, y = place
+            cells = there.shape[1] / self.metres_wide
+            first, last = (int((x + n + self.metres_wide / 2) * cells) for n in (0, wide))
+            above, below = (int((self.metres_high / 2 - y + n) * cells) for n in (-size, high + size))
+            return int(there[max(above, 0) : below + 1, max(first, 0) : last + 1].sum())
 
-        corners = [(left, low), (left, top)]
-        if not self.preset["names"]:  # else the names stand on the right
-            corners += [(right, low), (right, top)]
-        return min(corners, key=covered)
+        heights = [low, top, *np.linspace(low, top, 9)[1:-1]]
+        places = [(x, y) for x in (left, right) for y in heights]
+        best = min(places, key=lambda p: (covered(clear, p), covered(faint, p)))
+        self.key_box = (best[0], best[0] + wide, best[1] - high - size, best[1] + size)
+        return best, covered(clear, best)
+
+    def _keep_for_names(self, there, names):
+        """Marks the cells of the names beside the model, and of the lines that lead there."""
+        across, (_, cols) = there.shape[1], np.nonzero(there)
+        end = min(int(cols.max(initial=0) + 0.14 * across), across)
+        for name in self._said_beside(names):
+            x, y = self.on_picture(self.moved_points(name).mean(axis=0)[None])
+            row = int(y[0] * there.shape[0])
+            there[max(row - 2, 0) : row + 3, max(int(x[0] * across), 0) : end] = True
+
+    def _reached(self, names, columns):
+        """The cells of a coarse grid over the picture in which these structures have a point."""
+        across = 100
+        there = np.zeros((round(across * self.metres_high / self.metres_wide), across), bool)
+        for n in range(columns if names else 0):
+            aside = (n - (columns - 1) / 2) * self.pitch / self.metres_wide
+            x, y = self.on_picture(np.concatenate([self.moved_points(m) for m in names]))
+            col, row = ((x + aside) * across).astype(int), (y * there.shape[0]).astype(int)
+            inside = (col >= 0) & (col < across) & (row >= 0) & (row < there.shape[0])
+            there[row[inside], col[inside]] = True
+        return there
 
     def key(self, names, ids):
         """What each colour is, as part of the picture, and what the surfaces rest on."""
-        chosen = set(self.of_role("focus"))
-        rows = looks.key_rows(names, self.tokens, self.job["language"], self.name_of, chosen)
-        if self.preset["colour"] == "level":
-            rows = looks.region_rows(names, self.tokens, self.job["language"])
+        if self.near and not self.shooting:  # the rest is not in the picture
+            names = [n for n in names if (ids == self.names.index(n) + 1).any()] or names
         size = self.size_px(13.5)
-        x, y = self._free_corner(ids, rows, size)
-        for said, name in rows:
+        rows, trust = self.key_rows(names), self.trust(names)
+        below, words_size = self.legend_at
+        lines, starts, words_size = looks.in_columns(trust, 0.92 * self.metres_wide, words_size)
+        own_words = self.preset.get("says")
+        if own_words == "cut_open" and not self.job["image"]:
+            own_words = "cut_open_plain"
+        own_words = " ".join(
+            w[self.job["language"]] for w in (words.LOOK.get(own_words), self._around_words()) if w
+        )
+        places = self._key_places(rows, size)
+        if self.near and places:  # both stand under the model; many words push the key up
+            top = below + 1.7 * words_size * (len(lines) + bool(own_words))
+            up = max(0.0, top - min(y for _, y in places))
+            places = [(x, y + up) for x, y in places]
+        for (said, name), (x, y) in zip(rows, places, strict=True):
             self._dot(x + 0.35 * size, y, 6)
             colour = self.colours[self.names.index(name) + 1]
             if self._kind(name) == "solid":  # as pale as the structure is drawn
                 colour = marks.scale_chroma(colour, self.finishes[self.coat[name]].get("chroma", 1.0))
             self._dot(x + 0.35 * size, y, 5, tuple(colour), near=0.01)
             self._text(said, x + 1.2 * size, y, size, "LEFT")
-            y -= 1.55 * size
-        trust = self.trust(names)
-        y, size = self.legend_at
-        lines = looks.in_rows(trust, int(0.92 * self.metres_wide / (0.5 * size)))
-        size *= min(1.0, 2 / len(lines))  # more rows than two would reach the scale bar
-        for line in reversed(lines):
-            self._text(line, 0, y, size, "CENTER")
+        if len(self.of_kind("illustration")) == len(self.shown):
+            y = self.metres_high * (0.5 - _TOP / 2) - self.size_px(38)
+            self._text(words.ONLY_ILLUSTRATION[self.job["language"]], 0, y, self.size_px(15), "CENTER")
+        y, size = below, words_size
+        for row in reversed(lines):
+            for x, phrase in zip(starts, row, strict=False):
+                self._text(phrase, x, y, size, "LEFT" if len(lines) > 1 or len(row) > 1 else "CENTER")
             y += 1.7 * size
-        own_words = self.preset.get("says")
-        if own_words == "cut_open" and not self.job["image"]:
-            own_words = "cut_open_plain"
         if own_words:
-            self._text(words.LOOK[own_words][self.job["language"]], 0, y, size, "CENTER")
+            self._text(own_words, 0, y, size, "CENTER")
         return trust
+
+    def _around_words(self):
+        """That something is faint or missing is said in the picture, never left to be noticed."""
+        if not self.job.get("around") or self.preset["arrange"] == "layers":
+            return None
+        return words.AROUND["left_out" if self.preset["arrange"] in ("apart", "cut") else "faint"]
+
+    def _key_places(self, rows, size):
+        """Where each row of the key starts: one below the other beside the model. Close to some
+        structures the model fills the picture, and they follow each other beside the scale bar."""
+        if not self.near:
+            x, y = self.key_at
+            return [(x, y - 1.55 * size * n) for n in range(len(rows))]
+        start, end = -0.26 * self.metres_wide, 0.47 * self.metres_wide
+        out, x, y = [], start, -0.374 * self.metres_high
+        for said, _ in rows:
+            wide = (1.2 + 0.46 * len(said)) * size
+            if x > start and x + wide > end:
+                x, y = start, y - 1.55 * size
+            out.append((x, y))
+            x += wide + 1.2 * size
+        return out
 
     def trust(self, names):
         """Tier and state in the approved words, with how many: always, whatever the look."""
@@ -751,59 +1118,49 @@ class Stage(Studio):
         with everything that is written on it."""
         colour, cover = self.written()
         picture = marks.to_srgb(np.clip(picture, 0, 1)).astype(np.float32)
-        if self.of_kind("illustration"):
-            picture = self._stamped(picture)
         return picture * (1 - cover[..., None]) + marks.to_srgb(colour) * cover[..., None]
-
-    def _stamped(self, picture):
-        """The words of tier D all over the picture, one of them whole over the illustration."""
-        look, language = self.tokens["watermark"], self.job["language"]
-        short = min(self.size) / self.size[0] * self.metres_wide
-        size, pitch = (look[k] * short for k in ("font_size_short_side", "pitch_short_side"))
-        text = words.TIER["D"][language].replace(", ", ",\n")
-        points = np.concatenate([self.moved_points(n) for n in self.of_kind("illustration")])
-        there = np.array(self.camera.matrix_world.inverted() @ Vector(points.mean(axis=0)))[:2]
-        half = np.array([self.metres_wide, self.metres_high]) / 2 - 0.2 * short
-        there = np.clip(there, -half, half)
-        keep, self.overlay = self.overlay, []
-        for obj in keep:
-            obj.hide_render = True
-        turn = math.radians(look["angle_deg"])
-        for i in range(-4, 5):
-            for k in range(-6, 7):
-                x = there[0] + pitch * (i * math.cos(turn) - k * math.sin(turn))
-                y = there[1] + pitch * (i * math.sin(turn) + k * math.cos(turn))
-                self._text(text, x, y, size, "CENTER")
-                self.overlay[-1].matrix_world @= Matrix.Rotation(turn, 4, "Z")
-        ink = self.draw([], overlay=True)["cover"][..., None]
-        for obj in self.overlay:
-            data = obj.data
-            bpy.data.objects.remove(obj, do_unlink=True)
-            bpy.data.curves.remove(data)
-        self.overlay = keep
-        around = np.clip(looks.blur(ink, look["casing_px"] * SCALE * self.px / 1.5) * 3, 0, 1)
-        for amount, colour in ((around, look["casing"]), (ink, look["ink"])):
-            amount = amount * look["opacity"]
-            picture = picture * (1 - amount) + marks.hex_colour(colour).astype(np.float32) * amount
-        return picture
 
     def room(self):
         """1 where the faint surroundings may be drawn, down to 0 where words and bars stand."""
         rows, cols = np.mgrid[: self.shape[0], : self.shape[1]].astype(np.float32)
-        x, y = cols / self.shape[1], rows / self.shape[0]
-        ramps = ((x / 0.08), ((1 - x) / 0.08), (y / 0.1), ((0.86 - y) / 0.1))
+        first, last = self.column
+        x, y = (cols / self.shape[1] - first) / (last - first), rows / self.shape[0]
+        top, low = self.between
+        ramps = (x / 0.08, (1 - x) / 0.08, (y - top) / 0.1, (low - y) / 0.1)
+        if self.near and self.beside == "right":
+            ramps = (*ramps, (1 - _NAMES - x) / 0.06)
         out = np.ones(self.shape, np.float32)
         for ramp in ramps:
             ramp = np.clip(ramp, 0, 1)
             out *= ramp * ramp * (3 - 2 * ramp)
-        return out
+        return out * self.beside_key() if self.keyed and not self.near else out
+
+    def beside_key(self):
+        """0 behind the key, with a soft edge, 1 elsewhere: its words stand on plain ground."""
+        rows, cols = np.mgrid[: self.shape[0], : self.shape[1]].astype(np.float32)
+        x, y = self.at(rows, cols)
+        left, right, low, top = self.key_box
+        out = np.maximum(np.maximum(left - x, x - right), np.maximum(low - y, y - top))
+        soft = np.clip(out / self.size_px(26), 0, 1)
+        return (soft * soft * (3 - 2 * soft)).astype(np.float32)
+
+    def close_up(self, got):
+        """Close to some structures the others end softly before the words, not at the frame."""
+        if not self.near:
+            return got
+        own = np.isin(got["ids"], [self.names.index(n) + 1 for n in self.near])
+        room = np.where(own, 1.0, self.room()).astype(np.float32)
+        got["cover"] = got["cover"] * room
+        got["ids"] = np.where(room > 0.4, got["ids"], 0)
+        return got
 
     def ground(self):
         return looks.ground(self.shape, self.paper, self.corner)
 
     def scratch_in_memory(self):
-        """The layers are large and live for a second: keep them off the disk if possible."""
+        """The layers are large and live for some seconds: keep them off the disk if there is
+        plenty of memory. Files in memory count as memory, and others need theirs."""
         memory = Path("/dev/shm")
-        if memory.is_dir() and shutil.disk_usage(memory).free > 4 * 2**30:
+        if memory.is_dir() and shutil.disk_usage(memory).free > _PLENTY < memory_left():
             self.scratch = Path(tempfile.mkdtemp(prefix="studio-", dir=memory))
             atexit.register(shutil.rmtree, self.scratch, ignore_errors=True)

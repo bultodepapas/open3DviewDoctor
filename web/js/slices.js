@@ -356,6 +356,101 @@ export class Slices {
     return out;
   }
 
+  /** The plane whose image goes into the 3D view: the chosen one, or the one the scan was made in,
+   * where the voxels are longest. */
+  get cutPlane() {
+    if (PLANES.includes(this.planes)) return this.planes;
+    const m = this.fractionToPatient;
+    const long = [0, 1, 2].map((a) => Math.hypot(m[0][a], m[1][a], m[2][a]) / this.shape[a]);
+    return PLANES.find((p) => STACK_AXIS[p] === largest(long));
+  }
+
+  /** Which image of a plane the crosshair stands on, from 0, and how many there are. */
+  imageAt(plane) {
+    const [through, all] = [STACK_AXIS[plane], this.shape[STACK_AXIS[plane]]];
+    return { at: Math.min(all - 1, Math.floor(this.nv.scene.crosshairPos[through] * all)), all };
+  }
+
+  /** Moves one plane to an image. */
+  goToImage(plane, at) {
+    const by = at - this.imageAt(plane).at;
+    if (by) this.step(plane, by);
+  }
+
+  /**
+   * The image under the crosshair, for the 3D view: one image of the scan as it is, never a mixture
+   * of two. `faces`: the measured structures {key, colour, surface}. The image is whole on the faces
+   * that the plane cuts through them, and in a picture of its own dimmed around them.
+   * Returns both pictures and where their corners lie, LPS mm: 0,0 - 1,0 - 0,1 - 1,1.
+   */
+  cut(faces, dimmed) {
+    const plane = this.cutPlane;
+    const through = STACK_AXIS[plane];
+    const [across, down] = [0, 1, 2].filter((a) => a !== through);
+    const level = this.nv.scene.crosshairPos[through];
+    const corner = (a, d) => {
+      const f = [level, level, level];
+      f[across] = a;
+      f[down] = d;
+      return transform(this.fractionToPatient, f);
+    };
+    const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, d]) => corner(a, d));
+    const wide = Math.hypot(...minus(corners[1], corners[0]));
+    const high = Math.hypot(...minus(corners[2], corners[0]));
+    const image = this._image(through, across, down, this.imageAt(plane).at);
+    const perMm = 1024 / Math.max(wide, high);
+    const sheet = () => {
+      const canvas = document.createElement('canvas');
+      Object.assign(canvas, { width: Math.round(wide * perMm), height: Math.round(high * perMm) });
+      return canvas;
+    };
+    const around = sheet();
+    const inside = sheet();
+    const { width, height } = around;
+    let g = around.getContext('2d');
+    g.globalAlpha = dimmed;
+    g.drawImage(image, 0, 0, width, height);
+    g = inside.getContext('2d');
+    for (const { key, colour, surface } of faces) {
+      const path = new Path2D();
+      for (const loop of this._section({ key: `${key}/cut`, surface }, through, level, across, down)) {
+        for (let n = 0; n < loop.length; n += 2) path[n ? 'lineTo' : 'moveTo'](loop[n] * width, loop[n + 1] * height);
+        path.closePath();
+      }
+      g.save();
+      g.clip(path, 'evenodd');
+      g.drawImage(image, 0, 0, width, height);
+      g.restore();
+      g.strokeStyle = colour;
+      g.lineWidth = this.style.outline.width_px * 1.5;
+      g.stroke(path);
+    }
+    return { around, inside, corners };
+  }
+
+  /** One image of the scan in the present window, a pixel for each voxel. */
+  _image(through, across, down, at) {
+    const canvas = document.createElement('canvas');
+    Object.assign(canvas, { width: this.shape[across], height: this.shape[down] });
+    const g = canvas.getContext('2d');
+    const out = g.createImageData(canvas.width, canvas.height);
+    const [volume] = this.nv.volumes;
+    const { low, high } = this.contrast;
+    const voxel = [at, at, at];
+    let n = 0;
+    for (voxel[down] = 0; voxel[down] < canvas.height; voxel[down]++) {
+      for (voxel[across] = 0; voxel[across] < canvas.width; voxel[across]++) {
+        const v = 255 * (volume.getValue(...voxel) - low) / (high - low);
+        out.data[n++] = v;
+        out.data[n++] = v;
+        out.data[n++] = v;
+        out.data[n++] = 255;
+      }
+    }
+    g.putImageData(out, 0, 0);
+    return canvas;
+  }
+
   _drawCrosshair(g, tile) {
     const at = [...this.nv.scene.crosshairPos];
     const [across, down] = [largest(tile.perX), largest(tile.perY)];

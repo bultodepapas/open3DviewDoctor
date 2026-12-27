@@ -54,7 +54,7 @@ def _from_making(making: Making) -> dict[str, Any]:
         "segmentation": segment
         and {
             "by_model": segment.get("labels_from") == "model",
-            **{k: segment.get(k) for k in ("model", "task", "version", "device", "spine_model")},
+            **{k: segment.get(k) for k in ("model", "task", "version", "device", "spine_model", "handed_over")},
         },
         "refined": "refine" in stages,
         "other_series_used": len(stages.get("fuse", {}).get("used") or ()),

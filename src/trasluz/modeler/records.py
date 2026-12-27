@@ -44,7 +44,7 @@ class Step(_Model):
 
 
 class Basis(_Model):
-    """What an inferred part was taken from, and how well that lay on what the scan shows."""
+    """What an inferred part or a completion was taken from, and how well that lay on what the scan shows."""
 
     kind: BasisKind
     residual_mm: float | None = Field(
@@ -122,7 +122,7 @@ class CandidatePart(_Model):
     reference: dict[str, str | int | None] | None = Field(
         default=None, description="Source and licence of the reference shape, if one was used."
     )
-    basis: Basis | None = Field(default=None, description="Of an inferred part, and only of one.")
+    basis: Basis | None = Field(default=None, description="Of an inferred part or a completion, and only of those.")
 
     @field_validator("key")
     @classmethod
@@ -183,7 +183,7 @@ class PartVerdict(_Model):
     reasons: list[str] = Field(default_factory=list, description="Codes; see rules.py.")
     cautions: list[str] = Field(default_factory=list, description="Codes that lower the state.")
     numbers: dict[str, float | int | bool | str | None] = Field(default_factory=dict)
-    basis: Basis | None = Field(default=None, description="Of an inferred part.")
+    basis: Basis | None = Field(default=None, description="Of an inferred part or a completion.")
 
 
 class Verdict(_Model):

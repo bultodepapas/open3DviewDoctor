@@ -104,7 +104,11 @@ def test_undoing_in_one_place_leaves_the_rest_alone(shells):
     kept = _triangles(before) & _triangles(after)
     assert len(kept) > len(before.triangles) / 2
     # Collapses made later on the same ground go too, so the change reaches past the 2 mm.
-    assert away[changed].min(axis=1).max() < away.max() / 2
+    # How far is a matter of the order of the collapses. The smoothing works in single
+    # precision and its last digit differs between processors (4e-7 mm here), which decides
+    # ties on this symmetric phantom: 96 triangles changed on an Apple processor, none beyond
+    # half the extent, and 162 on a Ryzen 5 5500, one of them beyond it.
+    assert np.mean(away[changed].min(axis=1) < away.max() / 2) > 0.95
     _assert_same_kind(after, shells.shared)
 
 
@@ -217,8 +221,10 @@ def test_a_small_shift_of_every_triangle_is_followed(monkeypatch):
     gap = LargestDistance(full)
     for shift in (0.0, 0.03, -0.03, 0.05, -0.02, 0.0):
         mesh = TriangleMesh(full.points + [shift, 0.0, 0.0], full.triangles)
-        largest, places = _expected(mesh, full, 0.02)
-        found = gap.measure(mesh, np.arange(len(mesh.triangles)), 0.02)
+        # Not 0.02 itself: whether a shift of 0.02 lies beyond 0.02 is decided by rounding
+        # (1e-15 mm), and differently on different processors.
+        largest, places = _expected(mesh, full, 0.025)
+        found = gap.measure(mesh, np.arange(len(mesh.triangles)), 0.025)
         assert found.mm == pytest.approx(largest, abs=1e-9)
         assert {tuple(p) for p in found.places.round(6)} == {tuple(p) for p in places.round(6)}
 
