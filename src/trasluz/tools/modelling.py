@@ -874,7 +874,8 @@ def model_submit(ctx: Context, args: ModelSubmitIn) -> ModelSubmitOut:
         m.sign()
         m.candidate(SUBMITTED, submission=m.state.submissions + 1)
         m.state.submissions += 1
-        m.state.version = reserve(m.run.path)
+        with _locked(m.folder.parent):  # it may have to keep the current version first
+            m.state.version = reserve(m.run.path)
         m.save()
         record = _audit(m.folder)
         made = _write_model(m, record)

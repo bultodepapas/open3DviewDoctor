@@ -9,7 +9,7 @@ import numpy as np
 from trasluz.core.hashing import HashMismatch, sha256_file, write_sidecar
 from trasluz.core.volume import Volume, load_nifti
 from trasluz.ingest.records import StudyRecord
-from trasluz.prepare import SideView
+from trasluz.prepare import SideView, left_as_drawn
 from trasluz.triage import TriageRecord
 
 from .companions import Companion, FuseRecord, choose_companions, choose_judge, side_views
@@ -49,7 +49,7 @@ def fuse_study(
         done = segment(path, out / "fuse" / name, task, allow_preview=allow_preview)
         if not np.any(done.label_map.data):
             continue
-        companions.append(Companion(name, volume, done.label_map))
+        companions.append(Companion(name, volume, done.label_map, left_as_drawn(done.table)))
     image = read_stack(study, chosen, out / "ingest")
     views, record = side_views(image, labels, companions, spacing_mm, model_mm)
     path = out / "fuse" / "fuse.json"

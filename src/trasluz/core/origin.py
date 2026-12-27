@@ -21,8 +21,8 @@ from .making import Machine, Program
 PACKAGE = Path(__file__).resolve().parents[1]
 #: The parts of the package that a run goes through. ``tests/run`` checks that none is missing.
 SHAPES_A_RESULT = (
-    "__init__.py", "run.py", "core", "design", "explain", "export", "ingest", "mesh", "prepare",
-    "segment", "triage", "verify",
+    "__init__.py", "run.py", "core", "design", "explain", "export", "fuse", "ingest", "mesh",
+    "prepare", "segment", "triage", "verify",
 )  # fmt: skip
 #: Libraries whose version can change a result.
 LIBRARIES = (

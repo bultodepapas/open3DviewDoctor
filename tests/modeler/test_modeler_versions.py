@@ -20,7 +20,14 @@ from trasluz.agent import ChatSession, ProviderConfig
 from trasluz.compare import NotComparable, as_table, compare_runs
 from trasluz.modeler.merge import AGENT_RECORD, AgentModel
 from trasluz.modeler.records import Worker
-from trasluz.modeler.versions import AGENT_FOLDER, VERSIONS_FOLDER, keep, reserve, versions
+from trasluz.modeler.versions import (
+    AGENT_FOLDER,
+    HANDED_IN,
+    VERSIONS_FOLDER,
+    keep,
+    reserve,
+    versions,
+)
 from trasluz.skills import CORE
 from trasluz.tools import Registry
 from trasluz.tools.admin import add_phantom
@@ -139,6 +146,51 @@ def test_an_audit_changes_the_version_it_is_about(place):
     second = AgentModel.load(versions(out)[2])
     assert [w.model for w in second.auditors] == ["model-b"] and second.submission == 2
     assert AgentModel.load(versions(out)[1]) == version
+
+
+def test_what_an_audit_takes_away_is_kept_as_it_was_handed_in(place):
+    out = run_folder(place)
+    modeller, auditor = caller(place, "m", "model-a"), caller(place, "a", "model-b")
+    space = opened(modeller)
+    apply(modeller, space, ["s1", "s2"], REBUILD)
+    submit(modeller, space)
+    first = AgentModel.load(out / AGENT_FOLDER)
+    assert not (versions(out)[1] / HANDED_IN).exists()  # nothing was replaced yet
+    seen = look(auditor)
+    ok(decide(auditor, seen, "s1", "reject", "no_benefit"))
+    ok(decide(auditor, seen, "s2", "care", "close_to_limit"))
+    assert AgentModel.load(versions(out)[1]).counts["rejected"] == 1
+    # Not what the first decision left: what the agent gave. Loading checks the model's hash.
+    assert AgentModel.load(versions(out)[1] / HANDED_IN) == first
+    assert not list((out / VERSIONS_FOLDER).glob(".*"))
+
+
+def test_a_version_that_was_written_and_not_kept_is_kept_before_the_next(place):
+    """As a program that ended between the two leaves it."""
+    out = run_folder(place)
+    registry = caller(place, "m", "model-a")
+    space = opened(registry)
+    apply(registry, space, ["s1"], REBUILD)
+    submit(registry, space)
+    submit(registry, space)
+    second = AgentModel.load(out / AGENT_FOLDER)
+    shutil.rmtree(out / VERSIONS_FOLDER / "2")
+    (out / VERSIONS_FOLDER / "2").mkdir()
+    submit(registry, space)
+    assert list(versions(out)) == [1, 2, 3] and AgentModel.load(versions(out)[2]) == second
+
+
+def test_a_copy_that_was_cut_short_loses_no_version(tmp_path):
+    (tmp_path / AGENT_FOLDER).mkdir()
+    record = tmp_path / AGENT_FOLDER / AGENT_RECORD
+    record.write_text('{"version": 1, "n": "first"}')
+    assert reserve(tmp_path) == 2
+    one = tmp_path / VERSIONS_FOLDER / "1"
+    one.rename(one.with_name(".old-1"))  # the new copy never took its place
+    record.write_text('{"version": 1, "n": "audited"}')
+    keep(tmp_path, 1)
+    assert "audited" in (one / AGENT_RECORD).read_text()
+    assert "first" in (one / HANDED_IN / AGENT_RECORD).read_text()
 
 
 def test_a_late_audit_does_not_bring_back_an_older_version(place):

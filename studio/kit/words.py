@@ -12,3 +12,12 @@ NOTICE = {
 CHECK_WITH_CARE = {"en": "Check with care", "es": "Revisar con cuidado"}
 PARTIAL = {"en": "Continues beyond the scan", "es": "Continúa más allá del estudio"}
 TIER_B = {"en": "Measured, with gaps filled in", "es": "Medición con vacíos rellenados"}
+TIER = {
+    "A": {"en": "Measured from your scan", "es": "Medición a partir de su estudio"},
+    "B": TIER_B,
+    "C": {
+        "en": "Estimated from flat images",
+        "es": "Estimación a partir de imágenes planas",
+    },
+    "D": {"en": "Illustration, not your anatomy", "es": "Ilustración, no es su anatomía"},
+}

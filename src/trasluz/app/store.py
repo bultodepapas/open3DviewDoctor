@@ -4,6 +4,7 @@
     DIR/studies/<id>/upload/         the files as received, under generated names
     DIR/studies/<id>/workspace.json  and private/, images/, job/: the first run
     DIR/studies/<id>/runs/<n>/       the same four for each later run, from 2 on
+    DIR/studies/<id>/remarks.json    what people wrote about the runs (remarks.py)
     DIR/patients.json                the patients a professional sorts them by (patients.py)
 
 A study is processed as often as a person wants. Every run has a workspace of ``trasluz.tools`` of
@@ -28,6 +29,7 @@ from trasluz.tools.admin import save_config
 from trasluz.tools.workspace import CONFIG
 
 from .files import now, private_folder, read_json, write_private
+from .job import JOB_FOLDER, OUTCOME
 
 State = Literal[
     "uploading", "queued", "running", "complete", "stopped", "refused", "failed", "cancelled"
@@ -74,7 +76,7 @@ _ID = re.compile(r"[0-9a-f]{16}")
 RECORD = "study.json"
 RUNS = "runs"
 #: What a run leaves in its folder, besides the workspace's configuration.
-_LEFT = ("private", "images", "job")
+_LEFT = ("private", "images", JOB_FOLDER)
 _DELETED = ".deleted-"
 
 
@@ -137,6 +139,11 @@ class _Record(_OfStudy):
     shown: int | None = Field(
         default=None, description="The run a person chose to look at. None: the newest complete."
     )
+    deleted: list[int] = Field(
+        default_factory=list,
+        description="Runs that a person deleted. Only their folders may be removed: a folder with "
+        "a result that is in neither list is a sign of a record that was put back.",
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -181,6 +188,11 @@ class WrongState(RuntimeError):
     """The study is not in a state in which this can be done."""
 
 
+def has_result(folder: Path) -> bool:
+    """Whether the folder of a run holds something that a pipeline made."""
+    return any(folder.glob("private/runs/*/out/*"))
+
+
 class Store:
     """Where a method takes ``run``, that is the number of a run; None is the one that is shown."""
 
@@ -210,6 +222,17 @@ class Store:
         folder = self.run_folder(study_id, run)
         files = (p for name in _LEFT for p in (folder / name).rglob("*"))
         return sum(p.lstat().st_size for p in files if p.is_file())
+
+    def deleted_runs(self, study_id: str) -> list[int]:
+        return self._record(study_id).deleted
+
+    def unlisted_runs(self, study_id: str) -> list[int]:
+        """Folders with a result that the record does not name and that nobody deleted. They are
+        kept; a person has to look."""
+        record, top = self._record(study_id), self.root / study_id
+        known = {*(r.run_number for r in record.runs), *record.deleted}
+        found = {1: top, **{int(p.name): p for p in _numbered(top / RUNS)}}
+        return sorted(n for n, folder in found.items() if n not in known and has_result(folder))
 
     # -- records --------------------------------------------------------------------
 
@@ -296,7 +319,8 @@ class Store:
                 raise WrongState("running")
             number = record.last_run + 1
             top = self.root / study_id
-            folder = top / RUNS / str(number)
+            while has_result(folder := top / RUNS / str(number)):  # of a run the record forgot
+                number += 1
             shutil.rmtree(folder, ignore_errors=True)  # of a service that ended right here
             private_folder(top / RUNS)
             private_folder(folder)
@@ -329,7 +353,9 @@ class Store:
             folder = self.run_folder(study_id, run)
             runs = [r for r in record.runs if r is not gone]
             shown = None if record.shown == run else record.shown
-            self._save(record.model_copy(update={"runs": runs, "shown": shown}))
+            deleted = sorted({*record.deleted, run})
+            fields = {"runs": runs, "shown": shown, "deleted": deleted}
+            self._save(record.model_copy(update=fields))
             # Out of the way first: a folder that is only half deleted is cleaned up later.
             away = private_folder(folder.parent / f"{_DELETED}{folder.name}-{run}")
             if run == 1:  # beside it lie the uploaded files and the description of the input
@@ -356,13 +382,15 @@ class Store:
         """After a start: nothing is running or arriving, whatever the records say.
 
         Returns the runs whose job was cut short. They are marked as failed and not started
-        again by themselves: a job that brought the machine down would do so again.
+        again by themselves: a job that brought the machine down would do so again. A job that
+        had its model ready keeps it: only its pictures are missing.
         """
         for left in (*self.root.glob(f"{_DELETED}*"), *self.root.glob(f"*/{RUNS}/{_DELETED}*")):
             shutil.rmtree(left, ignore_errors=True)
         for record in self._studies.values():  # a run that was deleted from the record only
             top, known = self.root / record.id, {r.run_number for r in record.runs}
-            gone = [p for p in top.glob(f"{RUNS}/[0-9]*") if int(p.name) not in known]
+            known.update(self.unlisted_runs(record.id))
+            gone = [p for p in _numbered(top / RUNS) if int(p.name) not in known]
             for left in [*gone, *(top / name for name in _LEFT if 1 not in known)]:
                 shutil.rmtree(left, ignore_errors=True)
         cut = []
@@ -370,6 +398,11 @@ class Store:
             if study.state == "uploading":
                 self.delete(study.id)
                 continue
+            said = read_json(self.run_folder(*study.key) / JOB_FOLDER / OUTCOME) or {}
+            if study.state == "running" and said.get("state") in ENDED:
+                names = ("state", "result", "run", "error", "pictures")
+                ready = {k: said[k] for k in names if k in said}
+                study = self.update(*study.key, finished=now(), **ready)
             if study.state == "running":
                 error = {"kind": "interrupted"}
                 self.update(*study.key, state="failed", finished=now(), error=error)
@@ -396,6 +429,10 @@ class Store:
 
     def workspace(self, study_id: str, run: int | None = None) -> Workspace:
         return Workspace(self.run_folder(study_id, run))
+
+
+def _numbered(folder: Path) -> list[Path]:
+    return [p for p in folder.glob("[0-9]*") if p.name.isdecimal()]
 
 
 def _seen(record: _Record, run: _OfRun) -> Study:

@@ -3,6 +3,7 @@
 import { el } from '../../js/dom.js';
 import { get, post, put, remove, setToken } from './api.js';
 import { field, report, told, usageLink } from './parts.js';
+import { signInPart } from './signin.js';
 import { day, said, size, t } from './strings.js';
 import { modeCard } from './welcome.js';
 
@@ -22,10 +23,11 @@ export function settingsPage({ onMode }) {
       el('li', {}, t('here_disk', { size: size(can.free_bytes) }))));
   }).catch((error) => report(here.lastChild, error));
 
-  const load = () => get('settings').then((a) => draw(a))
+  // A page that was loaded anew while a sign-in waits goes on with it.
+  const load = () => get('settings').then((a) => draw(a, '', a.chatgpt?.attempt === 'waiting' ? PLAN : null))
     .catch((error) => { const p = el('p', { class: 'problem' }); report(p, error); provider.replaceChildren(p); });
 
-  function draw({ provider: now, providers, models, chatgpt }, done = '', chosen = null) {
+  function draw({ provider: now, providers, models, chatgpt }, done = '', chosen = null, wrong = null) {
     let kind = chosen ?? now?.kind ?? '';
     const message = el('p', { role: 'status' }, done);
     const problem = el('p', { class: 'problem', role: 'alert' });
@@ -38,10 +40,12 @@ export function settingsPage({ onMode }) {
     const about = el('p', { class: 'note' });
     const select = el('select', { id: 'provider-kind', onchange: () => { kind = select.value; model.input.value = ''; fit(); } },
       ['', ...KINDS].filter((k) => k !== PLAN || chatgpt).map((k) => el('option', { value: k, selected: k === kind }, t(`provider_${k || 'none'}`))));
+    const toPlan = el('button', { type: 'button', onclick: () => { select.value = kind = PLAN; model.input.value = ''; fit(); } }, t('plan_title'));
     const save = el('button', { class: 'main' }, t('save'));
     const test = el('button', { type: 'button', onclick: tryIt }, t('test'));
     const forget = el('button', { type: 'button', class: 'quiet', onclick: drop });
-    const plan = chatgpt && planPart(chatgpt, (a, said = '') => draw(a, said, PLAN), problem);
+    const plan = chatgpt && planPart(chatgpt, (a, said = '', error = null) => draw(a, said, PLAN, error), problem);
+    if (wrong) report(problem, wrong);
 
     function fit() {
       const signedOut = kind === PLAN && !chatgpt.signed_in;
@@ -49,6 +53,7 @@ export function settingsPage({ onMode }) {
       address.node.hidden = kind !== 'openai_compatible';
       key.node.hidden = !kind || kind === 'standin' || kind === PLAN;
       if (plan) plan.hidden = kind !== PLAN;
+      toPlan.hidden = !plan || kind === PLAN || chatgpt.signed_in;
       names.replaceChildren(...(models[kind] ?? []).map((m) => el('option', { value: m })));
       if (!model.input.value) model.input.value = models[kind]?.[0] ?? '';
       const same = now?.key_set && now.kind === kind;
@@ -120,7 +125,7 @@ export function settingsPage({ onMode }) {
           } catch (error) { report(problem, error); }
         },
       },
-      el('div', { class: 'field' }, el('label', { for: 'provider-kind' }, t('provider')), select),
+      el('div', { class: 'field' }, el('label', { for: 'provider-kind' }, t('provider')), select), toPlan,
       plan, model.node, names, address.node, about, key.node, stored,
       el('div', { class: 'actions' }, save, test, forget), message, problem));
     fit();
@@ -131,7 +136,8 @@ export function settingsPage({ onMode }) {
 }
 
 /** The sign-in with ChatGPT: how to do it, or who did. redraw gets the settings as they are then. */
-function planPart({ signed_in: signedIn, ended, email, ends, usage_page: usage }, redraw, problem) {
+function planPart(chatgpt, redraw, problem) {
+  const { signed_in: signedIn, ended, email, ends, usage_page: usage } = chatgpt;
   const who = email ?? t('plan_someone');
   const tryTo = (what) => async () => {
     problem.textContent = '';
@@ -162,11 +168,11 @@ function planPart({ signed_in: signedIn, ended, email, ends, usage_page: usage }
     }),
   }, t('plan_file'));
   const steps = window.isSecureContext
-    ? [el('ol', {},
+    ? [signInPart(chatgpt, redraw, problem), el('details', {}, el('summary', {}, t('plan_command')), el('ol', {},
       el('li', {}, t('plan_step_run'), command(` --send-to ${location.origin}`)),
       el('li', {}, t('plan_step_allow')),
       el('li', {}, t('plan_step_back'), ' ', el('button', { type: 'button', onclick: tryTo(async () => redraw(await get('settings'))) }, t('plan_look')))),
-    file.node]
+    file.node)]
     : [el('p', {}, t('plan_not_secure')), command()];
   return el('div', { class: 'plan' }, el('h3', {}, t('plan_title')), el('p', {}, t('plan_about')),
     ended && el('p', { class: 'problem' }, t('plan_ended', { who })), ...steps);

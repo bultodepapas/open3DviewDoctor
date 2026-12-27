@@ -51,6 +51,7 @@ from .inbox import Inbox
 from .patients import Patient, Patients, UnknownPatient
 from .results import STAGES, NoResult, Results
 from .settings import MODES, USAGE_PAGE, Settings, SettingsRefused
+from .signin import SignIns
 from .store import ENDED, Store, Study, UnknownStudy, WrongState
 from .uploads import UploadRefused, Uploads
 from .worker import Worker
@@ -97,6 +98,9 @@ _ROUTES: tuple[Route, ...] = (
     _route("PUT", "/api/settings/chatgpt", "sign_in_with_chatgpt"),
     _route("DELETE", "/api/settings/chatgpt", "sign_out_of_chatgpt"),
     _route("GET", "/api/settings/chatgpt/models", "list_plan_models"),
+    _route("POST", "/api/settings/chatgpt/start", "start_chatgpt_sign_in"),
+    _route("GET", "/api/settings/chatgpt/start", "read_chatgpt_sign_in"),
+    _route("POST", "/api/settings/chatgpt/finish", "finish_chatgpt_sign_in"),
     _route("POST", "/api/settings/<provider>/use", "use_provider"),
     _route("DELETE", "/api/settings/<provider>", "forget_provider"),
     _route("GET", "/api/studies", "list_studies"),
@@ -192,6 +196,7 @@ class AppServer(ThreadingHTTPServer):
             )
             self.chats.on_hand_in = self.auditors.handed_in
             self.chats.auditing = self.auditors.running
+            self.sign_ins = SignIns(agent, self.data, self.keep_account, self.audit)
             self.behind_https = behind_https
             self.proxy_hosts = {h.lower() for h in allowed_hosts}
             self.allowed_hosts = self.proxy_hosts | {"localhost"}
@@ -215,12 +220,25 @@ class AppServer(ThreadingHTTPServer):
         self.store.update(study_id, run, orders=True)
         self.worker.wake()
 
+    def keep_account(self, account: Any) -> None:
+        """A sign-in with ChatGPT, kept like a key. Raises ValueError if it is none."""
+        self.chats.agent.AccountFile(self.settings.account_file).take_in(account)
+        self.audit("chatgpt_signed_in")
+        self.end_plan_chats()
+
+    def end_plan_chats(self) -> None:
+        """The conversations that the ChatGPT account pays for, when that account changes."""
+        if (self.settings.provider or {}).get("kind") == "openai_chatgpt_plan":
+            self.chats.end_all()
+            self.auditors.stop_all()
+
     def start_worker(self) -> None:
         self.worker.start()
         self.inbox.start()
 
     def close(self) -> None:
         """Stops the job that is running, then lets go of the address and the data directory."""
+        self.sign_ins.stop()
         self.chats.end_all()
         self.auditors.stop_all()
         self.comparisons.close()
@@ -483,6 +501,8 @@ class _Handler(viewer.Answering):
         self._open_session()
 
     def log_out(self) -> None:
+        if session := self.server.auth.session(self.headers.get("Cookie")):
+            self.server.sign_ins.stop(session.csrf)
         self.server.auth.end(self.headers.get("Cookie"))
         self._send({}, headers={"Set-Cookie": cookie("", secure=self.server.behind_https)})
 
@@ -491,6 +511,7 @@ class _Handler(viewer.Answering):
         old, new = self._text(data, "old"), self._text(data, "new")
         self._guess(lambda: self.server.auth.check(old))
         self._guess(lambda: self.server.auth.set_password(new) is None)
+        self.server.sign_ins.stop()  # its login session is over
         self.server.audit("password_changed")
         self._open_session()
 
@@ -576,6 +597,9 @@ class _Handler(viewer.Answering):
         said = {"provider": settings.public(), "providers": settings.all_public()}
         account = self._chatgpt()
         plan = account.state() | {"usage_page": USAGE_PAGE} if account else None
+        if plan:
+            plan |= {"known": self.server.sign_ins.known(), "browser_is_here": self._is_here()}
+            plan["attempt"] = self.server.sign_ins.state(self.session.csrf)["state"]
         self._send(said | {"models": models, "chatgpt": plan} | more)
 
     def change_settings(self) -> None:
@@ -596,30 +620,54 @@ class _Handler(viewer.Answering):
         if account is None:
             raise SettingsRefused("sign_in_malformed")
         try:
-            account.take_in(record)
+            self.server.keep_account(record)
         except ValueError:
             raise SettingsRefused("sign_in_malformed") from None
-        self.server.audit("chatgpt_signed_in")
-        self._account_changed()
+        self.server.sign_ins.stop()
+        self.read_settings()
+
+    def _is_here(self) -> bool:
+        """Whether the browser seems to run on this machine, so that 127.0.0.1 is the same place
+        for both. Through an SSH tunnel it seems so and is not; the page allows for that."""
+        passed_on = any(self.headers.get(h) for h in ("Forwarded", "X-Forwarded-For"))
+        name = viewer.host_name(self.headers.get("Host", ""))
+        near = viewer.is_loopback(self.client_address[0]) and viewer.is_loopback(name)
+        return near and not passed_on and not self.server.behind_https
+
+    def start_chatgpt_sign_in(self) -> None:
+        """Begins a sign-in on the page (signin.py) and says which address the browser opens."""
+        new_account, account = self._json_body().get("new_account") is True, self._chatgpt()
+        if account is None:
+            raise SettingsRefused("sign_in_failed")
+        address = self.server.sign_ins.start(
+            self.session.csrf, account.host_id(), here=self._is_here(), new_account=new_account
+        )
+        self._send({"address": address})
+
+    def read_chatgpt_sign_in(self) -> None:
+        self._send(self.server.sign_ins.state(self.session.csrf))
+
+    def finish_chatgpt_sign_in(self) -> None:
+        """Takes the address that the browser came back to. It holds a code: it comes in the body
+        and is never in an answer."""
+        self.server.sign_ins.finish(self.session.csrf, self._text(self._json_body(), "address"))
+        self.read_settings()
 
     def sign_out_of_chatgpt(self) -> None:
         """Forgets the tokens here in any case; ``revoked`` says whether OpenAI confirmed it."""
+        self.server.sign_ins.stop()
         account = self._chatgpt()
         revoked = account.sign_out() if account else True
         self.server.audit("chatgpt_signed_out", revoked=revoked)
-        self._account_changed(revoked=revoked)
-
-    def _account_changed(self, **more: Any) -> None:
-        if (self.server.settings.provider or {}).get("kind") == "openai_chatgpt_plan":
-            self.server.chats.end_all()
-            self.server.auditors.stop_all()
-        self.read_settings(**more)
+        self.server.end_plan_chats()
+        self.read_settings(revoked=revoked)
 
     def list_plan_models(self) -> None:
         """What the plan offers for this account. Asks OpenAI, with nothing about a study."""
         self._send(self.server.chats.plan_models())
 
     def forget_settings(self) -> None:
+        self.server.sign_ins.stop()
         self.server.settings.forget()
         if account := self._chatgpt():
             account.sign_out()

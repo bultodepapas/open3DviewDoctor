@@ -574,6 +574,28 @@ const STRINGS = {
     'Haga las solicitudes de IA admitidas en esta aplicación con el uso incluido en su plan de ChatGPT o con su saldo de créditos, sin clave de API. OpenAI lo ofrece para los planes Plus y Pro. Esta aplicación no cobra nada por su cuenta.',
   ],
   plan_ended: ['The sign-in of {who} has ended. Sign in with ChatGPT again.', 'La sesión de {who} terminó. Inicie sesión con ChatGPT de nuevo.'],
+  plan_sign_in: ['Sign in with ChatGPT', 'Iniciar sesión con ChatGPT'],
+  plan_sign_in_other: ['Use another ChatGPT account', 'Usar otra cuenta de ChatGPT'],
+  plan_before_here: [
+    'A window of OpenAI opens. Sign in there and allow the use of your ChatGPT plan. This page then goes on by itself.',
+    'Se abre una ventana de OpenAI. Inicie sesión allí y permita el uso de su plan de ChatGPT. Después, esta página sigue sola.',
+  ],
+  plan_before: [
+    'A window of OpenAI opens. Sign in there and allow the use of your ChatGPT plan. At the end that window shows a page that cannot be opened, with an address that begins with 127.0.0.1. That is expected. Copy the whole address of that page and paste it here.',
+    'Se abre una ventana de OpenAI. Inicie sesión allí y permita el uso de su plan de ChatGPT. Al final, esa ventana muestra una página que no se puede abrir, con una dirección que empieza por 127.0.0.1. Es lo esperado. Copie la dirección completa de esa página y péguela aquí.',
+  ],
+  plan_waiting: ['Waiting for the sign-in at OpenAI. It can take up to 10 minutes.', 'Esperando el inicio de sesión en OpenAI. Tiene hasta 10 minutos.'],
+  plan_open: ['Open OpenAI’s page', 'Abrir la página de OpenAI'],
+  plan_open_help: ['If no window opened, use this link.', 'Si no se abrió ninguna ventana, use este enlace.'],
+  plan_paste: ['Paste the address of that page here', 'Pegue aquí la dirección de esa página'],
+  plan_paste_help: ['It works once and only for this sign-in. Do not send it to anybody.', 'Sirve una sola vez y solo para este inicio de sesión. No se la envíe a nadie.'],
+  plan_paste_here: [
+    'Needed only if the window ends on a page that cannot be opened.',
+    'Solo hace falta si la ventana termina en una página que no se puede abrir.',
+  ],
+  plan_finish: ['Finish the sign-in', 'Terminar el inicio de sesión'],
+  plan_finishing: ['Finishing the sign-in…', 'Terminando el inicio de sesión…'],
+  plan_command: ['Another way: with a command on your computer', 'Otra forma: con un comando en su equipo'],
   plan_step_run: [
     'Sign in with ChatGPT from the computer with your browser, where this program is installed too. Run there:',
     'Inicie sesión con ChatGPT desde el equipo donde tiene el navegador, con este programa también instalado. Ejecute allí:',
@@ -631,6 +653,24 @@ const STRINGS = {
   error_key_malformed: ['This does not look like an API key.', 'Esto no parece una clave de API.'],
   error_sign_in_missing: ['Sign in with ChatGPT first.', 'Primero inicie sesión con ChatGPT.'],
   error_sign_in_malformed: ['This is not a sign-in that can be used here.', 'Esta no es una sesión que se pueda usar aquí.'],
+  error_sign_in_address_wrong: [
+    'This is not the whole address of the page at the end of this sign-in. It begins with 127.0.0.1 and is long. Copy all of it.',
+    'Esta no es la dirección completa de la página en la que termina este inicio de sesión. Empieza por 127.0.0.1 y es larga. Cópiela entera.',
+  ],
+  error_sign_in_over: ['This sign-in is over. Start it again.', 'Este inicio de sesión ya terminó. Empiece de nuevo.'],
+  error_sign_in_declined: [
+    'The use of your ChatGPT plan was not allowed, so nothing was kept. Sign in again to be asked again, or use an API key.',
+    'No se permitió el uso de su plan de ChatGPT, así que no se guardó nada. Inicie sesión de nuevo para que se lo pregunten otra vez, o use una clave de API.',
+  ],
+  error_sign_in_failed: ['OpenAI ended the sign-in with an error. Start it again.', 'OpenAI terminó el inicio de sesión con un error. Empiece de nuevo.'],
+  error_sign_in_not_valid: ['OpenAI’s answer is not a valid one. Nothing was kept. Start again.', 'La respuesta de OpenAI no es válida. No se guardó nada. Empiece de nuevo.'],
+  error_sign_in_code_refused: ['OpenAI did not accept this sign-in any more. Start it again.', 'OpenAI ya no aceptó este inicio de sesión. Empiece de nuevo.'],
+  error_sign_in_other_account: [
+    'This is another ChatGPT account than last time. If you want that, choose “Use another ChatGPT account”.',
+    'Esta es otra cuenta de ChatGPT, no la de la última vez. Si es lo que quiere, elija «Usar otra cuenta de ChatGPT».',
+  ],
+  error_sign_in_no_answer: ['OpenAI could not be reached from here. Nothing was kept. Start again.', 'No se pudo conectar con OpenAI desde aquí. No se guardó nada. Empiece de nuevo.'],
+  error_sign_in_not_kept: ['The sign-in could not be stored here. Start it again.', 'No se pudo guardar la sesión aquí. Empiece de nuevo.'],
   error_model_missing: ['Give the name of a model.', 'Escriba el nombre de un modelo.'],
   error_address_malformed: ['This is not a complete web address.', 'Esta no es una dirección web completa.'],
   error_address_not_encrypted: [

@@ -140,6 +140,7 @@ class FakeOpenAI(ThreadingHTTPServer):
             {"slug": "gpt-6.3-astra", "display_name": "GPT-6.3 Astra", "visibility": "list"},
         ]
         self.authorized, self.forms, self.requests = [], [], []
+        self.decline = False  # what the person does at the page of OpenAI
 
     def tokens(self):
         """A new pair. Its texts are canaries: they must turn up nowhere."""
@@ -167,27 +168,32 @@ class FakeOpenAI(ThreadingHTTPServer):
             **more,
         }
 
+    def come_back(self, url, decline=False, **callback):
+        """The address to which OpenAI sends the browser of a person who opened ``url``."""
+        asked = {k: v for k, (v,) in parse_qs(urlsplit(url).query).items()}
+        self.authorized.append(asked)
+        client = asked["client_id"]
+        client = CLIENT if client == "dynamic_agent_client" else client
+        code = f"canary-code-{secrets.token_hex(6)}"
+        self.codes[code] = asked | {"client_id": client}
+        given = {"code": code, "scope": self.granted, "client_id": client}
+        if decline:
+            given = {"error": "access_denied"}
+        answer = given | {"state": asked["state"]} | callback
+        answer = {k: v for k, v in answer.items() if v is not None}
+        return f"{asked['redirect_uri']}?{urlencode(answer)}"
+
     def browser(self, decline=False, before=(), **callback):
         """A person at a browser: opens the address, allows it, and is sent back. ``before`` are
         queries that somebody else sends to the listener first."""
 
         def visit(url):
-            asked = {k: v for k, (v,) in parse_qs(urlsplit(url).query).items()}
-            self.authorized.append(asked)
-            client = asked["client_id"]
-            client = CLIENT if client == "dynamic_agent_client" else client
-            code = f"canary-code-{secrets.token_hex(6)}"
-            self.codes[code] = asked | {"client_id": client}
-            given = {"code": code, "scope": self.granted, "client_id": client}
-            if decline:
-                given = {"error": "access_denied"}
-            answer = given | {"state": asked["state"]} | callback
-            answer = {k: v for k, v in answer.items() if v is not None}
-            back = urlsplit(asked["redirect_uri"])
+            address = self.come_back(url, decline, **callback)
+            back = urlsplit(address)
 
             def go():
                 self.pages = []
-                for query in (*before, urlencode(answer)):
+                for query in (*before, back.query):
                     line = http.client.HTTPConnection(back.hostname, back.port, timeout=10)
                     line.request("GET", f"{back.path}?{query}")
                     got = line.getresponse()
@@ -221,6 +227,11 @@ class _Handler(BaseHTTPRequestHandler):
         if self.path == "/.well-known/openid-configuration":
             url = f"{s.url}/api/accounts/oauth/revoke"
             return self._answer(200, {"issuer": s.url, "revocation_endpoint": url})
+        if self.path.startswith("/api/accounts/authorize?"):  # the person allows it at once
+            self.send_response(302)
+            self.send_header("Location", s.come_back(self.path, s.decline))
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
         if self.path == "/v1/models" and self._allowed():
             return self._answer(200, {"models": s.models})
         return self._answer(404, {})

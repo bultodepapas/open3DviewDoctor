@@ -22,6 +22,11 @@ from pathlib import Path
 
 VIEWS = ("anterior", "posterior", "left", "right", "superior", "inferior")
 SIDE_VIEWS = ("anterior", "posterior", "left", "right")
+OBLIQUE_VIEWS = ("anterior_left", "anterior_right", "posterior_left", "posterior_right")
+#: The names under look.preset in design/tokens.json (a test keeps the two equal).
+LOOKS = ("atlas", "crystal")
+#: words: tier and state are said in the picture. drawn: also lines, dashes and hatching.
+MARKS = ("words", "drawn")
 LANGUAGES = ("en", "es")
 THEMES = ("light", "dark")
 MAX_JOB_BYTES = 64 * 1024
@@ -126,6 +131,14 @@ SPECS = {
         **_COMMON_2,
         "views": (_list(_choice(*VIEWS), 1, 6), ["anterior"]),
         "focus": (_list(_keys, 1, MAX_FOCUS), ...),
+    },
+    ("look", 2): {
+        **_COMMON_2,
+        "look": (_choice(*LOOKS), ...),
+        "views": (_list(_choice(*VIEWS, *OBLIQUE_VIEWS), 1, 6), ["anterior_left"]),
+        "focus": (_list(_keys, 0, MAX_FOCUS), []),
+        "marks": (_choice(*MARKS), "words"),
+        "theme": (_choice(*THEMES), None),
     },
 }
 

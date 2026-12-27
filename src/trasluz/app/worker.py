@@ -18,7 +18,7 @@ import trasluz
 
 from .files import AuditLog, now, private_folder, read_json
 from .job import ABOUT, JOB_FOLDER, OUTCOME, open_orders
-from .store import TASKS, Store, Study, UnknownStudy, WrongState
+from .store import ENDED, TASKS, Store, Study, UnknownStudy, WrongState, has_result
 
 #: The same as ``python -m trasluz.app.job``, which would load that module twice.
 _JOB = "import sys; from trasluz.app.job import main; sys.exit(main())"
@@ -78,6 +78,9 @@ class Worker(threading.Thread):
     # -- the kinds of job ---------------------------------------------------
 
     def _build(self, study: Study) -> None:
+        folder = self._store.run_folder(*study.key)
+        if has_result(folder):
+            return self._built_before(study, folder)
         self._store.update(
             *study.key,
             only=("queued",),
@@ -90,8 +93,7 @@ class Worker(threading.Thread):
             run=None,
         )
         self._audit("job_started", study=study.id, run=study.run_number)
-        folder = self._store.run_folder(*study.key)
-        # What an earlier attempt left behind must not be taken for a result of this one.
+        # What is there besides a result must not be taken for a part of this one.
         for name in ("private", "images", JOB_FOLDER):
             shutil.rmtree(folder / name, ignore_errors=True)
         task = ["--task", TASKS[study.scan]] if study.scan else []
@@ -109,6 +111,15 @@ class Worker(threading.Thread):
             error=(ended.error or {}).get("kind"),
             pictures=(ended.pictures or {}).get("state"),
         )
+
+    def _built_before(self, study: Study, folder: Path) -> None:
+        """A run that waits and has a result already: its record was put back to an earlier state.
+        A build would begin by removing what is there, with every version an agent made of it, so
+        the record says again how the job ended. A new run is made with "process again"."""
+        said = read_json(folder / JOB_FOLDER / OUTCOME) or {}
+        ended = self._ending(study.key, 1, said if said.get("state") in ENDED else {})
+        self._store.update(*study.key, only=("queued",), finished=now(), **ended)
+        self._audit("job_not_repeated", study=study.id, run=study.run_number, state=ended["state"])
 
     def _ending(self, key: tuple[str, int], code: int, said: dict[str, Any]) -> dict[str, Any]:
         """The last state of a job, whatever it managed to say before it ended."""

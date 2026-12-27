@@ -18,6 +18,9 @@ The rule, for one structure
    structure ends on average is what the model learned from people: marrow or cortex, inside or
    outside the bright rim. The image decides the detail around that.
 
+Some outlines stay as the model drew them (``left_as_drawn``): those for which moving them to the
+image's edges was measured not to help.
+
 Only axes on which the image is finer than the model are treated. Slices farther apart than the
 model's voxels are solved one by one: nothing is said about the space between them.
 
@@ -27,6 +30,7 @@ Deterministic. Measured in experiments/thick-slice/README.md.
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -36,6 +40,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from scipy import ndimage
 
 from trasluz.core.hashing import sidecar_path, verify_sidecar, write_sidecar
+from trasluz.core.structures import StructureTable
 from trasluz.core.volume import Volume, load_nifti, save_nifti
 
 from .interpolate import OUTLINE_NAME, to_the_border
@@ -46,6 +51,7 @@ __all__ = [
     "Refined",
     "StructureRefine",
     "can_refine",
+    "left_as_drawn",
     "outline_field",
     "refine_files",
     "refine_labels",
@@ -54,6 +60,12 @@ __all__ = [
 #: A place counts as lying on an edge of the image when the edge there is at least this strong,
 #: against the usual one around it.
 EDGE_FOUND = 0.5
+#: A model with a finer grid of its own. A second series of the same patients agreed better with its
+#: bones once they were refined, but not with its discs, canal and cord
+#: (experiments/thick-slice/README.md).
+SPINE_MODEL = "TotalSpineSeg"
+#: The steps in the outlines that are kept: the grid of that model.
+KEPT_STEP_MM = 1.0
 
 
 @dataclass(frozen=True)
@@ -115,8 +127,9 @@ def outline_field(
     spacing: np.ndarray,
     model_mm: float,
     p: RefineParameters | None = None,
+    keep: bool = False,
 ) -> OutlineField:
-    """One structure in a box with room around it."""
+    """One structure in a box with room around it. ``keep``: only take the steps out."""
     p = p or RefineParameters()
     flat = spacing < 0.95 * model_mm
     reach, pixel = p.reach_voxels * model_mm, spacing[flat].min()
@@ -124,7 +137,7 @@ def outline_field(
     def blur(a: np.ndarray, mm: float) -> np.ndarray:
         return ndimage.gaussian_filter(a.astype(np.float32), np.where(flat, mm / spacing, 0))
 
-    share = blur(inside, p.unstair * model_mm)
+    share = blur(inside, p.unstair * (min(model_mm, KEPT_STEP_MM) if keep else model_mm))
     count = int(np.count_nonzero(inside))
     # The level that keeps the number of voxels: at one half, corners and thin parts would shrink.
     level = -np.partition(-share.ravel(), count - 1)[count - 1]
@@ -132,7 +145,8 @@ def outline_field(
     d = subpixel_distance(share - level, spacing, flat)
     near = np.abs(d) < 0.75 * spacing[flat].max()
     nodes = np.flatnonzero(near)
-    if not len(nodes):
+    if keep or not len(nodes):
+        nodes = nodes[:0]
         return OutlineField(d, d, nodes, np.zeros(0), np.zeros(0))
     at = np.stack(np.unravel_index(nodes, d.shape), 1)
 
@@ -209,9 +223,9 @@ class StructureRefine(BaseModel):
     moved_mean_mm: float = Field(description="Mean distance the outline moved, either way.")
     moved_p95_mm: float
     moved_out_mm: float = Field(description="Mean movement; positive is outwards.")
-    on_edge_share: float = Field(
+    on_edge_share: float | None = Field(
         description="Share of the outline where the image has an edge. Elsewhere the model's "
-        "outline stays."
+        "outline stays. None: the image was not asked."
     )
     volume_change_pct: float = Field(description="Against the voxels the model gave.")
 
@@ -239,10 +253,26 @@ def can_refine(image: Volume, model_mm: float | None) -> bool:
     return model_mm is not None and int((np.array(image.spacing) < 0.95 * model_mm).sum()) >= 2
 
 
+def left_as_drawn(table: StructureTable) -> set[int]:
+    """Labels whose outline is not moved, because that was measured not to help."""
+    return {
+        s.label
+        for s in table.structures
+        if s.model.startswith(SPINE_MODEL) and not s.key.startswith(("vertebrae_", "sacrum"))
+    }
+
+
 def refine_labels(
-    image: Volume, labels: Volume, model_mm: float, parameters: RefineParameters | None = None
+    image: Volume,
+    labels: Volume,
+    model_mm: float,
+    parameters: RefineParameters | None = None,
+    keep: Collection[int] = (),
 ) -> Refined:
-    """Every outline of a label map, each solved by itself, without overlaps afterwards."""
+    """Every outline of a label map, each solved by itself, without overlaps afterwards.
+
+    ``keep``: labels whose outline is not moved. They may still give way to a neighbour.
+    """
     from trasluz.mesh.threads import in_threads
 
     if not image.same_grid(labels):
@@ -269,7 +299,8 @@ def refine_labels(
 
     def solve(value: int):
         box = boxes[value]
-        return value, outline_field(image.data[box], data[box] == value, spacing, model_mm, p)
+        inside = data[box] == value
+        return value, outline_field(image.data[box], inside, spacing, model_mm, p, value in keep)
 
     values = list(boxes)
     for start in range(0, len(values), 8):  # eight at a time: the fields of all need much memory
@@ -299,7 +330,7 @@ def refine_labels(
         structures=[
             rows[v].model_copy(
                 update={
-                    "changed": v not in lost,
+                    "changed": v not in lost and v not in keep,
                     "volume_change_pct": float(100 * (after[v] / before[v] - 1)),
                 }
             )
@@ -326,7 +357,7 @@ def _row(value: int, got: OutlineField) -> StructureRefine:
         moved_mean_mm=float(moved.mean()),
         moved_p95_mm=float(np.percentile(moved, 95)),
         moved_out_mm=float(got.moved.mean()) if len(got.moved) else 0.0,
-        on_edge_share=float((got.edge > EDGE_FOUND).mean()) if len(got.edge) else 0.0,
+        on_edge_share=float((got.edge > EDGE_FOUND).mean()) if len(got.edge) else None,
         volume_change_pct=0.0,
     )
 
@@ -340,12 +371,14 @@ def refine_files(
     out_dir: str | Path,
     model_mm: float,
     parameters: RefineParameters | None = None,
+    keep: Collection[int] = (),
 ) -> RefineRecord:
     """The stage as a file-to-file step: ``labels.nii.gz``, ``outline.nii.gz``, ``refine.json``."""
     for path in (image_path, labels_path):
         if sidecar_path(path).exists():
             verify_sidecar(path)
-    done = refine_labels(load_nifti(image_path), load_nifti(labels_path), model_mm, parameters)
+    image, labels = load_nifti(image_path), load_nifti(labels_path)
+    done = refine_labels(image, labels, model_mm, parameters, keep)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     save_nifti(done.labels, out / "labels.nii.gz")

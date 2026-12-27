@@ -5,6 +5,7 @@ The pipeline needs none of this. Importing this package opens no connection and 
 only the modules in ``providers/`` can. See docs/agent.md.
 """
 
+from . import chatgpt_account, chatgpt_signin
 from .chatgpt_account import AccountFile, SignInRefused
 from .config import DEFAULT_MODELS, ProviderConfig
 from .events import REASONS, Event
@@ -21,6 +22,8 @@ __all__ = [
     "ProviderConfig",
     "ProviderError",
     "SignInRefused",
+    "chatgpt_account",
+    "chatgpt_signin",
     "plan_models",
     "test_provider",
 ]

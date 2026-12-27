@@ -87,6 +87,19 @@ Every figure above was computed before a fault in the outline code was corrected
 
 So both findings hold with the corrected code: what is kept is no worse than the measured model, and discs built without their neighbours are worse than it. The `parts` figures were not recomputed.
 
+### Round five, with the corrected outline code
+
+The same sittings again, the same day, on the code of commit `51b03ba` (free prompt, one sitting each):
+
+| Agent | Case | Builds | Vertebrae kept (measured) | Discs kept (measured) | Best disc variant that was built |
+| --- | --- | --- | --- | --- | --- |
+| deepseek-v4-pro | 209 | 13 | 0.718 (0.856) | 1.404 (1.415) | 1.393 |
+| deepseek-v4-pro | 142 | 11 | 0.816 (0.872) | 1.430 (1.442) | 1.418 |
+| deepseek-v4-pro | 162 | 14 | 0.874 (0.970) | 0.793 (0.869) | 0.759 |
+| deepseek-flash | 209 | 23 | 0.718 (0.856) | 1.404 (1.415) | 1.299 |
+
+Again eight of eight kept structures are better than the measured model, and the vertebrae are where round four had them. Two things are new. The smaller model, which stopped early in round one, now searched the longest and ended on the same recipe as the larger one. And for the discs every sitting had built a variant that truth calls better than the one it kept, once by a tenth of a millimetre (a recipe that reads the disc's edge as the brighter side): the witnesses do not find the best disc, they only keep out the bad ones.
+
 ## What the agents asked for
 
 Collected from the critiques of the Opus stand-ins, most wanted first: a recipe for one region (a slice range, a single vertebra or disc) with the judges' numbers for that region; reasons for a refusal that say where and by how much; a check of overlap and gaps between neighbours; a reliability weight per judge; absolute paths or the picture itself in the answer of `inspect`; fresh evidence in `keep` instead of the numbers of `build` repeated.

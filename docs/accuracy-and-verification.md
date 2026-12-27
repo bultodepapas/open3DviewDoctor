@@ -17,7 +17,7 @@ A review of 139 papers on medical 3D models found a median error of 0.8 mm from 
 | Stage | Typical contribution | What we control |
 | --- | --- | --- |
 | Acquisition | Set by the scan: slice thickness, artefacts, MRI distortion of 1–3 mm away from the centre | Nothing. We read it, report it, and let it cap the tier |
-| Segmentation | The largest term. General models work at 1.5 mm; a one-voxel boundary error is normal | Model choice, native-grid refinement for bone, independent second model, rule checks |
+| Segmentation | The largest term. General models work at 1.5 mm; a one-voxel boundary error is normal. The spine model for MRI works at 1 mm | Model choice, [refinement on the native grid](#outlines-at-the-resolution-of-the-image-as-built), independent second model, rule checks |
 | Meshing and smoothing | Small if bounded, large if not. Laplacian smoothing visibly shrinks airways; decimation damages measurements | Bounded smoothing, deviation measured against the unsmoothed mask, measurements only on the reference mesh |
 | Scene building and export | Should be zero. In practice: unit errors, axis flips, accidental edits | The geometry lock below |
 | Presentation | Photorealism raises perceived certainty without raising accuracy | Plain default look, tier styling, source slices one click away |
@@ -29,7 +29,7 @@ Tiers apply to each structure, not to the study. One scene can hold a Tier A fem
 | Tier | Shown to the user as | Criteria | How it is built | Measuring |
 | --- | --- | --- | --- | --- |
 | **A** | Measured from your scan | Original volumetric data, valid geometry, largest voxel side ≤ 1.25 mm, structure visible in this sequence, no major artefact nearby | Segmentation, refinement on the native grid, isosurface, bounded smoothing | Allowed, on the reference mesh |
-| **B** | Measured, with gaps filled in | Real slices that are thick, gapped, lossy, or whose scale was supplied by the user | Fusion of several series, contour interpolation; self-trained super-resolution for display only | Allowed with ± one slice interval along the slice axis. Disabled without a confirmed scale |
+| **B** | Measured, with gaps filled in | Real slices that are thick, gapped, lossy, or whose scale was supplied by the user | Fusion of several registered series, contour interpolation; self-trained super-resolution for display only | Allowed with ± one slice interval along the slice axis. Disabled without a confirmed scale |
 | **C** | Estimated from flat images | One or two projections and a validated shape model for that bone | Shape model or learned 2D-to-3D | Disabled |
 | **D** | Illustration, not your anatomy | Template or atlas | Generic model | Disabled |
 
@@ -157,7 +157,35 @@ Mean distance to the surface of the thin scan, reach 0.5 for all → chosen. Sli
 - **Run time:** 9 to 11 s more on torsos of about 108 structures and 144 to 175 slices, 0.2 s on a lumbar spine.
 - **Nothing else moved.** The tier stays B. Gates 2 and 3, volumes and slice views use the original labels; `measured_slices_unchanged` stays a hard check.
 
-**Still to build:** a mark in the viewer for the slices that were measured, because a continuous surface no longer shows where they were; and registration between stacks, without which fusing several stacks makes the result worse (measured: the gain is gone at 1 mm of misalignment).
+**Still to build:** a mark in the viewer for the slices that were measured, because a continuous surface no longer shows where they were.
+
+### Outlines at the resolution of the image, as built
+
+Added on 2026-12-27. General segmentation models work at 1.5 mm. Copied to a scan's pixels, their outlines are staircases that the image does not show. When the image is finer than the model on at least two axes, a run now does three things. No language model takes part, and the same labels give the same result.
+
+1. **Refinement.** Each outline moves, as one sheet, to the nearest edge of the image, by 1.5 mm at most. What a neighbourhood of about 20 mm would move in common is taken back, so the model still decides where a structure ends on average. Where the image shows no edge the model's outline stays. The discs, canal and cord of the spine model keep its outline, because moving them was measured not to help; its bones are refined. `refine/refine.json` says for each structure how far the outline moved and what share of it lies on an edge.
+2. **Fusion.** Series of the same study in other planes are segmented by themselves and registered to the chosen one. A registration is refused when its halves differ by more than 1 mm. The other series change the shape only between the measured slices, and only for a structure whose hidden slices they predict at least 5 % better.
+3. **Surface between voxel centres.** The surface is drawn where the outline runs, and smoothed within half a voxel of it.
+
+Mean distance to the true surface, held-out data only (Ryzen 5 5500, VTK 9.7.3, `trasluz` 0.0.1). Method, data and all figures: [experiments/thick-slice](../experiments/thick-slice/README.md#outlines-at-the-resolution-of-the-image).
+
+| Public data | Before | Refined | Refined and fused |
+| --- | --- | --- | --- |
+| CT of 6 dry vertebrae against micro-CT; the start is a degraded truth | 0.396 mm | 0.236 mm | one series only |
+| MRI vertebrae of 5 patients, 4.5 mm slices, general model | 0.857 mm | 0.846 mm | 0.799 mm |
+| MRI discs of the same patients | 1.132 mm | 1.124 mm | 1.115 mm |
+
+What this does and does not change:
+
+- **On MRI the model's own error remains.** About 0.8 mm for vertebrae and 1.1 mm for discs is what is left. Finer outlines do not correct a structure that the model drew in the wrong place.
+- **The MRI masks cannot show the gain of refinement.** They lie about 0.7 mm from the edges of their own images. The evidence there is the second series, below.
+- **The smooth look is not accuracy.** Drawing the surface between voxel centres alone changed no error (CT 0.396 to 0.385 mm, MRI none).
+- **Gate 5 got stricter.** After refinement the labels have the scan's own resolution, so deviations are counted in voxels of the scan, not of the model. The limits did not change. A structure that fails with help from other series is filled again without them.
+- **Labels, volumes and slice views use the refined outlines.** The model's own labels are kept in `segment/labels-model.nii.gz`.
+- **The tier does not change.** Thick slices stay tier B.
+- **It costs time.** On the lab machine about 17 seconds more for a public lumbar MRI, plus one segmentation for each further series, and about 26 seconds more for a public CT with 47 structures.
+
+**A number for real studies, where nobody knows the truth.** For every structure the report holds the soft check `image_edges`: the share of its outline within 0.5 mm of an edge of the image, for the model's outline and for the one shown. On the image it was drawn with this is a description, not evidence. Evidence is the same share on a second series in the same plane, whose noise is its own. In SPIDER (held out, T1 judged by T2 and the reverse) it rose from 0.39 to 0.49, and in 31 of 32 structures. Outlines refined on shuffled slices did not gain (0.38). With the spine model's bones it rose from 0.44 to 0.51, in 29 of 29 (shuffled: 6 of 29). Two results lower the state of a structure to "check with care": the refined outline agrees less with the second series than the model's did, or a series in another plane draws the structure more than 2.1 mm away on average (1.5 mm times the square root of two, for two independent outlines). Neither can raise it.
 
 ### Gate 2 as built, and what a mirrored scan showed
 
@@ -169,6 +197,16 @@ Measured in the lab on 2026-12-26 with TotalSegmentator 2.18.0, task `total`, on
 **Consequence.** A scan without a whole heart has no reliable check against a mirrored source. For such a scan the report says where left and right come from: the scanner's own record for DICOM (`sides_from_scanner_record`), or unconfirmed for derived images, secondary captures and formats that carry no such record (`sides_unconfirmed`, with a warning on every structure that has a side). See [decision 24](decisions.md). The sign of the affine determinant and the DICOM orientation vectors are still checked at ingest for every study.
 
 **Not measured:** MRI, scans from other sources than these nine, and people whose organs are mirrored.
+
+### Spine MRI: single vertebrae, and what a level name is worth
+
+Since 2026-12-27 a second model, TotalSpineSeg, separates vertebrae, discs, sacrum, canal and cord on MRI. It runs after `total_mr` and replaces that model's fused vertebrae and discs. If it gives nothing usable, `vertebrae_mr` names the vertebrae; if that fails too, the result of `total_mr` stays. The run's record says which model gave each structure.
+
+Measured in the lab on five patients of a public lumbar set (T2, 34 vertebrae; the model's training data includes this set): mean surface distance 0.41 mm and 95th percentile 2.1 mm for single vertebrae as the pipeline delivers them. The fused vertebrae of `total_mr` alone were 7.1 mm off in the mean, because most arches and processes were missing. All figures, and a set that is not named as training data: [research/11](research/11-spine-segmentation.md).
+
+- **A level name is an estimate, and every name says so.** The models count from what they see. All levels were right in the 16 images measured, but nothing in a scan of the lower back alone proves which vertebra is L5. Gate 3 finds a gap or a swap in the row, never a row that is off by one as a whole.
+- **Specks are left out before the gates.** Beside a spine the general model names a few millilitres of organ that are often not there. In one public scan 1.1 mL "of liver" on the wrong side stopped the run at gate 2. In a spine MRI anything below 5 mL of a large organ (1 mL of other structures) is dropped and listed in the record. The side check then has nothing to compare and says so. Left and right rest on the scanner's record, as for every scan without a whole heart.
+- **Not measured:** the neck and the chest part of the spine against a truth.
 
 ### Two traps the research exposed
 
@@ -217,7 +255,7 @@ Metrics: Dice paired with a surface metric (normalised surface Dice with a state
 ## Experiments that set the thresholds (Phase 1)
 
 1. Resample one thin CT to 1, 1.25, 2, 3 and 5 mm and measure surface error per bone. This fixes the boundary between tiers A and B.
-2. Measure how much refining a 1.5 mm bone mask on the native CT grid reduces surface error.
+2. Measure how much refining a 1.5 mm bone mask on the native CT grid reduces surface error. Done on 2026-12-27: by 40 % on six dry vertebrae, from a degraded truth. With a real model on CT it is still to be measured.
 3. Compare bounded surface-nets smoothing, Taubin and windowed-sinc in millimetres on thin bone, vessels and airways.
 4. Feed the pipeline a deliberately mirrored scan, a scan with metal, and a partial field of view. Each must be caught by a gate.
 5. Run every stage twice on the golden set. CPU stages must give identical output. GPU segmentation can vary slightly between runs, so it is compared against a tolerance that this experiment sets.

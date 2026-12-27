@@ -31,7 +31,25 @@ VIEWS = {
     "superior": (Vector((0, 0, 1)), Vector((0, 1, 0))),
     "inferior": (Vector((0, 0, -1)), Vector((0, -1, 0))),
 }
+#: Turned 38 degrees from the front or the back and 12 degrees up, as the viewer opens a model.
+OBLIQUE = {
+    "anterior_left": (-1, 1), "anterior_right": (-1, -1),
+    "posterior_left": (1, 1), "posterior_right": (1, -1),
+}  # fmt: skip
 SCALE = 2  # every picture is rendered and marked at twice its size, then halved
+
+
+
+def view_of(name):
+    """(direction from the centre to the camera, up) of a named view, in Blender axes."""
+    if name in VIEWS:
+        return VIEWS[name]
+    back, left = OBLIQUE[name]
+    around, above = math.radians(38), math.radians(12)
+    flat = Vector((left * math.sin(around), back * math.cos(around), 0))
+    toward = flat * math.cos(above) + HEAD * math.sin(above)
+    return toward, (HEAD - toward * HEAD.dot(toward)).normalized()
+
 
 # Shares of the picture's width or height kept free of the model.
 _SIDE, _TOP, _BOTTOM = 0.09, 0.09, 0.17
@@ -128,9 +146,7 @@ class Studio:
         self.tokens = tokens
         self.size = (job["width"], job["height"])
         self.px = min(self.size) / tokens["scene"]["reference_short_side_px"]
-        self.paper = marks.hex_colour(tokens["scene"]["background"][job["theme"]])
-        self.ink = marks.hex_colour(tokens["scene"]["ink"][job["theme"]])
-        self.line = marks.hex_colour(tokens["scene"]["edge"][job["theme"]])
+        self._theme(job["theme"])
 
         bpy.ops.wm.read_factory_settings(use_empty=True)
         bpy.ops.import_scene.gltf(filepath=job["model"], merge_vertices=False)
@@ -148,6 +164,13 @@ class Studio:
         self._camera_and_light()
         self.overlay = []
         self.loaded = time.monotonic()
+
+    def _theme(self, theme):
+        scene = self.tokens["scene"]
+        self.theme = theme
+        self.paper = marks.hex_colour(scene["background"][theme])
+        self.ink = marks.hex_colour(scene["ink"][theme])
+        self.line = marks.hex_colour(scene["edge"][theme])
 
     def _refuse_what_cannot_be_shown(self):
         named = set(self.job["hide"]) | set(self.job.get("focus", []))
@@ -216,7 +239,7 @@ class Studio:
         layer.aovs.add().name = "face"
 
     def _camera_and_light(self):
-        light = self.tokens["scene"]["light"]
+        light = self.tokens["scene"]["flat_light"]
         # The two lights keep the ratio of the tokens and add up to 1, so that a surface facing
         # the light has exactly the colour stored in the file.
         total = light["ambient"] + light["key"]
@@ -253,6 +276,7 @@ class Studio:
         )
         self.metres_high = self.metres_wide * height / width
         self.distance = depth_m + 1.0
+        self.aside = 0.0  # how far the model stands to the left of the middle, in metres
         data = self.camera.data
         data.sensor_fit = "HORIZONTAL"
         data.ortho_scale = self.metres_wide
@@ -265,7 +289,7 @@ class Studio:
         turn = Matrix((right, up, toward)).transposed()
         lift = (_BOTTOM - _TOP) / 2 * self.metres_high
         self.camera.matrix_world = Matrix.LocRotScale(
-            self.centre + toward * self.distance - up * lift, turn, None
+            self.centre + toward * self.distance - up * lift + right * self.aside, turn, None
         )
         key = turn @ self.key_direction
         self.sun.matrix_world = key.to_track_quat("Z", "Y").to_matrix().to_4x4()
@@ -278,9 +302,10 @@ class Studio:
 
         lateral, facing = PATIENT_LEFT.dot(right), PATIENT_LEFT.dot(toward)
         letter = 26 * self.px * self.metres_wide / self.size[0]
-        reach = self.metres_wide * (0.5 - _SIDE / 2)
+        reach = self.metres_wide * (0.5 - _SIDE / 2) - self.aside
         top = self.metres_high * (0.5 - _TOP / 2)
         letters = marks.side_letters(lateral, facing, reach, 1.6 * letter)
+        letters = [(text, x - self.aside) for text, x in letters]
         for text, x in letters:
             self._text(text, x, top, letter, "CENTER")
         bar_mm = marks.bar_length_mm(self.metres_wide * 1000)
@@ -319,7 +344,8 @@ class Studio:
             y, size = self.legend_at
             self._text("      ".join(parts), 0, y, size, "CENTER")
 
-    def _ink_material(self):
+    def _ink_material(self, colour=None):
+        """The colour of the theme's text. ``colour`` is for a stage that draws a key."""
         material = bpy.data.materials.get("studio-ink")
         if material is None:
             material = bpy.data.materials.new("studio-ink")
@@ -331,18 +357,18 @@ class Studio:
             tree.links.new(glow.outputs["Emission"], output.inputs["Surface"])
         return material
 
-    def _place(self, name, data, x, y):
+    def _place(self, name, data, x, y, colour=None):
         obj = bpy.data.objects.new(name, data)
-        data.materials.append(self._ink_material())
+        data.materials.append(self._ink_material(colour))
         self.scene.collection.objects.link(obj)
         obj.matrix_world = self.camera.matrix_world @ Matrix.Translation((x, y, -0.5))
         self.overlay.append(obj)
 
-    def _text(self, body, x, y, size, align):
+    def _text(self, body, x, y, size, align, colour=None):
         curve = bpy.data.curves.new("text", type="FONT")
         curve.body, curve.size = body, size
         curve.align_x, curve.align_y = align, "CENTER"
-        self._place("text", curve, x, y)
+        self._place("text", curve, x, y, colour)
 
     def _bar(self, x0, x1, y, thick_px):
         half = thick_px * self.metres_wide / self.size[0] / 2
@@ -371,7 +397,8 @@ class Studio:
         finally:
             path.unlink(missing_ok=True)
 
-    def _read_layers(self, path):
+    def _channels(self, path):
+        """Every channel of the rendered file by the last two parts of its name."""
         source = oiio.ImageInput.open(str(path))
         if source is None:
             fail("the rendered layers cannot be read")
@@ -386,6 +413,10 @@ class Studio:
                 part += 1
         finally:
             source.close()
+        return found
+
+    def _read_layers(self, path):
+        found = self._channels(path)
 
         def layer(name, parts):
             keys = [f"{name}.{p}" for p in parts]

@@ -140,12 +140,15 @@ class Results:
             raise NoResult
         return self._store.run_folder(*study.key) / "private" / "runs" / study.run
 
-    def viewer_files(self, study: Study, version: int | None = None) -> StudyFiles:
+    def viewer_files(
+        self, study: Study, version: int | None = None, handed_in: bool = False
+    ) -> StudyFiles:
         """The files the viewer may read. Their hashes are checked once, on first use.
 
-        ``version``: one that an agent handed in, in the place of the current one."""
+        ``version``: one that an agent handed in, in the place of the current one; with
+        ``handed_in`` as it was before its audit."""
         if version is not None:
-            return self._version_files(study, version)
+            return self._version_files(study, version, handed_in)
         images = self._store.run_folder(*study.key) / "images"
         root = images if study.run is None else self._run(study) / "out"
         if not root.is_dir() or study.result is None:
@@ -161,10 +164,12 @@ class Results:
             self._agent_seen[root] = latest if files.agent is not None else None
             return files
 
-    def _version_files(self, study: Study, version: int) -> StudyFiles:
+    def _version_files(self, study: Study, version: int, handed_in: bool) -> StudyFiles:
         """The run's own files with another version of the agent's, under the same names."""
         now = self.viewer_files(study)
         folder = made.version_folders(now.root).get(version)
+        if folder is not None and handed_in:
+            folder = made.as_handed_in(folder)
         if folder is None or "model.glb" not in now.files:
             raise NoResult
         seen = (_written(folder / AGENT_RECORD), _written(now.files["model.glb"]))
