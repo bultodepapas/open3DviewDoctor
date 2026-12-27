@@ -111,6 +111,12 @@ def test_every_entry_belongs_to_a_named_structure():
     assert set(STRUCTURES) <= {base_key(k) for k in NAMES}
 
 
+def test_only_a_structure_that_encloses_another_is_drawn_translucent():
+    translucent = {k: v["opacity"] for k, v in STRUCTURES.items() if "opacity" in v}
+    assert set(translucent) == {"spinal_canal"}  # the cord lies inside it
+    assert all(0.2 <= value < 1 for value in translucent.values())
+
+
 def test_left_and_right_share_a_colour():
     pairs = [(k, k.replace("left", "right")) for k in NAMES if "left" in k.split("_")]
     pairs = [(a, b) for a, b in pairs if b in NAMES]

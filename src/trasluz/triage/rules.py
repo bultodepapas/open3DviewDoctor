@@ -196,7 +196,8 @@ def _plane_points(
     for s, k in usable:
         per_plane.setdefault(k.orientation, set()).add(s.series_id)
     support = 10 * len(per_plane[stack.orientation]) / max(len(v) for v in per_plane.values())
-    return support + (10.0 if series.spine and stack.orientation == "sagittal" else 0.0)
+    spine = series.spine or (series.body_part or "").startswith(("spine", "sacrum"))
+    return support + (10.0 if spine and stack.orientation == "sagittal" else 0.0)
 
 
 def _can_fuse(

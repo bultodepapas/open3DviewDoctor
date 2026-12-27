@@ -49,6 +49,9 @@ Each report is dated and lists its sources. Reports 01 to 05 cite published figu
 | [08](docs/research/08-blender-studio.md) | Blender as the studio: MCP servers, headless practice, what a template may and may not do |
 | [09](docs/research/09-more-public-data.md) | More public test data: what was fetched, licences, and what the ingest stage did with each kind |
 | [10](docs/research/10-agent-as-modeller.md) | The agent as a modeller: what it can add, how scripts judge it, the experiment and the red-team round on public data |
+| [11](docs/research/11-spine-segmentation.md) | Spine MRI level by level: the models that can be used, their licences, and what each measured on public sets |
+| [13](docs/research/13-outlines-surfaces-and-agent-tools.md) | Outlines, surfaces from several series, and tools for a modelling agent: a reading list with verdicts |
+| [14](docs/research/14-chatgpt-plan-as-provider.md) | A ChatGPT plan in place of an API key: what OpenAI allows, the route that was built, and what was verified |
 
 ## Medical images never enter this repository
 

@@ -136,7 +136,8 @@ export function lookOf(key, group, tokens) {
   const own = structures[plain];
   const system = own?.system ?? fallback[group] ?? (group === 'phantom' ? 'phantom' : 'other');
   // A test shape keeps the colour of its file.
-  return { system, colour: own?.colour ?? systems[system]?.colour ?? null };
+  // A structure that encloses another one has an opacity of its own, so that the inner one shows.
+  return { system, colour: own?.colour ?? systems[system]?.colour ?? null, opacity: own?.opacity ?? 1 };
 }
 
 /**

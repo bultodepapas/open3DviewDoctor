@@ -135,6 +135,20 @@ def test_routine_spine_mri():
     assert set(t.fusion) == {"s01-1", "s02-1", "s04-1", *(f"s05-{n}" for n in range(1, 6))}
 
 
+def test_a_spine_named_in_another_language_counts_as_a_spine():
+    # "COLUMNALUMBAR" holds no "SPINE": only the part code says what it is.
+    told, untold = _spine(), _spine()
+    for series in told.series:
+        series.spine, series.body_part = False, "spine_low"
+    for series in untold.series:
+        series.spine = False
+    assert triage(told).primary == "s03-1"
+    points = {c.stack_id: c.points["plane"] for c in triage(told).candidates}
+    before = {c.stack_id: c.points["plane"] for c in triage(untold).candidates}
+    assert points["s03-1"] == before["s03-1"] + 10
+    assert points["s01-1"] == before["s01-1"]  # coronal: nothing added
+
+
 def test_other_coordinates_or_diffusion_are_not_for_fusion():
     mr = {"modality": "MR"}
     t = triage(

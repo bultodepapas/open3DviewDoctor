@@ -280,7 +280,8 @@ export class Scene3D {
       number: n,
       colour: `#${own.getHexString()}`,
       visible: true,
-      base: this.tokens.tier[facts.tier]?.surface.opacity ?? 1, // of its tier; the person's own choice is multiplied with it
+      // Of its tier and of the structure itself; the person's own choice is multiplied with it.
+      base: (this.tokens.tier[facts.tier]?.surface.opacity ?? 1) * (look?.opacity ?? 1),
       opacity: 1,
       faded: false,
     };
