@@ -4,10 +4,25 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from trasluz.core.volume import Volume
+
+
+class HoldOut(BaseModel):
+    """Measured slices were hidden and predicted from the others, once per reach."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    result: Literal["other_reach_predicts_better", "usual_reach_kept", "too_few_slices"]
+    hidden_slices: int = Field(description="Slices of the scan that could be predicted.")
+    error_mm: dict[str, float] = Field(
+        description="By reach: mean distance between the predicted and the measured outline. "
+        "The gaps in this test are twice as wide as in the scan, so the numbers compare the "
+        "reaches; they are not the accuracy of the model."
+    )
 
 
 class StructureFill(BaseModel):
@@ -25,6 +40,14 @@ class StructureFill(BaseModel):
         description="How far the surface goes past the first and the last measured outline."
     )
     cut_by_scan: bool = Field(description="An outline lies on the first or last slice of the scan.")
+    reach_intervals: float | None = Field(
+        default=None,
+        description="How far the distance to an outline counts between slices, in slice "
+        "intervals. None: slices were repeated, or the record predates the field.",
+    )
+    hold_out: HoldOut | None = Field(
+        default=None, description="The test that chose the reach. None: it was not chosen."
+    )
     volume_mm3: float
     volume_change_pct: float = Field(
         description="Against repeating each slice (nearest). Report volumes from the label map "
@@ -35,7 +58,7 @@ class StructureFill(BaseModel):
 class InterpolationRecord(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: str = "0.1"
+    schema_version: str = "0.2"
     method: str
     slice_axis: int = Field(description="Index axis along which slices were added.")
     slice_interval_mm: float = Field(description="Between measured slices, along their normal.")

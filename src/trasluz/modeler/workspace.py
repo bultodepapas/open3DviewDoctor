@@ -356,7 +356,10 @@ class Modelling:
         if structure not in known:
             e = self.run.evidence(self.key(structure))
             found = holdout.compare(
-                e, lambda p: holdout.pipeline_surface(e, p, self.run.model_resolution_mm)
+                e,
+                lambda p: holdout.pipeline_surface(
+                    e, p, self.run.model_resolution_mm, reach=self.run.reach(self.key(structure))
+                ),
             )
             known[structure] = None if found is None else [found.error_mm, found.slices]
             path.write_text(json.dumps(known), encoding="utf-8")

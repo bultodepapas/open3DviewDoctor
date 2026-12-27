@@ -12,10 +12,11 @@ from .interpolate import (
     needs_filling,
     slice_axis_of,
 )
-from .records import Interpolated, InterpolationRecord, StructureFill
+from .records import HoldOut, Interpolated, InterpolationRecord, StructureFill
 
 __all__ = [
     "METHODS",
+    "HoldOut",
     "Interpolated",
     "InterpolationRecord",
     "StructureFill",

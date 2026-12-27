@@ -97,7 +97,8 @@ def outputs(thick, thin, methods):
         elif base == "prepare":
             from trasluz.prepare import interpolate_labels
 
-            volume = interpolate_labels(thick, target_spacing_mm=gap / N).volume
+            # As it was when this was measured, before the reach was chosen per structure.
+            volume = interpolate_labels(thick, target_spacing_mm=gap / N, choose_reach=False).volume
         else:
             data = candidates.shape_based(thick.data, N, pitch, gap, candidates.RULES[base])
             volume = refined(thick, data, N)

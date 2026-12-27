@@ -12,6 +12,7 @@ import numpy as np
 from trasluz.core.gates import GateResult, Outcome
 from trasluz.core.volume import Volume
 
+from .holdout import USUAL_REACH
 from .records import Interpolated
 
 
@@ -45,5 +46,12 @@ def check_measured_slices(labels: Volume, filled: Interpolated) -> GateResult:
             "measured_slices": len(planes),
             "changed_voxels": changed,
             "box_difference_mm": box_mm,
+            # Which structures, and the errors behind the choice, are in ``interpolation.json``.
+            "structures_tested_by_hiding_slices": sum(
+                f.hold_out is not None and bool(f.hold_out.error_mm) for f in record.structures
+            ),
+            "structures_with_a_longer_reach": sum(
+                (f.reach_intervals or 0) > USUAL_REACH for f in record.structures
+            ),
         },
     )

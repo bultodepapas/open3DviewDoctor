@@ -84,16 +84,27 @@ def given_labels(e: Evidence, phase: int) -> Volume:
 
 
 def pipeline_surface(
-    e: Evidence, phase: int, model_resolution_mm: float | None, fill_to_mm: float = 1.0
+    e: Evidence,
+    phase: int,
+    model_resolution_mm: float | None,
+    fill_to_mm: float = 1.0,
+    reach: float | None = None,
 ) -> TriangleMesh | None:
-    """What the pipeline itself would have built from the slices that are left."""
+    """What the pipeline itself would have built from the slices that are left.
+
+    ``reach``: the one the run used for this structure. It was chosen with every slice in view.
+    Half of the slices are often too few to choose it again, and the comparison would then be with
+    a weaker way than the one the model was built with. None: choose from the slices that are left.
+    """
     labels = given_labels(e, phase)
     if not labels.data.any():
         return None
     row = Structure(label=1, key="s", clinical_name="s", name_en="s", name_es="s", model="-")
     filled = None
     if needs_filling(labels, 1.25):
-        filled = interpolate_labels(labels, target_spacing_mm=fill_to_mm).volume
+        filled = interpolate_labels(
+            labels, target_spacing_mm=fill_to_mm, reaches=None if reach is None else {1: reach}
+        ).volume
     built = build_meshes(
         labels,
         StructureTable(structures=[row]),

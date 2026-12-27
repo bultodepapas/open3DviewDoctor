@@ -5,10 +5,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from trasluz.core.structures import Tier
-from trasluz.modeler import sandbox
+from trasluz.core.structures import StructureTable, Tier
+from trasluz.core.volume import Volume
+from trasluz.mesh import DisplayParameters, build_meshes
+from trasluz.modeler import holdout, sandbox
 from trasluz.modeler.verify import verify
 from trasluz.modeler.workspace import Modelling, StepRefused, _printed
+from trasluz.prepare import interpolate_labels
 
 
 @pytest.fixture
@@ -38,19 +41,47 @@ def test_library_steps_within_their_bounds_keep_the_tier(space, structure, steps
     assert (part.decision, part.numbers) == (v.decision, v.numbers)
 
 
-def test_a_rebuilt_ball_comes_closer_to_the_true_ball(space):
-    """The way the hold-out test prefers is also the one that is closer to the known shape."""
+def test_a_rebuilt_ball_comes_closer_to_the_true_ball_than_the_usual_fill(space):
+    """The way the hold-out test prefers is also the one that is closer to the known shape.
+
+    Against the fill with the usual reach. The run itself chose a longer reach for this ball and
+    comes closer than the rebuilt one, which the test on its five slices does not show.
+    """
     from trasluz.modeler.records import read_mesh
 
     def off(mesh):
         return np.abs(np.linalg.norm(mesh.points - [28, 0, 0], axis=1) - 11).mean()
 
-    ours, pipeline = space.hold_out(LEFT, REBUILD)
-    assert ours.error_mm < pipeline.error_mm
+    e = space.run.evidence("ball_left")
+    usual = holdout.compare(e, lambda p: holdout.pipeline_surface(e, p, None, reach=0.5))
+    ours, _ = space.hold_out(LEFT, REBUILD)
+    assert ours.error_mm < usual.error_mm
     space.apply(LEFT, REBUILD)
     kept = space.state.parts[LEFT]["main"]
     mesh = read_mesh(space.folder / kept.file, kept.sha256)
-    assert off(mesh) < off(space.run.measured("ball_left"))
+    labels = space.run.labels
+    filled = interpolate_labels(labels, target_spacing_mm=1.0, choose_reach=False).volume
+    table = StructureTable(structures=[space.run.structure("ball_left")])
+    known = labels.data * (labels.data == table.structures[0].label)
+    only = filled.data * (filled.data == table.structures[0].label)
+    before = build_meshes(
+        Volume(known, labels.affine), table, DisplayParameters(), filled=Volume(only, filled.affine)
+    )
+    assert off(mesh) < off(before.meshes["ball_left"].display)
+
+
+def test_the_pipeline_is_judged_with_the_reach_the_run_used(space):
+    """Half of the ball's slices are too few to choose the reach again."""
+    e = space.run.evidence("ball_left")
+    assert space.run.reach("ball_left") == 0.75 and space.run.reach("block") == 0.5
+    resolution = space.run.model_resolution_mm
+
+    def score(reach):
+        return holdout.compare(e, lambda p: holdout.pipeline_surface(e, p, resolution, reach=reach))
+
+    _, pipeline = space.hold_out(LEFT, REBUILD)
+    assert pipeline == score(0.75)
+    assert pipeline.error_mm < score(None).error_mm == score(0.5).error_mm
 
 
 def test_a_tube_is_an_estimate_with_its_distances_stated(space):

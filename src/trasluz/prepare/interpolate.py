@@ -3,8 +3,10 @@
 The rule
 --------
 On every measured slice, each label has a signed distance to its outline, in millimetres:
-positive inside, negative outside (Raya and Udupa 1990). The distance is limited to half a
-slice interval either way. A slice without the label counts as "outside by the limit".
+positive inside, negative outside (Raya and Udupa 1990). The distance is limited to the reach
+either way: half a slice interval, or more for a structure where a longer reach predicts its own
+measured slices better (``choose_reach``, see ``holdout``). A slice without the label counts as
+"outside by the limit".
 Between two slices the distances are interpolated along the slice axis with a cubic through the
 four nearest slices (Catmull-Rom). A voxel takes the label with the largest positive distance,
 or none; on an exact tie the lowest label number wins.
@@ -23,12 +25,14 @@ What follows from it
 - Rounded caps take volume away, and more so from narrow structures: about 15 % from a 6 mm rod
   lying in 4.4 mm slices. Measure volumes on the label map before this stage, never after it.
 
-The rule was chosen on public data; see experiments/thick-slice/README.md for the measurements.
+The rule and the choice of the reach were settled on public data; see
+experiments/thick-slice/README.md for the measurements.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from pathlib import Path
 
 import numpy as np
@@ -37,10 +41,10 @@ from scipy import ndimage
 from trasluz.core.hashing import sidecar_path, verify_sidecar, write_sidecar
 from trasluz.core.volume import Volume, load_nifti, save_nifti
 
-from .records import Interpolated, InterpolationRecord, StructureFill
+from .holdout import REACHES, USUAL_REACH, chosen_reach, compare_reaches
+from .records import HoldOut, Interpolated, InterpolationRecord, StructureFill
 
 METHODS = ("shape", "nearest")
-CLAMP_INTERVALS = 0.5
 
 
 def slice_axis_of(volume: Volume) -> int:
@@ -68,6 +72,8 @@ def interpolate_labels(
     target_spacing_mm: float,
     method: str = "shape",
     slice_axis: int | None = None,
+    choose_reach: bool = True,
+    reaches: Mapping[int, float] | None = None,
 ) -> Interpolated:
     """Add slices until they are at most ``target_spacing_mm`` apart.
 
@@ -75,6 +81,12 @@ def interpolate_labels(
     the output fills exactly the same box as the input. The pixels within the slices, the order of
     the axes and the sign of the determinant do not change. Slices are filled in along the slice
     axis of the grid; on a sheared grid that is not the normal of the slices.
+
+    ``choose_reach``: test on the measured slices, structure by structure, whether a longer reach
+    than the usual one predicts them better, and use it where it does. A structure with too few
+    outlines for the test keeps the usual reach, and so do all of them when this is off.
+    ``reaches``: use these, by label and in slice intervals, instead of testing; for repeating a
+    choice that was made before. Labels that are not named keep the usual reach.
     """
     data = labels.data
     if not np.issubdtype(data.dtype, np.integer):
@@ -101,9 +113,18 @@ def interpolate_labels(
     slices = np.moveaxis(data, slice_axis, 2)
     out = np.repeat(slices, n, axis=2)
     interval = _interval_mm(labels, slice_axis)
+    tests: dict[int, HoldOut] = {}
+    reach: dict[int, float] = {}
     if method == "shape" and n > 1:
         pitch = (labels.spacing[rows], labels.spacing[cols])
-        _fill(slices, out, n, pitch, CLAMP_INTERVALS * interval)
+        if reaches is not None and not all(r in REACHES for r in reaches.values()):
+            raise ValueError(f"a reach is one of {REACHES}")
+        if choose_reach and reaches is None:
+            tests = _hold_out(slices, pitch, interval)
+        reach = {int(v): (reaches or {}).get(int(v), USUAL_REACH) for v in np.unique(slices) if v}
+        reach |= {v: chosen_reach(t) for v, t in tests.items()}
+        limits = {v: r * interval for v, r in reach.items()}
+        _fill(slices, out, n, pitch, limits, USUAL_REACH * interval)
 
     affine = labels.affine.copy()
     first = np.zeros(3)
@@ -118,7 +139,12 @@ def interpolate_labels(
         output_interval_mm=interval / n,
         subdivisions=n,
         measured_output_slices=[k * n + n // 2 for k in range(slices.shape[2])],
-        structures=_fills(slices, out, n, interval / n, volume.voxel_volume_mm3),
+        structures=[
+            f.model_copy(
+                update={"reach_intervals": reach.get(f.label), "hold_out": tests.get(f.label)}
+            )
+            for f in _fills(slices, out, n, interval / n, volume.voxel_volume_mm3)
+        ],
     )
     return Interpolated(volume, record)
 
@@ -133,38 +159,90 @@ def _interval_mm(volume: Volume, axis: int) -> float:
 # -- filling ----------------------------------------------------------------
 
 
-def _fill(slices: np.ndarray, out: np.ndarray, n: int, pitch, limit: float) -> None:
-    """Overwrite the slices of ``out`` between measured ones. Holds one interval at a time."""
-    fields = _Fields(slices, pitch, limit)
+def _hold_out(slices: np.ndarray, pitch, interval: float) -> dict[int, HoldOut]:
+    fields = _Fields(slices, pitch, max(REACHES) * 2 * interval)
+    tests = {}
+    for v, box in fields.boxes.items():
+
+        def outline(k: int, v=v, box=box) -> np.ndarray:
+            fields.forget_before(k - 3)
+            return slices[:, :, k][box] == v
+
+        tests[v] = compare_reaches(
+            fields.present[v], outline, lambda k, v=v: fields.at(v, k), pitch, interval
+        )
+        fields.forget_before(slices.shape[2])
+    return tests
+
+
+def _fill(slices, out, n: int, pitch, limits: dict[int, float], usual: float) -> None:
+    """Overwrite the slices of ``out`` between measured ones. Holds one interval at a time.
+
+    ``limits`` in mm, one per label and none below ``usual``.
+
+    Two structures in contact share an outline. With one reach they give way to each other at the
+    same place. With two reaches a thin gap can open between them. So where one structure follows
+    on another with a different reach and neither claims a voxel, the usual reach decides it.
+    """
+    if not limits:
+        return
+    fields = _Fields(slices, pitch, limits)
+    limit_of = np.zeros(int(slices.max()) + 1)
+    limit_of[list(limits)] = list(limits.values())
     shares = [_catmull_rom(m / n) for m in range(1, n)]
     for k in range(slices.shape[2] - 1):
         here = [v for v in fields.boxes if fields.present[v][k : k + 2].any()]
-        best = np.zeros((n - 1, *slices.shape[:2]), dtype=np.float32)
-        won = np.zeros((n - 1, *slices.shape[:2]), dtype=slices.dtype)
+        a, b = slices[:, :, k], slices[:, :, k + 1]
+        seam = (a != 0) & (b != 0) & (limit_of[a] != limit_of[b])
+        claims = _Claims((n - 1, *a.shape), slices.dtype)
+        by_usual = _Claims((n - 1, *a.shape), slices.dtype) if seam.any() else None
         for v in here:
             box = fields.boxes[v]
             around = [fields.at(v, q) for q in (k - 1, k, k + 1, k + 2)]
             for m, share in enumerate(shares):
-                phi = sum(w * f for w, f in zip(share, around, strict=True))
-                better = phi > best[m][box]
-                best[m][box][better] = phi[better]
-                won[m][box][better] = v
+                claims.add(m, box, v, sum(w * f for w, f in zip(share, around, strict=True)))
+            if by_usual is not None:
+                around = [np.clip(f, -usual, usual) for f in around]
+                for m, share in enumerate(shares):
+                    by_usual.add(m, box, v, sum(w * f for w, f in zip(share, around, strict=True)))
+        won = claims.won
+        if by_usual is not None:
+            won = np.where((won == 0) & seam, by_usual.won, won)
         start = k * n + n // 2 + 1
         out[:, :, start : start + n - 1] = np.moveaxis(won, 0, 2)
         fields.forget_before(k)
 
 
-class _Fields:
-    """Limited signed distances per label and slice, computed once and dropped when passed."""
+class _Claims:
+    """Which label has the largest positive value at each voxel between two slices."""
 
-    def __init__(self, slices: np.ndarray, pitch, limit: float) -> None:
-        self.slices, self.pitch, self.limit = slices, pitch, limit
+    def __init__(self, shape: tuple[int, ...], dtype) -> None:
+        self.best = np.zeros(shape, dtype=np.float32)
+        self.won = np.zeros(shape, dtype=dtype)
+
+    def add(self, layer: int, box, label: int, value: np.ndarray) -> None:
+        best = self.best[layer][box]
+        better = value > best
+        best[better] = value[better]
+        self.won[layer][box][better] = label
+
+
+class _Fields:
+    """Limited signed distances per label and slice, computed once and dropped when passed.
+
+    ``limits``: in millimetres, one for all labels or one each.
+    """
+
+    def __init__(self, slices: np.ndarray, pitch, limits: float | dict[int, float]) -> None:
+        self.slices, self.pitch = slices, pitch
+        labels = [int(x) for x in np.unique(slices) if x]
+        self.limits = limits if isinstance(limits, dict) else dict.fromkeys(labels, limits)
         self.boxes: dict[int, tuple[slice, slice]] = {}
         self.present: dict[int, np.ndarray] = {}
         self._kept: dict[tuple[int, int], np.ndarray] = {}
-        # Outside this margin every distance is at the limit, so cropping changes nothing.
-        margin = [math.ceil(limit / p) + 2 for p in pitch]
-        for v in (int(x) for x in np.unique(slices) if x):
+        for v in labels:
+            # Outside this margin every distance is at the limit, so cropping changes nothing.
+            margin = [math.ceil(self.limits[v] / p) + 2 for p in pitch]
             inside = slices == v
             box = []
             for axis, extra in enumerate(margin):
@@ -177,7 +255,7 @@ class _Fields:
         k = min(max(k, 0), self.slices.shape[2] - 1)
         if (label, k) not in self._kept:
             mask = self.slices[:, :, k][self.boxes[label]] == label
-            self._kept[label, k] = _signed_distance(mask, self.pitch, self.limit)
+            self._kept[label, k] = _signed_distance(mask, self.pitch, self.limits[label])
         return self._kept[label, k]
 
     def forget_before(self, k: int) -> None:
@@ -244,13 +322,21 @@ def _fills(slices, out, n: int, step: float, voxel_mm3: float) -> list[Structure
 
 
 def interpolate_files(
-    labels_path: str | Path, out_dir: str | Path, *, target_spacing_mm: float, method: str = "shape"
+    labels_path: str | Path,
+    out_dir: str | Path,
+    *,
+    target_spacing_mm: float,
+    method: str = "shape",
+    choose_reach: bool = True,
 ) -> InterpolationRecord:
     """The stage as a file-to-file step: ``labels.nii.gz`` and ``interpolation.json``."""
     if sidecar_path(labels_path).exists():
         verify_sidecar(labels_path)
     done = interpolate_labels(
-        load_nifti(labels_path), target_spacing_mm=target_spacing_mm, method=method
+        load_nifti(labels_path),
+        target_spacing_mm=target_spacing_mm,
+        method=method,
+        choose_reach=choose_reach,
     )
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)

@@ -11,6 +11,7 @@ A routine 2D MRI has fine pixels and slices several millimetres apart. Repeating
 - **The worst point does not improve.** The largest error on vertebrae went from 3.3 to 3.6 mm. What lies entirely between two slices stays lost.
 - **Narrow structures lose volume.** A 6 mm rod lying in 4.4 mm slices loses about 15 %, a 10 mm rod about 6 %. Repeating slices is right on average. Volumes must therefore come from the label map *before* this stage.
 - **Fusing three stacks could halve the remaining error on vertebrae (0.24 to 0.13 mm), but only if they line up.** With 1 mm of misalignment the gain is gone. With 2 mm the result is worse than one stack alone.
+- **Choosing the reach per structure, by hiding measured slices, brings the surface a little closer:** 3.0 % in the mean on ten held-out patients, 5.4 % on ten more, 1.6 % on eight torsos. It helps large rounded organs most (liver 13–18 %) and leaves discs, the canal and the pancreas as they were. The worst point gets slightly worse. Ribs get worse in the 95th percentile. [Details](#choosing-the-reach-per-structure).
 - **The result is tier B.** Nothing here adds a measurement.
 
 ## Data
@@ -139,6 +140,86 @@ Rod lying in the slice plane, slices 4.4 mm apart (simulated), 16 positions, vol
 
 The surface comes closer to the truth while the volume moves away from it. Vessels are the structures this concerns. SPIDER has none, so this was found on phantoms, after the rule was chosen.
 
+## Choosing the reach per structure
+
+Added on 2026-12-27. Every figure above was measured with one reach for all structures: a distance counts up to half a slice interval. The table of development patients already showed that a longer reach suits some structures and not others. The study itself can say which, because its slices are measured.
+
+**The test.** For each structure, every slice of the scan with a neighbour on both sides is hidden in turn and predicted from the slices one and three steps away, by the same rule that fills the real gaps. The error is the mismatched area divided by the length of the measured outline. Three reaches compete: 0.5, 0.75 and 1 interval. Another reach than 0.5 is used only if it predicts at least 5 % better. A structure with fewer than five outlines is not tested and keeps 0.5. The measured slices stay unchanged whatever is chosen.
+
+The hidden gaps are twice as wide as the real ones, so the test's error is not the accuracy of the model. It ranks the reaches.
+
+**Where two structures touch.** With two different reaches a thin gap can open between them. So where one structure follows on another with a different reach, and neither claims a voxel, the usual reach decides it. A first version filled every voxel that carried a label on both slices. It harmed the canal on the development patients (0.316 to 0.328 mm) and was dropped.
+
+**Data.** The truth is a thin label map, slices are left out of it, and the outlines are perfect. Errors compare the display mesh with the display mesh of the thin map.
+
+| Set | Patients | Slices | Used for |
+| --- | --- | --- | --- |
+| Development | SPIDER 142, 162, 209; Pancreas-CT 2–4 | 4.4–5 mm, one position | Choosing the 5 % and the rule for touching structures |
+| Held out | SPIDER 5, 7, 11, 18, 22; Pancreas-CT 5–9 | 3.6–5 mm (patient 7: 12 and 15 mm), five positions | Opened after the rule was fixed. The patients of [report 10](../../docs/research/10-agent-as-modeller.md) |
+| Fresh | Pancreas-CT 10–14, 16–20 | 5 mm, three positions | Never used before |
+| Torsos | 8 subjects of the TotalSegmentator small subset | 4.5 mm from a 1.5 mm grid, three positions | Vessels, ribs, hip bones, colon. Never used before |
+
+**Result.** Reach 0.5 for all (before) → chosen, in mm. Averaged over structures and positions within a patient, then over patients:
+
+| Set | Structure | Mean | p95 | Worst point |
+| --- | --- | --- | --- | --- |
+| Held out | Vertebra | 0.306 → 0.295 | 1.20 → 1.19 | 3.55 → 3.72 |
+| | Disc | 0.175 → 0.175 | 0.64 → 0.64 | 1.86 → 1.86 |
+| | Canal | 0.283 → 0.283 | 1.00 → 1.00 | 10.7 → 10.7 |
+| | Liver | 0.353 → 0.307 | 1.40 → 1.28 | 5.60 → 5.72 |
+| | Spleen | 0.275 → 0.249 | 0.91 → 0.81 | 3.20 → 3.29 |
+| | Stomach | 0.630 → 0.594 | 2.28 → 2.26 | 7.07 → 7.13 |
+| | Left kidney | 0.289 → 0.284 | 1.06 → 1.05 | 4.61 → 4.70 |
+| | Gallbladder | 0.447 → 0.441 | 1.64 → 1.63 | 4.55 → 4.54 |
+| | Duodenum | 0.323 → 0.321 | 1.20 → 1.20 | 4.51 → 4.54 |
+| | Pancreas | 0.663 → 0.663 | 2.31 → 2.32 | 6.77 → 6.78 |
+| | Esophagus | 0.423 → 0.427 | 1.83 → 1.86 | 4.39 → 4.43 |
+| | **All** | **0.334 → 0.324** | **1.25 → 1.23** | **4.16 → 4.23** |
+| Fresh | Liver | 0.327 → 0.267 | 1.24 → 1.07 | 5.00 → 5.12 |
+| | Spleen | 0.281 → 0.248 | 0.93 → 0.82 | 2.59 → 2.66 |
+| | Stomach | 0.426 → 0.366 | 1.53 → 1.41 | 3.96 → 3.99 |
+| | Left kidney | 0.286 → 0.282 | 1.08 → 1.09 | 5.39 → 5.64 |
+| | Gallbladder | 0.481 → 0.474 | 1.59 → 1.58 | 3.47 → 3.54 |
+| | Duodenum | 0.338 → 0.335 | 1.24 → 1.24 | 4.28 → 4.37 |
+| | Pancreas | 0.666 → 0.665 | 2.30 → 2.30 | 6.48 → 6.48 |
+| | Esophagus | 0.436 → 0.437 | 1.94 → 1.94 | 4.92 → 4.96 |
+| | **All** | **0.405 → 0.383** | **1.48 → 1.42** | **4.51 → 4.59** |
+| Torsos | Colon | 0.289 → 0.260 | 0.92 → 0.82 | 2.96 → 3.10 |
+| | Hip bone | 0.302 → 0.298 | 0.98 → 0.97 | 2.98 → 3.02 |
+| | Kidney | 0.331 → 0.327 | 1.07 → 1.07 | 2.78 → 2.85 |
+| | Aorta, vena cava | 0.217 → 0.216 | 0.83 → 0.82 | 2.34 → 2.42 |
+| | Iliac vessels, portal and splenic vein | 0.316 → 0.313 | 0.95 → 0.95 | 3.46 → 3.56 |
+| | Rib | 0.291 → 0.288 | **0.88 → 0.94** | 6.00 → 6.21 |
+| | **All** | **0.291 → 0.287** | **0.92 → 0.93** | **3.78 → 3.90** |
+
+- **The mean repeats.** It fell in 26 of the 28 patients. One did not change (patient 7, with gaps of 12 and 15 mm) and one got 0.5 % worse (spine 11).
+- **The 95th percentile repeats on the two sets of organs and spines, not on the torsos.** There the ribs get worse, by 0.06 mm: 80 of 96 took the longest reach, which their hidden slices favoured.
+- **The worst point gets slightly worse on every set,** by 0.07 to 0.12 mm on average.
+- **Per structure and position,** of 1,218: 290 came closer by more than 5 %, 17 moved away by more than 5 % (8 vertebrae, 7 ribs, an esophagus, a gallbladder).
+- **One longer reach for all is no substitute.** Reach 1 for all has a similar mean (0.329, 0.383, 0.285 mm for the three sets) but a worse 95th percentile (1.29, 1.46, 0.94), a worse worst point and more lost volume.
+
+**Volume of narrow structures,** the known weak point. Change of the filled map against the thin map, in %:
+
+| Structure | Reach 0.5 | Chosen | Reach 1 for all |
+| --- | --- | --- | --- |
+| Iliac vessels, portal and splenic vein (torsos) | −0.5 | −0.5 | −2.1 |
+| Rib (torsos) | −4.9 | −5.1 | −5.2 |
+| Canal (held out) | −2.2 | −2.2 | −3.5 |
+| Esophagus (held out / fresh) | −2.0 / −2.4 | −2.1 / −2.5 | −2.6 / −3.3 |
+| Pancreas (held out / fresh) | −1.6 / −1.2 | −1.7 / −1.2 | −2.4 / −2.2 |
+| Vertebra (held out) | −1.5 | −2.0 | −2.2 |
+| All (held out / fresh / torsos) | −1.3 / −0.8 / −1.7 | −1.4 / −0.9 / −1.7 | −1.7 / −1.2 / −2.3 |
+
+Phantom rods 3 to 16 mm wide, slices 4.4 mm apart, tilted 0 to 90°: the choice is never more than 0.5 points worse, and better at 30 to 45° (6 mm at 45°: −6.3 to −3.6 %). It does not repair the weak point. A rod in the slice plane loses what it lost before, and rods of 3 to 4 mm at 45° or more still lose 13 to 32 %. Volumes still come from the label map before this stage.
+
+**Few slices.** In the sets above, 10 of 1,218 cases had fewer than five outlines, all of them on torsos. They keep the reach they had.
+
+**Run time.** Three torsos of 107 to 109 structures, 510 × 510 to 622 × 622 pixels of 0.75 mm, 144 to 175 slices 4.5 mm apart: 11.3–13.0 s without the choice, 21.5–23.0 s with it, so 9 to 11 s more. A lumbar spine of 15 structures (272 × 120 × 54): 0.2 s and 0.4 s. Median of three runs, one thread; other work kept about three of the ten CPUs busy.
+
+**Record.** `interpolation.json` holds, per structure, `reach_intervals` and `hold_out`: the result (`other_reach_predicts_better`, `usual_reach_kept`, `too_few_slices`), how many slices were hidden, and the error of each reach. The gate `measured_slices_unchanged` carries the two counts.
+
+**Not measured:** outlines from a segmentation model, whose errors differ from slice to slice and could disturb the choice; real thick scans; limbs and heads.
+
 ## Three stacks: how much could fusion add?
 
 Sagittal, coronal and axial stacks were cut from the same thin mask, 4.2–4.6 mm apart, each interpolated by the chosen distance limit with straight lines between slices. Mean surface error in mm, eight patients:
@@ -213,7 +294,17 @@ python tables.py all.jsonl && python ends.py prepare all.jsonl
 python fusion.py <spider> fusion.jsonl
 python narrow.py
 python look.py <spider> look.png
+
+# Choosing the reach per structure
+python reach.py <spider> <pancreas-ct> held.jsonl --set held          # also dev, fresh (--plan three)
+python torso.py <Totalsegmentator_dataset_small_v201.zip> torsos/
+python reach.py - - torsos.jsonl --set torso --torso torsos --plan torso
+python reach_tables.py held.jsonl                                     # --margins: other thresholds
+python narrow_reach.py
+python reach_time.py torsos/s0011-all.nii.gz
 ```
+
+`compare.py` measures `prepare` with the usual reach for every structure, as it was when the tables above were made. `look.py` shows the stage as it is now.
 
 `<spider>` holds `case-<n>/masks/<n>_t2_SPACE.mha` and `<n>_t2.mha`. [Research report 07](../../docs/research/07-public-data.md) says how to fetch single files.
 
@@ -224,3 +315,5 @@ python look.py <spider> look.png
 1. SPIDER dataset, version 10159290. https://doi.org/10.5281/zenodo.10159290 (CC BY 4.0)
 2. van der Graaf J. W. et al. Lumbar spine segmentation in MR images: a dataset and a public benchmark. Scientific Data, 2024. https://doi.org/10.1038/s41597-024-03090-w
 3. Raya S. P., Udupa J. K. Shape-based interpolation of multidimensional objects. IEEE Transactions on Medical Imaging, 1990. https://pubmed.ncbi.nlm.nih.gov/18222748/
+4. Roth H. et al. Pancreas-CT, The Cancer Imaging Archive; multi-organ labels by Gibson E. et al. https://zenodo.org/records/1169361
+5. Wasserthal J. et al. TotalSegmentator dataset, small subset, version 2.0.1. https://doi.org/10.5281/zenodo.10047263 (CC BY 4.0)

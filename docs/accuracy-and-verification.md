@@ -135,7 +135,25 @@ What this does and does not change:
 - **Where a structure ends along the slice axis is known to one slice interval at best.** Filling in does not shrink that figure.
 - **Narrow structures lose volume in the filled map** (a 6 mm rod about 15 %). Volumes, gates 2 and 3 and the slice views therefore use the label map on the scan's own grid, never the filled one.
 - **Two checks instead of one.** Gate 5 compares the mesh with the filled map. A second hard check, `measured_slices_unchanged`, proves that on every slice of the scan the filled map equals the original labels.
-- **With a real segmentation model, its own error comes on top.** That was not measured here. Only lumbar spines were measured; vessels only as phantom rods.
+- **With a real segmentation model, its own error comes on top.** That was not measured here. The figures above are from lumbar spines only; organs, vessels and ribs are in the addition below.
+
+**Added on 2026-12-27: the study's own slices choose the reach.** Between two slices, the distance to an outline counts only up to a limit, the reach. Until now that was half a slice interval for every structure. Now `prepare` tests three reaches (0.5, 0.75 and 1 interval) on each structure: it hides each measured slice that has a neighbour on both sides, predicts it from the slices one and three steps away, and compares the prediction with the measured outline. Another reach than 0.5 is used only if it predicts at least 5 % better. No agent, provider or Blender is involved, and the same input gives the same output.
+
+Mean distance to the surface of the thin scan, reach 0.5 for all → chosen. Slices of 3.6 to 5 mm simulated from thin label maps (one patient 12 and 15 mm), perfect outlines (Ryzen 5 5500, NumPy 2.5.5, VTK 9.7.3, `trasluz` 0.0.1):
+
+| Public set | Mean | 95th percentile | Worst point |
+| --- | --- | --- | --- |
+| 10 held-out patients (SPIDER, Pancreas-CT) | 0.334 → 0.324 mm | 1.25 → 1.23 mm | 4.16 → 4.23 mm |
+| 10 patients never used before (Pancreas-CT) | 0.405 → 0.383 mm | 1.48 → 1.42 mm | 4.51 → 4.59 mm |
+| 8 torsos (TotalSegmentator small subset) | 0.291 → 0.287 mm | 0.92 → 0.93 mm | 3.78 → 3.90 mm |
+
+- **The mean improved in 26 of 28 patients,** by 1.6 to 5.4 % per set. That is why it is the default. The gain is in large rounded organs (liver 13–18 %, spleen 9–12 %, colon 10 %). Vertebrae gain 4 %. Discs, the canal and the pancreas stay as they were.
+- **The worst point gets slightly worse, and so does the 95th percentile of ribs** (0.88 → 0.94 mm).
+- **Narrow structures still lose volume in the filled map,** about as much as before (vessels −0.5 %, ribs −4.9 → −5.1 %, canal −2.2 %). Vertebrae lose a little more (−1.5 → −2.0 %). Volumes come from the scan's own label map, as before.
+- **A structure with fewer than five outlines is not tested** and keeps half an interval.
+- **What is recorded.** `prepare/interpolation.json` holds the reach of each structure, the result of its test and the error of each reach. The gaps in the test are twice as wide as the real ones, so that error ranks the reaches. It is not the accuracy of the model and must not be shown as such.
+- **Run time:** 9 to 11 s more on torsos of about 108 structures and 144 to 175 slices, 0.2 s on a lumbar spine.
+- **Nothing else moved.** The tier stays B. Gates 2 and 3, volumes and slice views use the original labels; `measured_slices_unchanged` stays a hard check.
 
 **Still to build:** a mark in the viewer for the slices that were measured, because a continuous surface no longer shows where they were; and registration between stacks, without which fusing several stacks makes the result worse (measured: the gain is gone at 1 mm of misalignment).
 

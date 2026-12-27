@@ -15,6 +15,8 @@ from trasluz.core.volume import Volume, load_nifti
 from trasluz.mesh import MeshManifest, TriangleMesh, read_vtp
 from trasluz.mesh.store import MANIFEST_NAME
 from trasluz.mesh.voxelise import revoxelise
+from trasluz.prepare import InterpolationRecord
+from trasluz.prepare.holdout import USUAL_REACH
 from trasluz.run import GLB_NAME, REPORT_NAME
 from trasluz.verify.roundtrip import label_boxes
 
@@ -100,6 +102,19 @@ class RunFolder:
 
     def filled(self, key: str) -> bool:
         return self._entry(key).filled_between_slices
+
+    @cached_property
+    def _reaches(self) -> dict[int, float]:
+        path = self.path / "prepare/interpolation.json"
+        if not path.is_file():
+            return {}
+        found = InterpolationRecord.load(path).structures
+        # A record without the field is from before there was a choice.
+        return {s.label: s.reach_intervals or USUAL_REACH for s in found}
+
+    def reach(self, key: str) -> float | None:
+        """How far outlines counted between slices, in slice intervals. None: nothing was filled."""
+        return self._reaches.get(self.structure(key).label)
 
     def measured(self, key: str) -> TriangleMesh:
         """The pipeline's own surface, as it is shown."""
