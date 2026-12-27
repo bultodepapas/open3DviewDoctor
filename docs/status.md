@@ -1,0 +1,63 @@
+# Status
+
+Where the project stands, who works on what, and what comes next. Written on 2026-12-27 after an internal review; kept current by whoever finishes a piece of work. The reasons behind it are in [decisions.md](decisions.md) (the phase is decision 31), the long-term plan in [roadmap.md](roadmap.md).
+
+## The phase
+
+Experimental and private. Nothing is released. The effort goes into the tool: what it can build, how accurate it is, what the AI agents can do with it. Basic safeguards stay (the rules in [CLAUDE.md](../CLAUDE.md)); the larger security, licence and wording reviews wait until a public release is considered.
+
+## What exists
+
+One version number, `0.0.1`; a build is identified by its commit.
+
+| Part | Command or place | State |
+| --- | --- | --- |
+| Pipeline: study to checked 3D model and fidelity report | `trasluz run` | Works on CT and MRI. Seven gates. Thick slices are filled in, the reach chosen per structure by a hold-out test ([accuracy-and-verification.md](accuracy-and-verification.md)) |
+| Viewer | `trasluz serve`, and inside the application | Works. Levels of detail, slices beside the model |
+| Pictures | Blender templates under `studio/`, ordered through a validated job | Stills and a turntable. Two templates still want a person's review |
+| Application: upload, queue, model, pictures, chat | `trasluz app` ([app.md](app.md)) | Works end to end in the lab container. Password, one installation. An inbox folder takes studies that are already on the server |
+| Tool layer, skills and chat loop for an AI agent | `src/trasluz/tools`, `skills/`, `src/trasluz/agent` ([agent.md](agent.md), [skills.md](skills.md)) | Works with a stand-in provider. Providers: Anthropic and any chat-completions endpoint. No session with a real provider key has been run yet |
+| The agent as modeller, with a second agent as auditor | [modeller.md](modeller.md) | Works as an option per study. Measured: it adds about 1 % to the pipeline's accuracy, so it is an option, not the default (decision 30) |
+| Output check on what a model writes in the modelling chat | `src/trasluz/agent/modelling_check.py` | Works, still noisy: in the second live session 6 of 34 honest texts were marked or withheld |
+
+Not built: de-identification, accounts for several people, a 2D overlay for radiographs (a radiograph study is refused with an explanation), anything that measures or names disease (by design).
+
+## Measured so far
+
+On public data only; hardware and data are named where each figure is first reported.
+
+- Fill between thick slices, reach chosen by hold-out: mean surface error 0.334 to 0.324 mm, 0.405 to 0.383 mm and 0.291 to 0.287 mm on three public sets; 26 of 28 patients better.
+- The agent as modeller on 10 held-out patients: pipeline 0.342 mm, agent 0.338 mm mean surface error ([research/10-agent-as-modeller.md](research/10-agent-as-modeller.md)).
+- Red team of the modeller's checks: 0 of 720 invented lumps or dents of 1.5 pixels or more passed as measured; one pixel can pass.
+- Application in the lab: a public CT can be opened after about 12 minutes, a public lumbar MRI after about 1 minute (before the levels were made 3 to 4 times faster).
+- Two live sessions with stand-in language models as modeller and auditor: the files on disk matched what the modeller said in both; the output check's false alarms are being worked on.
+
+## Where things run
+
+- **The lab container** is the proving ground. The owner's instance of the application runs there, reached privately; finished work is deployed to it so that results are seen in the tool itself. A second, test instance there serves sessions with stand-in models on a public study. Segmentation, Blender and the GPU are there.
+- **A developer's machine** is for writing code, unit tests with phantoms, and quick experiments. Tests that need the GPU, model weights or a study carry the `lab` marker and skip elsewhere.
+- Nothing about the lab's network is in this repository.
+
+## How the work is organised
+
+One lead and several sub-agents, each with its own files so that they can work at the same time.
+
+| Role | Owns | Now |
+| --- | --- | --- |
+| Lead | Review, commits, deployment to the lab, anything that needs root there, [decisions.md](decisions.md), this file | |
+| Application | `src/trasluz/app`, `web/`, `tests/app`, `tests/web`, [app.md](app.md) | Two kinds of user (own exams, professional with patients), names for studies. Next: every processing run kept and comparable in the page |
+| Runs and comparison | `src/trasluz/run.py`, `src/trasluz/compare`, `src/trasluz/core` | A run records how it was made; `trasluz compare` measures two runs against each other |
+| Modelling chat | `src/trasluz/agent`, `src/trasluz/tools/modelling.py`, `skills/`, [agent.md](agent.md), [modeller.md](modeller.md) | Round six: the false alarms and unclear instructions of the second live session |
+| Stand-ins | Nothing in the repository: they play a provider's model in a live session | Started per session, then end |
+
+Rules for sub-agents: they do not commit, do not touch the lab's system, never read `data/` or key files, and report what they could not do. The lead reads the changes, runs the tests, commits and deploys. An agent that has reported is finished; nothing is left running without a task.
+
+## Next
+
+1. Finish the three pieces in the table and deploy them to the lab instance.
+2. In the application: keep every processing run of a study; show for each run how it was made (tool build, settings, and for an AI version which provider and model modelled and which audited); compare two runs side by side with `trasluz compare`.
+3. Compare AI agents on the same studies: the same modelling task given to different models (first stand-ins of different strength, then real providers once a key is entered in the settings), judged by the scripts, never by the models themselves.
+4. Accuracy: the next measured gains are expected from thick-slice MRI (the fill between slices) and from flagging structures seen on a single slice. A 2D view for radiographs (decision 12) so that such a study shows something instead of being refused.
+5. Speed: gate 5 on the mesh levels rebuilds each mask's surface; reusing it is the next saving.
+
+Waiting until a public release is considered: the open items of the two audits in [audits/](audits/), de-identification (still required before anyone else's study enters the lab, decision 17), the review of the fixed wording by a clinician, a lawyer and a translator (decision 29), the project's name (decision 19).

@@ -373,3 +373,17 @@ This is the owner's choice. Nothing in the architecture depends on it.
 
 **Measured again, 2026-12-27**, against the pipeline with the hold-out choice (same ten held-out patients, 121 structures, the fixed program playing the agent; dated note in [research/10-agent-as-modeller.md](research/10-agent-as-modeller.md)): pipeline 0.342 mm mean surface error, agent's version 0.338 mm, and 0.342 mm when only the agent's parts that pass as measured are used. The agent now adds about 1 % in the mean and nothing where only measured parts count. The decision stands.
 
+
+## 31. An experimental phase: the tool first, the lab as proving ground, every run kept
+
+**Decided 2026-12-27 by the owner.**
+
+- **The phase.** The tool is private and experimental. Work goes into the tool itself: the code, the AI agents and what they can do, the accuracy of the reconstructions. Basic security and the privacy of patient data stay as they are. The larger security reviews, licence questions and long documents wait until a public release is considered. The rules at the top of [CLAUDE.md](../CLAUDE.md) are the basic safeguards and are unchanged.
+- **Where work is proven.** The lab container is the laboratory: the self-hosted workflow runs there, AI agents are tried there, and results must be visible in the application instance there. Any developer machine may be used for writing code, local tests and experiments when that is faster.
+- **Two kinds of user.** The application asks whether a person looks at their own exams or is a medical professional, and adapts: a professional manages several patients. It is a way of working, not an access level.
+- **Every processing run is kept.** A study can be processed many times, by different builds of the tool and with different AI agents and combinations of them. Earlier runs stay available. Each run says how it was made, and two runs can be compared. Comparing agents on the same study is a goal in itself. The comparison is made by scripts (rule 3): no model judges another model's result.
+- **Names.** Studies carry a description made by code from their headers and a name a person can give them.
+
+**What this changes.** In [roadmap.md](roadmap.md), "What happens next" of the same day listed the audit items, de-identification and the wording review as items 3 to 5; they now wait for the release decision, except that de-identification is still required before any study that is not the owner's enters the lab (decision 17). The order of work is in [status.md](status.md). In [app.md](app.md), running a study again deleted the earlier run; that is replaced.
+
+**Rejected.** Dropping the safeguards for the phase: a private tool still holds health data, and habits formed now are the ones a release would inherit.

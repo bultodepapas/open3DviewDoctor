@@ -4,7 +4,7 @@ Guidance for coding agents working in this repository.
 
 ## Where the project stands
 
-Early code. The design is in `docs/`; the command-line pipeline is being written under `src/trasluz/` (the package name is provisional, see decision 20). Start with [README.md](README.md), then [docs/decisions.md](docs/decisions.md) for what is settled and what is open, and [docs/roadmap.md](docs/roadmap.md) for what comes next.
+Experimental and private (decision 31): the effort goes into the tool, its accuracy and its AI agents; the larger security, licence and wording reviews wait. The code is under `src/trasluz/` (the package name is provisional, see decision 20). Start with [docs/status.md](docs/status.md) for what exists, who works on what and what is next; then [README.md](README.md) and [docs/decisions.md](docs/decisions.md) for what is settled and why. [docs/roadmap.md](docs/roadmap.md) is the long-term plan.
 
 ## Rules that do not bend
 
@@ -39,6 +39,8 @@ Early code. The design is in `docs/`; the command-line pipeline is being written
 The lab is a Proxmox node called Uranio. Its addresses, access and history live in a separate private Homelab repository, which has its own rules: verify live state before acting, plan before changing, and record every change in its logbook. Read that repository's `CLAUDE.md` and the node's page before touching the node. Nothing about the node's network belongs in this repository.
 
 A headless Blender container already exists there. It is a sandbox for public data only.
+
+The project's own lab container is the proving ground (decision 31): finished work is deployed to the application instance there, so that results are seen in the tool. Write code and run phantom tests wherever it is fastest.
 
 ## Before you finish any change
 

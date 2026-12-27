@@ -161,6 +161,8 @@ Written on 2026-12-27. The phases above are the plan as it was drawn; the code h
 
 **What exists.** The pipeline from a study to a checked model with its fidelity report (`trasluz run`), including the fill-in between thick slices ([accuracy-and-verification.md](accuracy-and-verification.md)); mesh levels for the viewer; the viewer; the Blender templates for pictures; the typed tool layer, the skills and the chat loop for an AI agent ([agent.md](agent.md), [skills.md](skills.md)); the web application that runs a study from upload to result ([app.md](app.md)). The lab container exists ([infrastructure.md](infrastructure.md)). No real provider has been called yet: the chat has only been driven by a stand-in.
 
+**Since decision 31 (2026-12-27) the order of work is kept in [status.md](status.md).** The list below is the order as it stood before; its items 3 to 5 now wait until a public release is considered.
+
 **Next, in this order.**
 
 1. Run the application in the lab container on the current code and repeat the automatic job there on a public CT and a public MRI.

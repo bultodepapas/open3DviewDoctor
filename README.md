@@ -26,6 +26,7 @@ A self-hosted tool that turns a medical imaging study into a 3D model of the pat
 | [docs/app.md](docs/app.md) | The web application: upload, the automatic job, the result page, the chat, what it protects and what it does not |
 | [docs/modeller.md](docs/modeller.md) | The modelling workspace for an AI agent: sandbox, tools, the rules that decide what counts as measured |
 | [docs/accuracy-and-verification.md](docs/accuracy-and-verification.md) | What each input can support, the fidelity tiers and the verification gates |
+| [docs/status.md](docs/status.md) | Where the project stands now, who works on what, what comes next |
 | [docs/roadmap.md](docs/roadmap.md) | The phases, their exit criteria and what happens next |
 | [docs/decisions.md](docs/decisions.md) | Each direction-setting choice, its reason, and what is still open |
 | [docs/risks-and-compliance.md](docs/risks-and-compliance.md) | Safety, privacy and regulatory limits, and the wording used |
