@@ -3,7 +3,7 @@
 // the other.
 
 import { tagList } from './tags.js';
-import { el } from '../../js/dom.js';
+import { el, icon } from '../../js/dom.js';
 import { get, post, remove } from './api.js';
 import { chatPanel } from './chat.js';
 import { editStudy } from './edit.js';
@@ -56,6 +56,24 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
   const path = () => (run ? `studies/${id}/runs/${run}` : `studies/${id}`);
   const view = () => `view/${id}/${run}${version ? `.${version}${handedIn ? 'h' : ''}` : ''}/`;
   const unfolded = new Set(); // stays open when the next picture arrives
+  const menus = new AbortController();
+  function dismiss(except, restore = false) {
+    for (const menu of node.querySelectorAll('.study-menu[open]')) {
+      if (menu.contains(except)) continue;
+      menu.open = false;
+      unfolded.delete(menu.id);
+      if (restore) menu.querySelector('summary').focus();
+    }
+  }
+  for (const event of ['pointerdown', 'focusin']) {
+    document.addEventListener(event, (e) => dismiss(e.target), { signal: menus.signal });
+  }
+  window.addEventListener('blur', () => {
+    requestAnimationFrame(() => { if (frame && document.activeElement === frame) dismiss(null); });
+  }, { signal: menus.signal });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) dismiss(null, true);
+  }, { signal: menus.signal });
 
   async function look() {
     clearTimeout(timer);
@@ -122,22 +140,35 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
     if (available.length && !available.includes(tab)) tab = available[0];
     if (!available.length) tab = null;
     left = { id, tab };
-    title.replaceChildren(
-      el('p', { class: 'note' }, back()),
-      el('h1', {}, el('span', {}, titleOf(study)), ' ',
-        el('span', { class: `state ${withoutModel(study) ? 'stopped' : study.state}` }, stateWords({ ...study, stage: null }))),
+    const studio = tab === 'model' && study.result?.has_3d_model && study.state === 'complete';
+    node.classList.toggle('studio', Boolean(studio));
+    const heading = el('h1', {}, el('span', {}, titleOf(study)));
+    const state = el('span', { class: `state ${withoutModel(study) ? 'stopped' : study.state}` }, stateWords({ ...study, stage: null }));
+    const metadata = [
       el('p', { class: 'note' }, [describe(study), study.runs.length === 1 && recipeName(study.recipe), !study.about?.date && t('added', { when: when(study.created) })].filter(Boolean).join(' · ')),
-      ...[tagList(study), runSelect(study)].filter(Boolean));
-    actions.replaceChildren(...[
+      tagList(study), runSelect(study),
+    ].filter(Boolean);
+    const manage = [
       el('button', { type: 'button', class: 'quiet', id: 'edit', onclick: edit }, t(study.name ? 'edit_title' : 'name_it')),
       el('a', { class: 'button quiet', id: 'history', href: `#/history/${id}` }, t('history')),
+    ];
+    if (studio) {
+      const trigger = [heading, study.runs.length > 1 && el('span', { class: 'run-number' }, runName(run))];
+      title.replaceChildren(studyMenu('exam', trigger,
+        el('strong', {}, titleOf(study)), state, ...metadata, ownNote(), el('div', { class: 'actions' }, back(), ...manage)));
+    } else {
+      heading.append(' ', state);
+      title.replaceChildren(el('p', { class: 'note' }, back()), heading, ...metadata);
+    }
+    actions.replaceChildren(...[
+      ...(studio ? [reviewMenu()] : manage),
       // With the files if there are any, so that the head stays short.
       sceneButton(study),
       !files && !study.runs.some(isBusy) && deleteButton(),
       hasReport && chatSide.hidden
         && el('button', { type: 'button', class: 'main', id: 'ask', onclick: toggleChat }, t('ask')),
     ].filter(Boolean));
-    status.replaceChildren(...[ownNote(), otherRuns(), running ? job() : outcome()].flat().filter(Boolean));
+    status.replaceChildren(...[!studio && ownNote(), otherRuns(), !studio && (running ? job() : outcome())].flat().filter(Boolean));
     tabs.hidden = available.length < 2;
     tabs.replaceChildren(...available.map((name) => el('button', {
       type: 'button', role: 'tab', id: `tab-${name}`, 'aria-selected': String(name === tab),
@@ -153,6 +184,26 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
     node.classList.toggle('with-viewer', tab === 'model');
     document.getElementById('main').className = tab === 'model' ? 'wide' : '';
     drawPanel();
+  }
+
+  function studyMenu(id, label, ...content) {
+    const menu = unfolding(id, label, el('div', { class: 'study-popover' }, ...content));
+    menu.className = 'study-menu';
+    menu.id = id;
+    menu.querySelector('summary').id = id + '-toggle';
+    return menu;
+  }
+
+  function reviewMenu() {
+    const { audit, version: made } = study.modelling;
+    const count = study.result.warnings.length;
+    const label = audit?.state === 'failed' ? 'review_incomplete'
+      : audit?.state === 'running' ? 'review_running'
+      : made && !version && made.audit === 'correction_wanted' ? 'review_changes' : 'model_review';
+    return studyMenu('review', [
+      icon('state-check-with-care'), el('span', {}, t(label)),
+      count > 0 && el('span', { class: 'warning-count', title: t('know_first', { n: count }) }, String(count)),
+    ], outcome());
   }
 
   /** The way back: to the list, or to the patient whose exam it is. */
@@ -228,7 +279,7 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
     if (tab === 'model' && !read) viewer.replaceChildren(firstNotice());
     if (tab === 'model' && read && !frame) {
       viewer.replaceChildren();
-      frame = el('iframe', { src: `${view()}?audience=${audience()}` });
+      frame = el('iframe', { src: `${view()}?audience=${audience()}&workspace=1` });
       viewer.append(frame);
     }
     if (frame) frame.title = t('viewer_frame');
@@ -524,6 +575,6 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
   return {
     node,
     redraw: () => { if (study) draw(); chat?.redraw(); },
-    close: () => { closed = true; clearTimeout(timer); clearInterval(clock); chat?.close(); },
+    close: () => { closed = true; menus.abort(); clearTimeout(timer); clearInterval(clock); chat?.close(); },
   };
 }

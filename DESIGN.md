@@ -141,7 +141,9 @@ The local sans-serif stack serves both languages. Page headings tighten the trac
 
 Navigation and the research notice frame a scrolling work area. The library spans up to 74rem. The upload panel spans up to 68rem, with files on the left and exam details on the right. At 56rem the language switch shortens to EN and ES. At 45rem and below, files come first in a single column and patient rows stack under their group headings.
 
-The embedded viewer places the model beside the source images from 720px. The structure list opens as a bottom sheet below 1024px. At 1440px the clinician view gives details a separate column.
+From 720px the exam viewer opens the 3D canvas across the available width in simple view. Full view starts with the source images beside it. Panel buttons reveal the structure list, source images and details. Below 1100px the list and right panels take turns. Phones keep the bottom sheet. Side-by-side comparisons retain their own layout.
+
+Completed 3D exams use an opaque, compact header. The exam title opens metadata and history. Review opens warnings and AI controls. Keep the review state, version choice, visible fidelity marks and research notice readable with the panels closed.
 
 ## Elevation & Depth
 
@@ -157,7 +159,7 @@ Pill buttons and status indicators contrast with rectangular tags and fields. La
 - **Actions** use a solid primary button, a tinted file picker and an outlined secondary button. Disabled buttons use muted text on a recessed surface. Keyboard focus has a 3px outline with a 2px offset.
 - **File selection** changes the dashed drop target to a solid blue outline when files hover or are selected.
 - **Tags** start as outlined suggestions with a plus. Selected tags gain a blue tint and a remove control in the editor. Search recognizes both “Follow-up” and “Seguimiento” for the same preset.
-- **Targets** default to 44px. Tag buttons and clinician viewer controls can shrink to 32px and return to 44px on coarse pointers. Reduced motion disables the file and tag animations.
+- **Targets** default to 44px. Tag buttons and compact exam and clinician viewer controls can shrink to 32px and return to 44px on coarse pointers. Reduced motion disables the file and tag animations.
 
 ## Do's and Don'ts
 

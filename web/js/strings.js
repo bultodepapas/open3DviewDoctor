@@ -13,6 +13,9 @@ const STRINGS = {
   theme: ['Light or dark', 'Claro u oscuro'],
   skip: ['Go to the list of structures', 'Ir a la lista de estructuras'],
 
+  panels: ['Panels', 'Paneles'],
+  panel_images: ['Source images', 'Imágenes originales'],
+  panel_info: ['Details', 'Información'],
   list: ['Structures', 'Estructuras'],
   list_help: [
     'Arrow keys move. Enter selects. Space shows or hides.',

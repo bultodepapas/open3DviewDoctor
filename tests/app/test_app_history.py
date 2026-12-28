@@ -383,6 +383,7 @@ def test_the_history_on_the_page(start, window):  # noqa: F811
     again(page, study)
     remark(page, study, 1, HTML, by="developer", label="Reach test")
     w = window(page, f"#/study/{study}")
+    w.locator("#exam-toggle").click()
     w.get_by_role("link", name="History", exact=True).first.click()
     w.locator("#timeline > li").nth(1).wait_for()
     assert w.locator("#timeline h2").all_inner_texts() == ["Run 2", "Run 1"]

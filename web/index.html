@@ -15,6 +15,11 @@
   <header>
     <h1 data-ui="title"></h1>
     <p id="scan"></p>
+    <div id="panels" role="group" data-ui-label="panels">
+      <button type="button" id="toggle-list" aria-controls="list" aria-expanded="false" data-icon="layers"><span data-ui="list"></span></button>
+      <button type="button" id="toggle-images" aria-controls="slices" aria-expanded="false" data-icon="source"><span data-ui="panel_images"></span></button>
+      <button type="button" id="toggle-detail" aria-controls="detail" aria-expanded="false" data-icon="folder"><span data-ui="panel_info"></span></button>
+    </div>
     <fieldset class="segmented" id="modes">
       <legend class="hidden" data-ui="mode"></legend>
       <label><input type="radio" name="mode" value="patient" checked><span data-ui="patient"></span></label>
@@ -79,7 +84,7 @@
       <div class="toolbar" id="scene-tools" role="group" data-ui-label="view3d">
         <label class="tick cut-toggle"><input type="checkbox" id="cut" aria-controls="cut-choice" disabled><span data-ui="cut"></span></label>
         <button type="button" id="layers" aria-controls="layer-settings" aria-expanded="false" data-ui="layers"></button>
-        <button type="button" id="fit" data-ui="fit"></button>
+        <button type="button" id="fit" data-icon="fit"><span data-ui="fit"></span></button>
         <button type="button" id="save" data-ui-label="save" data-icon="picture"></button>
         <label id="camera-choice"><span class="hidden" data-ui="from"></span>
           <select id="from">

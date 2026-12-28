@@ -118,11 +118,35 @@ def test_a_person_gets_from_the_first_start_to_an_answer(start, chrome, tmp_path
     page.get_by_role("button", name="Add a test object").click()
     page.get_by_role("button", name="I have read this").click(timeout=60_000)
     viewer = page.frame_locator("iframe")
+    page.set_viewport_size({"width": 1440, "height": 790})
+    viewer.locator("body.workspace[data-ready]").wait_for(timeout=60_000)
+    page.locator(".studio").wait_for(timeout=60_000)
+    model = viewer.locator("#model")
+    box = model.bounding_box()
+    assert box["width"] * box["height"] > 0.65 * 1440 * 790
+    for panel in ("#list", "#detail", "#slices"):
+        assert viewer.locator(panel).is_hidden()
+    page.locator("#exam-toggle").click()
+    page.locator("#history").wait_for()
+    page.keyboard.press("Escape")
+    assert page.locator("#history").is_hidden()
+    viewer.locator("#toggle-list").click()
     viewer.get_by_text("Marker right").first.wait_for(timeout=60_000)
     draft = "The wording of this text is a draft that awaits clinical review."
+    viewer.locator("#toggle-detail").click()
     viewer.locator("#detail").get_by_text(draft).wait_for()
+    viewer.locator("#toggle-images").click()
+    viewer.locator("#slices").wait_for()
+    page.keyboard.press("Escape")
+    assert viewer.locator("#slices").is_hidden()
+    assert viewer.locator("#detail").is_visible()
+    assert viewer.locator("#toggle-images").evaluate("(b) => b === document.activeElement")
+    viewer.locator("#toggle-detail").click()
+    viewer.get_by_text("Marker right").first.click()
+    viewer.locator("#detail").get_by_role("button", name="Close").click()
+    assert viewer.locator("#detail").is_hidden()
+    viewer.locator("#toggle-list").click()
     # On a laptop the model has most of the height, with and without the chat beside it.
-    page.set_viewport_size({"width": 1440, "height": 790})
     for view in ("patient", "clinician"):
         viewer.locator(f"label:has(input[value={view}])").click()
         assert viewer.locator("#scene .stage").bounding_box()["height"] > 0.6 * 790, view

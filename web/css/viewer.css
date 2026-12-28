@@ -450,7 +450,7 @@ body.no-model #list, body.no-model #scene-tools, body.no-model #appearance, body
   #scene:not(.layers-open) #appearance { display: none; }
   #camera-choice { margin: 0; flex: 1 1 auto; }
   #from { width: 100%; max-width: none; }
-  #scene-tools button:not(:has(.icon)) { padding-inline: var(--space-2); }
+  #scene-tools button:not(:has(.icon)), #scene-tools #fit { padding-inline: var(--space-2); }
   #cut-choice, #scene-tools { padding-inline: var(--space-2); }
   #cut-choice .cut-row { gap: var(--space-1); }
   #scene-tools #save { margin-inline-start: auto; }
@@ -499,4 +499,76 @@ body.no-model #list, body.no-model #scene-tools, body.no-model #appearance, body
 #cut-angles input { width: 100%; min-width: 0; margin: 0; }
 @media (max-width: 1023px) {
   #cut-choice, #appearance, #scene-tools { scroll-margin-bottom: calc(var(--control) + 2 * var(--space-3)); }
+}
+
+/* The study workspace keeps the canvas mounted when a panel is opened. */
+body.workspace { grid-template-rows: auto minmax(0, 1fr); }
+#panels { display: none; }
+body.workspace[data-embedded='true'][data-mode] main {
+  --rail: min(31vw, 28rem);
+  display: grid; gap: 0; padding: 0;
+  grid-template:
+    'bar bar bar' auto
+    'list scene slices' minmax(0, 1fr)
+    'list scene detail' var(--inspector, 0px)
+    / var(--tree, 0px) minmax(0, 1fr) var(--side, 0px);
+}
+.workspace main.has-list { --tree: clamp(15rem, 20vw, 19rem); }
+.workspace main:is(.has-images, .has-detail) { --side: var(--rail); }
+.workspace main.has-images.has-detail { --inspector: 40%; }
+.workspace main:not(.has-list) #list, .workspace main:not(.has-detail) #detail { display: none; }
+/* Keep a real viewport for the slice renderer during initialisation. */
+.workspace main:not(.has-images) #slices {
+  visibility: hidden; position: absolute; inset: 0 0 0 auto; width: var(--rail); grid-area: auto;
+}
+.workspace main:not(.has-images) #detail { grid-area: 2 / 3 / -1 / 4; }
+.workspace #list { position: static; box-shadow: none; border: 0; border-inline-end: 1px solid var(--ui-border); }
+.workspace #list-body { display: flex; height: auto; }
+.workspace #sheet, .workspace #scan { display: none; }
+.workspace :is(#slices, #detail) { border-inline-start: 1px solid var(--ui-border); }
+.workspace #detail { border-top: 1px solid var(--ui-border); }
+body.workspace[data-embedded='true'][data-mode] main #detail { padding: var(--space-3); }
+body.workspace[data-embedded='true'] #slices > h2 { min-height: var(--control); padding-inline: var(--space-3); }
+body.workspace[data-embedded='true'] main > header {
+  grid-area: bar; position: static; background: var(--ui-surface); padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--ui-border); font-size: var(--text-sm); justify-content: space-between;
+}
+.workspace #panels { display: flex; gap: var(--space-1); }
+.workspace #panels button, .workspace #scene-tools button {
+  display: inline-flex; align-items: center; gap: var(--space-2); background: none;
+  border-color: transparent; padding-inline: var(--space-2); font-size: var(--text-sm);
+}
+.workspace #panels .icon { order: -1; color: var(--ui-text-muted); }
+.workspace #panels button:is(:hover, [aria-expanded=true]),
+.workspace #scene-tools button:is(:hover, [aria-expanded=true]) {
+  background: var(--ui-accent-soft); color: var(--ui-on-accent-soft);
+}
+.workspace #panels button[aria-expanded=true] .icon { color: inherit; }
+.workspace #scene-tools { font-size: var(--text-sm); justify-content: center; }
+.workspace #camera-choice { margin-inline-start: var(--space-2); }
+.workspace #version:not([hidden]) { display: contents; }
+.workspace #version-note { order: 3; color: var(--ui-text-muted); padding-block: var(--space-1); }
+.workspace #dock {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  border-top: 1px solid var(--ui-border);
+}
+.workspace #dock #trust-lines {
+  flex: 1 1 auto; font-size: var(--text-xs); color: var(--ui-text-muted); border: 0;
+}
+.workspace #dock #trust-lines:empty { display: none; }
+.workspace #dock #scene-tools { border: 0; }
+.workspace #dock .around button { border: none; color: var(--ui-accent); }
+.workspace #dock .around button:hover { background: var(--ui-accent-soft); }
+.workspace #dock .cut-toggle { gap: var(--space-2); }
+.workspace #scene-tools #fit .icon { display: inline; order: -1; }
+#scene-tools #fit .icon { display: none; }
+@media (max-width: 1210px) {
+  .workspace header .segmented span { padding-inline: var(--space-2); }
+  .workspace #panels button { gap: var(--space-1); padding-inline: var(--space-1); }
+}
+@media (max-width: 990px) {
+  .workspace header:has(#version:not([hidden])) #version .segmented { flex: 1 0 100%; order: 2; justify-content: center; }
+}
+@media (pointer: fine) {
+  body.workspace { --control: max(2.125rem, var(--target-dense-min)); }
 }

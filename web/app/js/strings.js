@@ -11,6 +11,10 @@ export const NOTICE_FULL = [
 ];
 
 const STRINGS = {
+  model_review: ['Review', 'Revisión'],
+  review_incomplete: ['AI review incomplete', 'Revisión de IA incompleta'],
+  review_running: ['Checking AI version', 'Revisando versión de IA'],
+  review_changes: ['AI changes requested', 'Cambios de IA pendientes'],
   scene_frame: ['Camera framing (105–180%)', 'Encuadre de cámara (105–180 %)'],
   scene_frame_value: ['Camera span · {n}% of the subject', 'Campo de la cámara · {n} % del objeto'],
   scene_only: ['Apply the Blender settings of any recipe to these surfaces. To change reconstruction passes, use Process again.', 'Aplique los ajustes de Blender de cualquier receta a estas superficies. Para cambiar las pasadas de reconstrucción use Procesar de nuevo.'],

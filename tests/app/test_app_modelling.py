@@ -410,6 +410,7 @@ def test_a_person_switches_it_on_approves_and_sees_what_is_modelled(ready, chrom
     viewer.locator("body[data-ready]").wait_for(timeout=60_000)
     assert viewer.locator("#version").is_hidden()
 
+    window.locator("#review-toggle").click()
     window.get_by_text("AI work on the model: off").click()
     window.get_by_text("not a way to a more accurate model").wait_for()
     window.get_by_label("Let the AI agent work").check()
@@ -427,7 +428,7 @@ def test_a_person_switches_it_on_approves_and_sees_what_is_modelled(ready, chrom
     window.locator(".log").get_by_text("a closed place to run a script is missing").first.wait_for()
     hand_in = window.locator(".approval", has_text="May this version be handed in?")
     hand_in.get_by_role("button", name="Approve").click(timeout=60_000)
-    window.get_by_text("A second agent is checking the AI version").wait_for()
+    window.get_by_text("Checking AI version").wait_for()
 
     # The measured model is still the one that is shown.
     viewer.locator("#version").wait_for()
@@ -438,6 +439,7 @@ def test_a_person_switches_it_on_approves_and_sees_what_is_modelled(ready, chrom
     note.get_by_text("This is a version of the model that an AI worked on.").wait_for()
     note.get_by_text("No second agent has checked this version.").wait_for()
     note.get_by_text("modelled by the AI, not measured").wait_for()
+    viewer.locator("#toggle-list").click()
     bridge = viewer.get_by_role("row", name="Rod: added joining piece")
     bridge.get_by_text("Modelled by the AI").wait_for()
     ghost = viewer.get_by_role("row", name="Tube: added continuation")
@@ -478,7 +480,8 @@ def test_a_person_switches_it_on_approves_and_sees_what_is_modelled(ready, chrom
     bridge.wait_for(state="detached")
     viewer.get_by_role("row", name="Rod", exact=False).click()
     panel.get_by_text("A change by the AI that is not used").wait_for()
-    window.get_by_text("A second agent is checking").wait_for(state="hidden")
+    window.get_by_text("Checking AI version").wait_for(state="hidden")
+    window.locator("#review-toggle").click()
     window.get_by_text("The pictures and the video show the measured model").first.wait_for()
 
     window.locator("label[lang=es]").click()

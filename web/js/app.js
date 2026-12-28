@@ -1,5 +1,6 @@
 // Puts the page together: one state, two linked views, one list.
 
+import { connectWorkspace } from './workspace.js';
 import { Appearance } from './appearance.js';
 import { connectCut } from './cut.js';
 import { byId, el, icon } from './dom.js';
@@ -47,6 +48,7 @@ const state = {
   warnings: new Map(),
 };
 const styles = { measured: new Appearance(), agent: new Appearance() };
+let workspace;
 let study;
 let scene = null;
 let slices = null;
@@ -109,6 +111,7 @@ function select(key, { jump = true } = {}) {
   if (state.selected !== key) byId('colour-group').checked = false;
   state.selected = s?.key ?? null;
   if (s) {
+    workspace?.inspect();
     if (state.hidden.has(key)) setVisible([key], true);
     if (jump && isDrawn(s) && s.tier !== 'D') goToCentre(s);
     const { name } = describe(s);
@@ -195,6 +198,7 @@ function toggleIsolate() {
 
 function setMode(mode) {
   state.mode = mode;
+  workspace?.setMode(mode);
   if (!state.isolated && !state.visibilityEdited) {
     showOnly(shownAtFirst(mode));
     if (state.selected) setVisible([state.selected], true);
@@ -303,6 +307,7 @@ function renderDetail() {
     actions: {
       close: () => {
         select(null);
+        workspace?.closeDetails();
         byId('grid').querySelector('[tabindex="0"]')?.focus();
       },
       isolate: toggleIsolate,
@@ -617,7 +622,8 @@ function aroundLine(partial, shown) {
   if (!study.around.size) return null;
   const on = state.spineFirst;
   const faint = shown.some((s) => scene.structures.get(s.key)?.faded);
-  const context = partial || state.selected || state.full.size || state.opacity.size || byId('glass').checked
+  const compact = document.body.classList.contains('workspace');
+  const context = compact || partial || state.selected || state.full.size || state.opacity.size || byId('glass').checked
     ? (faint ? 'context_faint' : 'context_full') : (on ? 'spine_first' : 'all_in_full');
   return el('p', { class: 'around' }, icon('source'),
     el('span', {}, say(context)),
@@ -1142,8 +1148,10 @@ function setUpControls() {
   // The application shows this page inside its own, which has the switches for both.
   const embedded = window.parent !== window;
   document.body.dataset.embedded = String(embedded);
-  // What is left of the header there, the choice of the view, takes no row of its own.
   if (embedded) document.querySelector('main').prepend(document.querySelector('header'));
+  if (embedded && study.has('model.glb') && new URLSearchParams(location.search).get('workspace') === '1') {
+    workspace = connectWorkspace();
+  }
   addEventListener('storage', (e) => {
     if (e.key === 'viewer.language') setLanguage(remembered('language', ['en', 'es']));
     if (e.key === 'viewer.theme') setTheme(remembered('theme', ['light', 'dark'], null));

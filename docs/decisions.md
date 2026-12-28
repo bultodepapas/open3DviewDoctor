@@ -465,3 +465,7 @@ Five public scans (SPIDER) that had no part in the choice, on an AMD Ryzen 5 550
 **2026-12-28.** Keep system colours as the application default. Allow explicit, labelled palettes for inspecting levels and reversible overrides for measured structures. Preserve the independent marks of modelling, illustration and fidelity. In GOLD 02, preserve the colours of the paired outlines and suspend material overrides while the change map is visible.
 
 A freely rotated mesh cut cannot justify displaying a nearby acquired image on it. Show the opening alone until a separately verified sampling path exists. Keep the image pane available for comparison. Desktop review of a sealed GOLD edition uses a fresh companion built from its verified display payload. Rebuilding the sealed page in place would invalidate the release. See the [viewer guide](guide/viewer.md).
+
+## 37. Give the model the initial workspace in simple view
+
+**2026-12-28.** In a completed exam on desktop, start simple view with the model and open the source images alongside it in full view. Keep review status and a direct way to open the source images visible. Selection opens details. Reuse the same scene when panels move so that a cut or camera change survives. The [synthetic comparison](research/18-visor-escritorio.md) records the space recovered and the cost of opening all panels.

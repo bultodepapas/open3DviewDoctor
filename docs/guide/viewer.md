@@ -17,6 +17,12 @@ A free plane cuts geometry only. It hides the image plane and signal marks in 3D
 
 ## Application viewer
 
+On desktop, open a completed exam and choose **Model and images**. **Simple view** opens on the model. **Full view** also opens the source images. Toggle **Structures**, **Source images** or **Details** to arrange the workspace. Select a structure in the list or model to see its details. **Escape** dismisses the last panel. A narrow window makes room by closing the opposite side.
+
+Open the exam title for the run selector, history and editing. **Review** holds warnings and AI controls. Its label changes while a check is running, if it fails or if corrections are requested. The version selector appears when another model is available. The notice remains visible below the viewer.
+
+See the [desktop audit and synthetic screen comparison](../research/18-visor-escritorio.md).
+
 1. Open **Cut**. Choose the axial, sagittal or coronal grid plane. Move by one image with the arrows or drag the slider. Switching between simple and full views keeps the chosen axis and manual visibility choices.
 2. Choose **Cut with image**, **Image only** or **Cut without image**. The status identifies an acquired plane, a reformatted plane or a grid whose acquisition direction is unknown. A known gap or an out-of-coverage point suspends the cut and clears the previous image. Choose a covered point to resume.
 3. By default the cut faces the camera. **Lock half** keeps the same half through a rotation. **Flip** also locks it. Selecting a different grid axis releases the lock. **Reset cut** restores the default axis and cut mode at the current point.
