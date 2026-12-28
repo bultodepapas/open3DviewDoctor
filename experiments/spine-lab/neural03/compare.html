@@ -1,0 +1,40 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GOLD 03 · Salidas lumbares</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src 'self' data:; worker-src blob:">
+<style>
+:root{color-scheme:dark;--bg:#0a1216;--soft:#14232b;--edge:#2b404b;--dim:#aec1c9;--gold:#ffca74;--aqua:#83e1d4}
+*{box-sizing:border-box}body{background:var(--bg);color:#f2f5f4;max-width:1750px;margin:auto;padding:0 clamp(14px,3vw,55px) 50px;font:15px/1.5 system-ui,sans-serif}
+header,nav,.row,.bar{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header,.row{justify-content:space-between}header{padding:18px 0;border-bottom:1px solid var(--edge)}nav{gap:19px}a{color:var(--aqua);text-underline-offset:4px}
+header a{text-decoration:none;font-size:14px}header b,small{font:600 12px ui-monospace,monospace;letter-spacing:1.1px;color:var(--gold)}h1,h2{font-weight:580;letter-spacing:-.035em;margin:0}h1{font-size:clamp(27px,3vw,42px)}h2{font-size:22px}p{margin:5px 0 12px;color:var(--dim)}.lead{padding:18px 0 4px}.btn,button,select{font:500 14px system-ui,sans-serif;padding:9px 12px;border-radius:7px;background:#14232c;border:1px solid #3a515e;color:inherit;cursor:pointer}button:hover,select:hover{border-color:var(--aqua)}
+.btn,button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#271e10}button:disabled{opacity:.48;cursor:default}input{accent-color:var(--aqua)}.tabs{margin:9px 0 14px}main{display:grid;grid-template-columns:1fr 1fr;gap:12px}article{min-width:0;border:1px solid var(--edge);border-radius:13px;overflow:hidden;background:#101b22;display:flex;flex-direction:column}
+article .row{padding:10px 13px;min-height:59px}canvas{display:block;width:100%;height:clamp(380px,52vh,710px);background:radial-gradient(ellipse at 45% 40%,#22333e,#0c151a);touch-action:none}
+#slice{background:#070b0e;cursor:zoom-in}#slider{flex:1;min-width:60px}.meta{font-size:13px;color:var(--dim)}.badge{padding:5px 10px;color:var(--aqua);border:1px solid #336359;border-radius:15px;font-size:13px}
+#pairs{margin:0 0 10px;min-height:38px}section{border-top:1px solid var(--edge);margin:22px 0;padding-top:20px}strong{color:var(--gold)}.links{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.links a{background:#101c23;border:1px solid var(--edge);border-radius:12px;padding:14px;text-align:center}.links img{display:block;width:100%;height:260px;object-fit:contain;margin-bottom:12px}#progress{color:var(--gold)}.info{padding:12px 0;color:var(--dim)}.row label{display:flex;align-items:center;gap:6px}#opacity{width:105px}
+@media(max-width:950px){main{grid-template-columns:1fr}canvas{height:min(64vh,590px)}.links{grid-template-columns:1fr 1fr}}
+@media(max-width:580px){canvas{height:380px}.links{grid-template-columns:1fr}nav{gap:10px}.lead{padding-top:12px}select,button{font-size:13px;padding:8px 9px}.bar{gap:6px}#series{max-width:152px}article .row{padding:9px}.badge{margin-bottom:6px}}
+</style>
+<header><b>SPINE LAB &nbsp; / &nbsp; GOLD 03 &nbsp; · &nbsp; NEURAL</b><nav><a href="../%%PARENT%%/index.html">GOLD 03 anterior</a><a href="../../../docs/research/19-neural/index.html">Atlas</a><a href="README.md">Informe</a><a class="btn" href="neural.blend" download>Blender ↓</a></nav></header>
+<div class="row lead"><div><h1>Salidas lumbares</h1><p>Trayectorias ilustrativas sobre la geometría de la columna. Compara cada cruce con el corte original.</p></div><span class="badge">Privado · Uso experimental</span></div>
+<div id="progress">Preparando las mallas y los planos registrados…</div>
+<div class="row tabs"><div id="levels" class="bar"></div><div class="bar"><span class="meta">Guía</span><button id="A">A</button><button id="B">B</button><select id="filter" aria-label="Mostrar trayectorias"><option value="all">Todas las guías</option><option value="paired">Con señal en T1 y T2</option><option value="sites">Solo muestras</option><option value="off">Sin guías</option></select></div></div>
+<p id="siteNote" role="status"></p>
+<main>
+<article><div class="row"><b id="focus">Trayectos</b><div class="bar"><button id="isolate">Aislar</button><button id="back">Posterior</button><button id="side">Oblicua</button><button id="align">Alinear</button></div></div>
+<canvas id="model" aria-label="Vista giratoria de los trayectos y la columna"></canvas>
+<div class="row meta"><label>Hueso <input id="opacity" type="range" min="0" max="100" value="24"></label><label><input type="checkbox" id="discs" checked> Discos</label><label><input type="checkbox" id="canal"> Canal</label><button id="reset">Centrar</button></div></article>
+<article><div class="row"><select id="series" aria-label="Serie"></select><span id="idx" class="meta"></span><div class="bar"><button id="wide">Campo completo</button><button id="ink" aria-pressed="true">Contornos</button></div></div>
+<canvas id="slice" aria-label="Resonancia original y contorno real de las mallas de guía"></canvas>
+<div class="row"><button id="prev" aria-label="Anterior">‹</button><input type="range" id="slider" aria-label="Corte" min="1"><span id="count"></span><button id="next" aria-label="Siguiente">›</button><label class="meta"><input id="marks" type="checkbox" checked> Marcas T2</label></div></article>
+</main>
+<div class="info" id="note"></div><p id="shift"></p>
+<div class="row"><h2>Volver al mismo punto</h2><span class="meta" id="support"></span></div>
+<p>Elige un cruce y alterna sus dos imágenes cercanas. Los botones axiales muestran intersecciones de control cuando hay cobertura.</p><div id="pairs" class="bar"></div>
+<section><h2>Qué representa cada trazo</h2>
+<p><strong>Dorado</strong> indica una guía con al menos una coincidencia local de contraste en T1 y T2. El trazo gris azulado representa una guía esquemática. A y B distinguen trayectos dentro del visor. Las marcas cian siguen señal en cortes axiales del canal. No se han conectado entre sí. El punto de mira indica la posición que se está comparando. «Alinear» orienta la cámara según el plano de la RM y centra el cruce si está disponible. «Solo muestras» oculta los tramos interpolados en 3D.</p>
+<p>Las líneas de la RM son cortes geométricos de las guías. La imagen integra un espesor mayor. Apaga Contornos para ver la adquisición limpia. El filtro «Sin guías» oculta también los recorridos en 3D. Ninguna de estas opciones identifica raíces individuales ni demuestra contacto. Los extremos, el número de hebras y el ensanchamiento de salida son ilustrativos.</p></section>
+<div class="links"><a href="paths.png"><img src="paths.png" alt="Vista posterior aislada">Haz de guías</a><a href="exits.png"><img src="exits.png" alt="Columna semitransparente con recorridos">Relación con las vértebras</a><a href="detail.png"><img src="detail.png" alt="Detalle de las salidas inferiores">Detalle oblicuo</a></div>
+<section><h2>En Blender</h2><p>En Scene Properties → Custom Properties, <b>Root_view</b> cambia entre ninguna guía (0), solo las que tienen pares (1) y todas (2). <b>Exit_level</b> aísla el nivel. Con <b>Neural_view</b> en 0 se ve la columna, en 1 se aíslan las guías y en 2 se recuperan las observaciones axiales originales. Consulta START HERE para elegir MR_card.</p></section>
+<script type="application/json" id="payload">%%DATA%%</script>
+<!-- %%LICENSE%% -->
+<script>const modules=%%MODULES%%, shifts=%%STATS%%;
+%%SCRIPT%%
+</script></html>
