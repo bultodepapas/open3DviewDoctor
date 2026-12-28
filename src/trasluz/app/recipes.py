@@ -9,6 +9,7 @@ from pathlib import Path
 from trasluz.core.recipe import DEFAULT_STUDIO, STANDARD, Recipe, Studio, Words
 
 from .files import write_private
+from .spine_trials import TRIALS
 
 
 def _builtin(
@@ -217,6 +218,7 @@ GUIDES = (
             looks=("atlas", "layers", "cutaway"),
         ),
     ),
+    *TRIALS,
 )
 BUILTINS = (RECOMMENDED, *HISTORICAL, *GUIDES)
 

@@ -1,5 +1,7 @@
 # Spine surface experiment
 
+For a controlled comparison of independent modelling instructions, start with the [V15 stand-in trials](v15/README.md).
+
 For the combined pipeline and lab display, start with the [V14 canonical package](v14/README.md). The [V13 guide](v13/README.md) explains how to prepare its experimental alternatives.
 
 A parallel, file-based modeller for a completed sagittal MR run. It shares the ingest geometry, segmenter outputs, registration, image-edge check and GLB writer with Trasluz. It never writes into an existing application run. All output belongs under ignored `data/spine-lab/`. No image, measurement, identifier or result of a private run belongs in Git.
