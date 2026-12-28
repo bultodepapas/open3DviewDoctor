@@ -1,0 +1,347 @@
+%%HEAD%%
+#regions{min-width:190px} .legend .loop{border-color:#76caFF}
+#layers,#hits{display:flex;gap:6px;flex-wrap:wrap}
+#layers{margin-bottom:12px} #plane{min-width:66px}
+#summary{max-width:96ch} .tabs{margin-bottom:10px}
+#hits a{padding:5px 0}#hits button{font-variant-numeric:tabular-nums}
+#detail{font-size:13px;color:var(--gold)}#scene{cursor:grab}
+#scene:active{cursor:grabbing}#slice{cursor:crosshair}
+</style>
+<header><div class="brand"><i></i>SPINE LAB <b>GOLD / 02</b></div><nav><a href="#audit">Revisión</a><a href="#signals">Señal axial</a><a href="gold.glb" download>GLB ↓</a><a class="primary" href="gold.blend" download>Descargar Blender ↓</a></nav></header>
+<div class="row lead"><div><h1>Columna lumbar</h1><p>Compara dos reconstrucciones con la resonancia original. Selecciona un nivel o explora la región del canal.</p></div>
+<label class="group">Aislar <select id="regions"></select></label></div>
+<div class="tabs" id="levels"></div>
+<div id="progress">Abriendo la escena local…</div>
+<main>
+<article>
+<div class="row"><h3 id="title">GOLD 02</h3><div class="group"><button id="front">Frontal</button><button id="side">Lateral</button><button id="orbit">Oblicua</button><button id="align">Plano RM</button></div></div>
+<canvas id="scene" aria-label="Columna en 3D con cámara compartida"></canvas>
+<div class="row"><div class="group"><button id="old" aria-pressed="false">GOLD 01</button><button id="heat" aria-pressed="false">Cambios</button><button id="plane" aria-pressed="false">Plano 3D</button><button id="cut" aria-pressed="false">Recortar</button><button id="flip" aria-pressed="false" hidden>Invertir</button></div><button id="more" aria-pressed="false">Capas +</button></div>
+</article>
+<article>
+<div class="row"><select aria-label="Serie de resonancia" id="series"></select><span id="phase"></span><button id="ink" aria-pressed="true">Contornos</button></div>
+<canvas id="slice" aria-label="Corte de resonancia con secciones de las mallas"></canvas>
+<div class="row"><button id="back" aria-label="Anterior">‹</button><input id="slider" type="range" aria-label="Corte" min="1" value="1"><button id="next" aria-label="Siguiente">›</button><span id="count"></span><button id="field" aria-pressed="false">Campo completo</button></div>
+</article></main>
+<div class="row legend"><div><span><i></i>GOLD 02</span><span><i class="dash"></i>GOLD 01</span><span id="loops"><i class="loop"></i>Señal axial</span><span id="scale" hidden>0 mm &nbsp;<b id="heatkey"></b>&nbsp; ≥0,6 mm</span></div><span id="mode"></span></div>
+<div id="layers" hidden></div>
+<div class="row"><p id="detail"></p><button id="marks" aria-pressed="true">Marcas axiales</button></div>
+<section class="stats">
+<div><div class="tag">CORTES EMPAREJADOS</div><h3 id="which"></h3></div>
+<div><small>Pares evaluables</small><strong id="pairs"></strong></div>
+<div><small>GOLD 01 · puntos</small><strong id="before"></strong></div>
+<div><small>GOLD 02 · puntos</small><strong id="after"></strong></div>
+</section>
+<section id="signals" class="details"><h2>Dentro del canal</h2>
+<p id="observed"></p><div id="hits"></div>
+<p>Estas líneas azules siguen cambios de intensidad que se repiten en cortes axiales T2 contiguos. Pueden incluir artefactos. Cada marca queda en su propio plano, sin atribuirle una raíz nerviosa o contacto. En Blender, usa <b>Neural_view</b> para aislar el canal y la médula (1) o ver la médula y las marcas (2).</p></section>
+<section id="audit" class="details"><h2>Comparación con la resonancia</h2><p id="summary">La tabla usa los cortes comunes a ambas mallas. Las dos pasadas se ajustaron con grupos alternos A y B. La selección final utilizó los dos grupos y esta comparación es retrospectiva. Cada botón abre el corte con el cambio menos favorable de su fila. Pulsa Contornos para ver la imagen limpia y usa las flechas para revisar las secciones vecinas.</p>
+<div class="scroll"><table><thead><tr><th>Estructura</th><th>Ajuste aplicado</th><th>Pares</th><th>GOLD 01</th><th>GOLD 02</th><th>Cambio</th><th>Inspeccionar</th></tr></thead><tbody id="evidence"></tbody></table></div>
+<p>La puntuación resume la coincidencia con bordes de imagen y descuenta la coincidencia al desplazar el contorno. Se promedia por serie y por estructura. Puede favorecer un borde vecino. Un descenso indica desacuerdo con este criterio. Los puntos y los colores del mapa de desplazamientos entre vértices no establecen exactitud anatómica. La referencia es experimental y comparte el examen y el registro de GOLD 01.</p></section>
+<footer class="row"><span>GOLD 02 · Uso privado · Ilustración experimental</span><nav><a href="README.md">Informe</a><a href="gold.png">Render</a><a href="neural.png">Vista neural</a><a href="../gold-01/review-corrected.html">GOLD 01 ↗</a></nav></footer>
+<script type="application/json" id="payload">%%DATA%%</script>
+<!-- %%LICENSE%% -->
+<script>
+const modules=%%MODULES%%;
+%%LOADER%%
+  const db=JSON.parse($('#payload').textContent);$('#payload').remove();
+  const {ref,discs,bones,levels,core:spineKeys,targets,neural,cards,marks,scores}=db;
+  const names=Object.fromEntries(discs.map((d,i)=>[d,'Disco '+levels[i].replace('_','–')]));
+  for(const k of bones)names[k]=k==='sacrum'?'Sacro':'Vértebra '+k.split('_')[1];
+  Object.assign(names,{all:'Columna',canal:'Canal y médula',spinal_cord:'Médula',spinal_canal:'Canal',axial:'Revisión axial'});
+  const layers={Muscles:'Músculos',Bowel:'Intestino',Organs:'Órganos','Pelvic bone':'Pelvis',Vessels:'Vasos',Fat:'Grasa','Outer surface':'Superficie'};
+  const groupNames={source:'T2 sagital',t1:'T1 sagital',cross:'T2 coronal',stir:'STIR sagital'};
+  for(let i=3;i<6;i++)for(const [p,s] of [['ax','T2'],['fit','T1']])groupNames[p+i]=s+' axial · '+levels[i].replace('_','–');
+  const series=$('#series'),slider=$('#slider'),regions=$('#regions');
+  for(const [k,name] of Object.entries(groupNames))series.add(new Option(name,k));
+  const v=(...p)=>new THREE.Vector3(...p),scene=new THREE.Scene(),group=new THREE.Group(),rig=new THREE.Group(),notes=new THREE.Group();
+  const canvas=$('#scene'),renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
+  renderer.localClippingEnabled=true;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  const cam=new THREE.OrthographicCamera(-1,1,1,-1,1,4000);
+  cam.up.set(0,0,1);cam.position.set(800,-460,80);
+  scene.add(group,rig,notes,new THREE.HemisphereLight(0xe8f8ff,0xc9afa2,1.25));
+  for(const [x,y,z,power] of [[-4,5,4,2.5],[4,3,-1,.71],[2,2,-4,1.85]]){
+    const l=new THREE.DirectionalLight(0xfff5e6,power);l.position.set(x,y,z);rig.add(l);
+  }
+  const control=new OrbitControls(cam,canvas);control.minZoom=.24;control.maxZoom=32;
+  const draw=()=>{rig.quaternion.copy(cam.quaternion);renderer.render(scene,cam)};
+  control.addEventListener('change',draw);
+  const on=k=>$('#'+k).getAttribute('aria-pressed')==='true',set=(k,x)=>$('#'+k).setAttribute('aria-pressed',String(x));
+  const num=x=>x.toFixed(2).replace('.',','),avg=x=>x.reduce((s,a)=>s+a,0)/x.length;
+  const build=(id,title,callback)=>{const b=document.createElement('button');b.textContent=title;b.onclick=callback;id.appendChild(b);return b};
+  const memo=new Map(), ramp=[0x39dcc6,0xffc667,0xf15d52].map(c=>new THREE.Color(c));
+  async function geometry(key){
+    if(!memo.has(key))memo.set(key,(async()=>{
+      const r=ref[key],buf=await unpack(r.buf),n=r.n*3,f=r.f*3,now=new Float32Array(buf,0,n),t=new Uint32Array(buf,n*4,f);
+      const old=r.changed?new Float32Array(buf,4*(n+f),n):now;
+      const g=new THREE.BufferGeometry();
+      const attrs=[now,old].map(a=>new THREE.BufferAttribute(a,3));
+      g.setIndex(new THREE.BufferAttribute(t,1));g.setAttribute('position',attrs[0]);g.computeBoundingBox();
+      const colors=new Float32Array(n),tint=new THREE.Color();
+      for(let i=0;i<n;i+=3){
+        const q=Math.min(2,Math.hypot(now[i]-old[i],now[i+1]-old[i+1],now[i+2]-old[i+2])/.30),j=Math.min(1,Math.floor(q));
+        tint.copy(ramp[j]).lerp(ramp[j+1],q-j).toArray(colors,i);
+      }
+      g.setAttribute('color',new THREE.BufferAttribute(colors,3));
+      const color=r.kind==='disc'?'#47d3bd':r.kind==='bone'?'#f2dfbe':key===neural[0]?'#6ba9df':key===neural[1]?'#ffb449':new THREE.Color().setRGB(...r.color,THREE.SRGBColorSpace);
+      const base=new THREE.MeshStandardMaterial({color,roughness:.64,side:r.open?THREE.DoubleSide:THREE.FrontSide});
+      const paint=new THREE.MeshBasicMaterial({vertexColors:true});
+      const m=new THREE.Mesh(g,base);
+      delete r.buf;
+      return {m,attrs,base,paint};
+    })());
+    return memo.get(key)
+  }
+  let active='all',anchor=v(),span=260,revision=0,shown=[],list,card,photo,lines,screen,token=0;
+  const extra=new Set(),isLevel=k=>k.startsWith('lvl'),facet=k=>isLevel(k)?discs[+k.slice(3)]:k;
+  function resize(){
+    const dy=span/2,dx=dy*canvas.clientWidth/canvas.clientHeight;
+    Object.assign(cam,{top:dy,bottom:-dy,right:dx,left:-dx});
+    cam.updateProjectionMatrix();renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);draw()
+  }
+  function look(dir,up=v(0,0,1)){
+    control.target.copy(anchor);cam.up.copy(up);cam.position.copy(anchor).addScaledVector(dir.normalize(),920);
+    cam.zoom=1;cam.updateProjectionMatrix();control.update();draw();
+  }
+  const angle=()=>v(1,-.73,.08);
+  for(const [id,d] of [['front',[0,-1,0]],['side',[1,0,0]],['orbit',[1,-.73,.08]]])$('#'+id).onclick=()=>look(v(...d));
+  const axis=(c,i)=>v(...c.matrix.slice(0,3).map(r=>r[i]));
+  function align(){
+    const up=axis(card,1).normalize().negate();
+    look(axis(card,0).cross(up),up)
+  }
+  $('#align').onclick=align;
+  for(const item of marks){
+    const m=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(item.xyz.map(a=>v(...a))),new THREE.LineBasicMaterial({color:'#85dbff',depthTest:false,transparent:true}));
+    m.userData.card=item.card;m.renderOrder=10;notes.add(m)
+  }
+  function place(c,x,y){
+    return axis(c,3).addScaledVector(axis(c,0),x).addScaledVector(axis(c,1),y);
+  }
+  const section=new THREE.Plane();
+  function clip(){
+    const enabled=on('cut');
+    $('#flip').hidden=!enabled;
+    if(enabled){
+      const normal=axis(card,0).cross(axis(card,1)).normalize();
+      if(on('flip'))normal.negate();
+      section.setFromNormalAndCoplanarPoint(normal,axis(card,3));
+    }
+    for(const mesh of group.children){
+      mesh.material.clippingPlanes=enabled?[section]:null;
+      mesh.material.side=(enabled||ref[mesh.name].open)?THREE.DoubleSide:THREE.FrontSide;
+      mesh.material.needsUpdate=true;
+    }
+  }
+  function markView(){
+    notes.visible=on('marks')&&['canal','axial','spinal_canal'].includes(active);
+    for(const m of notes.children)m.visible=(active!=='axial'&&!on('cut'))||m.userData.card===card.i;
+  }
+  function paintPlane(){
+    if(screen){scene.remove(screen);screen.material.map.dispose();screen.material.dispose();screen.geometry.dispose();screen=null}
+    if(!photo||!on('plane'))return;
+    const t=new THREE.Texture(photo);t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;
+    const size=[photo.width,photo.height], geo=new THREE.PlaneGeometry(1,1),pos=geo.attributes.position;
+    for(const [i,x,y] of [[0,0,0],[1,1,0],[2,0,1],[3,1,1]]){
+      const point=place(card,x*size[0]-.5,y*size[1]-.5);pos.setXYZ(i,...point.toArray())
+    }
+    screen=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,opacity:.75,side:THREE.DoubleSide}));
+    scene.add(screen)
+  }
+  const ctx=$('#slice').getContext('2d');
+  function project(c,point){
+    const d=point.clone().sub(axis(c,3));
+    return [0,1].map(i=>d.dot(axis(c,i))/axis(c,i).lengthSq())
+  }
+  function focusBox(){
+    const box=new THREE.Box3();
+    if(active==='axial'){
+      const points=lines[neural[0]]||card.loops;
+      for(const pts of points)for(let i=0;i<pts.length;i+=2)box.expandByPoint(place(card,pts[i],pts[i+1]));
+    }
+    if(box.isEmpty()){
+      const key=facet(active);
+      for(const m of group.children)if((!targets.includes(key)||m.name===key)&&targets.includes(m.name))box.union(m.geometry.boundingBox);
+    }
+    return box
+  }
+  function image(){
+    if(!photo||!lines||!group.children.length)return;
+    const el=ctx.canvas,w=el.width=2*el.clientWidth,h=el.height=2*el.clientHeight;
+    let x=photo.width/2,y=photo.height/2,dx=photo.width,dy=photo.height;
+    const [px,py]=card.pitch;
+    if(!on('field')){
+      const box=focusBox();
+      if(!box.isEmpty()){
+        const [a,b]=project(card,box.getCenter(v()));
+        x=a+.5;y=b+.5;
+        const dim=box.getSize(v());
+        const extent=i=>{const p=axis(card,i).normalize();return Math.abs(p.x)*dim.x+Math.abs(p.y)*dim.y+Math.abs(p.z)*dim.z};
+        const pad=active==='axial'?17:active==='all'?8:12;
+        dx=(extent(0)+2*pad)/px;dy=(extent(1)+2*pad)/py;
+      }
+    }
+    const scale=Math.min(w/(dx*px),h/(dy*py));
+    ctx.save();ctx.translate(w/2,h/2);ctx.scale(scale*px,scale*py);ctx.translate(-x,-y);
+    ctx.drawImage(photo,0,0);
+    function trace(lines,color,width,dash=false,close=false){
+      ctx.strokeStyle=color;ctx.lineWidth=width/(scale*px);ctx.setLineDash(dash?[9/(scale*px),8/(scale*px)]:[]);
+      for(const pts of lines||[]){
+        ctx.beginPath();
+        for(let i=0;i<pts.length;i+=2)ctx.lineTo(pts[i]+.5,pts[i+1]+.5);
+        if(close)ctx.closePath();
+        ctx.stroke()
+      }
+    }
+    if(on('ink')){
+      for(const k of shown){
+          const hi=facet(active)===k||!targets.includes(facet(active));
+          trace(lines[k],hi?'#69f5d9':'#e9d3a6bb',hi?2.85:1.65);
+          if(hi&&ref[k].changed)trace(lines['old/'+k],'#ff9e6c',2.2,true);
+      }
+      if(on('marks'))trace(card.loops,'#70ccff',3,false,true)
+    }
+    ctx.restore();
+    const k=facet(active);
+    const partial=targets.includes(k)&&ref[k].clipped?' · Parcial':'';
+    $('#mode').textContent='MR_card '+String(card.i).padStart(3,'0')+partial+' · '+card.loops.length+' marcas';
+    $('#detail').textContent=targets.includes(k)&&!lines[k]?'Este corte no atraviesa la estructura elegida.':on('heat')?'Desplazamiento de cada vértice desde GOLD 01.':active==='axial'?'Las líneas azules muestran señal de imagen sin identidad anatómica.':'Gira la vista con el ratón o el dedo. Usa la rueda o pellizca para acercarte.';
+  }
+  async function go(){
+    const c=card=list[+slider.value-1],id=++token;
+    lines=null;photo=null;
+    ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+    $('#mode').textContent='Cargando el corte…';
+    markView();paintPlane();clip();draw();
+    $('#count').textContent=slider.value+' / '+list.length;
+    $('#back').disabled=+slider.value===1;$('#next').disabled=+slider.value===list.length;
+    slider.setAttribute('aria-label',groupNames[c.series]+' · Corte '+c.s);
+    $('#phase').textContent=c.audit?'Grupo B':'Grupo A';
+    const im=new Image();im.src='data:image/png;base64,'+c.pic;
+    const [raw]=await Promise.all([unpack(c.lines),im.decode()]);
+    if(id!==token)return;
+    lines=JSON.parse(text.decode(raw));photo=im;
+    clip();markView();paintPlane();image();
+    if(active==='axial')zoom();
+    draw()
+  }
+  async function stack(key,s){
+    series.value=key;
+    list=cards.filter(c=>c.series===key).sort((a,b)=>a.s-b.s);
+    slider.max=list.length;slider.value=s||Math.floor(list.length/2)+1;
+    if(+slider.value!==list[slider.value-1].s)throw Error('Orden de cortes');
+    await go()
+  }
+  function zoom(){
+    if(!group.children.length||!lines)return;
+    const box=focusBox();
+    if(box.isEmpty())return;
+    anchor=box.getCenter(v());const size=box.getSize(v()),ratio=canvas.clientWidth/canvas.clientHeight;
+    span=Math.max(size.z*1.14,Math.max(size.x,size.y)*1.36/Math.min(1,ratio),active==='axial'?50:isLevel(active)?86:20);
+    if(active==='axial')align();else look(angle());resize();
+  }
+  function stats(){
+    const k=facet(active),keys=(active==='all'?spineKeys:active==='canal'?neural:active==='axial'?[neural[0]]:[k]).filter(p=>scores[p]?.n);
+    $('#which').textContent=names[k]||names[active];
+    $('#before').textContent=keys.length?num(avg(keys.map(p=>scores[p].scores.prior))):'—';
+    $('#after').textContent=keys.length?num(avg(keys.map(p=>scores[p].scores.next))):'—';
+    $('#pairs').textContent=keys.reduce((s,k)=>s+scores[k].n,0);
+    $('#title').textContent=on('old')?'GOLD 01':on('heat')?'Cambio 3D':'GOLD 02';
+    $('#scale').hidden=!on('heat');
+    $('#loops').hidden=!on('marks');
+    for(const b of $('#levels').children)b.setAttribute('aria-pressed',String(b.dataset.key===active));
+    for(const row of $('#evidence').children)row.classList.toggle('active',row.dataset.key===k);
+    regions.value=active
+  }
+  async function show(reset=false){
+    const id=++revision;
+    stats();
+    let ids=active==='all'?[...spineKeys]:active==='canal'?[...neural]:active==='axial'?[neural[0]]:[active];
+    if(isLevel(active)){
+      const i=+active.slice(3);
+      ids=[discs[i],bones[i],bones[i+1],neural[0]];
+    }
+    if(on('more'))for(const k of Object.keys(ref))if(extra.has(ref[k].layer)&&!ids.includes(k))ids.push(k);
+    const all=await Promise.all(ids.map(geometry));
+    if(id!==revision)return;
+    shown=ids;group.clear();
+    for(const [i,{m,attrs,base,paint}] of all.entries()){
+      const key=ids[i],attr=attrs[Number(on('old'))],geo=m.geometry;
+      if(geo.attributes.position!==attr||!geo.attributes.normal){
+        geo.setAttribute('position',attr);geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere()
+      }
+      const veil=key===neural[0]&&active!=='spinal_canal';
+      m.name=key;m.material=on('heat')&&ref[key].changed?paint:base;
+      m.material.transparent=veil;m.material.depthWrite=!veil;m.material.opacity=veil?(active==='axial'?.16:.31):1;
+      group.add(m)
+    }
+    clip();markView();if(reset)zoom();draw();image()
+  }
+  const featured=cards.filter(c=>c.loops.length).sort((a,b)=>b.loops.length-a.loops.length)[0]||cards.find(c=>c.series==='ax4'&&c.s===3);
+  async function choose(key,location){
+    active=key;regions.value=key;
+    set('field',false);
+    if(!location){
+      if(key==='axial')location=featured;
+      else if(key==='spinal_cord')location=cards.find(c=>c.series==='source'&&c.s===10);
+      else if(isLevel(key)&&/^(ax|fit)/.test(series.value)&&+key.slice(3)>=3)location={series:series.value.slice(0,-1)+key.slice(3)};
+      else location={series:'source'};
+    }
+    if(key==='axial'){set('marks',true);set('ink',true)}
+    if(on('more')){set('more',false);$('#layers').hidden=true}
+    await stack(location.series,location.s);await show(true)
+  }
+  function options(k,t){
+    regions.add(new Option(t,k));
+    const b=build($('#levels'),t,()=>choose(k));b.dataset.key=k
+  }
+  options('all','Conjunto');
+  levels.forEach((a,i)=>options('lvl'+i,a.replace('_','–')));
+  options('canal','Canal y médula');options('axial','Revisión axial');
+  for(const k of targets)regions.add(new Option(names[k],k));
+  regions.onchange=()=>choose(regions.value);
+  slider.oninput=go;
+  series.onchange=async()=>{
+    if(/^(ax|fit)/.test(series.value)&&active!=='axial')active='lvl'+series.value.slice(-1);
+    if(active==='axial'&&!/^ax/.test(series.value))active='canal';
+    await stack(series.value);await show(true);
+  };
+  for(const id of ['back','next'])$('#'+id).onclick=()=>{if(id==='back')slider.stepDown();else slider.stepUp();go()};
+  for(const k of ['marks','plane','cut','flip','ink','field','old','heat','more'])$('#'+k).onclick=()=>{
+    set(k,!on(k));
+    if(k==='old'&&on(k))set('heat',false);
+    if(k==='heat'&&on(k))set('old',false);
+    if(k==='plane')paintPlane();
+    if(k==='more')$('#layers').hidden=!on('more');
+    show()
+  };
+  for(const [k,title] of Object.entries({...layers,'Neural context':'Canal y médula'})){
+    const b=build($('#layers'),title,()=>{
+      if(extra.has(k))extra.delete(k);else extra.add(k);
+      b.setAttribute('aria-pressed',String(extra.has(k)));show()
+    });
+    b.setAttribute('aria-pressed','false')
+  }
+  const actions={prior:'Conservada',blend:'Promedio',first:'Pasada A',reverse:'Pasada B',rim:'Borde',caps:'Caras',agree:'Coincidencia'};
+  const jump=fn=>{set('ink',true);set('cut',false);set('plane',false);set('old',false);set('heat',false);fn();scrollTo(0,0)};
+  for(const k of targets){
+    const item=scores[k],row=$('#evidence').insertRow(),m=item.scores;
+    row.dataset.key=k;
+    const delta=m.next-m.prior;
+    for(const a of [names[k],actions[db.selection[k]],item.n,...(item.n?[num(m.prior),num(m.next),(delta>0?'+':'')+num(delta)]:['—','—','—'])])row.insertCell().textContent=a;
+    row.cells[5].className=delta<0?'warn':delta>0?'good':'';
+    if(item.worst){
+      const [,s,n]=item.worst;
+      build(row.insertCell(),groupNames[s]+' · '+n,()=>jump(()=>choose(k,{series:s,s:n})))
+    }else row.insertCell().textContent='Sin par'
+  }
+  const hits=cards.filter(c=>c.loops.length);
+  $('#observed').textContent=marks.length+' contornos en '+hits.length+' cortes con señal repetida. '+marks.filter(x=>x.t1).length+' tienen una muestra T1 registrada para contraste. Pulsa un corte para verlo ampliado.';
+  for(const c of hits)build($('#hits'),'MR '+c.i+' · '+c.loops.length,()=>jump(()=>choose('axial',c)));
+  new ResizeObserver(resize).observe(canvas);new ResizeObserver(image).observe(ctx.canvas);
+  await choose('all');status.hidden=true
+}
+start().catch(err=>{console.error(err);status.textContent='No se pudo abrir la escena. Se necesita WebGL 2 y descompresión local.'});
+</script>
+</html>

@@ -13,7 +13,7 @@ from trasluz.mesh.contact import self_crossings
 from trasluz.mesh.distance import distance_to_surface
 
 
-def caps(before, after, neighbours):
+def caps(before, after, neighbours, updated=None):
     _, _, axis = frame(before)
     faces = before.triangles
     area = before.area_vectors()
@@ -26,7 +26,8 @@ def caps(before, after, neighbours):
         if not np.any(use):
             raise ValueError("Missing interface")
         centres = [m.points[faces[use]].mean(1) for m in (before, after)]
-        a, b = [distance_to_surface(x, bone) for x in centres]
+        a = distance_to_surface(centres[0], bone)
+        b = distance_to_surface(centres[1], bone if updated is None else updated[int(sign < 0)])
 
         def stats(d, selected=weights[use]):
             return float(np.average(d, weights=selected))

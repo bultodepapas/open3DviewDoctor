@@ -4,11 +4,12 @@ umask 077
 root="$(pwd -P)"
 base="$root/data/spine-lab"
 tag="${1:?private tag}"
-mode="${2:?build or render}"
+mode="${2:?build, render or neural}"
 [[ "$tag" =~ ^[A-Za-z0-9_-]+$ ]] || exit 2
 case "$mode" in
   build) outputs=(gold.blend gold-reopened.json) ;;
   render) outputs=(gold.png) ;;
+  neural) outputs=(neural.png) ;;
   *) exit 2 ;;
 esac
 out="$base/$tag"
@@ -35,5 +36,6 @@ exec env -i HOME="$out/stage-tmp" TMPDIR="$out/stage-tmp" PATH=/usr/bin:/bin PYT
  (allow file-write* (subpath \"$out/stage-tmp\")
    (literal \"$out/gold.blend\") (literal \"$out/gold.blend.sha256\")
    (literal \"$out/gold-reopened.json\") (literal \"$out/gold-reopened.json.sha256\")
+   (literal \"$out/neural.png\") (literal \"$out/neural.png.sha256\")
    (literal \"$out/gold.png\") (literal \"$out/gold.png.sha256\"))" \
  "$base/blender/bin/python" -u "$root/experiments/spine-lab/gold/studio_gold.py" "$mode"

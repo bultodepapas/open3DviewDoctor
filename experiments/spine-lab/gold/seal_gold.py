@@ -62,6 +62,10 @@ def candidate(folder, parent):
 
 def deliverables(out):
     """Bind all evidence and display files, excluding scratch files and operational logs."""
+    if document(out / "gold.json").get("edition") == "GOLD 02":
+        from edition2 import files
+
+        return files(out)
     names = original_files(out) | {
         "parent.json",
         "gold.json",

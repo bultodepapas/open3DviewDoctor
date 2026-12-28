@@ -55,7 +55,7 @@ def review_planes(table):
     planes = []
     for key in DISCS:
         change, name, number = min(
-            (scores["gold"][str(i)] - scores["assembly"][str(i)], name, i + 1)
+            (scores["gold"][str(i)] - scores["assembly"][str(i)], name, i)
             for name, rows in table.items()
             if key in rows
             for scores in [rows[key]["scores"]["0"]]
@@ -179,8 +179,8 @@ def pack(out, base, v15, v16):
     print("Pack", target.stat().st_size, flush=True)
 
 
-def render(out):
-    if (out / "release.json").exists():
+def render(out, *, correction=False):
+    if not correction and (out / "release.json").exists():
         raise ValueError("Use a new private folder for a new edition")
     sealed(out / "browser-data.json")
     planes = review_planes(document(out / "test-check.json"))
@@ -201,14 +201,21 @@ def render(out):
     if "</script" in data["DATA"].lower():
         raise ValueError("Unsafe embedded string")
     page = re.sub("%%([A-Z]+)%%", lambda m: data[m[1]], (HERE / "gold.html").read_text())
-    target = out / "index.html"
+    target = out / ("review-corrected.html" if correction else "index.html")
+    if correction and target.exists():
+        raise FileExistsError(target.name)
     target.write_text(page)
     write_sidecar(target)
 
 
 if __name__ == "__main__":
     os.umask(0o077)
-    if len(sys.argv) > 2:
+    if len(sys.argv) == 3 and sys.argv[1] == "--correct":
+        from seal_gold import check
+
+        check(Path(sys.argv[2]))
+        render(Path(sys.argv[2]), correction=True)
+    elif len(sys.argv) > 2:
         pack(*map(Path, sys.argv[1:]))
     else:
         render(Path(sys.argv[1]))

@@ -32,6 +32,10 @@ from studio13 import (
     world,
 )
 
+# isort: split
+# studio13 adds the shared studio12 helpers to the search path.
+import studio_neural as neural
+
 SCENE = "gold.blend"
 REPORT = "gold-reopened.json"
 PREVIEW = "gold.png"
@@ -74,26 +78,26 @@ def control(scene, name, maximum, description):
     scene.id_properties_ui(name).update(min=0, max=maximum, description=description)
 
 
-def visibility(scene, ob, mode, context):
+def second(gold):
+    return gold.get("edition") == "GOLD 02"
+
+
+def visibility(scene, ob, mode, context, isolated):
     for field in ("hide_viewport", "hide_render"):
         drive(scene, ob, field, "Model_view", f"setting != {mode}")
-    if context:
-        for curve in ob.animation_data.drivers:
-            driver = curve.driver
-            variable = driver.variables.new()
-            variable.name = "surround"
-            variable.type = "SINGLE_PROP"
-            target = variable.targets[0]
-            target.id_type = "SCENE"
-            target.id = scene
-            target.data_path = '["Show_context"]'
-            driver.expression += " or surround == 0"
-            if not driver.is_simple_expression:
-                raise ValueError("Unexpected context driver")
+    if isolated:
+        neural.surface(scene, ob, context)
+    elif context:
+        neural.add_gate(scene, ob, "Show_context", "surround", " or surround == 0")
 
 
 def surfaces(scene, guide, gold, models, hashes):
-    control(scene, "Model_view", 1, "0 GOLD review | 1 Unchanged V14 baseline")
+    versions = neural.VERSIONS if second(gold) else VERSIONS
+    if second(gold):
+        control(scene, "Model_view", 1, "0 GOLD 02 review | 1 GOLD 01 baseline")
+        control(scene, "Neural_view", 2, "0 Assembly | 1 Cord and canal | 2 Cord and review marks")
+    else:
+        control(scene, "Model_view", 1, "0 GOLD review | 1 Unchanged V14 baseline")
     control(scene, "Show_context", 1, "0 Spine only | 1 Include surrounding structures")
     scene["Source_manifest_SHA256"] = gold["source"]
     scene["Review_SHA256"] = hashes["gold.json"]
@@ -104,7 +108,8 @@ def surfaces(scene, guide, gold, models, hashes):
         "nervous": [0.98, 0.68, 0.27],
         "muscle": [0.75, 0.39, 0.34],
     }
-    for mode, (version, parts) in enumerate(zip(VERSIONS, models, strict=True)):
+    archives = ("gold.npz", "prior.npz" if second(gold) else "assembly.npz")
+    for mode, (version, parts) in enumerate(zip(versions, models, strict=True)):
         root = group(scene.collection, f"0{mode + 1} · {version}")
         spine = group(root, f"{version} · Spine")
         surround = group(root, f"{version} · Context")
@@ -118,27 +123,35 @@ def surfaces(scene, guide, gold, models, hashes):
             layer = layers[category]
             name = f"{version} · {key}"
             color = palette.get(meta["kind"], meta["color"])
+            if second(gold) and key in (neural.CORD, neural.CANAL):
+                color = palette["nervous"] if key == neural.CORD else [0.32, 0.70, 0.89]
             anatomy(layer, name, dict(meta, color=color), parts[key])
             ob = layer.objects[name]
             ob["Part"] = key
             ob["Version"] = version
             ob["Source_tier"] = meta["tier"]
             ob["Source_state"] = meta["state"]
-            ob["Mesh_archive_SHA256"] = hashes["assembly.npz" if mode else "gold.npz"]
+            ob["Mesh_archive_SHA256"] = hashes[archives[mode]]
             ob["Status"] = "Experimental · baseline" if mode else "Experimental · unchanged"
-            ob["Review"] = "Original V14 display surface"
+            ob["Review"] = f"Original {versions[1]} display surface"
             if not mode:
                 if key in gold["changed"]:
                     ob["Status"] = "Experimental · refined"
-                ob["Review"] = gold["review"].get(key, "Retained from V14")
-            visibility(scene, ob, mode, context)
+                ob["Review"] = gold["review"].get(key, f"Retained from {versions[1]}")
+            visibility(scene, ob, mode, context, second(gold))
 
 
-def references(scene, guide, cards, volumes, gold):
+def references(scene, guide, cards, volumes, gold, marks):
     control(scene, "MR_card", len(guide["cards"]), "Registered plane · see START HERE")
     control(scene, "MR_volume", len(volumes), "Rendered signal stack · see START HERE")
     layer = group(scene.collection, "03 · Registered planes")
-    notes = [START]
+    if second(gold):
+        marks_layer = group(scene.collection, "05 · Axial review marks · ambiguous signal")
+        neural.outlines(scene, marks_layer, marks, gold["marks"])
+        index = ", ".join(f"{i:03}" for i in sorted(marks)) or "none"
+        notes = [neural.START, f"Cards with review outlines   {index}", "\nRegistered planes\n"]
+    else:
+        notes = [START]
     for i, row in enumerate(guide["cards"], 1):
         add_card(scene, layer, i, row)
         notes.append(f"{i:03}   {row['label']}")
@@ -153,7 +166,7 @@ def references(scene, guide, cards, volumes, gold):
     for i, (key, info) in enumerate(volumes.items(), 1):
         volume_object(scene, layer, i, key, info)
         notes.append(f"{i}   {key}")
-    notes.append("\nGOLD review notes")
+    notes.append("\nGOLD 02 review notes" if second(gold) else "\nGOLD review notes")
     notes.extend(f"{key}   {note}" for key, note in gold["review"].items())
     text = bpy.data.texts.new("START HERE")
     text.write("\n".join(notes))
@@ -231,6 +244,7 @@ def check_images(scene, guide, cards, volumes, hashes):
 
 
 def check_models(scene, models, gold):
+    versions = neural.VERSIONS if second(gold) else VERSIONS
     inventory = [ob for ob in scene.objects if "Part" in ob]
     errors = {}
     states = {}
@@ -245,7 +259,7 @@ def check_models(scene, models, gold):
             active = set()
             for ob in inventory:
                 key = ob["Part"]
-                visible = ob["Version"] == VERSIONS[mode] and key in expected
+                visible = ob["Version"] == versions[mode] and key in expected
                 if ob.visible_get() != visible or ob.hide_render == visible:
                     raise ValueError("Model visibility mismatch")
                 if not visible:
@@ -287,7 +301,8 @@ def inputs():
         if Path(name).name != name or Path(name).suffix.lower() != ".png":
             raise ValueError("Expected a staged PNG")
         hashes[name] = checked(name)
-    models = arrays("gold.npz"), arrays("assembly.npz")
+    marks = neural.load(gold, hashes, guide["cards"], TOLERANCE_MM) if second(gold) else {}
+    models = arrays("gold.npz"), arrays("prior.npz" if second(gold) else "assembly.npz")
     keys = guide["parts"].keys()
     if not gold["core"] or any(m.keys() != keys for m in models):
         raise ValueError("Unexpected part inventory")
@@ -303,7 +318,7 @@ def inputs():
     }
     if changed != set(gold["changed"]) or not changed <= gold["review"].keys() <= keys:
         raise ValueError("Display edits and review disagree")
-    return hashes, guide, cards, volumes, gold, models
+    return hashes, guide, cards, volumes, gold, models, marks
 
 
 def open_default(path):
@@ -311,6 +326,7 @@ def open_default(path):
     scene = bpy.context.scene
     if (
         any(scene[k] != 0 for k in ("Model_view", "Show_context", "MR_card", "MR_volume"))
+        or scene.get("Neural_view", 0) != 0
         or scene.unit_settings.system != "METRIC"
         or scene.unit_settings.scale_length != 1
     ):
@@ -319,14 +335,15 @@ def open_default(path):
 
 
 def build():
-    hashes, guide, cards, volumes, gold, models = inputs()
+    hashes, guide, cards, volumes, gold, models, marks = inputs()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    scene.name = "GOLD · Experimental spine review"
+    title = "GOLD 02" if second(gold) else "GOLD"
+    scene.name = f"{title} · Experimental spine review"
     scene.unit_settings.system = "METRIC"
     scene.unit_settings.length_unit = "MILLIMETERS"
     surfaces(scene, guide, gold, models, hashes)
-    notes = references(scene, guide, cards, volumes, gold)
+    notes = references(scene, guide, cards, volumes, gold, marks)
     frame(scene, models, gold["core"])
     scene.update_tag()
     bpy.context.view_layer.update()
@@ -340,6 +357,10 @@ def build():
         ):
             raise ValueError("Review notes or source changed")
         report = check_models(scene, models, gold)
+        if second(gold):
+            report["neural"] = neural.check(
+                scene, guide["cards"], marks, gold["marks"], TOLERANCE_MM
+            )
         report.update(check_images(scene, guide, cards, volumes, hashes))
         if any(checked(k) != v for k, v in hashes.items()):
             raise ValueError("Changed input")
@@ -351,7 +372,7 @@ def build():
         store(REPORT, report)
 
 
-def render():
+def render(isolated=False):
     from render import check_png
 
     checked(REPORT)
@@ -359,15 +380,19 @@ def render():
     if checked(SCENE) != report["hash"] or report["visibility"]["passed"] is not True:
         raise ValueError("Unverified scene")
     scene = open_default(Path(SCENE))
+    preview = PREVIEW
+    if isolated:
+        neural.portrait(scene, report)
+        preview = "neural.png"
     with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as tmp:
-        path = Path(tmp) / PREVIEW
+        path = Path(tmp) / preview
         scene.render.filepath = str(path)
         if bpy.ops.render.render(write_still=True) != {"FINISHED"}:
             raise ValueError("Render failed")
         check_png(path, (scene.render.resolution_x, scene.render.resolution_y))
-        os.link(path, PREVIEW)
-        seal(PREVIEW)
+        os.link(path, preview)
+        seal(preview)
 
 
 if __name__ == "__main__":
-    {"build": build, "render": render}[sys.argv[1]]()
+    {"build": build, "render": render, "neural": lambda: render(True)}[sys.argv[1]]()

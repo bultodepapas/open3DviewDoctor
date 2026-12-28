@@ -20,9 +20,11 @@ from trasluz.export import GlbStructure, read_glb, write_glb
 
 def export(out):
     info = frozen(out)
+    edition = info.get("edition", "GOLD 01")
     scene = document(out / "gold-reopened.json")
     if (
         scene["hash"] != sealed(out / "gold.blend")
+        or (edition == "GOLD 02" and not scene["neural"]["passed"])
         or not scene["visibility"]["passed"]
         or any(sealed(out / k) != v for k, v in scene["inputs"].items())
     ):
@@ -43,7 +45,7 @@ def export(out):
             name_es=d["label"],
             group=d["layer"],
             colour=tuple(round(a * 255) for a in d["color"]),
-            model="GOLD 01 · Illustration",
+            model=edition + " · Illustration",
         )
         facts = {
             "origin": "inferred",
@@ -62,7 +64,7 @@ def export(out):
         f = Path(td) / "gold.glb"
         extras = {
             "experimental": True,
-            "edition": "GOLD 01",
+            "edition": edition,
             "source_sha256": info["volume"],
             "manifest_sha256": sealed(out / "gold.json"),
             "use": "Experimental display only. No clinical authority.",

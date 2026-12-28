@@ -164,15 +164,40 @@ def freeze(out):
     )
 
 
+SECOND_BASIS = (
+    "choice.json",
+    "prior.json",
+    "previous-release.json",
+    "gold-audit.json",
+    "marks.json",
+    "disc-keys.json",
+)
+
+
 def frozen(out):
     guide = check(out)
     info = document(out / "gold.json")
+    second = info.get("edition") == "GOLD 02"
+    if second:
+        prev = document(out / "prior.json")
+        release = document(out / "previous-release.json")
+        if (
+            info["prior"] != sealed(out / "prior.npz")
+            or info["prior"] != prev["assembly"]
+            or release["files"]["gold.json"] != sealed(out / "prior.json")
+            or info["volume"] != prev["volume"]
+            or info["source"] != prev["source"]
+            or info["assembly"] != document(out / "choice.json")["assembly"]
+            or info["marks"] != sealed(out / "marks.json")
+            or document(out / "marks.json")["inputs"]["gold.npz"] != info["assembly"]
+        ):
+            raise ValueError("Stale second edition")
     if (
         info["source"] != sealed(out / "parent.json")
         or info["assembly"] != sealed(out / "gold.npz")
         or info["core"] != list(CORE)
         or info["context"] != [k for k in guide["parts"] if k not in CORE]
-        or set(info["basis"]) != set(EVIDENCE)
+        or set(info["basis"]) != set(SECOND_BASIS if second else EVIDENCE)
         or any(sealed(out / n) != v for n, v in info["basis"].items())
         or not document(out / "gold-audit.json")["passed"]
     ):

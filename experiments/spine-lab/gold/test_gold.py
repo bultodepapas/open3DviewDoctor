@@ -77,8 +77,8 @@ def test_paired_scoring(monkeypatch, mode, keys):
 def test_balanced_summary_and_plane_number():
     row = {
         "means": {"assembly": 10, "gold": 20},
-        "common": [0, 1],
-        "scores": {"0": {"assembly": {"0": 20, "1": 0}, "gold": {"0": 10, "1": 30}}},
+        "common": [1, 2],
+        "scores": {"0": {"assembly": {"1": 20, "2": 0}, "gold": {"1": 10, "2": 30}}},
     }
     extra = {
         "means": {"assembly": 10, "gold": 2},
