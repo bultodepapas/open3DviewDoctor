@@ -45,3 +45,15 @@ After the slab stage, `pulse.py` only uses the material cache and checked metada
 - Inspect `geometry.json`, `results.json`, `residuals.json` and `reopened.json` for exclusions, display amplitudes, paired errors, plane numbers and Blender checks. The RGB files with suffixes `-sim` and `-mask` are encoded channels for the viewer. Use `-local.png` for a grayscale preview. Black outside the model is padding.
 
 Run `.venv/bin/python -m pytest -q experiments/spine-lab/mrscan` for local phantom tests. No Blender installation, network or private images are required for them.
+
+## Audit the dark rim separately
+
+Use the [anatomy atlas](../../../docs/research/17-disc/README.md) for interpretation. Run the following on an existing simulation. Use a new private directory. Neither stage changes the reference, weights or previous viewer.
+
+```sh
+mkdir -m 700 "$REVIEW"
+"$P" "$M/rim_review.py" build "$OUT" "$REVIEW/planes.json"
+"$P" "$M/rim_review.py" render "$REVIEW/planes.json" "$REVIEW/index.html"
+```
+
+The standalone page uses a windowed source frame, whole-disc and neighbouring bone triangle intersections, and the two simulated disc contributions. Select a level, then a stack. Only frames with nonzero displayable model weight at that level are offered. The plane switch moves the geometric intersection by one quarter of the physical slice thickness either way. Source pixels and integrated weights stay fixed. Pixel centres map to the middle of canvas pixels. The third panel displays the difference between whole and central weight in green and the central contribution in purple. Both are geometric priors. Examine the untouched panel for contrast beyond the model. Neither a missing contribution nor a gap between lines identifies a tissue or authorises a contour change.

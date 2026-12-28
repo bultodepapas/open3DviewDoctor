@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Qué incluye el contorno · GOLD 02</title>
+<style>
+:root{color-scheme:dark;--ink:#f0f5f7;--teal:#6ef5d4;--amber:#ffc773;--muted:#aec1d1;--line:#31414b}
+*{box-sizing:border-box}body{background:#0a1117;margin:auto;padding:24px clamp(12px,3vw,54px);max-width:1620px;font:15px/1.5 system-ui;color:var(--ink)}
+header,nav,section,figcaption{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding-bottom:20px}h1{font-size:clamp(23px,3vw,32px);letter-spacing:-1px;margin:3px 0 0}small,output{font:13px ui-monospace,monospace;color:var(--teal)}small{letter-spacing:1.5px}
+nav{padding:16px 0}section{justify-content:flex-start}label,button,select{font:inherit;color:var(--ink);cursor:pointer}button,select{border:1px solid #3c515e;background:#142431;border-radius:7px;padding:8px 13px}button:hover,button[aria-pressed=true]{background:#103731;border-color:#369385;color:var(--teal)}button:disabled{opacity:.4}
+input{accent-color:var(--teal);vertical-align:middle}main{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+figure{margin:0;background:#101c26;border:1px solid var(--line);border-radius:10px;overflow:hidden}figcaption{padding:11px 14px;font-weight:600}figcaption span{font-weight:400;color:var(--muted);font-size:13px}canvas{display:block;width:100%;aspect-ratio:1;cursor:crosshair}
+p{color:var(--muted);margin:8px 0}figure p{padding:4px 13px;font-size:13px}b{color:var(--teal)}em{font-style:normal;color:var(--amber)}
+article{display:grid;grid-template-columns:1fr 1fr;gap:24px;border-top:1px solid var(--line)}article p{margin-top:15px}#msg{font-size:13px;margin:0 0 15px}strong{color:var(--ink)}
+@media(max-width:820px){main,article{grid-template-columns:1fr}article{gap:0}nav{padding:10px 0}button,select{font-size:14px;padding:7px 9px}}
+</style>
+<header><div><small>GOLD 02 &nbsp; / &nbsp; REVISIÓN DE DISCOS</small><h1>¿Hasta dónde llega la malla?</h1></div>
+<section><button id="sag">Sagital T2</button><button id="ax">Axial T2</button><button id="cor">Coronal T2</button></section></header>
+<nav><section><select id="disc" aria-label="Disco"></select><select id="series" aria-label="Serie"></select>
+<button id="prev" aria-label="Plano anterior">←</button><output id="slice"></output><button id="next" aria-label="Plano siguiente">→</button></section>
+<section><label>Plano de la malla <select id="depth"><option value="0">−¼ del grosor</option><option selected value="1">Central</option><option value="2">+¼ del grosor</option></select></label>
+<label><input id="bone" type="checkbox" checked> Huesos</label><label><input id="hide" type="checkbox"> Ocultar líneas</label></section></nav>
+<main>
+<figure><figcaption>RM original <span id="card"></span></figcaption><canvas aria-label="RM"></canvas><p>Gris de la serie sin colorear. El brillo por sí solo no identifica el tejido.</p></figure>
+<figure><figcaption>Corte de Blender <span id="pos"></span></figcaption><canvas aria-label="Contornos"></canvas><p><b>Disco completo</b> y <em>huesos vecinos</em>. Cada línea sigue la intersección del plano con los triángulos.</p></figure>
+<figure><figcaption>Interior simulado <span>Grosor completo</span></figcaption><canvas aria-label="Pesos del modelo"></canvas><p><b>Zona periférica</b> y <span style="color:#c6b2ff">centro</span> del modelo sobre la RM. Ambos contribuyen a la señal del disco.</p></figure>
+</main>
+<nav><section><label>Ampliación <input id="zoom" type="range" min="70" max="135" value="100"></label>
+<label>Color interior <input id="alpha" type="range" min="0" max="100" value="70"></label></section><button id="reset">Vista inicial</button></nav>
+<p id="msg" aria-live="polite"></p>
+<article><p><strong>Comprueba la banda oscura.</strong> Sigue el arco verde por los cortes vecinos y luego cambia de orientación. La zona oscura dentro de la línea ya está incluida en el dibujo del disco. Fuera de ella puede faltar cobertura o haber otro tejido. El espacio entre líneas es una separación entre mallas.</p>
+<p><strong>Compara el contorno con el espesor.</strong> La RM integra un volumen. Mover el plano cambia solo las líneas centrales. El mapa de la derecha integra todo el corte y usa una transición geométrica estimada. Sus colores no identifican el anillo ni el núcleo reales. Uso experimental privado.</p></article>
+<script type="application/json" id="data">/*DATA*/</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const data=JSON.parse($("data").textContent);$("data").remove();
+const canvases=Array.from(document.querySelectorAll("canvas"));
+const titles={source:"Sagital T2",t1:"Sagital T1",stir:"Sagital STIR",cross:"Coronal T2"};
+for(let i=3;i<=5;i++){titles["ax"+i]="Axial T2";titles["fit"+i]="Axial T1"}
+data.levels.forEach((s,i)=>$("disc").add(new Option(s.replace("_","–"),i)));
+let level=5,key="source",index=0,frames=[],loaded=null,version=0,point=null;
+function choose(k,l,preferred){
+  level=l;$("disc").value=l;
+  const choices=Object.keys(data.series).filter(s=>data.series[s].some(f=>f.parts[l]));
+  if(!choices.length)throw Error("No registered coverage");
+  key=choices.includes(k)?k:choices[0];
+  $("series").replaceChildren(...choices.map(s=>new Option(titles[s],s)));
+  $("series").value=key;
+  $("ax").disabled=!choices.includes("ax"+l);
+  for(const [id,name] of [["sag","source"],["cor","cross"],["ax","ax"+l]])$(id).setAttribute("aria-pressed",String(name===key));
+  frames=data.series[key].filter(f=>f.parts[level]);
+  const target=preferred??Math.ceil(data.series[key].length/2);
+  const best=frames.reduce((a,b)=>Math.abs(b.n-target)<Math.abs(a.n-target)?b:a);
+  show(frames.indexOf(best));
+}
+async function decode(raw){
+ const img=new Image();img.src="data:image/png;base64,"+raw;await img.decode();return img;
+}
+async function show(i){
+ const generation=++version;index=i;loaded=null;point=null;
+ const f=frames[i],part=f.parts[level];
+ $("prev").disabled=i===0;$("next").disabled=i===frames.length-1;
+ $("slice").textContent="Corte "+f.n+" / "+data.series[key].length;
+ $("card").textContent="Plano "+String(f.id).padStart(3,"0");
+ const [mr,layer]=await Promise.all([decode(f.image),decode(part.map)]);
+ if(generation!==version)return;
+ const map=document.createElement("canvas");map.width=layer.width;map.height=layer.height;
+ const ctx=map.getContext("2d");ctx.drawImage(layer,0,0);
+ const pixels=ctx.getImageData(0,0,map.width,map.height),a=pixels.data;
+ for(let p=0;p<a.length;p+=4){
+   const c=a[p+1]/Math.max(1,a[p+1]+a[p+2]);
+   a[p+3]=a[p];a[p]=69+124*c;a[p+1]=230-67*c;a[p+2]=190+65*c;
+ }
+ ctx.putImageData(pixels,0,0);
+ loaded={mr,map,part};draw();
+}
+function draw(){
+ if(!loaded)return;
+ const {mr,map,part}=loaded,[x,y]=part.origin;
+ const dim=960,side=Math.max(map.width,map.height)*1.35*100/+$("zoom").value;
+ const u=x+map.width/2-side/2,v=y+map.height/2-side/2,s=dim/side;
+ const d=+$("depth").value;
+ $("pos").textContent=$("depth").selectedOptions[0].text;
+ $("msg").textContent=part.disc[d].length?"Solo se ofrecen cortes con contribución del modelo para el disco elegido. El puntero marca la misma posición en las tres vistas.":"La malla no cruza este plano exacto. Otra profundidad puede contribuir al grosor de la RM.";
+ canvases.forEach((el,j)=>{
+  el.width=el.height=dim;
+  const ctx=el.getContext("2d");ctx.fillStyle="#0b1015";ctx.fillRect(0,0,dim,dim);
+  ctx.setTransform(s,0,0,s,-u*s,-v*s);
+  ctx.drawImage(mr,0,0);
+  function trace(lines,color){
+   ctx.beginPath();ctx.lineJoin="round";
+   for(const line of lines){
+    line.forEach(([cx,cy],i)=>i?ctx.lineTo(cx+.5,cy+.5):ctx.moveTo(cx+.5,cy+.5));
+    ctx.closePath();
+   }
+   ctx.strokeStyle="#0008";ctx.lineWidth=5/s;ctx.stroke();
+   ctx.strokeStyle=color;ctx.lineWidth=2.8/s;ctx.stroke();
+  }
+  if(j===1&&!$("hide").checked){
+   if($("bone").checked)for(const surface of part.bone)trace(surface[d],"#ffbd60");
+   trace(part.disc[d],"#5cffe0");
+  }
+  if(j===2){
+   ctx.globalAlpha=+$("alpha").value/100;ctx.drawImage(map,x,y);ctx.globalAlpha=1;
+  }
+  if(point){
+   ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();ctx.arc(point[0],point[1],15,0,2*Math.PI);
+   ctx.strokeStyle="#000b";ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();
+  }
+ });
+}
+for(const el of canvases){
+ el.onpointermove=e=>{const r=el.getBoundingClientRect();point=[(e.clientX-r.left)*960/r.width,(e.clientY-r.top)*960/r.height];draw()};
+ el.onpointerleave=()=>{point=null;draw()};
+}
+$("disc").onchange=e=>choose(key.replace(/[345]$/,e.target.value),+e.target.value,frames[index].n);
+$("series").onchange=e=>choose(e.target.value,level);
+$("sag").onclick=()=>choose("source",level,10);
+$("cor").onclick=()=>choose("cross",level,8);
+$("ax").onclick=()=>choose("ax"+level,level,level===5?4:3);
+$("prev").onclick=()=>show(index-1);
+$("next").onclick=()=>show(index+1);
+for(const id of ["zoom","alpha","depth","bone","hide"])$(id).oninput=draw;
+$("reset").onclick=()=>{
+ $("zoom").value=100;$("alpha").value=70;$("depth").value=1;
+ $("hide").checked=false;$("bone").checked=true;choose("source",5,10);
+};
+choose("source",5,10);
+</script>
+</html>

@@ -1,5 +1,7 @@
 # Reviewing a low-signal disc boundary
 
+Start with the [matched MR and anatomy atlas](../../../../../docs/research/17-disc/README.md). Compare figures 8 and 9 from the first study before considering a change. The first illustrates the low-signal annulus. The second shows the competing endplate interpretation. In a [virtual MRI review](../../../mrscan/README.md), switch the geometric cut depth while holding the acquired pixels and the simulated slab fixed. Record separately what falls inside the whole disc, what falls outside and what changes with depth.
+
 ## Read the acquisition
 
 Treat displayed darkness as low signal under the current sequence and display settings. Label zero means that this classifier assigned none of its classes. A gap in a rendered scene means that no displayed surface occupies that interval. These three observations answer different questions. None establishes air, a missing structure, physical contact or tissue density. [Signal variability](https://pmc.ncbi.nlm.nih.gov/articles/PMC7413678/) and [comparison of MRI with CT for intradiscal gas](https://pubmed.ncbi.nlm.nih.gov/37928056/) explain why a threshold alone cannot resolve this.
