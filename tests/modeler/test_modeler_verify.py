@@ -162,6 +162,31 @@ def test_where_a_change_lies_and_how_much_of_the_surface_it_is(run):
     assert n["changed_area_pct"] > 90
 
 
+def test_what_the_measured_surface_had_already_is_not_held_against_a_change(run):
+    """The measured surface here stands 2 mm out at one place, with pixels of 1 mm and a limit of 1.5."""
+    e = run.evidence("ball_left")
+    here, there = np.array([28.0 + 11, 0, 0]), np.array([28.0 - 11, 0, 0])
+    measured = bumped(finer(run.measured("ball_left")), here, 2.0, 3.0)
+
+    def judged_against_it(mesh):
+        n = measures.surface_numbers(mesh, e, measured)
+        return n, rules.contradicts(n, "surface"), rules.not_measured(n)
+
+    n, contradicts, _ = judged_against_it(grown(measured, 0.05))
+    assert n["added_max_px"] > 1.8 and n["added_changed_px"] == 0 and contradicts == []
+    assert n["added_new_px"] == pytest.approx(0.05, abs=0.03)
+    # Further out at the same place: all of it counts, and as new only what was put on top.
+    n, contradicts, _ = judged_against_it(bumped(measured, here + [2, 0, 0], 0.7, 3.0))
+    assert n["added_changed_px"] == n["added_max_px"] > 2.4 and "added" in contradicts
+    assert n["added_new_px"] == pytest.approx(0.7, abs=0.1)
+    # A new one elsewhere is not excused by the old one.
+    n, contradicts, _ = judged_against_it(bumped(measured, there, 1.9, 3.0))
+    assert n["added_changed_px"] > 1.8 and "added" in contradicts
+    # Taking the old one away is no departure at all.
+    n, contradicts, _ = judged_against_it(finer(run.measured("ball_left")))
+    assert n["added_changed_px"] < 0.3 and contradicts == []
+
+
 def test_crossing_surfaces_are_refused(run):
     mesh = run.measured("block")
     inner = moved(mesh, [6, 0, 0])

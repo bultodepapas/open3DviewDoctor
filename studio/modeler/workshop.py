@@ -125,7 +125,8 @@ def run(piece, name, **parameters):
 def trim(piece, points, triangles, reach_mm=14.0):
     """A closed body of your own, cut to where an inferred part may lie: out of the measured surface
     but for the joint, out of every other structure, within the images and ``reach_mm``. The largest
-    piece that is left."""
+    piece that is left. For what stands out, such as a process. A filling for a hole lies too close to
+    the surface around it, and nothing is left of it: see ``close_notches``."""
     if piece.room is None:
         raise Refused("this step was not told where other structures are")
     try:
@@ -133,7 +134,10 @@ def trim(piece, points, triangles, reach_mm=14.0):
             infer.missing(piece, np.asarray(points, float), np.asarray(triangles), reach_mm=reach_mm), 1
         )
     except ValueError:
-        raise Refused("nothing of note is left of it outside the measured surface") from None
+        raise Refused(
+            "nothing of note is left of it: trim keeps what stands 1.5 mm or more out of the measured "
+            "surface and is thicker than 2 mm. To fill a hole or a notch use 'close_notches'"
+        ) from None
     return points, triangles
 
 

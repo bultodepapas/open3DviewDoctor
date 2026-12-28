@@ -3,6 +3,7 @@
     FOLDER/workspace.json   which structures, the parts as they stand, every step
     FOLDER/parts/           the meshes that were kept
     FOLDER/steps/NNN/       what was run in each step, its verdict, the script if there was one
+    FOLDER/not-kept/        per part the last result that did not stay, for whoever has to correct it
     FOLDER/candidate/       written by ``candidate()``: what the checks and the merge read
 
 Every step runs on a fresh box. The box holds the measured surface, the label map of the one or
@@ -16,6 +17,7 @@ import json
 import re
 import shutil
 import tempfile
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
@@ -27,8 +29,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from trasluz.core.hashing import sha256_bytes, sha256_file
 from trasluz.mesh import TriangleMesh, mesh_stats
 
-from . import holdout, references, sandbox
+from . import holdout, references, regions, sandbox
 from .edges import edge_shift
+from .measures import Numbers, edge_distance_mm
 from .records import (
     MAIN,
     Basis,
@@ -48,6 +51,7 @@ from .rundir import RunFolder
 from .verify import judge_mesh, run_image
 
 STATE = "workspace.json"
+NOT_KEPT = "not-kept"
 #: Operations that build the surface from the outlines alone.
 STARTS = ("rebuild", "fit_reference", "tube")
 #: What is a part of its own beside the structure.
@@ -55,6 +59,8 @@ SEPARATE = ("bridge", "ghost", "completion", "inferred")
 #: Bases that a part's agreement with is asked of, see ``studio/modeler/operations.py``, ``support``.
 BASES = ("reference_shape", "symmetry", "above", "below")
 CATALOGUE = sandbox.STUDIO / "operations.json"
+#: What a dry run would have kept: (structure, part) to the role and the surface.
+_Trial = dict[tuple[str, str], tuple[str, TriangleMesh]]
 
 
 class StepRefused(ValueError):
@@ -98,6 +104,21 @@ class Tested(BaseModel):
     steps: list[Step]
     error_mm: float
     pipeline_error_mm: float | None
+    regions: dict[str, tuple[float, float | None]] = Field(
+        default_factory=dict,
+        description="Of a vertebra: region to the same two errors within it. Empty: no clean split.",
+    )
+
+
+@dataclass(frozen=True)
+class Beside:
+    """What the answer to a step says beside its verdict. Not stored."""
+
+    history: list[Step]
+    before: Numbers
+    """The numbers of the part as it was just before the step. Empty: there was none."""
+    edge_mm: tuple[float | None, float | None] = (None, None)
+    """Mean distance to the image's edges over all slices, before the step and after it."""
 
 
 class State(BaseModel):
@@ -112,6 +133,7 @@ class State(BaseModel):
     parts: dict[str, dict[str, KeptPart]] = Field(default_factory=dict)
     steps: list[StepRecord] = Field(default_factory=list)
     tests: list[Tested] = Field(default_factory=list)
+    dry_runs: int = Field(default=0, description="Scripts that were run without keeping anything.")
     submissions: int = 0
     modellers: list[Worker] = Field(
         default_factory=list, description="Who made the steps. Empty: not known."
@@ -137,8 +159,17 @@ def _reads_edges(step: dict[str, Any]) -> bool:
     return bool(operations()[step["name"]].get("needs_image") or step["parameters"].get("edges"))
 
 
+def _needs_room(step: dict[str, Any]) -> bool:
+    return bool(operations()[step["name"]].get("needs_room"))
+
+
 def _infers(step: dict[str, Any]) -> bool:
     return operations()[step["name"]]["makes"] == "inferred"
+
+
+def _has_basis(step: dict[str, Any]) -> bool:
+    """It takes the form of a part from something named, inside the scan or past its edge."""
+    return operations()[step["name"]]["makes"] in ("inferred", "completion")
 
 
 def _history(steps: list[dict[str, Any]]) -> list[Step]:
@@ -189,6 +220,10 @@ class Modelling:
 
     def __init__(self, folder: str | Path, run: RunFolder):
         self.folder, self.run = Path(folder), run
+        #: Of the last call: what is said beside each verdict, by (structure, part) …
+        self.beside: dict[tuple[str, str], Beside] = {}
+        #: … and what a script printed, also one that failed.
+        self.printed = ""
         self.state = State.model_validate_json((self.folder / STATE).read_text(encoding="utf-8"))
         if self.state.labels_sha256 != run.labels_sha256 or self.state.model_sha256 != run.model_sha256:
             raise StepRefused("model_changed")
@@ -240,11 +275,13 @@ class Modelling:
             supporting = job["kind"] == "support"
             if shape and (supporting or any(o["name"] in REFERENCE_OPERATIONS for o in wants)):
                 shutil.copyfile(shape, box / "in" / f"{s}.reference.npz")
-            if supporting or any(_infers(o) for o in wants):
+            if supporting or any(_has_basis(o) for o in wants):
                 more["paired"] = self.run.structure(key).side is not None
+            if supporting or any(_infers(o) for o in wants):
                 for which, other in references.neighbours(key, self.run.shown()).items():
                     write_mesh(self.run.measured(other), box / "in" / f"{s}.{which}.npz")
-            if supporting or job["kind"] == "script" or any(_infers(o) for o in wants):
+            roomy = any(_infers(o) or _needs_room(o) for o in wants)
+            if supporting or job["kind"] == "script" or roomy:
                 label = self.run.structure(key).label
                 more |= Room.of(self.run.labels, label, self.run.slice_axis).for_the_box()
             np.savez(
@@ -292,7 +329,9 @@ class Modelling:
                 write_mesh(asked, box / "in" / f"{structures[0]}.asked.npz")
             if script is not None:
                 (box / "script.py").write_text(script, encoding="utf-8")
+                self.printed = ""
                 outcome = sandbox.run_script(box)
+                self.printed = _said_by(outcome)
             else:
                 wants = job.get("operations", [])
                 needs = any(operations()[o["name"]]["needs_blender"] for o in wants)
@@ -345,7 +384,7 @@ class Modelling:
             )  # fmt: skip
             history += _history(steps)
             basis = before.basis if before else None
-            if separate and _infers(steps[0]):
+            if separate and _has_basis(steps[0]):
                 basis = self._basis(structure, steps[0], result)
             return self._settle(
                 "operations", structure, part, made["role"], mesh, history, keep_modelled,
@@ -355,7 +394,8 @@ class Modelling:
     def _basis(self, structure: str, step: dict[str, Any], result: dict[str, Any]) -> Basis:
         """What an operation took a part from. The numbers come from the library, not from an agent."""
         facts = (result.get("log") or [{}])[-1].get("facts") or {}
-        key, kind = self.key(structure), operations()[step["name"]]["basis"]
+        key = self.key(structure)
+        kind = operations()[step["name"]].get("basis") or step["parameters"]["basis"]
         shape = references.source_of(key) if kind == "reference_shape" else None
         which = step["parameters"].get("neighbour")
         return Basis(
@@ -367,11 +407,14 @@ class Modelling:
             **{k: (shape or {}).get(k) for k in ("people", "source", "licence")},
         )
 
-    def _agrees(self, structure: str, mesh: TriangleMesh) -> dict[str, float]:
+    def _agrees(
+        self, structure: str, mesh: TriangleMesh, taken_from: str | None = None
+    ) -> dict[str, float]:
         """How much of an inferred part each basis would put there too. Only the library is run."""
         folder, _, result, _ = self._run(
-            [structure], {"kind": "support", "structure": structure}, asked=mesh
-        )
+            [structure], {"kind": "support", "structure": structure, "taken_from": taken_from},
+            asked=mesh,
+        )  # fmt: skip
         with folder:
             said = result.get("support")
         if not isinstance(said, dict):
@@ -379,11 +422,21 @@ class Modelling:
         return {n: min(max(float(said[n]), 0.0), 100.0) for n in BASES if n in said}
 
     def script(
-        self, code: str, structures: list[str], *, keep_modelled: bool = False
+        self, code: str, structures: list[str], *, keep_modelled: bool = False, dry: bool = False
     ) -> tuple[list[tuple[str, PartVerdict, bool]], str]:
-        """Run the agent's own code. Returns (structure, verdict, kept) per part, and its output."""
+        """Run the agent's own code. Returns (structure, verdict, kept) per part, and its output.
+
+        ``dry``: judge the parts and keep none. ``kept`` then says what would be kept. It is counted
+        in ``dry_runs`` and is no step.
+        """
         job = {"kind": "script", "cases": ["full"]}
-        folder, box, result, outcome = self._run(structures, job, code)
+        trial: _Trial | None = {} if dry else None
+        try:
+            folder, box, result, _ = self._run(structures, job, code)
+        except StepRefused:
+            self._count_dry(dry)
+            raise
+        self._count_dry(dry)
         out = []
         step = _script_step(code)
         with folder:
@@ -395,19 +448,30 @@ class Modelling:
                 # Whatever a script says it rests on cannot be known: it was drawn.
                 basis = Basis(kind="drawn") if role == "inferred" else None
                 verdict, kept = self._settle(
-                    "script", name, part, role, mesh, history, keep_modelled, code, basis
+                    "script", name, part, role, mesh, history, keep_modelled, code, basis, trial
                 )
                 out.append((name, verdict, kept))
-        return out, _printed(outcome.log)
+        return out, self.printed
+
+    def _count_dry(self, dry: bool) -> None:
+        if dry:
+            self.state.dry_runs += 1
+            self.save()
 
     def _settle(
-        self, kind, structure, part, role, mesh, history, keep_modelled, code=None, basis=None
-    ) -> tuple[PartVerdict, bool]:
+        self, kind, structure, part, role, mesh, history, keep_modelled, code=None, basis=None,
+        trial: _Trial | None = None,
+    ) -> tuple[PartVerdict, bool]:  # fmt: skip
+        """``trial``: only say what would happen. It takes the parts that would have been kept."""
         if role == "inferred":
             basis = basis_of(basis, [h.script for h in history])
             if mesh_stats(mesh).watertight:
-                basis = basis.model_copy(update={"agrees": self._agrees(structure, mesh)})
-        same, others = self._inferred_beside(structure, part) if role == "inferred" else ([], [])
+                basis = basis.model_copy(
+                    update={"agrees": self._agrees(structure, mesh, basis.taken_from)}
+                )
+        same, others = [], []
+        if role == "inferred":
+            same, others = self._inferred_beside(structure, part, trial or {})
         verdict = judge_mesh(
             self.run, self.key(structure), part, role, mesh,
             history=history, held_out=self._held_out(structure, part, history), basis=basis,
@@ -415,6 +479,11 @@ class Modelling:
         )  # fmt: skip
         # What is not measured is an estimate, a bridge too: it stays only if somebody asked for it.
         kept = verdict.decision == "measured" or (keep_modelled and verdict.decision != "rejected")
+        self.beside[structure, part] = self._beside(structure, part, role, mesh, history)
+        if trial is not None:
+            if kept:
+                trial[structure, part] = role, mesh
+            return verdict, kept
         number = len(self.state.steps) + 1
         folder = self.folder / "steps" / f"{number:03d}"
         folder.mkdir(parents=True)
@@ -434,19 +503,67 @@ class Modelling:
                     role=role, file=file, sha256=sha, history=history, verdict=verdict,
                     basis=verdict.basis,
                 )  # fmt: skip
+        self._set_aside(structure, part, None if kept else (role, mesh, verdict))
         self._log(kind, structure, part, verdict.decision, verdict.reasons, kept)
         return verdict, kept
 
+    def _set_aside(
+        self, structure: str, part: str, tried: tuple[Role, TriangleMesh, PartVerdict] | None
+    ) -> None:
+        """Keep the last result that did not stay, or forget it once another one did."""
+        place = self.folder / NOT_KEPT / f"{structure}.{part}"
+        said, shape = (place.with_name(f"{place.name}{end}") for end in (".json", ".npz"))
+        said.unlink(missing_ok=True)
+        if tried is None:
+            shape.unlink(missing_ok=True)
+            return
+        role, mesh, verdict = tried
+        place.parent.mkdir(exist_ok=True)
+        record = {"role": role, "sha256": write_mesh(mesh, shape), "verdict": verdict.model_dump(mode="json")}
+        said.write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+    def not_kept(self, structure: str, part: str) -> tuple[TriangleMesh, Role, PartVerdict] | None:
+        """The last result of a part, if it did not stay. It is in no version and in no candidate."""
+        path = self.folder / NOT_KEPT / f"{structure}.{part}.json"
+        if not path.is_file():
+            return None
+        said = json.loads(path.read_text(encoding="utf-8"))
+        mesh = read_mesh(path.with_suffix(".npz"), said["sha256"])
+        return mesh, said["role"], PartVerdict.model_validate(said["verdict"])
+
+    def _beside(
+        self, structure: str, part: str, role: str, mesh: TriangleMesh, history: list[Step]
+    ) -> Beside:
+        """The part before this step, in the same numbers, and both against the image's edges."""
+        key, was = self.key(structure), self.state.parts.get(structure, {}).get(part)
+        if role not in ("surface", "estimate"):
+            return Beside(history, dict(was.verdict.numbers) if was and was.role == role else {})
+        if was:
+            before, numbers = read_mesh(self.folder / was.file, was.sha256), was.verdict.numbers
+        else:
+            before, numbers = self.run.measured(key), self.run.numbers(key)
+        image = run_image(self.run)
+        if image is None or not mesh_stats(mesh).watertight:
+            return Beside(history, dict(numbers))
+        edges = tuple(edge_distance_mm(m, image, self.run.slice_axis) for m in (before, mesh))
+        return Beside(history, dict(numbers), edges)
+
     def _inferred_beside(
-        self, structure: str, part: str
+        self, structure: str, part: str, trial: _Trial | None = None
     ) -> tuple[list[TriangleMesh], list[TriangleMesh]]:
-        """The inferred parts that are kept already: of this structure, and of all others."""
+        """The inferred parts that are kept already: of this structure, and of all others. Those of
+        a ``trial`` count as kept."""
+        there = {
+            (s, name): (item.role, item)
+            for s, kept in self.state.parts.items() for name, item in kept.items()
+        } | (trial or {})  # fmt: skip
         same, others = [], []
-        for s, kept in self.state.parts.items():
-            for name, item in kept.items():
-                if item.role == "inferred" and (s, name) != (structure, part):
-                    mesh = read_mesh(self.folder / item.file, item.sha256)
-                    (same if s == structure else others).append(mesh)
+        for at, (role, item) in there.items():
+            if role == "inferred" and at != (structure, part):
+                found = item if isinstance(item, TriangleMesh) else (
+                    read_mesh(self.folder / item.file, item.sha256)
+                )  # fmt: skip
+                (same if at[0] == structure else others).append(found)
         return same, others
 
     def sign(self) -> None:
@@ -468,6 +585,7 @@ class Modelling:
         """Back to the measured surface (``main``), or remove an added part."""
         self.key(structure)
         removed = self.state.parts.get(structure, {}).pop(part, None)
+        self._set_aside(structure, part, None)
         if removed is not None:
             self._log("undo", structure, part, "reset", [], True)
         return removed is not None
@@ -495,10 +613,11 @@ class Modelling:
             folder, box, _, _ = self._run([structure], {"kind": "script", "cases": cases}, code)
         with folder:
             ours = [
-                holdout.score(read_mesh(box / "out" / f"{structure}.{MAIN}.hold{p}.npz"), e, p)
-                for p in holdout.PHASES
+                read_mesh(box / "out" / f"{structure}.{MAIN}.hold{p}.npz") for p in holdout.PHASES
             ]
-        made, pipeline = holdout.total(ours), self._pipeline_score(structure)
+        where = regions.of_vertebra(self.run, self.key(structure)) or {}
+        made, by_region = holdout.compare_regions(e, lambda p: ours[holdout.PHASES.index(p)], where)
+        pipeline, theirs = self._pipeline_scores(structure, where)
         if made is not None:
             self.state.tests.append(
                 Tested(
@@ -506,6 +625,10 @@ class Modelling:
                     steps=_history(steps) if code is None else [_script_step(code)],
                     error_mm=made.error_mm,
                     pipeline_error_mm=None if pipeline is None else pipeline.error_mm,
+                    regions={
+                        n: (s.error_mm, theirs[n].error_mm if n in theirs else None)
+                        for n, s in by_region.items()
+                    },
                 )
             )
             self.save()
@@ -531,21 +654,31 @@ class Modelling:
         test = self.tested(structure, history) if part == MAIN else None
         return test and HeldOut(error_mm=test.error_mm, pipeline_error_mm=test.pipeline_error_mm)
 
-    def _pipeline_score(self, structure: str) -> holdout.Score | None:
+    def _pipeline_scores(
+        self, structure: str, where: dict[str, np.ndarray]
+    ) -> tuple[holdout.Score | None, dict[str, holdout.Score]]:
         path = self.folder / "holdout.json"
         known = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-        if structure not in known:
+        value = known.get(structure)
+        # A workspace from before there were regions holds the first figure alone.
+        if structure not in known or (value is not None and where and len(value) < 3):
             e = self.run.evidence(self.key(structure))
-            found = holdout.compare(
+            found, parts = holdout.compare_regions(
                 e,
                 lambda p: holdout.pipeline_surface(
                     e, p, self.run.model_resolution_mm, reach=self.run.reach(self.key(structure))
                 ),
+                where,
             )
-            known[structure] = None if found is None else [found.error_mm, found.slices]
+            value = None if found is None else [
+                found.error_mm, found.slices, {n: [s.error_mm, s.slices] for n, s in parts.items()}
+            ]  # fmt: skip
+            known[structure] = value
             path.write_text(json.dumps(known), encoding="utf-8")
-        value = known[structure]
-        return None if value is None else holdout.Score(*value)
+        if value is None:
+            return None, {}
+        parts = value[2] if len(value) > 2 else {}
+        return holdout.Score(*value[:2]), {n: holdout.Score(*s) for n, s in parts.items()}
 
     # -- handing in -------------------------------------------------------------
 
@@ -612,10 +745,20 @@ def _made(result: dict[str, Any], structures: list[str]) -> list[dict[str, str]]
     return made
 
 
+#: Of what a script printed, this many signs are passed on: the last ones.
+MAX_PRINTED = 2000
 #: Its banner, and its log lines such as "00:00.070  system.path  | WARNING ...".
 _BLENDER_SAYS = re.compile(
     r"Blender |Read prefs|found bundled|Info:|Warning:|\d+:\d\d\.\d{3} +[\w.]+ +\| "
 )
+
+
+def _said_by(outcome: sandbox.Outcome) -> str:
+    """The end of what a script printed, and a line that says so if there was more."""
+    text = _printed(outcome.log)
+    if not outcome.cut and len(text) < MAX_PRINTED:
+        return text
+    return f"(cut: these are the last {MAX_PRINTED} signs at most)\n{text}"
 
 
 def _printed(text: str) -> str:
@@ -627,4 +770,4 @@ def _printed(text: str) -> str:
             continue
         words = ["(path)" if w.count("/") > 1 or w.startswith("/") else w for w in plain.split(" ")]
         lines.append(" ".join(words))
-    return "\n".join(line for line in lines if line.strip())[-2000:]
+    return "\n".join(line for line in lines if line.strip())[-MAX_PRINTED:]

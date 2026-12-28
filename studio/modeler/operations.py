@@ -317,6 +317,240 @@ def sharpen(piece, share, limit_px):
     return piece.points + np.clip(move, -limit, limit)[:, None] * normal, piece.triangles
 
 
+# -- back to what the slices show --------------------------------------------------------
+
+
+def _on_slice(piece, index, k):
+    """Signed distance in mm to the outline of slice ``k`` (one per place), positive inside."""
+    size = np.array(piece.mask.shape)
+    at = np.clip(index[:, :2], 0, size[:2] - 1.001)
+    i, j = at.astype(int).T
+    u, v = (at - at.astype(int)).T
+    k = np.clip(k, 0, size[2] - 1).astype(int)
+    o = piece.outline
+    value = (1 - u) * ((1 - v) * o[i, j, k] + v * o[i, j + 1, k]) + u * (
+        (1 - v) * o[i + 1, j, k] + v * o[i + 1, j + 1, k]
+    )
+    return value - np.linalg.norm((at - index[:, :2]) * piece.spacing[:2], axis=1)
+
+
+def _against_slices(piece, points):
+    """Per point, in mm: how far outside both neighbouring outlines, how deep inside both, and the
+    slice whose outline is the closer one. As ``Evidence.distance_to_evidence`` of the checks."""
+    index = piece.to_index(points)
+    slack = min(0.5, piece.pixel_mm / piece.interval_mm)
+    out, deep = np.full(len(points), np.inf), np.full(len(points), np.inf)
+    of = np.zeros(len(points), dtype=int)
+    for shift in (0.0, -slack, slack):
+        z = index[:, 2] + shift
+        exact = np.abs(z - np.rint(z)) < 1e-6
+        low = np.where(exact, np.rint(z), np.floor(z)).astype(int)
+        high = np.where(exact, low, low + 1)
+        a, b = _on_slice(piece, index, low), _on_slice(piece, index, high)
+        o, d = np.maximum(-np.maximum(a, b), 0), np.maximum(np.minimum(a, b), 0)
+        better = np.maximum(o, d) < np.maximum(out, deep)
+        closer = np.where((a >= b) == (o > 0), low, high)
+        out, deep, of = np.where(better, o, out), np.where(better, d, deep), np.where(better, closer, of)
+    return out, deep, of
+
+
+def _inwards(piece, points, k):
+    """Unit vectors in LPS, within the slice, along which the distance to the outline of slice ``k``
+    grows fastest."""
+    index = piece.to_index(points)
+    slope = np.empty((len(points), 2))
+    for axis in range(2):
+        away = np.zeros(3)
+        away[axis] = 0.5
+        rise = _on_slice(piece, index + away, k) - _on_slice(piece, index - away, k)
+        slope[:, axis] = rise / piece.spacing[axis]
+    way = slope @ (piece.affine[:3, :2] / piece.spacing[:2]).T
+    return way / np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
+
+
+def pull_back(piece, beyond_px, limit_px, side, rounds=12):
+    """Only the points that lie further than ``beyond_px`` from what the slices show move."""
+    beyond, most = beyond_px * piece.pixel_mm, limit_px * piece.pixel_mm
+    held = np.argwhere(piece.mask)
+    held = piece.to_mm(held[_rim(held)].astype(float))
+    points = piece.points.copy()
+    for _ in range(rounds):
+        out, deep, of = _against_slices(piece, points)
+        step = np.zeros_like(points)
+        some = np.flatnonzero(out > beyond + 1e-6) if side != "inside" else np.zeros(0, int)
+        if len(some):
+            near = held[reference._nearest(points[some], held)] - points[some]
+            far = np.linalg.norm(near, axis=1)
+            straight = far < out[some]  # a voxel of a further slice is closer than any outline
+            way = _inwards(piece, points[some], of[some])
+            way[straight] = near[straight] / far[straight, None]
+            step[some] = (np.minimum(out[some], far) - beyond).clip(0)[:, None] * way
+        some = np.flatnonzero(deep > beyond + 1e-6) if side != "outside" else np.zeros(0, int)
+        if len(some):
+            step[some] = -(deep[some] - beyond)[:, None] * _inwards(piece, points[some], of[some])
+        if not step.any():
+            break
+        move = points + step - piece.points
+        size = np.linalg.norm(move, axis=1, keepdims=True)
+        points = piece.points + move * np.minimum(1, most / np.maximum(size, 1e-12))
+    return points, piece.triangles
+
+
+def _distance(mask, pitch, reach):
+    """Distance in mm from every cell to the nearest one of the mask, at most ``reach``."""
+    out = np.where(mask, 0.0, np.inf)
+    for axis in range(3):
+        old, new = np.moveaxis(out, axis, 0), np.moveaxis(out.copy(), axis, 0)
+        for n in range(1, min(int(np.ceil(reach / pitch[axis])), len(old) - 1) + 1):
+            more = (n * pitch[axis]) ** 2
+            new[n:] = np.minimum(new[n:], old[:-n] + more)
+            new[:-n] = np.minimum(new[:-n], old[n:] + more)
+        out = np.moveaxis(new, 0, axis)
+    return np.minimum(np.sqrt(out), reach)
+
+
+def _least(cells, stops, over, pairs=20_000):
+    """For each cell the smallest of "distance to a stop minus its ``over``", and which stop that is.
+
+    Exact. The cells are halved again and again, and each half keeps only the stops that can still
+    win there: seen from its middle, none that is worse than the best by more than its own width.
+    """
+    out, which = np.empty(len(cells), dtype=np.float32), np.empty(len(cells), dtype=np.int64)
+    centre = cells.mean(axis=0) if len(cells) else 0.0
+    a, b = (cells - centre).astype(np.float32), (stops - centre).astype(np.float32)
+    over = np.broadcast_to(np.asarray(over, dtype=np.float32), len(b))
+    todo = [(np.arange(len(a)), np.arange(len(b)))]
+    while todo:
+        mine, theirs = todo.pop()
+        if not len(mine):
+            continue
+        some = a[mine]
+        low, high = some.min(axis=0), some.max(axis=0)
+        middle, wide = (low + high) / 2, float(np.linalg.norm(high - low))
+        off = np.sqrt(((b[theirs] - middle) ** 2).sum(axis=1)) - over[theirs]
+        theirs = theirs[off <= off.min() + wide + 1e-3]
+        if len(mine) > 16 and len(mine) * len(theirs) > pairs:
+            axis = int(np.argmax(high - low))
+            order = np.argsort(some[:, axis])
+            half = len(mine) // 2
+            todo += [(mine[order[:half]], theirs), (mine[order[half:]], theirs)]
+            continue
+        for start in range(0, len(mine), 256):
+            part = mine[start : start + 256]
+            d = np.sqrt(((a[part][:, None] - b[theirs][None]) ** 2).sum(axis=2)) - over[theirs]
+            best = d.argmin(axis=1)
+            out[part], which[part] = d[np.arange(len(part)), best], theirs[best]
+    return out, which
+
+
+def _may_be_filled(piece, places, z, limit, on_slices):
+    """How far inside the outlines, in mm, each cell of the layers at heights ``z`` lies: positive
+    where it may be filled. ``places``: rows and columns of the box, which may lie outside it."""
+    top = np.array(piece.mask.shape) - 1
+    rows, cols = (np.clip(p, 0, n) for p, n in zip(places, top, strict=False))
+    outline = np.full((len(rows), len(cols), top[2] + 1), -FAR)
+    inner = [(p >= 0) & (p <= n) for p, n in zip(places, top, strict=False)]
+    held = np.ix_(*inner)
+    outline[held] = piece.outline[np.ix_(rows[inner[0]], cols[inner[1]])]
+
+    def on(k):
+        return outline[:, :, k] if 0 <= k <= top[2] else np.full(outline.shape[:2], -FAR)
+
+    slack = min(0.5, piece.pixel_mm / piece.interval_mm)
+    layers = []
+    for height in z:
+        beside = {int(np.floor(height + s + 1e-9)) + n for s in (0, -slack, slack) for n in (0, 1)}
+        if abs(height - np.rint(height)) < 1e-6:
+            beside = {int(np.rint(height)) + n for n in (-1, 0, 1)}
+        value = np.max([on(k) for k in sorted(beside)], axis=0)
+        low = int(np.floor(height + 1e-9))
+        for k in (low, low + 1):
+            # What a slice shows open stays open up to halfway to the next one, and closes soon after.
+            own = on(k) + 4 * max(abs(height - k) - 0.5, 0) * piece.interval_mm
+            if on_slices == "close":
+                own = np.maximum(own, np.minimum(on(k - 1), on(k + 1)))
+            value = np.minimum(value, own)
+        layers.append(value + limit)
+    return np.stack(layers, axis=2)
+
+
+def close_notches(piece, width_mm, limit_px, on_slices):
+    """Holes and notches of the surface are filled as far as the outlines allow it.
+
+    A ball of radius ``width_mm`` is rolled over the surface: what it cannot reach is a hole or a
+    notch. The flat steps between slices are such places too, but shallow, and are left alone.
+    """
+    gap = piece.interval_mm
+    count = max(int(np.ceil(gap / max(piece.spacing[:2].max(), 0.8))), 1)
+    pitch = np.array([*piece.spacing[:2], gap / count])
+    index = piece.to_index(piece.points) * [1, 1, count]
+    more = np.ceil(width_mm / pitch).astype(int) + 3
+    low = np.floor(index.min(axis=0)).astype(int) - more
+    shape = tuple(np.ceil(index.max(axis=0)).astype(int) + more - low + 1)
+    if np.prod(shape) > 30_000_000:
+        raise Refused("the structure is too large for this operation")
+    turned = np.linalg.det(piece.affine[:3, :3]) < 0
+    have = reference._inside(index - low, piece.triangles[:, ::-1] if turned else piece.triangles, shape)
+
+    coarse = float(pitch.max())
+    away = _distance(have, pitch, width_mm + 2 * coarse)
+    closed = _distance(away > width_mm, pitch, width_mm + 2 * coarse) - width_mm
+    places = [low[n] + np.arange(shape[n]) for n in range(2)]
+    limit = limit_px * piece.pixel_mm
+    may = _may_be_filled(piece, places, (low[2] + np.arange(shape[2])) / count, limit, on_slices)
+    deep = 0.75 * piece.pixel_mm
+    hollow = np.argwhere((closed > 0) & (away > deep))
+    if not len(hollow):
+        raise Refused(f"the surface has no hole or notch narrower than {width_mm:g} mm")
+
+    def in_mm(cells):
+        return piece.to_mm((cells + low) / [1, 1, count])
+
+    if piece.room is not None:  # other structures, and the edge of the images
+        near = np.argwhere((closed > 0) & ~have)
+        left = piece.room.left(in_mm(near)) + infer.CLEAR_MM
+        may[tuple(near.T)] = np.minimum(may[tuple(near.T)], left)
+    heart = np.zeros(shape, dtype=bool)
+    heart[tuple(hollow.T)] = may[tuple(hollow.T)] > 0
+    if not heart.any():
+        raise Refused(
+            "the slices themselves show the place open, or another structure lies there: "
+            "nothing can be filled within the outlines"
+        )
+    grown = width_mm + coarse - _distance(heart, pitch, width_mm + 2 * coarse)
+    # The ball was rolled over whole cells. Where something is filled, it is rolled over the surface.
+    # Cells well inside the structure stay so, whatever is filled beside them.
+    rest = _distance(~have, pitch, 2.5 * coarse)
+    cells = np.argwhere((grown > 0) & (closed > -2 * coarse) & (rest < 2 * coarse))
+    # The nearest place of the ball's centre is always one where the ball touches the surface. From
+    # cell to cell the surface is known to half a cell, so the shell is two cells thick.
+    ring = (away >= width_mm) & (away < width_mm + 2 * coarse)
+    lo, hi = cells.min(axis=0) - more, cells.max(axis=0) + more
+    stops = np.argwhere(ring)
+    stops = stops[((stops >= lo) & (stops <= hi)).all(axis=1)]
+    stops = in_mm(stops)
+    nearest = _least(stops, piece.points, 0.0)[1]
+    over = reference.distance_to(stops, piece.points, piece.triangles, nearest) - width_mm
+    free = (over >= 0) & (over <= 1.25 * coarse)
+    closed = np.full(shape, -coarse)
+    # How deep a cell lies in the shadow of the ball: the distance to the nearest place of its centre.
+    closed[tuple(cells.T)] = _least(in_mm(cells), stops[free], over[free])[0] - width_mm
+    filler = np.minimum(np.minimum(closed, may), grown)
+
+    # The surface itself, as its distance in the cells beside it.
+    value = np.where(have, rest, -np.minimum(away, 2.5 * coarse))
+    beside = np.argwhere(np.where(have, rest, away) <= 2 * coarse)
+    spots = in_mm(beside)
+    nearest = _least(spots, piece.points, 0.0)[1]
+    d = reference.distance_to(spots, piece.points, piece.triangles, nearest)
+    value[tuple(beside.T)] = np.where(have[tuple(beside.T)], d, -d)
+    try:
+        points, triangles = meshes.surface_of(np.maximum(value, filler))
+    except ValueError as error:
+        raise Refused(str(error)) from None
+    return piece.oriented(in_mm(points), triangles)
+
+
 # -- a surface guided by a reference shape ----------------------------------------------
 
 
@@ -334,7 +568,8 @@ def _fitted(piece, modes, edges):
         raise Refused(str(error)) from None
 
 
-def fit_reference(piece, modes, reach, share, tolerance_mm, outline_smooth_px, step_mm, edges):
+def fit_reference(piece, modes, reach, share, tolerance_mm, outline_smooth_px, step_mm, edges,
+                  cap_px=0.0, bent_mm=0.0):
     outline, found = _fitted(piece, modes, edges)
     if found.misfit_mm > MISFIT_MM:
         raise Refused(f"the reference shape does not fit: {found.misfit_mm:.1f} mm from the outlines")
@@ -346,6 +581,7 @@ def fit_reference(piece, modes, reach, share, tolerance_mm, outline_smooth_px, s
     field, to_box = reference.guided_field(
         piece, outline, found.points, piece.shape.triangles,
         limit=reach * piece.interval_mm, share=share, tolerance=tolerance_mm, step_mm=step_mm,
+        cap=cap_px * piece.pixel_mm or None, bent=found.bent if bent_mm else None, bent_mm=bent_mm,
     )  # fmt: skip
     index, triangles = meshes.surface_of(field)
     index = index @ to_box[:3, :3].T + to_box[:3, 3]
@@ -525,7 +761,25 @@ def _closest(a, b):
     return found
 
 
-def bridge(piece, gap, sides):
+def _bent_line(line, radius, ways, room):
+    """The straight ``line`` bent so that it leaves each end the way that piece was going. No point
+    leaves the straight line by more than ``room`` less its own radius."""
+    t = np.linspace(0, 1, len(line))[:, None]
+    straight = line[-1] - line[0]
+    size = np.linalg.norm(straight)
+    first, last = size * ways[0], -size * ways[1]
+    curve = (
+        (2 * t**3 - 3 * t**2 + 1) * line[0] + (t**3 - 2 * t**2 + t) * first
+        + (3 * t**2 - 2 * t**3) * line[-1] + (t**3 - t**2) * last
+    )  # fmt: skip
+    aside = curve - line
+    aside -= (aside @ straight / size**2)[:, None] * straight
+    far = np.linalg.norm(aside, axis=1)
+    allowed = np.maximum(room - radius, 0)
+    return line + aside * np.minimum(1, allowed / np.maximum(far, 1e-9))[:, None]
+
+
+def bridge(piece, gap, sides, width=0.9, path="straight"):
     parts = [v for v in _pieces(piece.mask) if len(v) >= 8]
     if len(parts) < 2:
         raise Refused("the structure is one piece: there is no gap to bridge")
@@ -545,7 +799,7 @@ def bridge(piece, gap, sides):
     if gap > len(chosen):
         raise Refused(f"there are only {len(chosen)} gaps")
     _, a, b, i, j = chosen[gap - 1]
-    ends, radii = [], []
+    ends, radii, ways = [], [], []
     for n, at in ((a, i), (b, j)):
         near = np.linalg.norm(placed[n] - placed[n][at], axis=1) <= 1.5 * piece.interval_mm
         k = parts[n][at][2]
@@ -553,9 +807,18 @@ def bridge(piece, gap, sides):
         ends.append(placed[n][same].mean(axis=0))
         depth = piece.outline[tuple(parts[n][same].T)].max() + piece.spacing[:2].min() / 2
         radii.append(float(depth))
+        behind = np.linalg.norm(placed[n] - placed[n][at], axis=1) <= 3 * piece.interval_mm
+        ways.append(ends[-1] - placed[n][behind].mean(axis=0))
     line = ends[0] + np.linspace(0, 1, 9)[:, None] * (ends[1] - ends[0])
-    # Slightly thinner than both ends, so that the join never bulges.
-    radius = 0.9 * np.linspace(radii[0], radii[1], 9)
+    # By default slightly thinner than both ends, so that the join never bulges.
+    radius = width * np.linspace(radii[0], radii[1], 9)
+    if path == "curved":
+        across = ends[1] - ends[0]
+        across /= max(np.linalg.norm(across), 1e-9)
+        for n, on in enumerate((across, -across)):  # a piece that does not point at the gap says nothing
+            far = np.linalg.norm(ways[n])
+            ways[n] = ways[n] / far if far > 0.5 * piece.pixel_mm and ways[n] @ on > 0 else on
+        line = _bent_line(line, radius, ways, max(radii) + 0.5 * piece.pixel_mm)
     return piece.oriented(*tube_mesh(line, radius, sides))
 
 
@@ -578,21 +841,28 @@ def _cut_face(piece, end):
     return k
 
 
-def complete(piece, end, length_mm, modes):
-    """What the fitted reference has beyond the scan, joined to the cut face."""
-    _needs_shape(piece)
+def complete(piece, end, length_mm, modes, basis="reference_shape"):
+    """What a whole surface laid over the structure has beyond the scan, joined to the cut face."""
+    if basis == "reference_shape":
+        _needs_shape(piece)
     _cut_face(piece, end)
-    outline, found = _fitted(piece, modes, 0.0)
-    if found.misfit_mm > MISFIT_MM:
-        raise Refused(f"the reference shape does not fit: {found.misfit_mm:.1f} mm from the outlines")
+    outline = piece.outline
+    if basis == "symmetry":
+        donor, triangles, facts = _from_mirror(piece)
+    else:
+        outline, found = _fitted(piece, modes, 0.0)
+        if found.misfit_mm > MISFIT_MM:
+            raise Refused(f"the reference shape does not fit: {found.misfit_mm:.1f} mm from the outlines")
+        donor, triangles = found.points, piece.shape.triangles
+        facts = {"residual_mm": found.misfit_mm, "scale": found.scale}
     layers, step = reference.continued_field(
-        piece, outline, found.points, piece.shape.triangles, end=end, length_mm=length_mm,
+        piece, outline, donor, triangles, end=end, length_mm=length_mm,
         limit=reference.BAND, step_mm=max(piece.pixel_mm, 0.8),
     )  # fmt: skip
     if not (layers[:, :, 1:] > 0).any():
-        raise Refused("the reference shape has nothing beyond that end of the scan")
-    points, triangles = _continued(piece, end, layers, step)
-    return points, triangles
+        raise Refused("this basis has nothing beyond that end of the scan")
+    piece.facts = {k: facts[k] for k in ("residual_mm", "scale", "plane_lean_deg") if k in facts}
+    return _continued(piece, end, layers, step)
 
 
 def ghost(piece, end, length_mm, taper):
@@ -675,12 +945,36 @@ def infer_neighbour(piece, **given):
     return _inferred(piece, *donor[:2], given["which"], given["reach_mm"], donor[2])
 
 
-def support(piece, points, triangles):
+def _uncut(piece, points, triangles, donors, taken_from):
+    """The missing piece that a part belongs to, as it is without a limit on its reach.
+
+    That of the basis which the part was taken from; for a drawn part that of whichever basis has most
+    of it. The part itself, if no piece holds at least half of it.
+    """
+    names = [taken_from] if taken_from else [n for n in donors if n != "symmetry"]
+    cells = infer.cells_of(piece, points, triangles)
+    best = 0.5, (points, triangles)
+    for name in names:
+        if name not in donors or name == "symmetry":
+            continue
+        kind = "infer_reference" if name == "reference_shape" else "infer_neighbour"
+        reach = CATALOGUE[kind]["parameters"]["reach_mm"]["high"]
+        for _, p, t in infer.missing(piece, *donors[name][:2], reach_mm=reach):
+            share = infer.share_in(cells, p, t)
+            if share > best[0]:
+                best = share, (p, t)
+    return best[1]
+
+
+def support(piece, points, triangles, taken_from=None):
     """How much of a part every basis that can be asked would put there too, in per cent.
 
     ``{"reference_shape": 80.0, "symmetry": …, "above": …, "below": …}``. A basis that does not lie on
     the structure is left out. So is the mirror image for a part that lies on the mid-plane itself:
-    what is missing there is missing in the mirror as well.
+    what is missing there is missing in the mirror as well. That question is put to the whole missing
+    piece and not to the part, which a small ``reach_mm`` may have cut: otherwise a short piece of a
+    process would be asked for more agreement than the long one that holds it. ``taken_from``: the
+    basis that the part came from.
     """
     ways = {
         "reference_shape": lambda: _from_reference(piece),
@@ -689,14 +983,17 @@ def support(piece, points, triangles):
         "below": lambda: _from_next(piece, "below"),
     }
     cells = infer.cells_of(piece, points, triangles)
-    out = {}
+    out, donors = {}, {}
     for name, way in ways.items():
         try:
-            donor, faces, facts = way()
+            donors[name] = way()
         except Refused:
             continue
-        if name == "symmetry" and infer.on_mid_plane(cells, points, triangles, facts["plane"]):
-            continue
+    if "symmetry" in donors:
+        whole = _uncut(piece, points, triangles, donors, taken_from)
+        if infer.on_mid_plane(infer.cells_of(piece, *whole), *whole, donors["symmetry"][2]["plane"]):
+            del donors["symmetry"]
+    for name, (donor, faces, _) in donors.items():
         out[name] = 100 * infer.share_in(cells, donor, faces)
     return out
 
@@ -710,6 +1007,8 @@ NUMPY_OPERATIONS = {
     "smooth": smooth,
     "fair": fair,
     "restore_volume": restore_volume,
+    "pull_back": pull_back,
+    "close_notches": close_notches,
     "drop_specks": drop_specks,
     "tube": tube,
     "bridge": bridge,

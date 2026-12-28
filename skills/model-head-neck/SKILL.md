@@ -29,7 +29,7 @@ Do not add teeth, a jaw, a nose or skin. The label holds none of them, and a fac
 | --- | --- | --- |
 | `common_carotid_artery_left`, `common_carotid_artery_right`, `subclavian_artery_left`, `subclavian_artery_right` | Thin tubes, often in pieces | `fair` with small limits. A `bridge` only for a gap of a slice or two, and only on request |
 | `trachea` | A wide tube, unbranched above the chest | `rebuild` if it wins the test, then `fair` |
-| `esophagus` | A flat, soft tube with weak borders | Leave it. In tests on public scans no way of filling came closer than the measured one |
+| `esophagus` | A flat, soft tube with weak borders | Leave it. In tests on public scans no way of filling came closer than the pipeline's own |
 | `thyroid_gland` | Two lobes with a thin strip between them | If it is in two pieces, leave the two pieces |
 
 The vessels of both sides get the same steps. Two vessels that run side by side must not touch after your work unless they did before: look at one `slice` through the middle of the neck.

@@ -83,8 +83,13 @@ def read_job(template):
 class GeometryLock:
     """Proof that Blender shows the vertices of the file, at import and after the last render."""
 
-    def __init__(self, model):
-        self.file = geometry.read_glb(model)
+    def __init__(self, *models):
+        self.file = {}
+        for model in models:
+            found = geometry.read_glb(model)
+            if set(found) & set(self.file):
+                fail("two files hold a structure of the same name")
+            self.file |= found
         self.objects = {o.name: o for o in bpy.context.scene.objects if o.type == "MESH"}
         if set(self.objects) != set(self.file):
             fail("the structures in Blender are not those in the file")
@@ -165,10 +170,14 @@ class GeometryLock:
 class Studio:
     """One model, one camera, one light, and the marks that keep the picture honest."""
 
+    #: Share of the picture's height that is kept free below the model.
+    above, below = _TOP, _BOTTOM
+
     def __init__(self, job):
         self.job = job
         self.started = time.monotonic()
         self.render_seconds = 0.0
+        self.more_seconds = {}
         tokens = json.loads((STUDIO.parent / "design" / "tokens.json").read_text(encoding="utf-8"))
         self.tokens = tokens
         self.size = (job["width"], job["height"])
@@ -176,8 +185,10 @@ class Studio:
         self._theme(job["theme"])
 
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        bpy.ops.import_scene.gltf(filepath=job["model"], merge_vertices=False)
-        self.lock = GeometryLock(job["model"])
+        models = [job["model"], *([job["more"]] if job.get("more") else [])]
+        for model in models:
+            bpy.ops.import_scene.gltf(filepath=model, merge_vertices=False)
+        self.lock = GeometryLock(*models)
         self.objects = self.lock.objects
         self.facts = {name: node.extras for name, node in self.lock.file.items()}
         self._refuse_what_cannot_be_shown()
@@ -300,7 +311,7 @@ class Studio:
         width, height = self.size
         self.centre = Vector(centre)
         self.metres_wide = max(
-            wide_m / (1 - 2 * _SIDE), high_m / (1 - _TOP - _BOTTOM) * width / height
+            wide_m / (1 - 2 * _SIDE), high_m / (1 - self.above - self.below) * width / height
         )
         self.metres_high = self.metres_wide * height / width
         self.distance = depth_m + 1.0
@@ -315,7 +326,7 @@ class Studio:
         toward = toward.normalized()
         right = up.cross(toward).normalized()
         turn = Matrix((right, up, toward)).transposed()
-        lift = (_BOTTOM - _TOP) / 2 * self.metres_high
+        lift = (self.below - self.above) / 2 * self.metres_high
         self.camera.matrix_world = Matrix.LocRotScale(
             self.centre + toward * self.distance - up * lift + right * self.aside, turn, None
         )
@@ -408,14 +419,15 @@ class Studio:
 
     # -- drawing --------------------------------------------------------------------
 
-    def draw(self, names, *, overlay):
-        """Render these structures and return the picture's layers as arrays."""
+    def draw(self, names, *, overlay, path=None):
+        """Render these structures and return the picture's layers as arrays. The file is kept
+        only if ``path`` says where."""
         wanted = set(names)
         for name, obj in self.objects.items():
             obj.hide_render = name not in wanted
         for obj in self.overlay:
             obj.hide_render = not overlay
-        path = self.scratch / ".layers.exr"
+        kept, path = path is not None, path or self.scratch / ".layers.exr"
         self.scene.render.filepath = str(path)
         started = time.monotonic()
         bpy.ops.render.render(write_still=True)
@@ -423,7 +435,8 @@ class Studio:
         try:
             return self._read_layers(path)
         finally:
-            path.unlink(missing_ok=True)
+            if not kept:
+                path.unlink(missing_ok=True)
 
     def _channels(self, path):
         """Every channel of the rendered file by the last two parts of its name."""
@@ -576,6 +589,7 @@ class Studio:
             "seconds": {
                 "load": round(self.loaded - self.started, 2),
                 "render": round(self.render_seconds, 2),
+                **{k: round(v, 2) for k, v in self.more_seconds.items()},
                 "total": round(time.monotonic() - self.started, 2),
             },
         }

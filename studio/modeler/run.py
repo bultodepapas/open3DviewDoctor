@@ -57,7 +57,7 @@ def _support(job):
     """What every basis says about one part, ``in/ID.asked.npz``. Nothing is saved."""
     piece = workshop.load(job["structure"])
     points, triangles = workshop.asked(job["structure"])
-    return operations.support(piece, points, triangles)
+    return operations.support(piece, points, triangles, job.get("taken_from"))
 
 
 def _run_script(job):
@@ -71,6 +71,7 @@ def _run_script(job):
 def main():
     args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:]
     workshop.BOX = Path(args[0])
+    sys.stdout.reconfigure(line_buffering=True)  # what a stopped script printed is not lost
     if "bpy" in sys.modules or "-P" in sys.argv:
         import bpy
 

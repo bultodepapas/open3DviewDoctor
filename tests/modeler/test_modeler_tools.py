@@ -449,3 +449,51 @@ def test_the_answers_hold_no_path_and_no_key_of_the_study(agents, place):
     run_key = next(place.private.glob("runs/*/run.json")).parent.name
     for hidden in (str(place.root), run_key, "sha256", "null"):
         assert hidden not in text
+
+
+FAIR = "import workshop\np = workshop.load('s1')\nprint('here')\n"
+
+
+@pytest.fixture
+def scripts(monkeypatch):
+    monkeypatch.setattr(sandbox, "contained", lambda: False)
+    monkeypatch.setenv(sandbox.UNSAFE, "1")
+
+
+def test_a_reading_has_its_value_before_the_step(agents):
+    modeller, _, space = agents
+    named = ("added_max_px", "removed_max_px", "added_changed_px", "removed_changed_px", "volume_change_pct", "outline_p95_px")
+    seen = []
+    for name in ("rebuild", "fair"):
+        (part,) = ok(apply(modeller, space, ["s1"], [{"name": name}]))["results"]
+        seen.append({r["number"]: r for r in part["readings"]})
+        assert {"value", "before_step"} <= set(seen[-1]["edge_mean_mm"])
+        assert all("before_step" in seen[-1][n] for n in named)
+    first, second = seen
+    assert all(second[n]["before_step"] == first[n]["value"] for n in named)
+    assert second["edge_mean_mm"]["before_step"] == first["edge_mean_mm"]["value"]
+    (part,) = ok(modeller.call("model_verify", {"workspace_id": space}))["parts"]
+    assert not any("before_step" in r for r in part["readings"]), "there is no step to speak of"
+
+
+def test_a_dry_run_through_the_tools(agents, scripts, monkeypatch):
+    from trasluz.tools import modelling
+
+    modeller, _, space = agents
+    given = {"workspace_id": space, "structure_ids": ["s1"], "dry_run": True}
+    good = FAIR + "workshop.save('s1', *workshop.run(p, 'fair'))"
+    monkeypatch.setattr(modelling, "MAX_DRY_RUNS", 2)
+    before = ok(modeller.call("model_status", {"workspace_id": space}))
+    out = ok(modeller.call("model_script", given | {"code": good}))
+    (part,) = out["results"]
+    assert (part["decision"]["code"], part["kept"]["code"]) == ("measured", "dry_kept")
+    assert (out["dry_run"], out["dry_runs_left"], out["printed"]) == (True, 1, "here")
+    failed = modeller.call("model_script", given | {"code": FAIR})
+    assert failed["error"]["details"]["reason"]["code"] == "nothing_saved"
+    assert failed["error"]["details"]["printed"] == "here"
+    assert ok(modeller.call("model_status", {"workspace_id": space})) == before
+    assert code(modeller.call("model_script", given | {"code": good})) == "dry_run_budget_exhausted"
+    both = modeller.call("model_script", given | {"code": good, "hold_out": True})
+    assert code(both) == "invalid_arguments"
+    real = ok(modeller.call("model_script", given | {"code": good, "dry_run": False}))
+    assert real["results"][0]["kept"]["code"] == "kept" and "dry_run" not in real

@@ -26,6 +26,7 @@ def words():
         rf"^  '?([\w.-]+)'?: \[\s*{one},\s*{one},?\s*\],$", text, re.MULTILINE
     ):
         found[key] = (en, es)
+    # A second entry of the same name would silently take the place of the first.
     assert len(found) == len(re.findall(r"^  '?[\w.-]+'?: \[", text, re.MULTILINE))
     return found
 

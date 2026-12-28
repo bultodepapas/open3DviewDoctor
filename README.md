@@ -52,6 +52,7 @@ Each report is dated and lists its sources. Reports 01 to 05 cite published figu
 | [11](docs/research/11-spine-segmentation.md) | Spine MRI level by level: the models that can be used, their licences, and what each measured on public sets |
 | [13](docs/research/13-outlines-surfaces-and-agent-tools.md) | Outlines, surfaces from several series, and tools for a modelling agent: a reading list with verdicts |
 | [14](docs/research/14-chatgpt-plan-as-provider.md) | A ChatGPT plan in place of an API key: what OpenAI allows, the route that was built, and what was verified |
+| [15](docs/research/15-spine-lab-review.md) | A review of the ten experimental rounds in `experiments/spine-lab`: what to take (section judge, freeze and replay, ranking stress, local maxima, slab projection), what failed and why, and four faults it exposed in our own bench |
 
 ## Medical images never enter this repository
 

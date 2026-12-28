@@ -100,8 +100,8 @@
       "es": "La estructura en su conjunto se ha movido más de lo permitido."
     },
     "far_from_measured_model": {
-      "en": "The surface departs from the measured model by more than the limit, in places that no slice shows.",
-      "es": "La superficie se aparta del modelo medido más de lo permitido, en lugares que ningún corte muestra."
+      "en": "In places that no slice shows, the surface departs from the software's own filling by more than the limit.",
+      "es": "En lugares que ningún corte muestra, la superficie se aparta del relleno propio del programa más de lo permitido."
     },
     "local_change": {
       "en": "One place was changed much more than its surroundings, and no slice supports that.",
@@ -168,12 +168,20 @@
       "es": "Una forma de referencia rellenó los huecos entre los cortes, y esta manera de rellenarlos no se ha probado con cortes ocultos de esta exploración."
     },
     "reference_predicts_worse": {
-      "en": "A reference shape filled the gaps between the slices, and it came less close to hidden slices of this scan than the way of the measured model.",
-      "es": "Una forma de referencia rellenó los huecos entre los cortes, y se acercó menos a cortes ocultos de esta exploración que la manera del modelo medido."
+      "en": "A reference shape filled the gaps between the slices, and it came less close to hidden slices of this scan than the software's own way.",
+      "es": "Una forma de referencia rellenó los huecos entre los cortes, y se acercó menos a cortes ocultos de esta exploración que la manera propia del programa."
     },
     "completion": {
       "en": "This piece has the form that a reference shape has past the edge of the scan, after it was fitted to the part that the scan shows.",
       "es": "Esta pieza tiene la forma que una forma de referencia tiene más allá del borde de la exploración, después de ajustarla a la parte que la exploración muestra."
+    },
+    "completion_mirror": {
+      "en": "This piece has the form that the other side of the same structure has, mirrored past the edge of the scan.",
+      "es": "Esta pieza tiene la forma que tiene el otro lado de la misma estructura, reflejada más allá del borde de la exploración."
+    },
+    "filled_from_reference": {
+      "en": "Between the slices this surface follows a reference shape further than the scan alone would allow. That way of filling came closer to hidden slices of this scan than the software's own way, and at the slices it keeps to the outlines.",
+      "es": "Entre los cortes, esta superficie sigue una forma de referencia más de lo que permitiría la exploración por sí sola. Esa manera de rellenar se acercó más a cortes ocultos de esta exploración que la manera propia del programa, y en los cortes respeta los contornos."
     },
     "does_not_meet_the_cut": {
       "en": "The added piece does not begin with the outline of the cut face.",
@@ -406,12 +414,48 @@
     "not_kept_estimate": {
       "en": "The step gives an estimate, not a measured surface. It was not kept, because nobody asked to keep an estimate. The part is as it was before.",
       "es": "El paso da una estimación, no una superficie medida. No se conservó porque nadie pidió conservar una estimación. La parte está como antes."
+    },
+    "dry_kept": {
+      "en": "This was a dry run. The part would be kept. Nothing was changed.",
+      "es": "Fue una prueba. La parte se conservaría. No se cambió nada."
+    },
+    "dry_not_kept": {
+      "en": "This was a dry run. The part would not be kept. Nothing was changed.",
+      "es": "Fue una prueba. La parte no se conservaría. No se cambió nada."
+    },
+    "dry_not_kept_estimate": {
+      "en": "This was a dry run. The part would be an estimate, not a measured surface, and would not be kept unless somebody asked for it. Nothing was changed.",
+      "es": "Fue una prueba. La parte sería una estimación, no una superficie medida, y no se conservaría salvo que alguien lo pidiera. No se cambió nada."
     }
   },
   "number": {
     "added_max_px": {
       "en": "Furthest point outside what any neighbouring slice shows, in pixels.",
       "es": "Punto más alejado fuera de lo que muestra algún corte vecino, en píxeles."
+    },
+    "added_changed_px": {
+      "en": "Furthest point outside what any neighbouring slice shows, among the places where the measured surface is not as far out already, in pixels.",
+      "es": "Punto más alejado fuera de lo que muestra algún corte vecino, entre los lugares donde la superficie medida no está ya igual de lejos, en píxeles."
+    },
+    "removed_changed_px": {
+      "en": "Deepest point inside what both neighbouring slices show, among the places where the measured surface is not as deep already, in pixels.",
+      "es": "Punto más profundo dentro de lo que muestran los dos cortes vecinos, entre los lugares donde la superficie medida no está ya igual de profunda, en píxeles."
+    },
+    "outline_max_px": {
+      "en": "Largest distance between the surface and the outline on the slices, in pixels.",
+      "es": "Mayor distancia entre la superficie y el contorno en los cortes, en píxeles."
+    },
+    "ends_added_px": {
+      "en": "Furthest point outside what the nearest slice shows, before the first and after the last slice of the structure, in pixels.",
+      "es": "Punto más alejado fuera de lo que muestra el corte más cercano, antes del primer corte de la estructura y después del último, en píxeles."
+    },
+    "ends_removed_px": {
+      "en": "Deepest point inside what the nearest slice shows, before the first and after the last slice of the structure, in pixels.",
+      "es": "Punto más profundo dentro de lo que muestra el corte más cercano, antes del primer corte de la estructura y después del último, en píxeles."
+    },
+    "ends_alone_px": {
+      "en": "Largest change at one place, before the first and after the last slice of the structure, in pixels.",
+      "es": "Mayor cambio en un solo lugar, antes del primer corte de la estructura y después del último, en píxeles."
     },
     "added_beyond_gaps_px": {
       "en": "Furthest point outside the slices and outside the gaps between pieces, in pixels.",
@@ -504,6 +548,10 @@
     "roughness_deg": {
       "en": "How much the surface changes direction over short distances: the mean angle between it and its own surroundings, in degrees. Steps between slices raise it. Lower is smoother, not more accurate.",
       "es": "Cuánto cambia de dirección la superficie en distancias cortas: el ángulo medio entre ella y su propio entorno, en grados. Los escalones entre cortes lo aumentan. Un valor menor es más liso, no más exacto."
+    },
+    "edge_mean_mm": {
+      "en": "Mean distance from the surface to the nearest clear edge of the image, over all slices that cut it, in millimetres. It compares a drawing with a picture.",
+      "es": "Distancia media de la superficie al borde claro más cercano de la imagen, en todos los cortes que la atraviesan, en milímetros. Compara un dibujo con una imagen."
     },
     "changed_area_pct": {
       "en": "Share of the surface that lies more than a quarter of a pixel from the measured one, in percent.",
@@ -654,8 +702,8 @@
       "es": "La superficie es más lisa que la medida en distancias cortas. Eso no la hace más exacta."
     },
     "predicts_better": {
-      "en": "This way of filling the gaps came closer to slices that were hidden from it than the way of the measured model did.",
-      "es": "Esta manera de rellenar los huecos se acercó más a cortes que se le ocultaron que la manera del modelo medido."
+      "en": "This way of filling the gaps came closer to slices that were hidden from it than the software's own way did.",
+      "es": "Esta manera de rellenar los huecos se acercó más a cortes que se le ocultaron que la manera propia del programa."
     },
     "fewer_crossings": {
       "en": "Fewer triangles pass through the surface itself.",
@@ -726,6 +774,78 @@
     "needs_scan": {
       "en": "'simulated' stands beside the original slice, which may not be sent. Use 'slice'.",
       "es": "'simulated' se muestra junto al corte original, que no se puede enviar. Use 'slice'."
+    },
+    "what_a_portrait_is": {
+      "en": "This is a drawing of the model, for its shape and for where things are. It says nothing about whether the model fits the images.",
+      "es": "Esto es un dibujo del modelo, para ver su forma y dónde está cada cosa. No dice nada sobre si el modelo coincide con las imágenes."
+    },
+    "what_a_change_is": {
+      "en": "Two versions of a drawing from the same place. It says how far the surfaces moved, not which version is better.",
+      "es": "Dos versiones de un dibujo desde el mismo punto. Dice cuánto se movieron las superficies, no qué versión es mejor."
+    },
+    "name_a_structure": {
+      "en": "This look needs at least one structure in 'structure_ids'.",
+      "es": "Esta vista necesita al menos una estructura en 'structure_ids'."
+    },
+    "nothing_changed": {
+      "en": "Nothing that you asked for differs between the two versions.",
+      "es": "Nada de lo que pidió difiere entre las dos versiones."
+    },
+    "nothing_refused": {
+      "en": "The last result of this part stayed, or there was none, so there is nothing that was not kept.",
+      "es": "El último resultado de esta parte se conservó, o no hubo ninguno, así que no hay nada descartado."
+    },
+    "not_kept_not_in_3d": {
+      "en": "A result that was not kept is in no model. Look at it with 'worst', 'slice', 'montage' or 'surface'.",
+      "es": "Un resultado que no se conservó no está en ningún modelo. Véalo con 'worst', 'slice', 'montage' o 'surface'."
+    },
+    "no_such_check": {
+      "en": "This part has no such check, or that check is about the whole shape and has no place. 'readings' lists the checks.",
+      "es": "Esta parte no tiene esa comprobación, o se refiere a toda la forma y no tiene un lugar. 'readings' enumera las comprobaciones."
+    },
+    "no_place": {
+      "en": "No check of this part has a place to show: they are about its whole shape.",
+      "es": "Ninguna comprobación de esta parte tiene un lugar que mostrar: se refieren a toda su forma."
+    },
+    "picture_only": {
+      "en": "This look is a picture alone, and pictures cannot be passed on here. 'montage' and 'surface' have numbers.",
+      "es": "Esta vista es solo una imagen, y aquí no se pueden enviar imágenes. 'montage' y 'surface' tienen números."
+    },
+    "picture_budget": {
+      "en": "The pictures of this session are used up. 'montage' and 'surface' still give numbers.",
+      "es": "Las imágenes de esta sesión se han agotado. 'montage' y 'surface' siguen dando números."
+    },
+    "cut_needs_scan": {
+      "en": "'cutaway' has the original image on its cut, which may not be sent. Use 'crystal' to see inside.",
+      "es": "'cutaway' lleva la imagen original en el corte, y no se puede enviar. Use 'crystal' para ver el interior."
+    },
+    "cut_side": {
+      "en": "'cutaway' is seen from a side, not from 'head' or 'foot'.",
+      "es": "'cutaway' se ve desde un lado, no desde 'head' ni 'foot'."
+    },
+    "slanting_side": {
+      "en": "Only the looks in 3D (such as 'lantern', 'clay' and 'changed') take a slanting side.",
+      "es": "Solo las vistas en 3D (como 'lantern', 'clay' y 'changed') admiten un lado oblicuo."
+    },
+    "not_in_picture": {
+      "en": "The model has no such structure to show.",
+      "es": "El modelo no tiene esa estructura para mostrar."
+    },
+    "part_not_accepted": {
+      "en": "The checks do not accept this part, so it is not in the model. model_verify says why.",
+      "es": "Las comprobaciones no aceptan esta parte, así que no está en el modelo. model_verify dice por qué."
+    },
+    "no_blender": {
+      "en": "Looks in 3D cannot be made on this machine. The other looks work.",
+      "es": "En esta máquina no se pueden hacer vistas en 3D. Las demás vistas funcionan."
+    },
+    "renderer_busy": {
+      "en": "The picture took too long, because other work was ahead of it. Go on with the other looks.",
+      "es": "La imagen tardó demasiado, porque había otros trabajos delante. Siga con las demás vistas."
+    },
+    "renderer_failed": {
+      "en": "The picture could not be made. The error was kept for the operator. Go on with the other looks.",
+      "es": "No se pudo hacer la imagen. El error quedó guardado para el operador. Siga con las demás vistas."
     },
     "shadow_side": {
       "en": "A 'shadow' is seen from 'front' or 'right_side'.",

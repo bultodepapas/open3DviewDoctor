@@ -8,8 +8,9 @@ Nothing here decides anything; ``rules.py`` holds the limits. Three questions ar
     who agrees         how much of it the other bases would put there too (``Basis.agrees``)
 
 The picture is a weak witness on MR: cortical bone, ligament, air and flowing blood can all be dark,
-and marrow and fat both bright. On public scans it told right from wrong parts only somewhat better
-than chance (docs/modeller.md, "Inferred parts"). It can refuse a part; it never confirms one.
+and marrow and fat both bright. It helps where a whole process is missing, and hardly at the thin pieces
+that a real segmentation misses (docs/modeller.md, "Inferred parts"). It can refuse a part; it never
+confirms one.
 """
 
 from __future__ import annotations

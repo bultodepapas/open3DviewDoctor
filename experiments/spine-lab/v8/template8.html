@@ -1,0 +1,96 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Spine Lab · MR field guide</title>
+<style>
+*{box-sizing:border-box}
+:root{--teal:#087267;--ink:#122d36;--gray:#506974;--rule:#cadad9;background:#f6f8f6;color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+body,h1,h2,h3,p{margin:0}
+main,header>div{max-width:1190px;margin:auto;padding:24px 38px}
+header{background:#102932;color:#f4f8f9}
+header>div{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-block:16px}
+header strong{font-weight:600}header b{color:#7ce5ce}header span{color:#c6d9dd;font-size:14px}
+h1{font-size:clamp(32px,4.8vw,56px);line-height:1.12;letter-spacing:-.05em;font-weight:650;margin:14px 0}
+h2{font-size:23px;line-height:1.25;letter-spacing:-.025em}
+h3{font-size:18px}
+a{color:var(--teal);text-decoration-thickness:1px;text-underline-offset:3px}
+p{max-width:76ch} .intro{color:var(--gray);font-size:17px}
+.tools,.links{display:flex;flex-wrap:wrap;align-items:center;gap:9px}.links{margin:20px 0;gap:10px 20px}
+small, .label{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.075em;color:var(--teal);text-transform:uppercase}
+button,select,input,textarea{font:inherit;font-size:15px;border-radius:6px;border:1px solid #adc4c4;background:white;color:var(--ink);padding:8px 12px;min-height:40px}
+button,select{cursor:pointer;font-weight:540}
+:focus-visible{outline:3px solid #de8824;outline-offset:2px}
+button:hover{background:#e0f0ec}
+button[aria-pressed=true],#copy{color:#fff;background:var(--teal);border-color:var(--teal)}
+input{flex:1;min-width:180px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 335px;gap:40px;align-items:start;margin-top:26px}
+article{border-top:1px solid var(--rule);padding:23px 0;scroll-margin:14px}
+article:target{border-top:3px solid var(--teal);background:#e6f2ef;padding:18px}
+article h2{margin:6px 0 10px}article button{padding:5px 10px;font-size:13px;min-height:31px;margin-top:12px;color:var(--teal)}
+aside{position:sticky;top:16px;padding:20px;background:#e6eeeb;border-radius:10px}
+aside h2{margin:5px 0 12px}
+aside p,.note{font-size:14px;color:var(--gray);line-height:1.45}
+aside label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0}
+textarea{resize:vertical;display:block;font:13px/1.5 ui-monospace,monospace;width:100%;height:28vh;min-height:130px;margin:14px 0}
+#scope{font-weight:650;color:var(--teal);margin-bottom:8px}
+footer{padding:26px 0;border-top:1px solid var(--rule)}
+#total{margin-block:13px}
+@media(max-width:910px){.layout{grid-template-columns:1fr;gap:15px}aside{position:static;grid-row:1}main,header>div{padding-inline:20px}textarea{height:130px}button,select,input{font-size:14px}}
+</style></head><body>
+<header><div><strong>Spine Lab <b>/ V8</b></strong><span>Offline reference for 3D review</span></div></header>
+<main>
+<h1>Lumbar MRI field guide</h1>
+<p class="intro">Find a landmark, check a competing explanation and build a prompt for the next review. These examples support visualization only.</p>
+<div class="links"><span class="label">Illustrated atlases ↗</span>
+<a target="_blank" rel="noreferrer" href="https://case.edu/med/neurology/NR/MRI_Spine/NormalSagittalMRI.htm">Sagittal pair</a>
+<a target="_blank" rel="noreferrer" href="https://case.edu/med/neurology/NR/MRI_Spine/nl%20ls%20anatomy.htm">Axial T2</a>
+<a target="_blank" rel="noreferrer" href="https://case.edu/med/neurology/NR/MRI_Spine/NormalParasagittalMRI.htm">Exiting roots</a>
+<a target="_blank" rel="noreferrer" href="https://projectpillar.github.io/Scans/L1-L5%20Segmentations.html">Muscle contours</a>
+<a target="_blank" rel="noreferrer" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5219962/">Disc layers</a>
+</div>
+<div class="tools" id="filter"><button data-topic="" aria-pressed="true">All</button><button data-topic="S">Signal</button><button data-topic="B">Bone &amp; disc</button><button data-topic="M">Muscle</button><button data-topic="N">Nerves &amp; vessels</button><input type="search" id="search" aria-label="Filter by keyword or ID" placeholder="Search term or ID"></div>
+<p class="note" id="total" aria-live="polite"></p>
+<div class="layout"><div id="cards"><!--CARDS--></div>
+<aside id="builder"><small>Agent tools</small><h2>Prepare a review</h2>
+<p id="scope"></p><p>Select a topic to combine its field notes with the core checks. The prompt contains general instructions only.</p>
+<label>Role <select id="role"><option value="reader">Reader</option><option value="mapper">Mapper</option><option value="operator">Blender operator</option><option value="auditor">Auditor</option></select></label>
+<textarea id="prompt" readonly aria-label="Prepared prompt"></textarea>
+<div class="tools"><button id="copy">Copy prompt</button><button id="full">Full guide</button></div>
+<p id="status" role="status"></p></aside></div>
+<footer class="note">References open on their publishers' websites. No external content loads until you follow a link. Teaching examples cannot establish an individual boundary, measurement or diagnosis.</footer>
+</main>
+<script>
+const data=/*DATA*/;
+const get=id=>document.getElementById(id), panes=[...document.querySelectorAll('article')];
+let topic='', selected='';
+function filter(){
+ const q=get('search').value.trim().toLowerCase();
+ for(const el of panes)el.hidden=!(el.id.startsWith(topic)&&(el.id+' '+el.textContent).toLowerCase().includes(q));
+ get('total').textContent=panes.filter(el=>!el.hidden).length+' of '+panes.length+' topics';
+ for(const b of document.querySelectorAll('[data-topic]'))b.setAttribute('aria-pressed',String(topic===b.dataset.topic));
+}
+function build(){
+ const role=get('role').value;
+ get('scope').textContent=selected?selected+' · '+get(selected).querySelector('h2').textContent:'All topics';
+ get('prompt').value=data.roles[role]+data.notes[selected];
+ get('status').textContent='';
+}
+function focusTopic(){
+ const id=location.hash.slice(1);
+ if(id&&Object.hasOwn(data.notes,id)){
+   selected=id; topic='';get('search').value='';filter();build();get(id).scrollIntoView();
+ }
+}
+for(const el of panes)el.querySelector('button').onclick=()=>{
+ selected=el.id;build();if(matchMedia('(max-width:910px)').matches)get('builder').scrollIntoView();
+};
+for(const b of document.querySelectorAll('[data-topic]'))b.onclick=()=>{topic=b.dataset.topic;filter()};
+get('role').onchange=build;get('full').onclick=()=>{selected='';build()};
+get('search').oninput=filter;
+get('copy').onclick=async()=>{
+ const area=get('prompt');
+ try{await navigator.clipboard.writeText(area.value);get('status').textContent='Copied'}
+ catch{area.select();get('status').textContent='Press ⌘C or Ctrl+C to copy the selected prompt.'}
+};
+filter();build();focusTopic();window.addEventListener('hashchange',focusTopic);
+</script></body></html>

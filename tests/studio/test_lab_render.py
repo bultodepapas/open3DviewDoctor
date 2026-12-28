@@ -57,7 +57,9 @@ def render(model, folder, template, *, script=None, version=2, **fields):
     script = script or STUDIO / "templates" / f"{template}.py"
     command = ["blender", "-b", "--offline-mode", "--factory-startup", "--disable-autoexec"]
     command += ["--python-exit-code", "1", "-P", str(script), "--", str(folder / "job.json")]
-    queue = os.environ.get("TRASLUZ_GPU_RUN")
+    # The looks take their turn at the graphics card themselves: behind the queue they would wait
+    # for their own command to end.
+    queue = None if template in ("look", "compare") else os.environ.get("TRASLUZ_GPU_RUN")
     done = subprocess.run(
         [queue, *command] if queue else command,
         capture_output=True, text=True, check=False, timeout=600,
@@ -275,3 +277,166 @@ def test_a_look_that_moves_something_without_saying_so_fails(spine, tmp_path, da
     assert done.returncode == 1
     assert "the geometry changed inside Blender" in done.stderr
     assert not (out / "render.json").exists()
+
+
+# -- a close view, a second file, and two models beside each other -----------------------------
+
+
+def rewritten(source, target, change):
+    """A copy of a GLB: ``change`` gets the name of each structure, its extras and its place (metres),
+    may alter the last two, and returns the new name, or None to leave the structure out."""
+    raw = Path(source).read_bytes()
+    size = int.from_bytes(raw[12:16], "little")
+    doc, kept = json.loads(raw[20 : 20 + size]), []
+    for node in doc["nodes"]:
+        node.setdefault("translation", [0.0, 0.0, 0.0])
+        if name := change(node["name"], node["extras"], node["translation"]):
+            kept.append(node | {"name": name})
+    doc["nodes"], doc["scenes"] = kept, [{"nodes": list(range(len(kept)))}]
+    text = json.dumps(doc).encode()
+    text += b" " * (-len(text) % 4)
+    rest = raw[20 + size :]
+    whole = (20 + len(text) + len(rest)).to_bytes(4, "little")
+    target.write_bytes(raw[:8] + whole + len(text).to_bytes(4, "little") + raw[16:20] + text + rest)
+    return target
+
+
+def record_of(done, out):
+    assert done.returncode == 0, done.stdout[-2000:] + done.stderr[-2000:]
+    return json.loads((out / "render.json").read_text())
+
+
+def test_two_models_say_how_far_apart_they_are(spine, tmp_path):
+    model, _ = spine
+
+    def move(name, extras, place):
+        if name == "vertebrae_L3":
+            place[0] += 0.002
+        return name
+
+    other = rewritten(model, tmp_path / "other.glb", move)
+    fields = {"other_model": str(other), "other_model_sha256": validate_job.sha256(other)}
+    done, out = render(
+        model, tmp_path / "job", "compare", **fields, run=1, other_run=2, views=["left"],
+        width=1200, height=800, samples=8,
+    )  # fmt: skip
+    record = record_of(done, out)
+    assert record["geometry"]["unchanged"] and record["other_geometry"]["unchanged"]
+    # Moved by 2 mm, so no point is farther from where it was, and those on the two ends are.
+    moved = record["distance"]["vertebrae_L3"]
+    assert moved["largest_mm"] == pytest.approx(2, abs=0.01) and not moved["same"]
+    assert moved["p95_mm"] <= 2.01
+    assert all(f["same"] and f["largest_mm"] == 0 for n, f in record["distance"].items() if n != "vertebrae_L3")
+    assert record["scale_ends_at_mm"] == min(s for s in TOKENS["compare"]["steps_mm"] if s >= 2)
+    said = record["pictures"][0]["says"]
+    assert said["titles"][:2] == ["Run 1", "Run 2"]
+    assert any("all within 2" in line for line in said["legend"])
+    # The third panel has the colour of the scale, the first has none.
+    picture = pixels(out / "left.png")
+    blue = picture[..., 2] - picture[..., 0]
+    assert blue[150:500, 800:].max() > blue[150:500, :400].max() + 20
+
+
+def test_a_close_pair_leaves_its_titles_and_words_on_plain_ground(spine, tmp_path):
+    model, _ = spine
+    fields = {"other_model": str(model), "other_model_sha256": validate_job.sha256(model)}
+    done, out = render(
+        model, tmp_path / "job", "compare", **fields, titled="before_and_now", close=["vertebrae_L3"],
+        views=["left"], width=1200, height=736, samples=8,
+    )  # fmt: skip
+    record = record_of(done, out)
+    assert record["pictures"][0]["says"]["titles"][:2] == ["Before", "Now"]
+    # What stands around the vertebra ends before the row of titles, and before the lines below.
+    picture = pixels(out / "left.png")
+    for row in (0.112, 0.757):
+        line = picture[round(row * picture.shape[0])].astype(int)
+        assert np.abs(np.diff(line, axis=0)).max() < 12
+
+
+def test_a_structure_with_another_name_is_compared_with_its_kind(spine, tmp_path):
+    model, _ = spine
+    names = {"vertebrae_L3": "vertebrae_L4", "vertebrae_L2": None}
+    other = rewritten(model, tmp_path / "other.glb", lambda n, *_: names.get(n, n))
+    fields = {"other_model": str(other), "other_model_sha256": validate_job.sha256(other)}
+    done, out = render(
+        model, tmp_path / "job", "compare", **fields, views=["left"], width=1200, height=800, samples=1
+    )
+    facts = record_of(done, out)["distance"]["vertebrae_L4"]
+    assert set(facts["compared_with"]) == {"vertebrae_L2", "vertebrae_L3"}
+    assert facts["largest_mm"] == pytest.approx(0, abs=1e-3)
+
+
+def test_an_added_file_carries_its_words_beside_the_model(spine, tmp_path):
+    """Four illustrations in a second file, and one inferred part in the first: more than four, so
+    the first of each kind has its word and the caption counts the rest."""
+    model, _ = spine
+
+    def infer(name, extras, place):
+        if name == "vertebrae_L2":
+            extras.update(tier="D", modelled_by_ai=True, decision="inferred", basis="neighbour")
+        return name
+
+    def illustrate(name, extras, place):
+        extras.update(tier="D", modelled_by_ai=True, decision="illustration")
+        # Beside the others, seen from the left, and the one behind the block beside that.
+        place[2] += 0.12 if name == "spinal_cord" else 0.06
+        return f"{name}__drawn"
+
+    first = rewritten(model, tmp_path / "first.glb", infer)
+    more = rewritten(model, tmp_path / "more.glb", illustrate)
+    done, out = render(
+        first, tmp_path / "job", "look", look="atlas", views=["left"], samples=4,
+        more=str(more), more_sha256=validate_job.sha256(more),
+    )  # fmt: skip
+    record = record_of(done, out)
+    assert sum(s["key"].endswith("__drawn") for s in record["structures"]) == 4
+    (picture,) = record["pictures"]
+    assert sum("illustration" in n for n in picture["names"]) == 1
+    assert sum("inferred" in n for n in picture["names"]) == 1
+    said = " ".join(picture["key"])
+    assert "XXX Illustration, not your anatomy: 4" in said and "Inferred, not seen in the images: 1" in said
+
+
+def test_a_close_view_frames_the_structure(spine, tmp_path):
+    model, _ = spine
+    found = {}
+    for name, close in (("far", []), ("near", ["intervertebral_disc_L3_L4"])):
+        done, out = render(
+            model, tmp_path / name, "look", look="clay", views=["left"], samples=1, close=close
+        )
+        record = record_of(done, out)
+        assert record["close"] == close and record["geometry"]["unchanged"]
+        found[name] = record["pictures"][0]["mm_per_pixel"]
+    assert found["near"] < 0.7 * found["far"]
+
+
+def test_a_separate_part_is_not_left_out(spine, tmp_path):
+    """What the merge calls "vertebrae_L3__beyond" is bone as the vertebra is, in every arrangement."""
+    model, _ = spine
+
+    def beyond(name, extras, place):
+        extras.update(tier="D", modelled_by_ai=True, decision="illustration")
+        place[2] += 0.06
+        return "vertebrae_L3__beyond" if name == "vertebrae_L3" else None
+
+    more = rewritten(model, tmp_path / "more.glb", beyond)
+    for look in ("apart", "cutaway"):
+        done, out = render(
+            model, tmp_path / look, "look", look=look, views=["left"], samples=1,
+            more=str(more), more_sha256=validate_job.sha256(more),
+        )  # fmt: skip
+        record = record_of(done, out)
+        assert "vertebrae_L3__beyond" not in record["left_out"]
+        assert "XXX Illustration, not your anatomy: 1" in " ".join(record["pictures"][0]["key"])
+
+
+def test_what_is_around_the_spine_is_faint_or_left_out(spine, tmp_path):
+    model, _ = spine
+    for look, missing in (("atlas", []), ("apart", ["vertebrae_L2"])):
+        done, out = render(
+            model, tmp_path / look, "look", look=look, views=["left"], samples=1, around=["vertebrae_L2"]
+        )
+        record = record_of(done, out)
+        assert record["around"] == ["vertebrae_L2"]
+        assert ("vertebrae_L2" in record["left_out"]) == bool(missing)
+        assert record["pictures"][0]["names"] == ["L3"] and record["geometry"]["unchanged"]

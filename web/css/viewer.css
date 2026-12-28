@@ -57,7 +57,7 @@ input[type='checkbox'] { accent-color: var(--ui-accent); width: 1.1rem; height: 
   border-top: 1px solid var(--ui-border);
 }
 
-#from { max-width: 11rem; }
+#from { max-width: 8rem; }
 
 /* ---- What lies over the 3D view ---- */
 .pad, #trust > p, #hover-name {
@@ -86,6 +86,7 @@ input[type='checkbox'] { accent-color: var(--ui-accent); width: 1.1rem; height: 
   display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-md); font-size: var(--text-xs); line-height: 1.35;
 }
+#trust > .around button { pointer-events: auto; min-height: 1.75rem; padding: 0 var(--space-2); font: inherit; }
 #trust > .ai { font-weight: var(--weight-bold); box-shadow: inset 0 0 0 1px var(--ui-border-strong); }
 #hover-name {
   position: absolute; z-index: 1; display: grid; padding: var(--space-1) var(--space-3); pointer-events: none;
@@ -197,6 +198,33 @@ progress { width: min(16rem, 80%); accent-color: var(--ui-accent); }
 }
 .tile-tools button:hover { background: rgb(70 78 88 / 0.9); color: var(--slice-text); }
 
+.missed {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: var(--space-4);
+  color: var(--slice-text); font-size: var(--text-sm); text-align: center;
+}
+.missed:empty, .tile.outside > :not(.missed) { display: none; }
+
+/* ---- Under the images: where the point lies, other series, two versions ---- */
+#views-at { padding: var(--space-2) var(--space-3) 0; }
+#views-at strong { font-weight: var(--weight-medium); }
+#series-views { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 1px; }
+#series-views:empty { display: none; }
+.series-view { display: flex; flex-direction: column; margin: 0; min-width: 0; }
+.series-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--slice-background); }
+.series-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.series-view figcaption { padding: var(--space-1) var(--space-3); }
+#series-choice { padding: var(--space-1) var(--space-3); border-top: 1px solid var(--ui-border); }
+#series-choice summary { min-height: var(--control); display: list-item; line-height: var(--control); cursor: pointer; }
+#series-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
+#two-legend { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+#two-legend:empty, #change-at:empty { display: none; }
+#two-legend .line {
+  display: inline-block; width: 2rem; margin-inline-end: var(--space-2); vertical-align: middle;
+  border-top: 2.5px solid currentColor;
+}
+#two-legend .second { border-top-style: dashed; }
+#change-at { flex: 1 0 100%; }
+
 /* ---- List ---- */
 #list { display: flex; flex-direction: column; }
 #sheet { display: none; }
@@ -291,6 +319,11 @@ body.no-model #list, body.no-model #scene-tools, body.no-model #legend { display
   #scene { grid-area: scene; }
   #slices { grid-area: slices; }
   #detail { grid-area: detail; }
+  /* With more under the images they keep their size, and the panel scrolls. */
+  body[data-mode='clinician'] #slices { overflow-y: auto; }
+  body[data-mode='clinician'] #slices > .stage { flex: 1 0 min(22rem, 45dvh); }
+  #series-views { flex: none; }
+  .series-stage { min-height: min(20rem, 40dvh); }
 }
 @media (min-width: 1440px) {
   body[data-mode='clinician'] main {
@@ -336,6 +369,11 @@ body.no-model #list, body.no-model #scene-tools, body.no-model #legend { display
   main { display: flex; flex-direction: column; overflow-y: auto; gap: 1px; background: var(--ui-border); }
   #scene { flex: none; height: 52dvh; }
   #slices { flex: none; height: 56dvh; }
+  body[data-mode='clinician'] #slices { height: auto; }
+  body[data-mode='clinician'] #slices > .stage { flex: none; height: 44dvh; }
+  .series-stage { flex: none; height: 40dvh; }
+  #two-versions { flex-wrap: wrap; }
+  #two-versions > * { flex: 0 1 auto; }
   body.no-model #scene { height: auto; min-height: 40dvh; }
   body.no-model .refusal { padding: var(--space-4); }
   #detail { flex: none; overflow: visible; }
@@ -369,8 +407,17 @@ body.no-model #list, body.no-model #scene-tools, body.no-model #legend { display
     grid-template: 'scene slices' minmax(0, 62%) 'scene detail' minmax(0, 1fr) 'list list' auto / 3fr 2fr;
   }
   body[data-embedded='true'] :is(#scene, #slices) { height: auto; }
+  body[data-embedded='true'] #slices { overflow-y: auto; }
   body[data-embedded='true'] #scene { grid-area: scene; }
   body[data-embedded='true'] #slices { grid-area: slices; }
   body[data-embedded='true'] #detail { grid-area: detail; overflow-y: auto; }
   body[data-embedded='true'] #list { grid-area: list; }
+}
+
+/* ---- With other series open, or two versions on them, the images take more room than the model ---- */
+@media (min-width: 1024px) {
+  body[data-mode='clinician'][data-linked='true'] main { grid-template-columns: var(--panel-tree) minmax(0, 1fr) minmax(0, 1.4fr); }
+}
+@media (min-width: 1440px) {
+  body[data-mode='clinician'][data-linked='true'] main { grid-template-columns: var(--panel-tree) minmax(0, 1fr) minmax(0, 1.5fr) 260px; }
 }

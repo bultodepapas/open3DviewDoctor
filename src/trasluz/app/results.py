@@ -147,6 +147,13 @@ class Results:
             raise NoResult
         return self._store.run_folder(*study.key) / "private" / "runs" / study.run
 
+    def around_the_spine(self, study: Study) -> bool:
+        """An exam of the spine in whose model something else is drawn faintly at first."""
+        try:
+            return bool(self.viewer_files(study).around)
+        except NoResult:
+            return False
+
     def viewer_files(
         self, study: Study, version: int | None = None, handed_in: bool = False
     ) -> StudyFiles:
@@ -297,6 +304,16 @@ class Results:
                     found.append((folder.stat().st_mtime, order))
         return [order for _, order in sorted(found, key=lambda pair: pair[0])]
 
+    def order(self, study: Study, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        """A picture order of a person, through the tool that an assistant would use."""
+        if study.run is None:
+            raise NoResult
+        workspace = self._store.workspace(*study.key)
+        session = workspace.session("page")
+        registry = service_registry(workspace, session=session, rendered_by="service")
+        report_id = session.issue("rp", study.run)
+        return _ok(registry.call(tool, arguments | {"report_id": report_id}))
+
     def _order(self, workspace: Workspace, session: Session, folder: Path) -> dict[str, Any]:
         """The tool layer decides whether the pictures may be used: they need a record that fits
         the order and says that no vertex moved."""
@@ -333,7 +350,7 @@ class Results:
                 for picture in order["pictures"]:
                     if picture["file"]:
                         path = self.picture(study, order["job_id"], picture["file"])
-                        z.write(path, f"{number:02d}-{order['drawing']}-{picture['file']}")
+                        z.write(path, f"{number:02d}-{order.get('look') or order['drawing']}-{picture['file']}")
                         n += 1
             z.writestr("NOTICE.txt", f"{NOTICE_EN}\n\n{NOTICE_ES}\n")
         if not n:

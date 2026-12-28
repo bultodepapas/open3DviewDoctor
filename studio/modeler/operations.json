@@ -38,18 +38,21 @@
         "tolerance_mm": {"type": "number", "low": 0.2, "high": 5.0, "default": 1.0, "unit": "mm", "does": "Where the fitted reference is further than this from what the slices show, its correction is not used."},
         "outline_smooth_px": {"type": "number", "low": 0.0, "high": 1.5, "default": 0.5, "unit": "pixels", "does": "As in rebuild."},
         "step_mm": {"type": "number", "low": 0.3, "high": 2.0, "default": 0.8, "unit": "mm", "does": "Size of the steps between slices in the new surface."},
-        "edges": {"type": "number", "low": 0.0, "high": 1.0, "default": 0.0, "does": "As in rebuild."}
+        "edges": {"type": "number", "low": 0.0, "high": 1.0, "default": 0.0, "does": "As in rebuild."},
+        "cap_px": {"type": "number", "low": 0.0, "high": 5.0, "default": 0.0, "unit": "pixels", "does": "The most that the reference may move the filling at any place, measured within the slice. On a slice it moves nothing in any case. 0: no such limit."},
+        "bent_mm": {"type": "number", "low": 0.0, "high": 5.0, "default": 0.0, "unit": "mm", "does": "Uses the reference only where it fits by itself: where it had to be bent by about this much or more to meet the outlines, its correction fades out. Small: only where it fits closely. 0: not looked at."}
       }
     },
     "complete": {
-      "does": "Add a separate part that goes on past the first or the last slice of the scan as the fitted reference shape does, from the cut face on. Only for structures that have a reference and are cut by that end.",
-      "bound": "Lies wholly outside the scan. All of it is inferred, is an illustration and is marked, however well the reference fits.",
+      "does": "Add a separate part that goes on past the first or the last slice of the scan, from the cut face on, with the form of a whole surface that is laid over the structure: the fitted reference shape, or the structure's own mirror image. The mirror image needs one side that the scan shows further out than the other.",
+      "bound": "Lies wholly outside the scan. All of it is inferred, is an illustration and is marked, however well its basis fits.",
       "makes": "completion",
       "needs_blender": false,
       "parameters": {
         "end": {"type": "choice", "of": ["first", "last"], "default": "last", "does": "Which end of the scan: that of the first or of the last slice."},
-        "length_mm": {"type": "number", "low": 3.0, "high": 60.0, "default": 40.0, "unit": "mm", "does": "How far to go at most. It ends where the reference ends."},
-        "modes": {"type": "integer", "low": 0, "high": 24, "default": 12, "does": "As in fit_reference."}
+        "length_mm": {"type": "number", "low": 3.0, "high": 60.0, "default": 40.0, "unit": "mm", "does": "How far to go at most. It ends where its basis ends."},
+        "basis": {"type": "choice", "of": ["reference_shape", "symmetry"], "default": "reference_shape", "does": "What gives the form."},
+        "modes": {"type": "integer", "low": 0, "high": 24, "default": 12, "does": "As in fit_reference. Not used with symmetry."}
       }
     },
     "sharpen": {
@@ -93,6 +96,29 @@
         "limit_px": {"type": "number", "low": 0.05, "high": 0.5, "default": 0.3, "unit": "pixels", "does": "The most any point may move."}
       }
     },
+    "pull_back": {
+      "does": "Move only those points that lie too far from what the neighbouring slices show straight back towards it, and leave every other point where it is. For the few places that 'fair', 'smooth' or 'remesh' carried too far; use it after them in the same call.",
+      "bound": "Only points further than {beyond_px} pixels outside both neighbouring outlines (or that deep inside both) move, each as far as that distance and by at most {limit_px} pixels.",
+      "makes": "surface",
+      "needs_blender": false,
+      "parameters": {
+        "beyond_px": {"type": "number", "low": 0.3, "high": 1.4, "default": 0.9, "unit": "pixels", "does": "How far a point may lie from what the slices show and still stay."},
+        "limit_px": {"type": "number", "low": 0.1, "high": 2.0, "default": 1.0, "unit": "pixels", "does": "The most any point may move."},
+        "side": {"type": "choice", "of": ["outside", "inside", "both"], "default": "outside", "does": "outside: what was added (added_max_px). inside: what was lost (removed_max_px)."}
+      }
+    },
+    "close_notches": {
+      "does": "Fill holes and notches of the surface as far as the outlines allow it, for thin structures such as discs. Between slices it fills only what lies within the outline of a neighbouring slice.",
+      "bound": "Nothing is taken away. What is added lies at most {limit_px} pixels outside the neighbouring outlines and in no other structure. The rest of the surface is cut into new triangles in its place.",
+      "makes": "surface",
+      "needs_blender": false,
+      "needs_room": true,
+      "parameters": {
+        "width_mm": {"type": "number", "low": 1.0, "high": 10.0, "default": 5.0, "unit": "mm", "does": "Holes and notches up to about this wide are filled."},
+        "limit_px": {"type": "number", "low": 0.0, "high": 1.4, "default": 0.5, "unit": "pixels", "does": "How far outside the outlines the filling may go."},
+        "on_slices": {"type": "choice", "of": ["keep", "close"], "default": "keep", "does": "keep: what a slice itself shows open stays open there. close: also fills a place that one slice shows open when the slices on both sides show the structure there. That contradicts a slice, so it rarely counts as measured."}
+      }
+    },
     "drop_specks": {
       "does": "Remove separate pieces of surface smaller than a few voxels. A real piece of the label map must not be removed: the checks refuse that.",
       "bound": "Nothing else moves.",
@@ -132,12 +158,14 @@
     },
     "bridge": {
       "does": "Add a separate part that joins two measured pieces of one structure across the shortest gap. The measured pieces stay as they are.",
-      "bound": "Stays within the radius of the thicker end around the straight line between the ends. Always marked as modelled.",
+      "bound": "Stays within the radius of the thicker end, and half a pixel more if curved, around the straight line between the ends. With a {width} above 1 it may be wider, and the checks may refuse it. Always marked as modelled.",
       "makes": "bridge",
       "needs_blender": false,
       "parameters": {
         "gap": {"type": "integer", "low": 1, "high": 20, "default": 1, "does": "Which gap, shortest first."},
-        "sides": {"type": "integer", "low": 8, "high": 64, "default": 24, "does": "Points around the bridge."}
+        "sides": {"type": "integer", "low": 8, "high": 64, "default": 24, "does": "Points around the bridge."},
+        "width": {"type": "number", "low": 0.2, "high": 1.5, "default": 0.9, "does": "Thickness, as a share of that of the two ends."},
+        "path": {"type": "choice", "of": ["straight", "curved"], "default": "straight", "does": "straight: from end to end. curved: leaves each end in the direction in which that piece was going, as far as the bound allows."}
       }
     },
     "ghost": {

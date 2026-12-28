@@ -291,6 +291,10 @@ def test_a_list_of_ordered_views_may_name_both_sides(check, text):
 def test_the_views_of_a_call():
     assert ordered_views("render_view", {"views": ["left"]}) == {"left"}
     assert "right" in ordered_views("render_view", {"preset": "standard"})
+    assert ordered_views("render_look", {"views": ["anterior_left"]}) == {"anterior_left", "left"}
+    assert ordered_views("render_look", {"views": ["posterior_right", "left"]}) == {
+        "posterior_right", "right", "left",
+    }  # fmt: skip
     assert ordered_views("render_turntable", {"start": "right", "preset": "short"}) == {"right"}
     assert ordered_views("get_report", {"views": ["left"]}) == set()
     for odd in (None, [], {"views": "left"}, {"views": [["left"]], "preset": ["all"]}):

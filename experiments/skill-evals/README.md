@@ -72,6 +72,8 @@ What it showed:
 
 **The check was corrected afterwards** on these same answers (a view named beside the call that orders it, a side or a level that a structure's name carries, the modelling operations, "left out", a part of the body the person named). Read again with it: deepseek-flash 16 clear of the 16 readable answers, deepseek-v4-pro 19 clear and 1 withheld, which is the refusal above. That says the check no longer stumbles on these texts; it says nothing about new ones.
 
+The check was changed once more on the same day, after a session of free-hand modelling ([agent.md](../../docs/agent.md#a-session-of-free-hand-modelling)). The figures for these answers stayed as they were: 16 of 20 as expected, 16 clear and none withheld for deepseek-flash; 19 of 20, 19 clear and 1 withheld for deepseek-v4-pro.
+
 So on these cases the texts carry over to two smaller models; what stood in the way of a clear text was mostly the check of the words. One run each, and the cases are the ones the texts were tuned on.
 
 ## Limits

@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; img-src 'self' file:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>V11 · Surface review</title>
+<style>
+:root {
+  color-scheme:dark; --bg:#09131c; --card:#101f2b; --line:#2a4151; --ink:#eff5f7;
+  --dim:#a8bdc9; --first:#83e6d7; --second:#ffc579; --accent:var(--first);
+}
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { background:var(--bg); color:var(--ink); margin:auto; max-width:1900px; padding:0 3vw 22px;
+       font:14px/1.5 system-ui,-apple-system,sans-serif; font-variant-numeric:tabular-nums }
+body.reviewed { --accent:var(--second) }
+a { color:var(--first); text-decoration:none; font-weight:550 }
+a:hover { text-decoration:underline; text-underline-offset:4px }
+header,nav,.row,.rail,.switch,.exports,.legend { display:flex; flex-wrap:wrap; align-items:center; gap:10px }
+header { padding:18px 0 16px; justify-content:space-between }
+h1 { margin:0; letter-spacing:-.04em; font-size:clamp(24px,2.2vw,36px); line-height:1.24 }
+h2 { margin:0; font-size:15px; letter-spacing:-.01em }
+small,footer,.legend,.readout { font-size:13px; color:var(--dim) }
+.eyebrow,.badge { text-transform:uppercase; font-size:11px; letter-spacing:.1em; font-weight:650 }
+.eyebrow { color:var(--dim) }
+nav { margin-bottom:14px }
+button,select { font:550 13px system-ui,sans-serif; min-height:36px; background:#18303f; color:var(--ink);
+                border:1px solid #344d5d; padding:7px 11px; border-radius:8px; cursor:pointer; max-width:100%; min-width:0 }
+button:hover,select:hover { background:#244454 }
+button[aria-pressed=true] { color:#102630; background:var(--accent); border-color:transparent }
+button:disabled { opacity:.46; cursor:default }
+button:focus-visible,a:focus-visible,select:focus-visible,canvas:focus-visible { outline:2px solid var(--first); outline-offset:2px }
+input { accent-color:var(--accent) }
+label { display:flex; gap:5px; align-items:center; cursor:pointer }
+.switch { gap:3px; background:#050c12; padding:3px; border:1px solid var(--line); border-radius:12px; flex-wrap:nowrap }
+.switch button { min-height:34px; border:0; font-size:14px; padding:7px 16px }
+.switch [aria-pressed=false] { background:transparent; color:var(--dim) }
+.switch [aria-pressed=false]:hover { color:white; background:#193242 }
+.exports { margin-left:auto; gap:16px; font-size:13px }
+#part { max-width:min(29vw,325px) }
+main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.08fr); gap:16px }
+section { overflow:hidden; min-width:0; border-radius:16px; background:var(--card); border:1px solid var(--line) }
+.row,.rail { min-height:57px; padding:10px 14px; gap:8px }
+.row { border-bottom:1px solid var(--line) }
+.rail { border-top:1px solid var(--line) }
+#direction { margin-left:auto }
+#series { flex:1 1 120px; min-width:0 }
+#zoom { min-width:50px }
+.view { height:clamp(365px,55vh,970px); position:relative; background:radial-gradient(ellipse at 50% 38%,#253d50,#0b1722 88%) }
+#right { background:#030609; overflow:hidden }
+canvas { display:block; width:100%; height:100%; touch-action:none; cursor:grab }
+canvas:active { cursor:grabbing }
+#ct { cursor:crosshair }
+#ct.pannable { cursor:grab }
+#ct.pannable:active { cursor:grabbing }
+#progress,.badge,#scale { position:absolute; left:12px; padding:6px 10px; background:#08151edb; border-radius:7px; pointer-events:none }
+#progress { top:45%; right:12px; text-align:center }
+.badge { top:12px; color:var(--accent) }
+#scale { bottom:10px; color:var(--ink); font-size:12px }
+#scale i { display:inline-block; background:linear-gradient(90deg,#445972,#1fe0bf,#ffb14b); width:clamp(64px,8vw,152px);
+           height:8px; border-radius:5px; margin:0 6px }
+#partState { margin-left:auto; color:var(--accent); font-size:13px }
+#step { flex:1; min-width:30px; margin-inline:0 }
+#spot { min-width:48px; white-space:nowrap; text-align:right }
+.readout { padding:0 14px 13px; min-height:36px; overflow-wrap:anywhere }
+#note.raw { color:var(--second) }
+.legend { padding:14px 0 8px; gap:6px 16px }
+.swatch { display:inline-flex; align-items:center; gap:7px; color:var(--ink) }
+.swatch::before { content:""; width:21px; border-top:2px solid var(--second) }
+.swatch.first::before { border-color:var(--first) }
+.together .swatch.first::before { border-top-style:dashed }
+footer { border-top:1px solid var(--line); margin-top:5px; padding-top:10px }
+summary { cursor:pointer; color:var(--ink); font-weight:550 }
+footer p { margin:7px 0 }
+footer strong { color:var(--ink) }
+kbd { border:1px solid #49606c; border-radius:4px; padding:1px 5px; font:12px system-ui }
+@media(max-width:1160px){
+ .row,.rail { gap:6px; padding:9px }
+ button,select { padding:6px 8px }
+ nav { gap:8px }
+}
+@media(max-width:920px){
+ main { grid-template-columns:minmax(0,1fr) }
+ .view { height:52vh }
+ #part { max-width:min(51vw,360px) }
+ .row,.rail { gap:8px; padding:10px 12px }
+}
+@media(max-width:560px){
+ header { padding:12px 0; row-gap:6px }
+ h1 { order:3; flex-basis:100% }
+ #part { max-width:55vw; flex:1 1 38vw }
+ .switch button { padding:6px 12px }
+ .view { height:44vh; min-height:248px }
+ .row,.rail { padding:8px; gap:6px }
+ button,select { font-size:12px; padding:5px 7px }
+ .exports { gap:14px }
+ #partState { flex-basis:100%; margin:0 3px }
+ #series { min-width:120px }
+ #fit2d { padding:5px 8px }
+ .readout { padding:0 11px 11px }
+}
+</style>
+</head>
+<body>
+<header>
+  <a href="../v11/index.html">‹ All studies</a>
+  <h1 id="heading">Surface review</h1>
+  <span class="eyebrow">V11 &nbsp; / &nbsp; Experimental</span>
+</header>
+<nav aria-label="Model controls">
+  <div class="switch" role="group" aria-label="Active model">
+    <button id="base" aria-pressed="true" title="First reconstruction · 1">Pass 1</button>
+    <button id="test" aria-pressed="false" title="After review · 2">Pass 2</button>
+  </div>
+  <select id="part" aria-label="Structure"><option value="">All structures</option></select>
+  <button id="solo" disabled aria-pressed="false">Isolate</button>
+  <label><input id="muscles" type="checkbox"> Soft tissue</label>
+  <div class="exports"><a href="anatomia.blend" download>Blender ↗</a><a href="base.glb" id="download" download>Pass 1 GLB ↗</a></div>
+</nav>
+<main>
+  <section aria-labelledby="surface">
+    <div class="row">
+      <h2 id="surface">3D model</h2>
+      <select id="direction" aria-label="Camera angle">
+        <option value="oblique">Oblique</option><option value="front">Front</option>
+        <option value="side">Side</option><option value="back">Back</option><option value="top">Top</option>
+      </select>
+      <button id="reset">Recenter</button>
+      <button id="plane" aria-pressed="false" title="Outline the active image plane in 3D">Plane</button>
+    </div>
+    <div class="view">
+      <canvas id="mesh" aria-label="Drag to rotate, scroll to zoom, click a surface to locate it"></canvas>
+      <span id="tag" class="badge"></span>
+      <div id="scale" hidden>Motion &nbsp; 0 <i></i> ≥0.16 mm</div>
+      <span id="progress" role="status">Loading the two surfaces…</span>
+    </div>
+    <div class="rail">
+      <button id="map" aria-pressed="false" title="Color the surface by displacement between passes · M">Motion map</button>
+      <button id="peak" title="Locate the largest displacement on the selected part or visible model">Largest change</button>
+      <span id="partState"></span>
+    </div>
+    <div class="readout" id="explain"></div>
+  </section>
+  <section aria-labelledby="scan">
+    <div class="row">
+      <h2 id="scan">MRI</h2>
+      <select id="series" aria-label="Image series"></select>
+      <button id="paint" aria-pressed="true" title="Toggle outlines · C">Contours</button>
+      <button id="both" aria-pressed="false" title="Draw both passes on the same image · B">Both</button>
+    </div>
+    <div class="view" id="right"><canvas id="ct" aria-label="MRI slice. Click to zoom and drag to pan."></canvas></div>
+    <div class="rail">
+      <button id="prev" aria-label="Previous slice">‹</button>
+      <input id="step" type="range" min="0" max="0" value="0" aria-label="Slice">
+      <button id="next" aria-label="Next slice">›</button>
+      <span id="spot"></span>
+      <button id="zoom" title="Cycle through magnifications">1×</button>
+      <button id="fit2d" title="Fit the complete slice">Fit</button>
+    </div>
+    <div class="readout" id="note"></div>
+  </section>
+</main>
+<div class="legend">
+  <span class="swatch first">Pass 1 · initial</span>
+  <span class="swatch">Pass 2 · reviewed</span>
+  <span id="key">Select a surface to locate its nearest linked slice.</span>
+</div>
+<footer>
+  <details><summary>How to compare the two passes</summary>
+    <p><strong>3D model.</strong> Drag to rotate, use the wheel to zoom and click a part to mark a point. Choose a different linked series to see the nearest covered slice. The marker projects the selected point onto that slice. An asterisk marks a part that meets the edge of the image volume.</p>
+    <p><strong>MRI.</strong> Click the image to magnify a region, then drag to pan. Both overlays use the same pixel centers. With <strong>Both</strong> enabled, dashed mint follows the first pass and solid amber follows the second. Overlap may obscure a change smaller than a pixel. Only the center plane is shown.</p>
+    <p><strong>Motion.</strong> The map shows the distance between corresponding vertices. The colors saturate at 0.16 mm. Largest change uses the selected structure, or the visible set when no structure is selected. Both passes keep the same review point and camera. The map cannot measure anatomical accuracy.</p>
+    <p><kbd>1</kbd> and <kbd>2</kbd> switch passes. <kbd>M</kbd> toggles motion, <kbd>C</kbd> toggles contours and <kbd>B</kbd> compares both. Arrow keys step through the stack.</p>
+  </details>
+  <p>Private research visualization. Surface labels and coverage are estimates. Identical parts may have been retained after review. This comparison cannot establish a clinical finding.</p>
+</footer>
+<!--
+%%LICENSE%%
+-->
+<script type="module">
+const modules=%%MODULES%%, info=%%INFO%%, packed="%%SECTIONS%%";
+%%LOADER%%
+  const cards=JSON.parse(text.decode(await unpack(packed)));
+  const groups=Object.create(null), models=Object.create(null);
+  const stage=$('#series'), pick=$('#part'), step=$('#step'), tissue=$('#muscles');
+  const canvas=$('#mesh'), slice=$('#ct'), ctx=slice.getContext('2d');
+  const press=(id,v)=>$(id).setAttribute('aria-pressed',String(v));
+  const on=id=>$(id).getAttribute('aria-pressed')==='true';
+  const V=(...p)=>new THREE.Vector3(...p);
+  const coord=(matrix,p)=>matrix.slice(0,3).map(r=>r[0]*p[0]+r[1]*p[1]+r[2]*p[2]+r[3]);
+  const surfaceKind=kind=>['bone','disc','cartilage'].includes(kind);
+  const visible=()=>Object.values(models).filter(m=>m.visible);
+  const current=()=>groups[stage.value]?.[+step.value];
+  let version=0, point=null, zoom=1, center=null, frame=null, image=null;
+
+  $('#heading').textContent=info.title;
+  document.title=info.title+' · V11';
+  for(const c of cards)(groups[c.series]??=[]).push(c);
+  for(const [key,stack] of Object.entries(groups)){
+    stack.sort((a,b)=>a.slice-b.slice);
+    const label=stack[0].label.split(' · ')[0];
+    const series=label===key?label:label+' · '+key;
+    stage.add(new Option(series+(stack[0].accepted?'':' · image only'),key));
+  }
+  stage.value=info.home;
+
+  const scene=new THREE.Scene(), rig=new THREE.Group();
+  const cam=new THREE.OrthographicCamera(-1,1,1,-1,1,4000);
+  const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
+  renderer.setPixelRatio(Math.min(2,devicePixelRatio));
+  cam.up.set(0,0,1);
+  cam.position.set(800,-750,140);
+  const ctrl=new OrbitControls(cam,canvas);
+  ctrl.minZoom=.2;
+  ctrl.maxZoom=35;
+  scene.add(rig,new THREE.HemisphereLight(0xf2faff,0xc4a494,1.1));
+  for(const [x,y,z,e] of [[-4,6,3,2.45],[6,2,4,.55],[1,3,-5,2.3]]){
+    const light=new THREE.DirectionalLight(0xfff7ed,e);
+    light.position.set(x,y,z);
+    rig.add(light);
+  }
+  const lo=new THREE.Color('#445972'), mid=new THREE.Color('#1fe0bf'), hi=new THREE.Color('#ffb14b');
+  const color=new THREE.Color();
+  for(const [k,d] of Object.entries(info.parts)){
+    const raw=await unpack(d.data), n=d.n;
+    delete d.data;
+    const g=new THREE.BufferGeometry();
+    const first=new THREE.BufferAttribute(new Float32Array(raw,0,3*n),3);
+    const last=d.changed?new THREE.BufferAttribute(new Float32Array(raw,12*n,3*n),3):first;
+    const motion=d.changed?new Float32Array(raw,24*n,n):null;
+    const cc=new Float32Array(3*n);
+    for(let i=0;i<n;i++){
+      const f=Math.min((motion?.[i]??0)/.16,1);
+      if(f<=.5)color.copy(lo).lerp(mid,f*2);
+      else color.copy(mid).lerp(hi,(f-.5)*2);
+      color.toArray(cc,3*i);
+    }
+    g.setAttribute('color',new THREE.BufferAttribute(cc,3));
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(raw,(d.changed?28:12)*n),1));
+    const material=new THREE.MeshStandardMaterial({color:d.color,roughness:.7,side:THREE.DoubleSide});
+    const surface=new THREE.Mesh(g,material);
+    surface.userData={k,positions:[first,last]};
+    models[k]=surface;
+    scene.add(surface);
+    pick.add(new Option(d.label+(d.clipped?' *':'')+(d.changed?' · changed':''),k));
+  }
+  const all=Object.values(info.parts);
+  const strong=all.some(d=>surfaceKind(d.kind));
+  tissue.checked=!strong;
+  tissue.disabled=!strong||all.every(d=>surfaceKind(d.kind));
+  const box=new THREE.LineLoop(new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({color:0x80ebdb,transparent:true,opacity:.95,depthTest:false}));
+  box.renderOrder=7;
+  box.frustumCulled=false;
+  const marker=new THREE.Mesh(new THREE.SphereGeometry(1.1,16,12),
+    new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false}));
+  marker.renderOrder=8;
+  marker.visible=box.visible=false;
+  scene.add(marker,box);
+  const dirs={oblique:[.9,-1,.19],front:[0,-1,0],side:[1,0,0],back:[0,1,0],top:[0,-.001,1]};
+  function draw(){
+    rig.quaternion.copy(cam.quaternion);
+    renderer.render(scene,cam);
+  }
+  ctrl.addEventListener('change',draw);
+  function fit(){
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!w||!h)return;
+    renderer.setSize(w,h,false);
+    const area=new THREE.Box3(), projected=new THREE.Box3();
+    for(const m of visible())area.union(m.geometry.boundingBox);
+    area.getCenter(ctrl.target);
+    cam.position.copy(ctrl.target).addScaledVector(V(...dirs[$('#direction').value]).normalize(),1000);
+    cam.zoom=1;
+    ctrl.update();
+    cam.updateMatrixWorld();
+    for(const m of visible())projected.union(m.geometry.boundingBox.clone().applyMatrix4(cam.matrixWorldInverse));
+    const ratio=w/h;
+    const span=Math.max(1,-projected.min.y,projected.max.y,-projected.min.x/ratio,projected.max.x/ratio)*1.07;
+    cam.top=span;
+    cam.bottom=-span;
+    cam.left=-span*ratio;
+    cam.right=span*ratio;
+    cam.updateProjectionMatrix();
+    draw();
+  }
+  function change(pass){
+    version=pass;
+    document.body.classList.toggle('reviewed',!!pass);
+    press('#base',!pass);
+    press('#test',!!pass);
+    $('#download').href=pass?'anatomia.glb':'base.glb';
+    $('#download').textContent='Pass '+(pass+1)+' GLB ↗';
+    for(const m of Object.values(models)){
+      const g=m.geometry;
+      if(g.getAttribute('position')===m.userData.positions[pass])continue;
+      g.setAttribute('position',m.userData.positions[pass]);
+      g.computeVertexNormals();
+      g.computeBoundingBox();
+      g.computeBoundingSphere();
+    }
+    update(false);
+  }
+  function biggest(){
+    if(pick.value)return pick.value;
+    const keys=visible().map(m=>m.userData.k);
+    return keys.reduce((a,k)=>info.parts[k].maximum>info.parts[a].maximum?k:a);
+  }
+  function update(rescale){
+    const chosen=info.parts[pick.value], map=on('#map');
+    $('#solo').disabled=!chosen;
+    if(!chosen)press('#solo',false);
+    for(const [k,m] of Object.entries(models)){
+      const d=info.parts[k], selected=k===pick.value;
+      m.visible=selected||(!on('#solo')&&(tissue.checked||surfaceKind(d.kind)));
+      if(m.material.vertexColors!==map){
+        m.material.vertexColors=map;
+        m.material.needsUpdate=true;
+      }
+      m.material.color.set(map?'#ffffff':selected?'#ffe194':d.color);
+    }
+    const maximum=info.parts[biggest()].maximum;
+    $('#peak').disabled=maximum===0;
+    $('#tag').textContent='Pass '+(version+1)+'   /   '+visible().length+' of '+all.length+' parts';
+    $('#scale').hidden=!map;
+    $('#partState').textContent=chosen?
+      (chosen.changed?'Changed':chosen.target?'Retained':'Fixed context')+
+      (chosen.clipped?' · partial field':''):all.filter(d=>d.changed).length+' of '+all.length+' changed';
+    $('#explain').textContent=map?
+      (chosen?chosen.label:'Visible set')+' · peak movement '+maximum.toFixed(3)+' mm between passes.':
+      chosen?chosen.label+(chosen.clipped?' · extends to the edge of the volume.':' · estimated surface.'):
+      'Drag to rotate. Scroll to zoom. Pick a surface to locate a point.';
+    if(rescale)fit();else draw();
+    if(current()){describe();paint()}
+  }
+
+  // Only linked images have a pixel-to-world transform. A rejected series stays image-only.
+  function projection(c){
+    if(!point||!c.accepted)return null;
+    const [x,y,z]=coord(c.inv,point),[w,h]=c.size;
+    return x>=-.5&&x<w-.5&&y>=-.5&&y<h-.5&&Math.abs(z)<=.500001?[x,y,z]:null;
+  }
+  function describe(){
+    const c=current(), linked=c.accepted, note=$('#note');
+    const showing=linked&&on('#paint'), dual=showing&&on('#both');
+    $('#paint').disabled=$('#both').disabled=$('#plane').disabled=!linked;
+    document.body.classList.toggle('together',dual);
+    note.className='readout'+(linked?'':' raw');
+    $('#key').textContent=dual?'Dashed mint and solid amber share the same slice.':
+      showing?'The outline follows the active pass.':'Image only. Contours are hidden.';
+    if(!linked){
+      note.textContent='Image only · registration unavailable for this group.';
+      return;
+    }
+    const keys=Object.keys(c.lines).filter(k=>models[k].visible);
+    const match=keys.some(k=>{
+      const [a,b]=c.lines[k];
+      return dual?a.length||b?.length:(version?b??a:a).length;
+    });
+    const index=c.plane?' · Blender plane '+c.plane:'';
+    const detail=point&&!projection(c)?' · marker outside this slice':'';
+    note.textContent='Linked'+index+detail+(!showing?' · contours hidden':
+      !match?' · no visible intersection':dual?' · both passes':' · pass '+(version+1)+' outline');
+  }
+  function paint(){
+    const c=current();
+    if(!c||!image?.naturalWidth)return;
+    const w=slice.clientWidth,h=slice.clientHeight,dpr=Math.min(2,devicePixelRatio);
+    const [nx,ny]=c.size,[px,py]=c.pitch??[1,1];
+    const s=zoom*Math.min(w/(nx*px),h/(ny*py)), sx=s*px,sy=s*py;
+    if(!s)return;
+    slice.width=Math.round(w*dpr);
+    slice.height=Math.round(h*dpr);
+    ctx.scale(dpr,dpr);
+    const offset=(i,u,n,t)=>n*t<=u?(u-n*t)/2:
+      Math.max(u-n*t,Math.min(0,u/2-(center?.[i]??n/2)*t));
+    const x=offset(0,w,nx,sx), y=offset(1,h,ny,sy);
+    frame={x,y,sx,sy};
+    center=[(w/2-x)/sx,(h/2-y)/sy];
+    ctx.drawImage(image,x,y,nx*sx,ny*sy);
+    if(!c.accepted)return;
+    ctx.save();
+    ctx.beginPath();ctx.rect(x,y,nx*sx,ny*sy);ctx.clip();
+    ctx.translate(x+.5*sx,y+.5*sy);
+    if(on('#paint')){
+      const dual=on('#both');
+      const paths=Object.entries(c.lines).filter(([k])=>models[k].visible);
+      paths.sort(([k],[j])=>Number(k===pick.value)-Number(j===pick.value));
+      for(const pass of dual?[1,0]:[version]){
+        ctx.strokeStyle=pass?'#ffc579':'#83e6d7';
+        ctx.lineJoin='round';
+        ctx.setLineDash(dual&&!pass?[6,5]:[]);
+        for(const [k,pair] of paths){
+          const selected=k===pick.value;
+          ctx.globalAlpha=!pick.value||selected?1:.36;
+          ctx.lineWidth=(selected?1.8:1.25)+(dual&&pass ? .5 : 0);
+          ctx.beginPath();
+          for(const line of pair[pass]??pair[0]){
+            ctx.moveTo(line[0]*sx,line[1]*sy);
+            for(let i=2;i<line.length;i+=2)ctx.lineTo(line[i]*sx,line[i+1]*sy);
+          }
+          ctx.stroke();
+        }
+      }
+    }
+    const q=projection(c);
+    if(q){
+      ctx.globalAlpha=1;
+      ctx.setLineDash([]);
+      ctx.beginPath();ctx.arc(q[0]*sx,q[1]*sy,7,0,2*Math.PI);
+      ctx.strokeStyle='#0c1017';ctx.lineWidth=3;ctx.stroke();
+      ctx.strokeStyle='#ffffff';ctx.lineWidth=1.4;ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function show(recenter=true){
+    const c=current(), stack=groups[stage.value];
+    const markerSpot=projection(c);
+    if(recenter)center=markerSpot?[markerSpot[0]+.5,markerSpot[1]+.5]:null;
+    $('#spot').textContent=c.slice+' / '+stack.length;
+    $('#prev').disabled=+step.value===0;
+    $('#next').disabled=+step.value===stack.length-1;
+    box.visible=c.accepted&&on('#plane');
+    if(c.accepted){
+      const [w,h]=c.size;
+      const corners=[[0,0],[w,0],[w,h],[0,h]].map(([i,j])=>V(...coord(c.matrix,[i-.5,j-.5,0])));
+      box.geometry.dispose();
+      box.geometry=new THREE.BufferGeometry().setFromPoints(corners);
+    }
+    // The 3D selection persists even when no image plane covers the point.
+    marker.visible=!!point;
+    if(point)marker.position.fromArray(point);
+    describe();
+    draw();
+    frame=null;
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.clearRect(0,0,slice.width,slice.height);
+    const next=new Image();
+    image=next;
+    next.onload=()=>{if(image===next)paint()};
+    next.onerror=()=>{if(image===next)$('#note').textContent='Missing local image. Keep the study files together.'};
+    next.src=c.file;
+  }
+  function choose(sliceNumber){
+    const stack=groups[stage.value];
+    step.max=stack.length-1;
+    const exact=stack.findIndex(c=>c.slice===sliceNumber);
+    let i=Math.floor(stack.length/2);
+    const mid=i;
+    if(exact>=0)i=exact;
+    else if(stack[0].accepted&&(point||pick.value)){
+      let best=-Infinity;
+      stack.forEach((c,j)=>{
+        const lines=c.lines[pick.value], hit=projection(c);
+        const score=point?(hit?-Math.abs(hit[2]):-Infinity):
+          ((lines?.[version]??lines?.[0]??[]).reduce((n,p)=>n+p.length,0)-Math.abs(j-mid)/stack.length);
+        if(score>best){best=score;i=j}
+      });
+    }
+    step.value=i;
+    show();
+  }
+  function move(n){
+    step.value=+step.value+n;
+    show(false);
+  }
+  function magnify(amount){
+    zoom=amount;
+    if(zoom===1)center=null;
+    $('#zoom').textContent=zoom+'×';
+    slice.classList.toggle('pannable',zoom>1);
+    paint();
+  }
+  function locate(k,p,rescale){
+    point=p;
+    pick.value=k;
+    if(!groups[stage.value].some(projection)){
+      const options=[info.home,...Object.keys(groups)];
+      stage.value=options.find(k=>groups[k].some(projection))??info.home;
+    }
+    update(rescale);
+    choose();
+  }
+  function jump(){
+    const [k,s,number]=location.hash.slice(1).split('/').map(decodeURIComponent);
+    if(!models[k]&&!groups[s])return;
+    pick.value=models[k]?k:'';
+    point=null;
+    stage.value=groups[s]?s:info.home;
+    magnify(1);
+    update(true);
+    choose(Number(number));
+  }
+  window.onhashchange=jump;
+  stage.onchange=()=>{magnify(1);choose()};
+  pick.onchange=()=>{point=null;update(true);choose()};
+  step.oninput=()=>show(false);
+  $('#prev').onclick=()=>move(-1);
+  $('#next').onclick=()=>move(1);
+  $('#base').onclick=()=>change(0);
+  $('#test').onclick=()=>change(1);
+  $('#map').onclick=()=>{press('#map',!on('#map'));update(false)};
+  $('#peak').onclick=()=>{
+    const k=biggest(),d=info.parts[k];
+    const pos=models[k].userData.positions[version].array;
+    const p=Array.from(pos.subarray(3*d.peak,3*d.peak+3));
+    press('#map',true);
+    locate(k,p,false);
+    if(projection(current()))magnify(4);
+  };
+  $('#plane').onclick=()=>{press('#plane',!on('#plane'));box.visible=on('#plane');draw()};
+  $('#both').onclick=()=>{
+    press('#both',!on('#both'));
+    press('#paint',true);
+    describe();paint();
+  };
+  $('#paint').onclick=()=>{
+    press('#paint',!on('#paint'));
+    if(!on('#paint'))press('#both',false);
+    describe();paint();
+  };
+  $('#solo').onclick=()=>{press('#solo',!on('#solo'));update(true)};
+  tissue.onchange=()=>{press('#solo',false);update(true)};
+  $('#reset').onclick=fit;
+  $('#direction').onchange=fit;
+  $('#zoom').onclick=()=>magnify(zoom>=16?1:zoom*2);
+  $('#fit2d').onclick=()=>magnify(1);
+  let drag=null;
+  slice.addEventListener('pointerdown',e=>{
+    if(!frame||!e.isPrimary)return;
+    slice.setPointerCapture(e.pointerId);
+    drag={x:e.clientX,y:e.clientY,c:center,moved:false};
+  });
+  slice.addEventListener('pointermove',e=>{
+    if(!drag||!frame||!e.isPrimary)return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(Math.hypot(dx,dy)>4)drag.moved=true;
+    if(zoom===1||!drag.moved)return;
+    center=[drag.c[0]-dx/frame.sx,drag.c[1]-dy/frame.sy];
+    paint();
+  });
+  slice.addEventListener('pointerup',e=>{
+    if(!drag||!e.isPrimary)return;
+    const clicked=!drag.moved;
+    drag=null;
+    if(!clicked||!frame)return;
+    center=[(e.offsetX-frame.x)/frame.sx,(e.offsetY-frame.y)/frame.sy];
+    magnify(Math.min(16,zoom*2));
+  });
+  slice.addEventListener('pointercancel',()=>{drag=null});
+  let down=null;
+  canvas.addEventListener('pointerdown',e=>{down=e.isPrimary?[e.clientX,e.clientY]:null});
+  canvas.addEventListener('pointerup',e=>{
+    if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;
+    const ray=new THREE.Raycaster();
+    ray.setFromCamera({x:2*e.offsetX/canvas.clientWidth-1,y:1-2*e.offsetY/canvas.clientHeight},cam);
+    const hit=ray.intersectObjects(visible(),false)[0];
+    if(hit)locate(hit.object.userData.k,hit.point.toArray(),false);
+  });
+  window.addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input,select,textarea'))return;
+    const key=e.key.toLowerCase();
+    const action={'1':'#base','2':'#test',m:'#map',b:'#both',c:'#paint',
+      arrowleft:'#prev',arrowright:'#next',arrowup:'#prev',arrowdown:'#next'}[key];
+    if(action){e.preventDefault();$(action).click()}
+  });
+
+  change(0);
+  fit();
+  choose();
+  jump();
+  new ResizeObserver(fit).observe(canvas);
+  new ResizeObserver(paint).observe(slice);
+  status.hidden=true;
+}
+start().catch(error=>{
+  status.textContent='The offline review could not load. Use a WebGL 2 browser and keep the study files together.';
+  console.error(error);
+});
+</script>
+</body>
+</html>

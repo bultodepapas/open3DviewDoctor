@@ -9,7 +9,8 @@ from dataclasses import dataclass
 
 import numpy as np
 from vtkmodules.util.numpy_support import numpy_to_vtk, vtk_to_numpy
-from vtkmodules.vtkCommonCore import vtkDoubleArray
+from vtkmodules.vtkCommonCore import reference, vtkDoubleArray
+from vtkmodules.vtkCommonDataModel import vtkStaticCellLocator
 from vtkmodules.vtkFiltersCore import vtkImplicitPolyDataDistance
 
 from .polydata import to_polydata
@@ -68,12 +69,52 @@ def _subdivision(n: int):
 
 def distance_to_surface(points: np.ndarray, mesh: TriangleMesh) -> np.ndarray:
     """Exact distance from each point to the nearest point of ``mesh``, never negative."""
+    return np.abs(signed_distance_to_surface(points, mesh))
+
+
+def signed_distance_to_surface(points: np.ndarray, mesh: TriangleMesh) -> np.ndarray:
+    """The same, negative inside. The sign means something only where ``mesh`` is closed and its
+    triangles face outwards."""
     use_vtk_threads()
     distance = vtkImplicitPolyDataDistance()
     distance.SetInput(to_polydata(mesh))
     out = vtkDoubleArray()
     distance.FunctionValue(numpy_to_vtk(np.ascontiguousarray(points), deep=True), out)
-    return np.abs(vtk_to_numpy(out))
+    return vtk_to_numpy(out).copy()
+
+
+def facing(points: np.ndarray, mesh: TriangleMesh) -> np.ndarray:
+    """The unit normal of the triangle nearest to each point."""
+    locator = vtkStaticCellLocator()
+    locator.SetDataSet(to_polydata(mesh))
+    locator.BuildLocator()
+    spot, cell, sub, square = [0.0, 0.0, 0.0], reference(0), reference(0), reference(0.0)
+    nearest = np.empty(len(points), dtype=np.int64)
+    for n, p in enumerate(points):
+        locator.FindClosestPoint(p, spot, cell, sub, square)
+        nearest[n] = cell.get()
+    normals = mesh.area_vectors()[nearest]
+    return normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
+
+
+@dataclass(frozen=True)
+class Farthest:
+    """The place on one surface that is farthest from another one."""
+
+    mm: float
+    at: tuple[float, float, float]
+    """Patient LPS millimetres, on the first surface."""
+
+
+def farthest(source: TriangleMesh, other: TriangleMesh, max_side: float = 1.0) -> Farthest:
+    """Over every corner of ``source`` and places at most ``max_side`` apart on its triangles.
+
+    Between two such places the distance can be larger by at most half of ``max_side``.
+    """
+    points, _ = surface_samples(source, max_side)
+    mm = distance_to_surface(points, other)
+    most = int(np.argmax(mm))
+    return Farthest(float(mm[most]), tuple(float(x) for x in points[most]))
 
 
 @dataclass(frozen=True)

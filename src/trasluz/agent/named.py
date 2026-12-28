@@ -46,6 +46,10 @@ _NEW_CLAUSE = frozenset(
     }
 )
 _GOES_ON = frozenset(("y", "e", "o", "u", "ni", "and", "or", "nor", "todavia", "aun", "yet"))
+_WISHES = [
+    *("add", "draw", "label", "model", "show", "build", "separate"),
+    *("anadir", "dibujar", "etiquetar", "modelar", "mostrar", "construir", "separar"),
+]
 _VERBS = frozenset(("is", "are", "was", "were", "has", "have", "es", "esta", "estan", "tiene"))
 
 
@@ -136,10 +140,11 @@ class Named:
         groups = load("anatomy_terms.json")["groups"]
         group = next(g for g in groups if body_part in find_terms(g, body_part.split()))
         seen = False
-        for s in sentences_of(pieces):
+        sentences = sentences_of(pieces)
+        for s, following in zip(sentences, [*sentences[1:], None], strict=True):
             for found in find_terms(group, s.words):
                 seen = True
-                if self.knows(found):
+                if self.knows(found) or (following and _could_not(s, following, found)):
                     continue
                 said = found.split()
                 if not all(one(w) in self._asked for w in said):
@@ -154,6 +159,19 @@ class Named:
                 ):
                     return False
         return seen or self.knows(body_part)
+
+
+def _could_not(s: Any, following: Any, body_part: str) -> bool:
+    """ "Add ligaments. «The software cannot label ligaments yet.»": a wish that the sentence of a tool or
+    a skill right behind it answers with no."""
+    quoted = following.pieces[0]
+    return (
+        _is(s.words[0], _WISHES)
+        and not _VERBS.intersection(s.words)
+        and quoted.kind == "quote"
+        and not NO.isdisjoint(quoted.words)
+        and set(body_part.split()) <= set(quoted.words)
+    )
 
 
 def _without_a_claim(

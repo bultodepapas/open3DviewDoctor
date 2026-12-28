@@ -9,7 +9,6 @@ import { DIRECTIONS, gltfToLps, lpsDirectionToGltf, lpsToGltf } from './bridge.j
 import { Picture } from './picture.js';
 import { isInferred } from './study.js';
 import { setGrid, studio, surfaceMaterial } from './surface.js';
-import { Watermark } from './watermark.js';
 
 const FIELD_OF_VIEW = 26;
 /** The empty border around a model that was fitted to the picture, as a share of it. */
@@ -50,6 +49,21 @@ function metres(node, key) {
   // The loader measured both in steps. A wrong sphere makes three.js skip the structure.
   node.geometry.computeBoundingBox();
   node.geometry.computeBoundingSphere();
+}
+
+/** The surfaces in the files of a model that is not drawn: key to {points, index}, as `surface`. */
+export async function surfacesIn(buffers) {
+  const found = new Map();
+  for (const buffer of buffers) {
+    const file = await new GLTFLoader().parseAsync(buffer, '');
+    for (const node of file.scene.children) {
+      if (!node.isMesh || !node.userData.key) continue;
+      metres(node, node.userData.key);
+      const { attributes, index } = node.geometry;
+      found.set(node.userData.key, { points: attributes.position.array, index: index.array });
+    }
+  }
+  return found;
 }
 
 /** Some of the points of a surface, enough to know how far it reaches from any side. */
@@ -112,7 +126,7 @@ function softNormals(geometry, { soften_mm: wanted, max_rounds: most, max_work: 
 export class Scene3D {
   /**
    * @param {{canvas: HTMLCanvasElement, compass: HTMLCanvasElement, tokens: object,
-   *          onPick: (key: string | null) => void,
+   *          onPick: (key: string | null, point: number[] | null) => void,
    *          onHover?: (key: string | null, x: number, y: number) => void}} options
    */
   constructor({ canvas, compass, tokens, onPick, onHover = () => {} }) {
@@ -136,8 +150,10 @@ export class Scene3D {
     this.mask = new THREE.Scene(); // what has a line around it
     this.camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 0.001, 10);
     this.picture = new Picture(this.renderer, tokens);
+    this.renderer.localClippingEnabled = true; // for the cut, see setCut
     this._light();
     this._makeMask();
+    this._makeCut();
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.rotateSpeed = 0.9;
     this.controls.zoomSpeed = 0.8;
@@ -156,7 +172,6 @@ export class Scene3D {
       this.draw();
     });
     this.cursor = this._makeCursor();
-    this.watermark = new Watermark(tokens.watermark);
     this._listenForPicks(onPick);
     this._listenToCompass();
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
@@ -187,12 +202,73 @@ export class Scene3D {
     // The same shape with its distance from the camera.
     this.depthMask = new THREE.Scene();
     this.depthShape = new THREE.Mesh(this.shape.geometry, new THREE.ShaderMaterial({
-      vertexShader: 'varying float far; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); far = -p.z; gl_Position = projectionMatrix * p; }',
-      fragmentShader: 'varying float far; void main() { gl_FragColor = vec4(1.0, far, 0.0, 1.0); }',
-      depthTest: false, depthWrite: false,
+      vertexShader: `varying float far;
+        #include <clipping_planes_pars_vertex>
+        void main() {
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          far = -mvPosition.z;
+          gl_Position = projectionMatrix * mvPosition;
+          #include <clipping_planes_vertex>
+        }`,
+      fragmentShader: `varying float far;
+        #include <clipping_planes_pars_fragment>
+        void main() {
+          #include <clipping_planes_fragment>
+          gl_FragColor = vec4(1.0, far, 0.0, 1.0);
+        }`,
+      depthTest: false, depthWrite: false, clipping: true,
     }));
     this.depthShape.frustumCulled = false;
     this.depthMask.add(this.depthShape);
+  }
+
+  /** Where the cut stands: the image of the scan, whole on the cut faces and dimmed around them. */
+  _makeCut() {
+    this.cut = null;
+    this.sheets = ['around', 'inside'].map((part, n) => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(12), 3));
+      // The first row of a picture is its upper end.
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 0, 0, 1, 0], 2));
+      geometry.setIndex([0, 1, 2, 2, 1, 3]);
+      const sheet = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+        transparent: true, side: THREE.DoubleSide, depthWrite: part === 'inside', alphaTest: part === 'inside' ? 0.5 : 0,
+      }));
+      sheet.visible = false;
+      sheet.frustumCulled = false;
+      sheet.renderOrder = 10 + n; // after every structure
+      this.scene.add(sheet);
+      return { part, sheet };
+    });
+  }
+
+  /**
+   * Cuts the model where an image of the scan lies and puts the image there; null ends it. The half
+   * on the viewer's side is left out, whichever it is. No point moves. `cut` is from Slices.cut.
+   */
+  setCut(cut) {
+    const [a, b, c] = (cut?.corners ?? []).map((p) => new THREE.Vector3(...lpsToGltf(p)));
+    this.cut = cut && new THREE.Plane().setFromCoplanarPoints(a, b, c);
+    for (const { part, sheet } of this.sheets) {
+      sheet.visible = Boolean(cut);
+      sheet.material.map?.dispose();
+      if (!cut) continue;
+      const map = new THREE.CanvasTexture(cut[part]);
+      map.colorSpace = THREE.SRGBColorSpace;
+      if (!sheet.material.map) sheet.material.needsUpdate = true;
+      sheet.material.map = map;
+      sheet.geometry.attributes.position.array.set(cut.corners.flatMap(lpsToGltf));
+      sheet.geometry.attributes.position.needsUpdate = true;
+    }
+    this.draw();
+  }
+
+  /** Leaves out what stands between the viewer and the cut. */
+  _openCut() {
+    if (this.cut?.distanceToPoint(this.camera.position) > 0) this.cut.negate();
+    const planes = this.cut && [this.cut];
+    const materials = [...this.structures.values()].flatMap((s) => [s.mesh.material, s.name.material]);
+    for (const m of [...materials, this.shape.material, this.depthShape.material]) m.clippingPlanes = planes;
   }
 
   /** A ring at the point the slices cross in. It is drawn over everything: it is not anatomy. */
@@ -301,6 +377,7 @@ export class Scene3D {
       // Of its tier and of the structure itself; the person's own choice is multiplied with it.
       base: (isInferred(facts) ? 1 : this.tokens.tier[facts.tier]?.surface.opacity ?? 1) * (look?.opacity ?? 1),
       opacity: 1,
+      faint: false, // not what the exam is about, see setFaint
       faded: false,
     };
     this._measure(s);
@@ -381,6 +458,12 @@ export class Scene3D {
     return found;
   }
 
+  /** The structures drawn faintly even when nothing is chosen. One that is chosen is drawn in full. */
+  setFaint(keys) {
+    for (const [key, s] of this.structures) s.faint = keys.has(key);
+    this._refresh();
+  }
+
   setFade(on) {
     this.fade = on;
     this._refresh();
@@ -399,7 +482,7 @@ export class Scene3D {
     for (const [key, s] of this.structures) {
       const chosen = key === focus;
       const near = beside.has(key);
-      const faded = this.fade && focus !== null && !chosen && !near;
+      const faded = !chosen && (s.faint || (this.fade && focus !== null && !near));
       const inner = s.system === 'nervous' && !s.encloses;
       const shell = !faded && (s.encloses || (this.glass && !inner && !chosen));
       // A shell has its cover from its own look. The chosen one is firmer: it is what one looks at.
@@ -523,7 +606,10 @@ export class Scene3D {
     const sides = [[right, 1, wide], [right, -1, wide], [up, 1, high - tan * words], [up, -1, high]]
       .map(([axis, sign, slope]) => ({ axis, sign, slope, most: -Infinity }));
     let [near, far] = [-Infinity, Infinity];
-    for (const s of this._shown()) {
+    // What is faint is not what the picture is made for: it may reach past the edge.
+    const all = this._shown();
+    const full = all.filter((s) => !s.faint || s.mesh.userData.key === this.selected);
+    for (const s of full.length ? full : all) {
       for (const p of s.sample) {
         const z = p.dot(back);
         near = Math.max(near, z);
@@ -616,7 +702,9 @@ export class Scene3D {
     });
     this.canvas.addEventListener('pointerup', (e) => {
       if (!start || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 5) return;
-      onPick(this.pick(...at(e)));
+      const [x, y] = at(e);
+      const key = this.pick(x, y);
+      onPick(key, key && this.pointOf(key, x, y));
     });
     this.canvas.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse' || e.buttons) return;
@@ -666,9 +754,25 @@ export class Scene3D {
       this.camera.clearViewOffset();
       return this.selected;
     }
-    const found = ask((s) => !s.faded) ?? (this.fade && this.selected ? ask((s) => s.faded) : null);
+    const some = [...this.structures.values()].some((s) => s.visible && s.faded);
+    const found = ask((s) => !s.faded) ?? (some ? ask((s) => s.faded) : null);
     this.camera.clearViewOffset();
     return found;
+  }
+
+  /** Where the line of sight through a point of the canvas first meets a structure, LPS mm. What
+   * the cut leaves out is not met. Null if it misses. */
+  pointOf(key, x, y) {
+    const s = this.structures.get(key);
+    if (!s || !this.width) return null;
+    this._clip();
+    const sight = new THREE.Raycaster();
+    sight.setFromCamera(
+      new THREE.Vector2((2 * x) / this.width - 1, 1 - (2 * y) / this.height), this.camera,
+    );
+    const hit = sight.intersectObject(s.mesh, false)
+      .find(({ point }) => !this.cut || this.cut.distanceToPoint(point) >= 0);
+    return hit ? gltfToLps(hit.point.toArray()) : null;
   }
 
   resize() {
@@ -719,12 +823,6 @@ export class Scene3D {
     this._refresh();
   }
 
-  /** What stands across the picture while an illustration is visible. */
-  setWatermark(text) {
-    this.watermark.text = text;
-    this.draw();
-  }
-
   /** Draws on the next frame. Nothing is drawn while nothing changes. */
   draw() {
     if (this.pending) return;
@@ -744,6 +842,7 @@ export class Scene3D {
     this.camera.far = away + room;
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
+    this._openCut();
   }
 
   drawNow() {
@@ -762,7 +861,6 @@ export class Scene3D {
       depthMask: this.shape.visible ? this.depthMask : null,
       names: this.marks && care ? this.names : null,
     });
-    this._drawWatermark(ratio);
     this._drawCompass();
   }
 
@@ -777,20 +875,6 @@ export class Scene3D {
     const size = this.compass.clientWidth * this.renderer.getPixelRatio();
     g.drawImage(this.compass, size * 0.08, h - size * 1.08, size, size);
     return canvas;
-  }
-
-  /** The words over an illustration are part of the picture, so a screenshot has them too. */
-  _drawWatermark(ratio) {
-    const box = new THREE.Box3();
-    for (const s of this.structures.values()) {
-      if (s.visible && s.facts.tier === 'D' && !isInferred(s.facts)) box.union(s.mesh.geometry.boundingBox);
-    }
-    if (box.isEmpty()) return;
-    const at = box.getCenter(new THREE.Vector3()).project(this.camera);
-    this.watermark.draw(this.renderer, {
-      width: this.width, height: this.height, ratio,
-      at: [(at.x + 1) / 2 * this.width, (at.y + 1) / 2 * this.height],
-    });
   }
 
   /**

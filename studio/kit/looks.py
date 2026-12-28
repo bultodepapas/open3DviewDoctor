@@ -22,9 +22,14 @@ _SIDES = {"left", "right"}
 # -- what a structure is ----------------------------------------------------------------
 
 
+def owner_of(key: str) -> str:
+    """The structure that a separate part belongs to: "vertebrae_L5" for "vertebrae_L5__beyond"."""
+    return key.partition("__")[0]
+
+
 def plain(key: str) -> str:
-    """The key without its side: left and right look the same."""
-    return "_".join(w for w in key.split("_") if w not in _SIDES)
+    """The key without its part and its side: left and right look the same."""
+    return "_".join(w for w in owner_of(key).split("_") if w not in _SIDES)
 
 
 def system_of(key: str, tokens: dict) -> str:
@@ -103,6 +108,46 @@ def blur(picture: np.ndarray, radius: float) -> np.ndarray:
         for axis in (0, 1):
             small = _box(small, reach, axis)
     return small if step == 1 else _larger(small, step)[:height, :width]
+
+
+def _around(picture, reach, best):
+    """The least or the most (``best``: np.min or np.max) within ``reach`` pixels, in a square."""
+    for axis in (0, 1):
+        pad = [(reach, reach) if n == axis else (0, 0) for n in (0, 1)]
+        wide = np.lib.stride_tricks.sliding_window_view(
+            np.pad(picture, pad, mode="edge"), 2 * reach + 1, axis=axis
+        )
+        picture = best(wide, axis=-1)
+    return picture
+
+
+def slits(depth, one, other, reach: int, deep: float):
+    """The pixels where one looks through a slit between two kinds of structures that touch, and
+    for each the pixel beside the slit that is nearest: (rows, columns, their rows, their columns).
+
+    ``one`` and ``other`` mark the pixels of the two kinds. A slit is at most ``2 * reach`` pixels
+    wide, has both kinds beside it, and what is seen in it lies more than ``deep`` behind them.
+    """
+    nearer = _around(_around(depth, reach, np.min), reach, np.max)
+    beside = _around(one, 2 * reach, np.max) & _around(other, 2 * reach, np.max)
+    found = (depth - nearer > deep) & beside
+    rows, cols = np.nonzero(found)
+    # Beside the slit there is something within reach: the nearest of it, and at the slit's own depth
+    # nothing is taken over.
+    ring = [(r, c) for r in range(-2 * reach, 2 * reach + 1) for c in range(-2 * reach, 2 * reach + 1)]
+    from_row, from_col = rows.copy(), cols.copy()
+    open_yet = np.ones(len(rows), bool)
+    for r, c in sorted(ring, key=lambda rc: rc[0] ** 2 + rc[1] ** 2):
+        if not open_yet.any():
+            break
+        there_r = np.clip(rows + r, 0, depth.shape[0] - 1)
+        there_c = np.clip(cols + c, 0, depth.shape[1] - 1)
+        good = open_yet & ~found[there_r, there_c] & (one | other)[there_r, there_c]
+        good &= np.abs(depth[there_r, there_c] - nearer[rows, cols]) < deep
+        from_row[good], from_col[good] = there_r[good], there_c[good]
+        open_yet &= ~good
+    done = ~open_yet
+    return rows[done], cols[done], from_row[done], from_col[done]
 
 
 def _box(picture, reach, axis):
@@ -245,15 +290,27 @@ def in_lines(text: str, long: int = 16) -> str:
     return "\n".join(lines)
 
 
-def in_rows(said: list[str], long: int, between: str = "    ") -> list[str]:
-    """Whole phrases side by side, in as few rows of at most ``long`` letters as they need."""
-    rows = []
-    for phrase in said:
-        if rows and len(rows[-1]) + len(between) + len(phrase) <= long:
-            rows[-1] += between + phrase
-        else:
-            rows.append(phrase)
-    return rows
+def in_columns(said: list[str], wide: float, size: float) -> tuple[list[list[str]], list[float], float]:
+    """Phrases in rows, where each column starts from the middle of the picture, and the size of
+    the letters: a little smaller if that saves them a third row, smaller still with more rows. One
+    phrase alone starts at the middle."""
+    if len(said) < 2:
+        return [said], [0.0], size
+    letter, gap = 0.52, 2.0  # a letter and the space between two columns, in sizes
+    for less in (1.0, 0.92, 0.84, 1.0):
+        for count in range(min(4, len(said)), 0, -1):
+            rows = [said[n : n + count] for n in range(0, len(said), count)]
+            widths = [
+                max(len(r[c]) for r in rows if c < len(r)) * letter * size for c in range(count)
+            ]
+            total = sum(widths) + (count - 1) * gap * size
+            if total * less <= wide:
+                break
+        if len(rows) <= 2:
+            break
+    shrink = min(less, 2.4 / len(rows))
+    starts = [(sum(widths[:c]) + c * gap * size - total / 2) * shrink for c in range(count)]
+    return rows, starts, size * shrink
 
 
 def region_of(key: str) -> str | None:

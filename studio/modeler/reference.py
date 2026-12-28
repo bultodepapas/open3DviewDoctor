@@ -24,6 +24,8 @@ from . import meshes
 
 #: How far from the fitted surface its distance is known, in mm.
 BAND = 7.0
+#: Slice intervals over which a part past the edge of the scan forgets the outline it began with.
+FADE = 0.5
 
 
 @dataclass
@@ -144,6 +146,9 @@ class Fit:
     weights: np.ndarray
     misfit_mm: float
     """Mean distance from the outlines to the shape, after the first step."""
+    bent: np.ndarray | None = None
+    """How far the second step had to move each point, in mm: where this person differs from every
+    shape that the reference can take."""
 
 
 def _rotation(w):
@@ -310,11 +315,12 @@ def fit(piece, outline, shape, *, modes=12, rho=0.02, bend=True, whole=True):
     turn, centre, scale, weights = state
     points = scale * (shape.mean + np.tensordot(weights, shape.modes, 1)) @ turn.T + centre
     rows, misfit = _equations(piece, outline, (p, n), points, shape.triangles, pairs, 4, whole)
+    before = points
     if bend:
         for stiff, reach in ((30, 5), (10, 5), (4, 4), (2, 4), (1, 3), (1, 3)):
             rows, _ = _equations(piece, outline, (p, n), points, shape.triangles, pairs, reach, whole)
             points = points + _bend(points, shape.triangles, rows, stiff, 0.002)
-    return Fit(points, turn, scale, weights, misfit)
+    return Fit(points, turn, scale, weights, misfit, np.linalg.norm(points - before, axis=1))
 
 
 # -- the fitted shape as a guide between the slices --------------------------------------
@@ -367,9 +373,10 @@ def _to_triangles(points, corners):
     return np.where(within, flat, best)
 
 
-def distance_to(places, points, triangles):
-    """Distance in mm from each place to the triangles around the nearest corner of a surface."""
-    first = _nearest(places, points)
+def distance_to(places, points, triangles, first=None):
+    """Distance in mm from each place to the triangles around the nearest corner of a surface.
+    ``first``: that corner, where it is known already."""
+    first = _nearest(places, points) if first is None else first
     order = np.argsort(triangles.ravel(), kind="stable")
     owner = triangles.ravel()[order]
     begin = np.searchsorted(owner, np.arange(len(points) + 1))
@@ -508,7 +515,25 @@ def _closed(layers, places):
     return field, to_box
 
 
-def guided_field(piece, outline, points, triangles, *, limit, share, tolerance, step_mm):
+class _Unlike:
+    """How far the shape had to be bent near any place, in mm: the value of its nearest point."""
+
+    def __init__(self, guide, points, bent):
+        self.guide, step = guide, 2.0  # mm: it changes slowly
+        shape = tuple(np.ceil(np.array(guide.solid.shape) / step).astype(int) + 1)
+        nodes = np.stack(np.meshgrid(*map(np.arange, shape), indexing="ij"), axis=-1).reshape(-1, 3)
+        near = _nearest(guide.low + nodes * step, points)
+        self.field, self.step = bent[near].reshape(shape), step
+
+    def at(self, z):
+        ni, nj = self.guide.ij.shape[:2]
+        at = np.concatenate([self.guide.ij, np.full((ni, nj, 1), z)], axis=-1)
+        place = (self.guide.piece.to_mm(at.reshape(-1, 3)) - self.guide.low) / self.step
+        return _trilinear(self.field, place).reshape(ni, nj)
+
+
+def guided_field(piece, outline, points, triangles, *, limit, share, tolerance, step_mm,
+                 cap=None, bent=None, bent_mm=1.0):
     """The distance field of the new surface on the box's own pixels, and its matrix to the box.
 
     The gap between two slices is filled as the pipeline fills it, from the outlines. Then the same
@@ -520,8 +545,13 @@ def guided_field(piece, outline, points, triangles, *, limit, share, tolerance, 
     So on a slice the field is that of the measured outline, whatever the fitted shape looks like;
     with ``share`` 0 it is the pipeline's filling; and what a slice shows and the fitted shape does
     not have stays, because the correction holds only differences within the fitted shape.
+
+    ``cap``: the most, in mm, that the correction may move the filling anywhere. ``bent``: how far
+    each point of the shape had to be bent to meet the outlines; the correction fades out where that
+    is more than about ``bent_mm``.
     """
     guide = _Guide(piece, points, triangles, limit)
+    unlike = None if bent is None else _Unlike(guide, points, bent)
     first, last = piece.scan_ends
     shown = np.flatnonzero(piece.mask.any(axis=(0, 1)))
 
@@ -545,26 +575,30 @@ def guided_field(piece, outline, points, triangles, *, limit, share, tolerance, 
             a, b = (int(np.clip(k + n, from_k, to_k)) for n in (0, 1))
             trust = np.exp(-0.5 * (off_at(a) ** 2 + off_at(b) ** 2) / tolerance**2)
             correction = guide.at(z) - _between(guide.at_slice, k, t, from_k, to_k)
-            value = value + share * trust * correction
+            if unlike is not None:
+                trust = trust * np.exp(-0.5 * (unlike.at(z) / bent_mm) ** 2)
+            change = share * trust * correction
+            value = value + (change if cap is None else np.clip(change, -cap, cap))
         layers.append(value)
         places.append(z)
     return _closed(layers, places)
 
 
 def continued_field(piece, outline, points, triangles, *, end, length_mm, limit, step_mm):
-    """What the fitted shape has past one end of the scan, and nothing within the scan.
+    """What a whole surface has past one end of the scan, and nothing within the scan.
 
-    It starts at the outer face of the end slice, where it has the outline of that slice. How far
-    the outline is from the fitted shape there fades out over the length of two slice intervals.
+    It starts at the outer face of the end slice with the outline of that slice, as the model ends
+    there. How far that outline is from the whole surface at the face fades out over ``FADE`` slice
+    intervals.
     """
     guide = _Guide(piece, points, triangles, limit)
     k = piece.scan_ends[0] if end == "first" else piece.scan_ends[1]
-    off = np.clip(outline[:, :, k], -limit, limit) - guide.at_slice(k)
+    off = np.clip(outline[:, :, k], -limit, limit) - guide.at(k - 0.5 if end == "first" else k + 0.5)
     gap = piece.interval_mm
     count = max(int(np.ceil(length_mm / step_mm)), 2)
     layers = []
     for number in range(count + 1):
         away = number / count * length_mm
         z = k - 0.5 - away / gap if end == "first" else k + 0.5 + away / gap
-        layers.append(guide.at(z) + np.exp(-((away / (2 * gap)) ** 2)) * off)
+        layers.append(guide.at(z) + np.exp(-((away / (FADE * gap)) ** 2)) * off)
     return np.stack(layers, axis=2), length_mm / count

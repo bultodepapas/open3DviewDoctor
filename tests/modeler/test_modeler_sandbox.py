@@ -86,3 +86,16 @@ def test_blender_steps_and_scripts_run_inside(run, tmp_path, box):
     with pytest.raises(StepRefused) as error:
         space.script("1 / 0", ["s1"])
     assert error.value.code == "script_error"
+    assert space.printed == ""
+    with pytest.raises(StepRefused):
+        space.script("print('so far', 6 * 7)\n1 / 0", ["s1"])
+    assert "so far 42" in space.printed
+
+
+def test_what_a_script_printed_survives_its_end_by_force(run, tmp_path, box, monkeypatch):
+    space = Modelling.create(tmp_path / "ws", run, {"s1": "block"}, made_by="a", opened_by="b")
+    real = sandbox.run_script
+    monkeypatch.setattr(sandbox, "run_script", lambda b, limits=None: real(b, Limits(wall_s=20)))
+    with pytest.raises(StepRefused) as error:
+        space.script("print('so far', 6 * 7)\nwhile True: pass", ["s1"])
+    assert error.value.code == "time_limit" and "so far 42" in space.printed

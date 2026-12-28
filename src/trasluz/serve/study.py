@@ -6,22 +6,32 @@ The browser never sees a path of this machine. It asks for one of the fixed name
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from trasluz.core.hashing import HashMismatch, sha256_file, sidecar_path, verify_sidecar
+from trasluz.core.hashing import HashMismatch, sha256_file, sidecar_path
+from trasluz.core.run_folder import (
+    REPORT,
+    STUDY_RECORD,
+    as_recorded,
+    choose_volume,
+    inside,
+    not_the_spine,
+    read_json,
+)
 from trasluz.tools.wording import draft_note
+
+from .series import series_beside
 
 #: Folder of the levels of detail in a run folder, and the index that names its files.
 LEVELS = "levels"
 LEVEL_INDEX = f"{LEVELS}/levels.json"
 
 #: Fixed names under /study/ and where each file sits in a run folder. The volume is
-#: added by :func:`_choose_volume`.
+#: added by :func:`trasluz.core.run_folder.choose_volume`.
 FIXED_FILES = {
-    "report.json": "fidelity-report.json",
+    "report.json": REPORT,
     "model.glb": "model.glb",
     "explanation-patient.json": "explanation-patient.json",
     "explanation-clinician.json": "explanation-clinician.json",
@@ -47,6 +57,13 @@ class StudyFiles:
     report_sha256: str | None = None
     agent: Any | None = None
     """The record of the agent's version (``AgentModel``), if there is one that is whole."""
+    around: list[str] = field(default_factory=list)
+    """In an exam of the spine: what is not the spine, drawn faintly at first (core/focus.py)."""
+
+    series: list[dict[str, Any]] = field(default_factory=list)
+    """Where the series of the model lies, and the others in the same coordinates (series.py)."""
+    series_elsewhere: int = 0
+    """How many more series there are whose place in those coordinates is not known."""
 
     def open_path(self, name: str) -> Path | None:
         """The file for a served name, or None. Checked again on every request."""
@@ -66,16 +83,10 @@ class StudyFiles:
             "withheld": self.withheld,
             "stop_reasons": self.reasons,
             "report_sha256": self.report_sha256,
+            "around_the_spine": self.around,
+            "series": self.series,
+            "series_elsewhere": self.series_elsewhere,
         }
-
-
-def inside(root: Path, path: Path) -> Path | None:
-    """``path`` with links resolved, if it is a file inside ``root``; otherwise None."""
-    try:
-        real = path.resolve(strict=True)
-    except OSError:
-        return None
-    return real if real.is_relative_to(root) and real.is_file() else None
 
 
 def study_files(run_dir: str | Path) -> StudyFiles:
@@ -85,9 +96,9 @@ def study_files(run_dir: str | Path) -> StudyFiles:
         raise NotADirectoryError(f"{run_dir} is not a run folder")
     study = StudyFiles(root)
     wanted = {name: root / where for name, where in FIXED_FILES.items()}
-    record = _read_json(root, "ingest/study.json") or {}
-    report = _read_json(root, FIXED_FILES["report.json"])
-    volume = _choose_volume(root, record, report)
+    record = read_json(root, STUDY_RECORD) or {}
+    report = read_json(root, FIXED_FILES["report.json"])
+    volume = choose_volume(root, record, report)
     if volume is not None:
         wanted[VOLUME] = volume
     if inside(root, wanted["model.glb"]) is None and report is None:
@@ -95,19 +106,18 @@ def study_files(run_dir: str | Path) -> StudyFiles:
     for name, path in wanted.items():
         if inside(root, path) is None:
             continue
-        # A linked sidecar could make the check read outside the folder.
-        if sidecar_path(path).exists() and inside(root, sidecar_path(path)) is not None:
-            try:
-                verify_sidecar(path)
-            except HashMismatch:
-                study.withheld.append(name)
-                continue
+        if not as_recorded(root, path):
+            study.withheld.append(name)
+            continue
         study.files[name] = path
+    study.series, beside, study.series_elsewhere = series_beside(root, record, study.files.get(VOLUME))
+    study.files |= beside
     if "model.glb" in study.files:
         _add_levels(study)
         add_agent_version(study)
     if "report.json" in study.files:
         study.report_sha256 = sha256_file(study.files["report.json"])
+        study.around = not_the_spine(root)
     return study
 
 
@@ -151,7 +161,7 @@ def _add_levels(study: StudyFiles) -> None:
     """The lighter versions of the model, all or none: a viewer that has the index may ask for
     any file it names. Only the names in the index are served, each checked against its hash."""
     root = study.root
-    index = _read_json(root, LEVEL_INDEX)
+    index = read_json(root, LEVEL_INDEX)
     if index is None:
         return
     try:
@@ -165,60 +175,6 @@ def _add_levels(study: StudyFiles) -> None:
     except (KeyError, TypeError, OSError, ValueError):
         return
     study.files |= {LEVEL_INDEX: root / LEVEL_INDEX, **found}
-
-
-def _read_json(root: Path, where: str) -> dict | None:
-    path = inside(root, root / where)
-    if path is None:
-        return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (ValueError, OSError):
-        return None
-    return data if isinstance(data, dict) else None
-
-
-def _choose_volume(root: Path, record: dict, report: dict | None) -> Path | None:
-    """The volume the model was built from. Never a guess: None when it is not certain.
-
-    The report does not name the stack. The segmentation's input hash identifies it
-    exactly; without one, the source hash, the matrix and the voxel size must single out
-    one stack. A refused run has no report, so its volume is shown only if there is one.
-    """
-    stacks = [
-        (series, stack)
-        for series in record.get("series", [])
-        for stack in series.get("stacks", [])
-        if stack.get("volume_file")
-    ]
-    # The run's own record names the stack; older run folders have no such record.
-    named = (_read_json(root, "run.json") or {}).get("stack_id")
-    found = [s for _, s in stacks if named and s.get("stack_id") == named]
-    provenance = _read_json(root, "segment/provenance.json") or {}
-    used = provenance.get("input_sha256")
-    if not found:
-        found = [s for _, s in stacks if used and s.get("volume_sha256") == used]
-    if not found and report is not None:
-        sources = {s.get("sha256") for s in report.get("source", [])}
-        got = report.get("acquisition", {})
-        found = [
-            stack
-            for series, stack in stacks
-            if series.get("sha256") in sources
-            and list(stack.get("shape", [])) == list(got.get("shape", []))
-            and _close(stack.get("voxel_size_mm"), got.get("voxel_size_mm"))
-        ]
-    if not found and report is None:
-        found = [s for _, s in stacks]
-    if len(found) != 1:
-        return None
-    return root / "ingest" / found[0]["volume_file"]
-
-
-def _close(a: list[float] | None, b: list[float] | None) -> bool:
-    return bool(a and b and len(a) == len(b)) and all(
-        abs(x - y) < 1e-3 for x, y in zip(a, b, strict=True)
-    )
 
 
 def _failed_checks(record: dict) -> list[str]:

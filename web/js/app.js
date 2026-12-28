@@ -4,16 +4,22 @@ import { byId, el, icon } from './dom.js';
 import { detail } from './detail.js';
 import { LabelMap } from './labelmap.js';
 import { StructureList, aiMark, matching } from './list.js';
+import { readNifti } from './nifti.js';
 import { Scene3D } from './scene.js';
+import { SeriesView } from './series.js';
 import { Slices } from './slices.js';
 import { ui } from './strings.js';
+import { askedBeside, findVersions } from './versions.js';
 import { formatNumber } from './wording.js';
 import {
-  BIG_FILE_MB, MB, askedVersion, firstFew, getFile, getJson, isInferred, openStudy, readAgent, withAgent,
+  BIG_FILE_MB, MB, askedVersion, firstFew, fits, getFile, getJson, isInferred, openStudy, readAgent, withAgent,
 } from './study.js';
 
 /** docs/architecture.md, "Delivery targets". */
 const MANY_TRIANGLES = 400_000;
+
+/** How much larger the images are close up. */
+const CLOSE_UP = 4;
 
 const state = {
   // What the person chose here before counts more than what the page around the viewer asks for.
@@ -23,10 +29,16 @@ const state = {
   selected: null,
   hidden: new Set(),
   opacity: new Map(),
+  spineFirst: true, // in an exam of the spine: what is around it is faint
+  full: new Set(), // what the person turned on in full nevertheless
   isolated: null, // what was hidden before "show only this"
   marks: false, // the marks of state, slices and cuts, drawn on the model
   version: 'measured', // or 'agent': the model that is drawn. Never remembered: see askedVersion
   inferred: true, // with the agent's version: also what no image confirms
+  close: false, // the images near the point only, larger
+  bare: false, // the images with nothing drawn on them
+  compare: false, // the outlines of two versions on the images
+  change: null, // {key, places, at} or {key, words}: where the two are farthest apart
   wholeList: false,
   query: '',
   warnings: new Map(),
@@ -38,6 +50,8 @@ let labels = null;
 let list;
 let level = null; // the level of detail that is drawn
 let switching = false; // to or from the version an agent worked on
+let versions = null; // the two that can be compared, see versions.js
+const others = new Map(); // the other series that are open, by name
 
 /** Only view settings are kept in the browser. Nothing about the study is. */
 function remembered(name, allowed, otherwise = allowed[0]) {
@@ -62,6 +76,7 @@ function describe(s) {
     name: kind ? `${whole}: ${say(`part_${kind}`)}` : whole,
     drawn,
     visible: drawn && !state.hidden.has(s.key),
+    faint: isFaint(s),
     colour: scene?.colourOf(s.key) ?? s.colour,
   };
 }
@@ -69,6 +84,19 @@ function describe(s) {
 const isDrawn = (s) =>
   s.state !== 'not_reliable' && study.has('model.glb') &&
   (!scene?.structures.size || scene.structures.has(s.key));
+
+/** Around the spine, and not turned on by the person. Its parts by an agent go with it. */
+const isFaint = (s) => state.spineFirst && !state.full.has(s.key) && study.around.has(s.part_of ?? s.key);
+
+const drawFaint = () => scene?.setFaint(new Set(study.structures.filter(isFaint).map((s) => s.key)));
+
+/** The spine first, or everything at full strength. Nothing is hidden or removed by either. */
+function setSpineFirst(on) {
+  state.spineFirst = on;
+  state.full.clear();
+  drawFaint();
+  render();
+}
 
 // ---- What the person does ------------------------------------------------------------------
 
@@ -83,12 +111,34 @@ function select(key, { jump = true } = {}) {
       s.ai?.modelled_by_ai ? say(aiMark(s)) : study.wording.state(s.state, state.language)}`;
   }
   scene?.select(state.selected);
+  if (state.change?.key !== state.selected) state.change = null;
   render();
+}
+
+/** The one point that every view shows, LPS mm. Each goes to its nearest slice, or says that its
+ * series does not cover the point. */
+function goTo(point) {
+  if (slices?.ready) slices.goTo(point);
+  else moved(point);
+}
+
+/** The point is somewhere else, whoever moved it. */
+function moved(point) {
+  // Where the slices stand at first says nothing. The ring appears when they are moved.
+  if (!slices || slices.settled) scene?.setCursor(point);
+  for (const view of others.values()) view.goTo(point);
+  if (byId('cut').checked) renderCut();
+}
+
+/** A click on the model: that structure, and that very point of its surface. */
+function pickIn3D(key, point) {
+  select(key, { jump: !point });
+  if (point) goTo(point);
 }
 
 function goToCentre(s) {
   const centre = labels?.centreOf(s.label) ?? scene?.centreOf(s.key);
-  if (centre) slices?.goTo(centre);
+  if (centre) goTo(centre);
 }
 
 /** A click on an image: the label map says which structure is there. */
@@ -105,7 +155,13 @@ function setVisible(keys, visible) {
     else state.hidden.add(key);
     scene?.setVisible(key, visible);
   }
+  drawFaint();
   state.isolated = null;
+}
+
+function turnOn(keys, visible) {
+  for (const key of keys) state.full[visible ? 'add' : 'delete'](key);
+  setVisible(keys, visible);
 }
 
 function showOnly(keys) {
@@ -147,11 +203,12 @@ const isOff = (s) => (isInferred(s.ai) ? !state.inferred : s.tier === 'D');
 /** What is shown when a model is opened. What the AI modelled is never left out
  * without a word, so it is shown with the structure it belongs to. */
 function shownAtFirst(mode) {
-  const few = firstFew(study.structures);
+  const few = firstFew(study.structures, study.around);
   const modelled = new Set(study.structures.filter((s) => s.ai?.modelled_by_ai && !isOff(s))
     .flatMap((s) => [s.key, s.part_of ?? s.key]));
   return new Set(study.structures.filter((s) => !isOff(s))
-    .filter((s) => mode !== 'patient' || few.has(s.key) || modelled.has(s.key)).map((s) => s.key));
+    .filter((s) => mode !== 'patient' || few.has(s.key) || modelled.has(s.key) || study.around.has(s.part_of ?? s.key))
+    .map((s) => s.key));
 }
 
 /** The plane the scan was made in: its images are measured, not put together from others. */
@@ -191,6 +248,8 @@ function render() {
   renderLevels();
   renderTrust();
   renderOverlay();
+  renderCompare();
+  renderSeries();
   renderMessages();
 }
 
@@ -206,7 +265,7 @@ function renderScan() {
 
 function renderList() {
   const found = matching(study.structures, state.query);
-  const few = firstFew(study.structures);
+  const few = firstFew(study.structures, study.around);
   const short = state.mode === 'patient' && !state.wholeList && !state.query;
   const listed = short
     ? found.filter((s) => few.has(s.key) || s.key === state.selected || s.ai?.modelled_by_ai) : found;
@@ -249,18 +308,256 @@ function renderDetail() {
 
 /** Outlines of the final 3D surface on the images, and a tint of the label map. */
 function renderOverlay() {
-  if (!slices?.ready) return;
-  const everything = state.mode === 'patient' || byId('outlines').checked;
+  const clinician = state.mode === 'clinician';
+  const views = [...(slices?.ready ? [slices] : []), ...others.values()];
+  for (const view of views) {
+    view.setBare(state.bare && clinician);
+    view.setZoom(state.close && clinician ? CLOSE_UP : 1);
+  }
+  byId('close-up').checked = state.close;
+  if (!views.length) return;
+  const everything = !clinician || byId('outlines').checked;
+  if (comparing()) {
+    const hidden = (s) => state.hidden.has(s.key) || state.hidden.has(s.part_of);
+    const both = versions.outlines({
+      shown: (s) => !hidden(s) && (everything || [s.key, s.part_of].includes(state.selected)),
+      selected: state.selected, colourOf: (s) => s.colour ?? scene?.colourOf(s.key) ?? study.tokens.slice.text,
+      second: { colour: study.tokens.slice.text, dash: SECOND_DASH },
+    });
+    slices?.setOverlay(both, null);
+    for (const view of others.values()) view.setOverlay(both);
+    return renderCut();
+  }
   const outlines = study.structures.map(describe)
     .filter((s) => s.visible && s.tier !== 'D' && scene?.structures.has(s.key))
     .filter((s) => everything || s.key === state.selected)
     .map((s) => ({
-      key: s.key, colour: s.colour, dashed: state.marks && s.state === 'check_with_care',
+      key: s.key, colour: s.colour,
+      dash: state.marks && s.state === 'check_with_care' ? study.tokens.slice.outline_check_with_care.dash_px : [],
       selected: s.key === state.selected, surface: surfaceOf(s.key),
     }));
   const chosen = outlines.find((o) => o.selected);
   const label = chosen && find(chosen.key).label;
-  slices.setOverlay(outlines, label ? { label, colour: chosen.colour } : null);
+  slices?.setOverlay(outlines, label ? { label, colour: chosen.colour } : null);
+  for (const view of others.values()) view.setOverlay(outlines);
+  renderCut();
+}
+
+// ---- Two versions on the images ----------------------------------------------------------------
+
+/** The second version's line. Shorter than the dashes of a state, which are off meanwhile. */
+const SECOND_DASH = [5, 4];
+const comparing = () => state.compare && state.mode === 'clinician' && Boolean(versions?.surfaces);
+
+function renderCompare() {
+  byId('two-versions').hidden = !versions;
+  makeRoom();
+  if (!versions) return;
+  byId('compare').checked = state.compare;
+  const on = comparing();
+  const line = (n) => el('span', { class: `line ${n ? 'second' : 'first'}` });
+  byId('two-legend').replaceChildren(...(on ? versions.sides.map(({ name: [key, values] }, n) =>
+    el('p', {}, line(n), say(key, values))) : []));
+  const s = find(state.selected);
+  const places = state.change?.places ?? [];
+  byId('change-largest').hidden = byId('change-next').hidden = !on;
+  byId('change-largest').disabled = !s || Boolean(state.change?.waiting);
+  byId('change-next').disabled = !s || (state.change?.at ?? 0) + 1 >= places.length;
+  byId('change-at').textContent = on ? changeWords(s, places) : '';
+}
+
+function changeWords(s, places) {
+  if (!s) return say('change_choose');
+  const { change } = state;
+  if (!change) return '';
+  const { name } = describe(s);
+  if (change.words) return say(change.words, { name });
+  return say('change_at', { name, n: change.at + 1, all: places.length, mm: millimetres(places[change.at].mm, 2) });
+}
+
+async function setCompare(on) {
+  state.compare = on;
+  if (on && !versions.surfaces) {
+    byId('compare').disabled = true;
+    try {
+      await versions.load();
+      warn('two', null);
+    } catch (error) {
+      console.warn(error);
+      state.compare = false;
+      warn('two', 'two_failed');
+    }
+    byId('compare').disabled = false;
+  }
+  render();
+}
+
+/** Goes to where the two versions of the chosen structure are farthest apart, or to the next such
+ * place. The server measures, from the two files. */
+async function goToChange(by) {
+  const s = find(state.selected);
+  if (!s) return;
+  const { key } = s;
+  if (by && state.change?.places) state.change.at += by;
+  else {
+    const asked = { key, words: 'change_wait', waiting: true };
+    state.change = asked;
+    renderCompare();
+    let found;
+    try {
+      const { places, only_in: only } = await versions.places(s.part_of ?? key);
+      found = places.length ? { key, places, at: 0 } : { key, words: { a: 'change_only', b: 'change_only', neither: 'change_neither' }[only] ?? 'change_none' };
+    } catch (error) {
+      console.warn(error);
+      found = { key, words: 'change_failed' };
+    }
+    if (state.change !== asked) return; // something else was chosen meanwhile
+    state.change = found;
+  }
+  renderCompare();
+  const place = state.change.places?.[state.change.at];
+  if (!place) return;
+  // A few millimetres cannot be seen on a whole image. The switch shows that it is a close-up.
+  state.close = true;
+  renderOverlay();
+  goTo(place.point);
+}
+
+/** Which two versions there are. They change when an agent hands in another one. */
+async function lookForVersions() {
+  try {
+    versions = await findVersions(study, location);
+    warn('beside', null);
+  } catch (error) {
+    console.warn(error);
+    versions = null;
+    warn('beside', 'two_failed');
+  }
+  state.change = null;
+  if (versions && state.compare) await setCompare(true);
+  else render();
+}
+
+// ---- Other series at the same point ------------------------------------------------------------
+
+/** As the report and the lists name a series: by coded facts, and by its number in the exam. */
+function seriesName(said) {
+  const words = [
+    said.modality === 'OTHER' ? null : said.modality, said.sequence,
+    said.orientation && said.orientation !== 'oblique' && say(said.orientation).toLowerCase(),
+    said.reformat && say('series_reformat'),
+  ].filter(Boolean).join(' · ');
+  return words ? `${words} (${said.id})` : said.id;
+}
+
+const millimetres = (mm, places = 1) =>
+  formatNumber(Math.round(Math.abs(mm) * 10 ** places) / 10 ** places, state.language);
+
+/** Where the point lies in a view, in words: image, distance from its middle, thickness. */
+function placeWords(view, { place, stack, image }) {
+  const thick = { header: 'at_thick', spacing: 'at_spacing', voxel: 'at_voxel' }[stack.from];
+  return [
+    say('at_image', { view, n: image, all: stack.count }),
+    say(place.where === 'gap' ? 'at_gap' : 'at_distance', { mm: millimetres(place.off) }),
+    say(thick, { mm: millimetres(stack.thickness, 2) }),
+  ].join(' · ');
+}
+
+const frameName = (frame) => (frame.plane ? `${say(frame.plane)} ${frame.image}` : `${frame.id} · ${frame.image}`);
+const openFrames = () => (state.mode === 'clinician' ? [...others.values()].map((v) => v.frame()).filter(Boolean) : []);
+
+function renderSeries() {
+  const [, ...more] = study.manifest.series ?? [];
+  const elsewhere = study.manifest.series_elsewhere ?? 0;
+  byId('series-choice').hidden = !more.length && !elsewhere;
+  byId('series-choice').querySelector('summary').textContent = say('other_series', { n: more.length });
+  byId('series-elsewhere').textContent = elsewhere ? say('series_elsewhere', { n: elsewhere }) : '';
+  const list = byId('series-list');
+  if (list.children.length !== more.length) {
+    list.replaceChildren(...more.map((said) => el('label', { class: 'tick' },
+      el('input', { type: 'checkbox', value: said.id, onchange: (e) => openSeries(said, e.target.checked) }),
+      el('span'))));
+  }
+  more.forEach((said, n) => { list.children[n].querySelector('span').textContent = seriesName(said); });
+  for (const view of others.values()) view.redraw();
+}
+
+async function openSeries(said, open) {
+  others.get(said.id)?.close();
+  others.delete(said.id);
+  makeRoom();
+  slices?.redraw();
+  if (!open) return;
+  const view = new SeriesView(said, {
+    tokens: study.tokens, onPoint: goTo, onPick: pickAt, onDraw: describeSeries, nameOf: frameName,
+    others: () => [...(slices?.frames() ?? []), ...openFrames()],
+  });
+  others.set(said.id, view);
+  makeRoom();
+  byId('series-views').append(view.node);
+  view.goTo(slices?.point ?? null);
+  try {
+    view.setVolume(await readNifti(await getFile(said.file, study.manifest.files[said.file])));
+  } catch (error) {
+    console.warn(error);
+    view.failed = true;
+  }
+  if (others.get(said.id) !== view) return;
+  renderOverlay();
+  redrawViews();
+}
+
+/** Each view shows where the others stand, so all are drawn when one is new or gone. */
+function redrawViews() {
+  slices?.redraw();
+  for (const view of others.values()) view.redraw();
+}
+
+/** With other series open, or two versions on them, the images need more room than the model. */
+const makeRoom = () => { document.body.dataset.linked = String(others.size > 0 || comparing()); };
+
+function describeSeries(view) {
+  const name = seriesName(view.said);
+  const { place, stack, said } = view;
+  const missed = view.failed ? say('failed') : !view.data ? say('loading', { what: name })
+    : view.outside ? say('at_outside') : '';
+  view.message.textContent = missed;
+  view.message.hidden = !missed;
+  view.canvas.setAttribute('role', 'img');
+  view.canvas.setAttribute('aria-label', name);
+  view.words.textContent = [
+    missed || !place ? name : placeWords(name, { place, stack, image: place.slice + 1 }),
+    said.moved_mm > 0 && say('series_moved', { mm: millimetres(said.moved_mm) }),
+  ].filter(Boolean).join(' · ');
+  for (const button of view.stage.querySelectorAll('button')) {
+    const text = `${name}: ${say(button.dataset.step === '1' ? 'next' : 'previous')}`;
+    button.title = text;
+    button.setAttribute('aria-label', text);
+  }
+}
+
+let cutting = 0;
+/** The 3D view cut open where the images stand, once for each picture on the screen. Only what was
+ * measured has the image on its cut face: on a shape by the AI it would look like a confirmation. */
+function renderCut() {
+  cancelAnimationFrame(cutting);
+  cutting = requestAnimationFrame(() => {
+    if (!scene || !slices?.ready) return;
+    const on = byId('cut').checked;
+    byId('cut-choice').hidden = !on;
+    if (!on) {
+      if (scene.cut) scene.setCut(null);
+      return;
+    }
+    const faces = study.structures.map(describe)
+      .filter((s) => s.visible && !s.faint && !s.ai?.modelled_by_ai && s.tier !== 'D' && scene.structures.has(s.key))
+      .map((s) => ({ key: s.key, colour: s.colour, surface: surfaceOf(s.key) }));
+    scene.setCut(slices.cut(faces, study.tokens.scene.cut.around));
+    const { at, all } = slices.imageAt(slices.cutPlane);
+    Object.assign(byId('cut-at'), { max: all - 1, value: at });
+    byId('cut-image').textContent = say('cut_at', { n: at + 1, all });
+    byId('cut-at').setAttribute('aria-valuetext', say('cut_at', { n: at + 1, all }));
+  });
 }
 
 /**
@@ -285,8 +582,25 @@ function renderTrust() {
     shown.some((s) => s.ai?.modelled_by_ai && s.tier !== 'D') && line('tier-c', say('glass_modelled'), 'ai'),
     shown.some((s) => isInferred(s.ai)) && line('inferred', say('dots_inferred'), 'ai'),
     shown.some((s) => s.tier === 'D' && !isInferred(s.ai)) && line('tier-d', say('glass_illustration'), 'ai'),
+    byId('cut').checked && line('partial', say('cut_words')),
+    scene && aroundLine(),
     ...(marks.some(Boolean) ? marks : [count]),
   ].filter(Boolean));
+}
+
+/** That something is faint is always said, with the way back beside it. */
+function aroundLine() {
+  if (!study.around.size) return null;
+  const on = state.spineFirst;
+  return el('p', { class: 'around' }, icon('source'),
+    el('span', {}, say(on ? 'spine_first' : 'all_in_full')),
+    el('button', {
+      type: 'button', id: 'spine-first',
+      onclick: () => {
+        setSpineFirst(!on);
+        byId('spine-first')?.focus();
+      },
+    }, say(on ? 'show_in_full' : 'spine_only_full')));
 }
 
 /** The name under the pointer, and its state if that is not "consistent". */
@@ -368,8 +682,17 @@ function layoutTiles(tiles) {
   const box = byId('tiles');
   while (box.children.length > tiles.length) box.lastChild.remove();
   while (box.children.length < tiles.length) box.append(makeTile());
+  const [own] = study.manifest.series ?? [];
+  const seen = tiles.filter((t) => t.place && !t.outside);
+  byId('views-at').replaceChildren(...[
+    own && el('p', {}, el('strong', {}, seriesName(own))),
+    ...(tiles.some((t) => t.outside) ? [el('p', {}, say('at_outside'))]
+      : seen.map((t) => el('p', {}, placeWords(say(t.plane), t)))),
+  ].filter(Boolean));
   tiles.forEach((tile, n) => {
     const node = box.children[n];
+    node.classList.toggle('outside', tile.outside);
+    node.querySelector('.missed').textContent = tile.outside ? say('at_outside') : '';
     Object.assign(node.style, {
       left: `${tile.x}px`, top: `${tile.y}px`, width: `${tile.w}px`, height: `${tile.h}px`,
     });
@@ -396,7 +719,7 @@ function makeTile() {
   }, sign);
   return el('div', { class: 'tile' },
     ['left', 'right', 'top', 'bottom'].map((side) => el('span', { class: `letter ${side}` })),
-    el('span', { class: 'plane' }),
+    el('span', { class: 'plane' }), el('p', { class: 'missed' }),
     el('div', { class: 'tile-tools' }, step('-1', '−'), step('1', '+')));
 }
 
@@ -471,7 +794,7 @@ async function loadModel() {
     const buffers = await loading('scene-cover', say('view3d'), lightest.files);
     scene = new Scene3D({
       canvas: byId('model'), compass: byId('compass'), tokens: study.tokens,
-      onPick: (key) => select(key), onHover: showName,
+      onPick: pickIn3D, onHover: showName,
     });
     const about = await scene.load(buffers, (facts) => find(facts.key));
     level = lightest;
@@ -480,6 +803,7 @@ async function loadModel() {
     }
     scene.setTheme(css);
     for (const key of state.hidden) scene.setVisible(key, false);
+    drawFaint();
     scene.select(state.selected);
     scene.fit();
     useGrid();
@@ -580,6 +904,7 @@ async function useVersion(wanted) {
       scene.setVisible(s.key, !state.hidden.has(s.key));
       scene.setOpacity(s.key, state.opacity.get(s.key) ?? 1);
     }
+    drawFaint();
     if (!find(state.selected)) state.selected = null;
     scene.select(state.selected);
     useGrid();
@@ -591,14 +916,6 @@ async function useVersion(wanted) {
   switching = false;
   render();
 }
-/** The files and their record were written together. While the second agent works they change. */
-async function fits(buffer, sha256) {
-  const digest = globalThis.crypto?.subtle && await crypto.subtle.digest('SHA-256', buffer);
-  if (!digest) return; // only where the page is not from this machine and not over HTTPS
-  const found = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  if (found !== sha256) throw new Error('the version changed while it was read');
-}
-
 /** The application says that the agent's version is new, was changed by the audit, or is gone. */
 async function lookForAgent() {
   try {
@@ -609,7 +926,7 @@ async function lookForAgent() {
     return;
   }
   if (state.version === 'agent') await useVersion(study.agent ? 'agent' : 'measured');
-  else render();
+  await lookForVersions();
 }
 
 /** The choice, and with the agent's version always what it is and what its audit said. */
@@ -638,7 +955,6 @@ function renderVersion() {
     legend('tier-c', 'legend_modelled'), state.inferred && legend('inferred', 'legend_inferred'),
     legend('tier-d', 'legend_illustration'),
   ].filter(Boolean) : []));
-  scene?.setWatermark(study.wording.tier('D', language));
 }
 
 async function loadImages() {
@@ -648,16 +964,20 @@ async function loadImages() {
     const [buffer] = await loading('slices-cover', say('slices'), ['volume.nii.gz']);
     slices = new Slices({
       canvas: byId('images'), overlay: byId('overlay'), tokens: study.tokens,
-      // Where the slices stand at first says nothing. The ring appears when they are moved.
-      onMove: (point) => { if (slices?.settled) scene?.setCursor(point); },
-      onPick: pickAt, onLayout: layoutTiles,
+      onMove: moved, onPick: pickAt, onLayout: layoutTiles, others: openFrames, nameOf: frameName,
     });
     await slices.load(buffer);
+    const [own] = study.manifest.series ?? [];
+    if (own) {
+      const { affine_lps: grid, slice_axis: axis, slice_thickness_mm: thickness } = own;
+      slices.setSeries({ direction: axis === null ? null : [0, 1, 2].map((r) => grid[r][axis]), thickness });
+    }
     setPlanes(state.mode === 'patient' ? acquiredPlane() : 'multi');
     setUpContrast();
     if (labels) slices.setLabels(labels);
     cover('slices-cover');
     slices.settled = true;
+    byId('cut').disabled = false;
     if (state.selected) goToCentre(find(state.selected));
     renderOverlay();
   } catch (error) {
@@ -766,6 +1086,7 @@ function setUpControls() {
     renderList();
   });
   byId('show-all').addEventListener('click', () => {
+    setSpineFirst(false);
     setVisible(study.structures.filter((s) => !isOff(s)).map((s) => s.key), true);
     scene?.fit();
     render();
@@ -791,8 +1112,16 @@ function setUpControls() {
   });
   byId('fade').addEventListener('change', (e) => scene?.setFade(e.target.checked));
   byId('glass').addEventListener('change', (e) => scene?.setGlass(e.target.checked));
-  byId('planes').addEventListener('change', (e) => slices?.setPlanes(e.target.value));
+  byId('cut').addEventListener('change', () => { renderCut(); renderTrust(); });
+  byId('cut-at').addEventListener('input', (e) => slices?.goToImage(slices.cutPlane, Number(e.target.value)));
+  byId('planes').addEventListener('change', (e) => { slices?.setPlanes(e.target.value); renderCut(); });
   byId('outlines').addEventListener('change', renderOverlay);
+  byId('close-up').addEventListener('change', (e) => { state.close = e.target.checked; renderOverlay(); });
+  byId('bare').checked = false;
+  byId('bare').addEventListener('change', (e) => { state.bare = e.target.checked; renderOverlay(); });
+  byId('compare').addEventListener('change', (e) => setCompare(e.target.checked));
+  byId('change-largest').addEventListener('click', () => goToChange(0));
+  byId('change-next').addEventListener('click', () => goToChange(1));
   for (const input of document.querySelectorAll('input[name=version]')) {
     input.addEventListener('change', () => chooseVersion(input.value));
   }
@@ -815,15 +1144,18 @@ async function start() {
       select(key);
       setSheet(false);
     },
+    // Whoever turns one on wants to see it: from hidden or faint to full, from full to hidden.
     onToggle: (key) => {
-      setVisible([key], state.hidden.has(key));
+      turnOn([key], state.hidden.has(key) || isFaint(find(key)));
       render();
     },
     onToggleGroup: (keys, visible) => {
-      setVisible(keys, visible);
+      turnOn(keys, visible);
       render();
     },
   });
+  // Two versions were asked for in the address. They are compared in the full view.
+  if (askedBeside(location)) Object.assign(state, { mode: 'clinician', compare: true });
   setUpControls();
   if (study.manifest.withheld.length) warn('withheld', 'withheld', { what: study.manifest.withheld.join(', ') });
   if (study.sidesUnsure) warn('sides', 'side_unsure');
@@ -834,6 +1166,7 @@ async function start() {
     if (study.agent) await useVersion('agent');
     else warn('version', 'version_failed');
   }
+  await lookForVersions();
   renderMessages();
   document.body.dataset.ready = 'true';
   if (scene) await useLevel(suitedLevel());
@@ -847,6 +1180,9 @@ window.viewer = {
   get slices() { return slices; },
   get labels() { return labels; },
   get level() { return level; },
+  get versions() { return versions; },
+  others,
+  goTo,
 };
 
 start();

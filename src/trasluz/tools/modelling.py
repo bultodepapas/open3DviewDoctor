@@ -15,6 +15,7 @@ from __future__ import annotations
 import fcntl
 import json
 import secrets
+import shutil
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -24,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from trasluz.explain import build_facts
 from trasluz.explain.facts import structure_ids
-from trasluz.modeler import phrases, references, rules, sandbox
+from trasluz.modeler import phrases, references, regions, rules, sandbox
 from trasluz.modeler.merge import AgentModel, AuditDecision, InForce, audit_state, merge
 from trasluz.modeler.records import MAIN, CandidateManifest, PartVerdict, Step, Worker
 from trasluz.modeler.rundir import RunFolder
@@ -41,6 +42,8 @@ from .workspace import now
 
 FOLDER = "modelling"
 MAX_STEPS = 400
+#: Scripts that only try something. They keep nothing, so they have a budget of their own.
+MAX_DRY_RUNS = 30
 MAX_AT_ONCE = 24
 MAX_CODE = 20_000
 MAX_READINGS = 5
@@ -126,9 +129,16 @@ class ModelScriptIn(_Model):
         default=False, description="As in model_apply. Give exactly one structure then."
     )
     keep_modelled: bool = Field(default=False, description="As in model_apply.")
+    dry_run: bool = Field(
+        default=False,
+        description="true runs the script and the checks, says what would be kept and why, and "
+        "changes nothing. It is no step; there are few of them, see dry_runs_left.",
+    )
 
     @model_validator(mode="after")
     def _one_at_a_time(self) -> ModelScriptIn:
+        if self.hold_out and self.dry_run:
+            raise ValueError("a hold-out test changes nothing anyway: leave out dry_run")
         if self.hold_out and len(self.structure_ids) != 1:
             raise ValueError("a hold-out test takes exactly one structure")
         return self
@@ -192,6 +202,21 @@ class Reading(_Model):
     before: float | None = Field(
         default=None, description="The same number of the measured surface, before any step."
     )
+    before_step: float | None = Field(
+        default=None,
+        description="The same number of this part just before this step, which may be a step of "
+        "yours. Absent: it had none.",
+    )
+
+
+class RegionHeldOut(_Model):
+    region: Literal[regions.NAMES] = Field(  # type: ignore[valid-type]
+        description="'body', 'arch' (with the processes), and the 'left' and the 'right' half of "
+        "the patient. Told apart by where they lie beside the canal."
+    )
+    error_mm: float
+    pipeline_error_mm: float | None = None
+    better: bool | None = Field(default=None, description="By more than 3 percent.")
 
 
 class HeldOut(_Model):
@@ -201,6 +226,11 @@ class HeldOut(_Model):
         default=None, description="Of the measured surface's way."
     )
     better: bool | None = Field(default=None, description="By more than 3 percent.")
+    regions: list[RegionHeldOut] = Field(
+        default_factory=list,
+        description="The same test within the regions of a vertebra. Empty: it is none, or its "
+        "regions cannot be told apart cleanly.",
+    )
 
 
 class BasisSaid(_Model):
@@ -286,6 +316,9 @@ class ModelOpenOut(_Model):
     note: Text
     structures: list[OpenStructure]
     steps_left: int
+    pictures_left: int | None = Field(
+        default=None, description="For model_look, in this session. Absent: you get no pictures."
+    )
 
 
 class ParameterSaid(_Model):
@@ -323,6 +356,10 @@ class ModelApplyOut(_Model):
     printed: str | None = Field(
         default=None, description="What your script printed, last 2000 signs."
     )
+    dry_run: bool | None = Field(
+        default=None, description="true: nothing was kept, and 'kept' says what would have been."
+    )
+    dry_runs_left: int | None = Field(default=None, description="After a dry run.")
     steps_left: int
 
 
@@ -512,10 +549,12 @@ def _worker(ctx: Context) -> Worker | None:
     return worker and worker.model_copy(update={"skills": skills.given(ctx.session)})
 
 
-def _refused(error: StepRefused) -> ToolError:
+def _refused(error: StepRefused, printed: str = "") -> ToolError:
     details: dict[str, Any] = {"reason": _coded("step", error.code).model_dump()}
     if error.detail:
         details["detail"] = error.detail
+    if printed:
+        details["printed"] = printed
     return ToolError("step_refused", **details)
 
 
@@ -528,6 +567,7 @@ _ALSO = {
     "surface": (
         "roughness_deg", "changed_area_pct", "volume_from_measured_pct", "triangles",
         "crossing_triangles", "seen_pct", "between_pct", "inferred_pct",
+        "added_max_px", "removed_max_px",
     ),
     "bridge": ("gap_empty_slices", "smaller_piece_voxels"),
     "inferred": ("slices_cut", "bases_asked", "added_volume_mm3", "other_outline_pct"),
@@ -536,10 +576,11 @@ _ALSO = {
 
 def _also(v: PartVerdict) -> list[Reading]:
     names = _ALSO.get("surface" if v.role == "estimate" else v.role, _ALSO["bridge"])
+    limited = {r.number for r in rules.readings(v)}
     return [
         Reading(number=n, value=_round(v.numbers[n]), before=_round(v.numbers.get(f"{n}_measured")))
         for n in names
-        if v.numbers.get(n) is not None
+        if v.numbers.get(n) is not None and n not in limited
     ]
 
 
@@ -589,14 +630,34 @@ def _errors(test: Any) -> tuple[float, float] | None:
     )  # fmt: skip
 
 
-def _step(m: Modelling, structure_id: str, v: PartVerdict, kept: bool) -> StepSaid:
-    said = _part(m, structure_id, v, m.history_of(structure_id, v.part))
+#: Always beside a step, however far from their limits.
+_ALWAYS = ("added_changed_px", "removed_changed_px", "volume_change_pct", "outline_p95_px")
+
+
+def _step(
+    m: Modelling, structure_id: str, v: PartVerdict, kept: bool, dry: bool = False
+) -> StepSaid:
+    beside = m.beside[structure_id, v.part]
+    said = _part(m, structure_id, v, beside.history)
     known = {r.number for r in _also(v)}
     limited = [r for r in said["readings"] if r.number not in known]
     # model_verify gives them all.
-    said["readings"] = limited[:MAX_READINGS] + [r for r in said["readings"] if r.number in known]
+    limited = limited[:MAX_READINGS] + [r for r in limited[MAX_READINGS:] if r.number in _ALWAYS]
+    readings = limited + [r for r in said["readings"] if r.number in known]
+    said["readings"] = [
+        r.model_copy(update={"before_step": _number(beside.before.get(r.number))}) for r in readings
+    ]
+    was, is_now = beside.edge_mm
+    if is_now is not None:
+        said["readings"].append(
+            Reading(number="edge_mean_mm", value=_round(is_now), before_step=_round(was))
+        )
     why = "kept" if kept else "not_kept" if v.decision == "rejected" else "not_kept_estimate"
-    return StepSaid(**said, kept=_coded("note", why))
+    return StepSaid(**said, kept=_coded("note", f"dry_{why}" if dry else why))
+
+
+def _number(value: Any) -> float | None:
+    return _round(float(value)) if isinstance(value, (int, float)) else None
 
 
 def _left(m: Modelling) -> int:
@@ -652,6 +713,8 @@ def model_open(ctx: Context, args: ModelOpenIn) -> ModelOpenOut:
         return ModelOpenOut(
             workspace_id=token, note=phrases.say("note", "agent_version"),
             structures=found, steps_left=_left(m),
+            pictures_left=max(ctx.policy.max_pictures - ctx.session.spent("pictures"), 0)
+            if ctx.session.sees_pictures else None,
         )  # fmt: skip
 
 
@@ -686,7 +749,8 @@ surface, estimate, bridge, ghost, inferred; the last three need a part name of t
 anatomy inside the scan that no slice confirms: it always counts as drawn without a reference, whatever \
 the script did, and has the smallest limits. piece.room.left(points) gives the millimetres to the nearest \
 other structure or edge of the images, negative inside. workshop.trim(piece, points, triangles, \
-reach_mm=14) cuts a closed body of yours to where such a part may lie and joins it to its structure. A script never gets the reference shape: that is \
+reach_mm=14) cuts a closed body of yours to where such a part may lie and joins it to its structure. It is \
+for what stands out, not for filling a hole: that is 'close_notches'. A script never gets the reference shape: that is \
 for 'fit_reference', 'complete' and 'infer_reference' alone."""
 
 
@@ -721,6 +785,13 @@ def _held_out(i: str, test: Tested) -> HeldOut:
     return HeldOut(
         structure_id=i, error_mm=round(ours, 3), pipeline_error_mm=_round(pipeline),
         better=None if pipeline is None else ours < limit * pipeline,
+        regions=[
+            RegionHeldOut(
+                region=name, error_mm=round(mine, 3), pipeline_error_mm=_round(theirs),
+                better=None if theirs is None else mine < limit * theirs,
+            )
+            for name, (mine, theirs) in test.regions.items()
+        ],
     )  # fmt: skip
 
 
@@ -776,18 +847,26 @@ def model_apply(ctx: Context, args: ModelApplyIn) -> ModelApplyOut:
 
 def model_script(ctx: Context, args: ModelScriptIn) -> ModelApplyOut:
     with _open(ctx, args.workspace_id) as m:
-        ids = _may_go_on(m, args.structure_ids)
-        if args.hold_out:
-            return ModelApplyOut(
-                held_out=[_test(m, ids[0], code=args.code)], steps_left=_left(m),
-                held_out_note=phrases.say("note", "holdout"),
-            )  # fmt: skip
-        made, printed = _without_sandbox(
-            lambda: m.script(args.code, ids, keep_modelled=args.keep_modelled)
-        )
+        dry = args.dry_run
+        ids = known(m.state.ids, args.structure_ids) if dry else _may_go_on(m, args.structure_ids)
+        if dry and m.state.dry_runs >= MAX_DRY_RUNS:
+            raise ToolError("dry_run_budget_exhausted")
+        try:
+            if args.hold_out:
+                return ModelApplyOut(
+                    held_out=[_test(m, ids[0], code=args.code)], steps_left=_left(m),
+                    held_out_note=phrases.say("note", "holdout"), printed=m.printed or None,
+                )  # fmt: skip
+            made, printed = _without_sandbox(
+                lambda: m.script(args.code, ids, keep_modelled=args.keep_modelled, dry=dry)
+            )
+        except StepRefused as error:
+            raise _refused(error, m.printed) from None
         return ModelApplyOut(
-            results=[_step(m, i, v, kept) for i, v, kept in made],
+            results=[_step(m, i, v, kept, dry) for i, v, kept in made],
             printed=printed or None,
+            dry_run=dry or None,
+            dry_runs_left=MAX_DRY_RUNS - m.state.dry_runs if dry else None,
             steps_left=_left(m),
         )
 
@@ -817,6 +896,7 @@ def model_undo(ctx: Context, args: ModelUndoIn) -> ModelUndoOut:
 
 AUDIT = "audit.json"
 SUBMITTED = "submitted"
+SUBMITTED_BEFORE = "submitted-before"
 
 
 def _audit(folder: Path) -> dict[str, Any]:
@@ -907,6 +987,7 @@ def _auditor(m: Modelling, record: dict[str, Any]) -> int | None:
 def model_submit(ctx: Context, args: ModelSubmitIn) -> ModelSubmitOut:
     with _open(ctx, args.workspace_id) as m:
         m.sign()
+        _keep_the_last(m)
         m.candidate(SUBMITTED, submission=m.state.submissions + 1)
         m.state.submissions += 1
         with _locked(m.folder.parent):  # it may have to keep the current version first
@@ -927,6 +1008,15 @@ def model_submit(ctx: Context, args: ModelSubmitIn) -> ModelSubmitOut:
             counts=dict(made.counts), not_used=not_used, corrected=_corrected(m, record),
             audit=_coded("audit", made.audit),
         )  # fmt: skip
+
+
+def _keep_the_last(m: Modelling) -> None:
+    """Before another version takes its place: the one that an auditor opened last, or the first
+    there was. The looks compare the next one with it."""
+    last, before = m.folder / SUBMITTED, m.folder / SUBMITTED_BEFORE
+    if last.is_dir() and (_opened(m, _audit(m.folder)) or not before.is_dir()):
+        shutil.rmtree(before, ignore_errors=True)
+        shutil.copytree(last, before)
 
 
 def _as_verdict(key: str, p: Any) -> PartVerdict:
@@ -1207,7 +1297,8 @@ def specs(spec: Any) -> tuple[Any, ...]:
             "Run a Python script of your own on one or more structures, in Blender, inside a closed "
             "box. Only when no operation of the library can do it. Needs a person's approval. The "
             "result goes through the same checks as model_apply, and what your script printed comes "
-            "back in 'printed'.",
+            "back in 'printed', also when it failed or saved nothing. With dry_run nothing is kept: "
+            "you learn what the checks would say.",
             needs_approval=always, read_only=False, max_argument_bytes=40_000,
         ),
         tool(

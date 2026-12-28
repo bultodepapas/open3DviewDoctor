@@ -11,6 +11,7 @@ import numpy as np
 from trasluz.core.volume import Volume
 from trasluz.fuse.register import Registration, register
 from trasluz.prepare.interpolate import slice_axis_of
+from trasluz.simulate.section import Plane, plane_of
 from trasluz.verify.image_edges import blur
 
 _DIRECTIONS = ("sagittal", "coronal", "axial")
@@ -24,6 +25,8 @@ class View:
     image: Volume
     labels: Volume
     sequence: str | None = None
+    thickness_mm: float | None = None
+    """Of a slice, as the scanner says. Not the distance between slices: there may be a gap."""
 
     def __post_init__(self) -> None:
         if not self.image.same_grid(self.labels):
@@ -45,10 +48,25 @@ class View:
     def interval_mm(self) -> float:
         return float(self.image.spacing[self.axis])
 
+    @property
+    def thickness(self) -> float:
+        """The slice interval where the thickness is not known."""
+        return self.thickness_mm or self.interval_mm
+
     @cached_property
     def soft(self) -> Volume:
         """The image as ``edge_agreement`` reads it."""
         return blur(self.image)
+
+    @cached_property
+    def _planes(self) -> dict[int, Plane]:
+        return {}
+
+    def plane(self, index: int) -> Plane:
+        """Slice ``index`` (from 0) of ``soft``. Kept, because a judge reads each many times."""
+        if index not in self._planes:
+            self._planes[index] = plane_of(self.soft, self.axis, index)
+        return self._planes[index]
 
     def only(self, labels: list[int]) -> Volume:
         data = self.labels.data

@@ -140,13 +140,18 @@ export function chatPanel(node, run, { onOrder, onHandIn, onClose, mayScript, au
   function entry(e, i, lastPerson) {
     if (e.kind === 'person') return el('div', { class: 'said person' }, el('strong', {}, t('chat_you')), el('p', {}, e.text));
     if (e.kind === 'assistant') {
-      if (e.text === null) return el('p', { class: 'said withheld' }, t(e.check === 'held' ? 'chat_held' : 'chat_withheld'));
+      if (e.text === null) {
+        const why = e.check === 'held' ? t('chat_held') : withheld(e, i);
+        return why && el('p', { class: 'said withheld' }, why);
+      }
       return el('div', { class: 'said model' }, el('strong', {}, t('chat_ai')), el('p', {}, e.text),
         e.check !== 'clear' && el('p', { class: 'caution' }, t('chat_mark')));
     }
     if (e.kind === 'tool') {
       const name = has(`tool_${e.name}`) ? e.name : 'other';
-      return el('p', { class: 'note' }, t(e.name.startsWith('model_') ? 'tool_worked' : 'tool_looked', { what: t(`tool_${name}`) }));
+      const what = t(e.name.startsWith('model_') ? 'tool_worked' : 'tool_looked', { what: t(`tool_${name}`) });
+      // Several calls in one answer: which one this is, so that a long wait shows how far it is.
+      return el('p', { class: 'note' }, e.of > 1 ? t('tool_place', { what, n: e.number, of: e.of }) : what);
     }
     // What went wrong with a call, in the words of the tool. The loop's own errors have none.
     if (e.kind === 'tool_result') return e.text ? el('p', { class: 'note' }, said(e.text)) : null;
@@ -158,6 +163,19 @@ export function chatPanel(node, run, { onOrder, onHandIn, onClose, mayScript, au
         e.retry && last && el('button', { type: 'button', onclick: () => act(() => post(`${path}/retry`)) }, t('chat_retry')));
     }
     return null;
+  }
+
+  /** Why an answer is not here. The model writes one that was stopped a second time by itself: once
+   *  that has arrived, there is nothing left to say about the first. */
+  function withheld(e, i) {
+    const what = e.sentences > 1 ? t('chat_sentences', { n: e.sentences }) : t('chat_one_sentence');
+    if (e.check === 'again') {
+      const next = events.slice(i + 1).find((x) => ['assistant', 'done'].includes(x.kind))?.kind;
+      if (next === 'assistant') return null;
+      if (!next) return t('chat_again', { what });
+    }
+    return [t('chat_withheld', { what }), t(e.modelling ? 'chat_withheld_model' : 'chat_withheld_report'),
+      e.final && t('chat_withheld_ask')].filter(Boolean).join(' ');
   }
 
   /** The same order asked for again has the same id, so only an answer that came after counts. */
@@ -177,11 +195,13 @@ export function chatPanel(node, run, { onOrder, onHandIn, onClose, mayScript, au
       el('strong', {}, t(title)),
       e.tool === 'model_submit' ? el('p', {}, t('approval_submit_help')) : script ? el('p', {}, t('approval_script_help'))
         : el('p', {}, t(`tool_${has(`tool_${e.tool}`) ? e.tool : 'other'}`)),
+      a.look && el('p', { class: 'note' }, `${t(`look_${a.look}`)}: ${t(`look_${a.look}_about`)}`),
       sides.length > 0 && el('p', { class: 'note' }, t('approval_views', { what: sides.map((v) => t(`view_${v}`)).join(', ') })),
       a.focus?.length > 0 && el('p', { class: 'note' }, t('approval_focus', { what: list(a.focus) })),
       script && !mayScript() && el('p', {}, t('modelling_no_scripts')),
       script && a.structure_ids?.length > 0 && el('p', { class: 'note' }, t('approval_on', { what: list(a.structure_ids) })),
       script && a.hold_out && el('p', { class: 'note' }, t('approval_only_test')),
+      script && a.dry_run && el('p', { class: 'note' }, t('approval_dry_run')),
       script && el('pre', { class: 'code', tabindex: '0', 'aria-label': t('approval_script_code') }, a.code),
       a.hide?.length > 0 && el('p', { class: 'note' }, t('approval_hide', { what: list(a.hide) })),
       answer !== undefined ? el('p', {}, t(answer ? 'approval_approved' : 'approval_declined'))

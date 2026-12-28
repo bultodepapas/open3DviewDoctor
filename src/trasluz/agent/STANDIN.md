@@ -65,6 +65,7 @@ An answer:
 ## In the next request
 
 - If the comparison found something in your last text, the user turn begins with a text that starts with `[application]`. It says what was found and whether the person read your text. It comes from the program and approves nothing. Without such a text, nothing was found.
+- If your final answer was withheld, one more request arrives at once, and its `[application]` text asks for the whole answer again. Answer it with text only: a tool call in it does not run, and the text beside it is not shown.
 - Your earlier answers appear as `assistant` messages. Each `tool_use` has a `tool_result` with the same id in the message after it.
 - A result is JSON text: `{"ok": true, "result": …}` or `{"ok": false, "error": {"code", "message", "text"}}`. Do what the message says. `text`, where there is one, is the sentence for the person.
 - A result can hold a picture: a block of type `image` whose `source` names a file `picture-….png` in DIR. Look at that file. It is what a model behind an API would be shown.

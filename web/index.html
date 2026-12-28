@@ -88,6 +88,8 @@
         <button type="button" id="save" data-ui-label="save" data-icon="picture"></button>
         <label class="tick"><input type="checkbox" id="fade" checked><span data-ui="fade"></span></label>
         <label class="tick"><input type="checkbox" id="glass"><span data-ui="glass"></span></label>
+        <label class="tick"><input type="checkbox" id="cut" disabled><span data-ui="cut"></span></label>
+        <label id="cut-choice" hidden><span id="cut-image"></span> <input type="range" id="cut-at" min="0" step="1" data-ui-label="cut_slider"></label>
         <label class="tick"><input type="checkbox" id="marks"><span data-ui="marks"></span></label>
         <label id="surface-choice" class="clinician-only" hidden><span class="hidden" data-ui="surface"></span>
           <select id="surface"></select></label>
@@ -103,7 +105,8 @@
         <div id="tiles"></div>
         <div class="cover" id="slices-cover"></div>
       </div>
-      <p class="note" id="legend" data-ui="legend"></p>
+      <div id="views-at" class="note clinician-only"></div>
+      <div id="series-views" class="clinician-only"></div>
       <div class="toolbar clinician-only" id="slice-tools" role="group" data-ui-label="slices">
         <label><span class="hidden" data-ui="planes"></span>
           <select id="planes">
@@ -115,7 +118,23 @@
         <label class="slider"><span data-ui="level"></span><input type="range" id="level"></label>
         <label class="slider"><span data-ui="window"></span><input type="range" id="window"></label>
         <label class="tick"><input type="checkbox" id="outlines" checked><span data-ui="all_outlines"></span></label>
+        <label class="tick"><input type="checkbox" id="close-up"><span data-ui="close_up"></span></label>
+        <label class="tick"><input type="checkbox" id="bare"><span data-ui="bare"></span></label>
       </div>
+      <div id="two-versions" class="toolbar clinician-only" hidden>
+        <label class="tick"><input type="checkbox" id="compare"><span data-ui="two_versions"></span></label>
+        <button type="button" id="change-largest" data-ui="change_largest"></button>
+        <button type="button" id="change-next" data-ui="change_next"></button>
+        <div id="two-legend" class="note"></div>
+        <p id="change-at" class="note" role="status"></p>
+      </div>
+      <details id="series-choice" class="clinician-only" hidden>
+        <summary></summary>
+        <p class="note" data-ui="other_series_help"></p>
+        <div id="series-list"></div>
+        <p class="note" id="series-elsewhere"></p>
+      </details>
+      <p class="note" id="legend"><span data-ui="legend"></span> <span class="clinician-only" data-ui="legend_band"></span></p>
     </section>
 
     <section id="detail" tabindex="-1"></section>

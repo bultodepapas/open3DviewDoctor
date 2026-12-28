@@ -50,6 +50,48 @@ def outline_length_mm(section: np.ndarray, pitch: tuple[float, float]) -> float:
     return float(rows + cols) * np.pi / 4
 
 
+def _length_within(section: np.ndarray, region: np.ndarray, pitch: tuple[float, float]) -> float:
+    """As ``outline_length_mm``, of the outline's pixels that belong to a region."""
+    total = 0.0
+    for axis, step in ((0, pitch[1]), (1, pitch[0])):
+        s, r = np.moveaxis(np.pad(section, 1), axis, 0), np.moveaxis(np.pad(region, 1), axis, 0)
+        edge = s[1:] != s[:-1]
+        total += float((edge & np.where(s[1:], r[1:], r[:-1])).sum()) * step
+    return total * np.pi / 4
+
+
+#: Hidden slices in each case that must show a region, and length of its outline on each, in mm.
+MIN_REGION_SLICES, MIN_REGION_MM = 2, 5.0
+
+
+def region_scores(
+    mesh: TriangleMesh, e: Evidence, phase: int, regions: dict[str, np.ndarray]
+) -> dict[str, Score]:
+    """The same comparison within each region of the structure (``regions.py``). A region that too few
+    of the hidden slices show is left out."""
+    stats = mesh_stats(mesh)
+    if not stats.watertight or stats.signed_volume_mm3 <= 0:
+        return {}
+    wrong, pitch, out = e.filled_voxels(mesh) != e.mask.data, e.mask.spacing[:2], {}
+    for name, where in regions.items():
+        area = length = 0.0
+        shown = 0
+        for k in hidden_slices(e, phase):
+            here = _length_within(e.mask.data[:, :, k], where[:, :, k], pitch)
+            shown += here >= MIN_REGION_MM
+            length += here
+            area += float((wrong[:, :, k] & where[:, :, k]).sum()) * pitch[0] * pitch[1]
+        if shown >= MIN_REGION_SLICES:
+            out[name] = Score(area / length, shown)
+    return out
+
+
+def region_totals(scores: list[dict[str, Score]]) -> dict[str, Score]:
+    """Both cases together, of the regions that both could judge."""
+    names = [n for n in scores[0] if all(n in s for s in scores)] if scores else []
+    return {n: found for n in names if (found := total([s[n] for s in scores]))}
+
+
 def score(mesh: TriangleMesh, e: Evidence, phase: int) -> Score | None:
     """None when the mesh is not closed or no slice was hidden inside the structure."""
     hidden = hidden_slices(e, phase)
@@ -115,7 +157,19 @@ def pipeline_surface(
 
 
 def compare(e: Evidence, build: Callable[[int], TriangleMesh | None]) -> Score | None:
+    return compare_regions(e, build, {})[0]
+
+
+def compare_regions(
+    e: Evidence, build: Callable[[int], TriangleMesh | None], regions: dict[str, np.ndarray]
+) -> tuple[Score | None, dict[str, Score]]:
+    """The whole structure, and each of its regions."""
     if len(e.slices) < MIN_SLICES:
-        return None
+        return None, {}
     made = [build(phase) for phase in PHASES]
-    return total([None if m is None else score(m, e, p) for p, m in zip(PHASES, made, strict=True)])
+    whole = total([None if m is None else score(m, e, p) for p, m in zip(PHASES, made, strict=True)])
+    if whole is None or not regions:
+        return whole, {}
+    return whole, region_totals(
+        [region_scores(m, e, p, regions) for p, m in zip(PHASES, made, strict=True)]
+    )

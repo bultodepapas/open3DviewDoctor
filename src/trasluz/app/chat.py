@@ -26,7 +26,7 @@ from .settings import Settings
 from .store import MODEL_TOOLS, Store, Study
 
 AUDIT_FILE = "chat-audit.jsonl"
-_ORDERS = ("render_view", "render_context", "render_turntable")
+_ORDERS = ("render_view", "render_context", "render_look", "render_turntable")
 _MAX_CHATS = 20
 #: A sentence of this length or more, repeated word for word, is taken as a quotation.
 _QUOTED = 30
@@ -79,6 +79,7 @@ class Chat:
         on_hand_in: Callable[[], None] = lambda: None,
         auditing: Callable[[], bool] = lambda: False,
         note: str = "",
+        modelling: bool = False,
     ):
         self.name = registry.session.name
         self._session = session
@@ -87,6 +88,7 @@ class Chat:
         self._on_hand_in = on_hand_in
         self._auditing = auditing
         self._note = note  # goes before the first message
+        self._modelling = modelling
         self._changed = threading.Condition()
         self._events: list[dict[str, Any]] = []
         self._busy = False
@@ -211,11 +213,22 @@ class Chat:
 
         threading.Thread(target=run, name="chat", daemon=True).start()
 
+    def _withheld(self, data: dict[str, Any]) -> None:
+        """What the page hears of a text that did not pass the check: how many sentences were not
+        accepted, and whether the model is writing the answer again. Never a word of it."""
+        bad = [p for p in data["checked"].get("problems", ()) if p["level"] == "withhold"]
+        self._say(
+            "assistant",
+            text=None,
+            check="again" if data.get("again") else "withhold",
+            sentences=max(1, len({s for p in bad for s in p.get("sentences", ())})),
+            final=bool(data.get("final", True)),
+            modelling=self._modelling,
+        )
+
     def _assistant(self, text: str, verdict: str) -> None:
         """A text that may not be shown is not sent to the browser at all: a page could only hide
         it. One that quotes a model's text nobody has approved waits for that approval."""
-        if verdict == "withhold":
-            return self._say("assistant", text=None, check=verdict)
         plain = " ".join(text.split())
         if any(s in plain for sentences in self._unapproved.values() for s in sentences):
             self._held.append((text, verdict))
@@ -232,9 +245,13 @@ class Chat:
     def _pass_on(self, kind: str, data: dict[str, Any]) -> None:
         """What the page gets of an event: what a person reads, and no tool result."""
         if kind == "assistant_text":
-            self._assistant(data["text"], data.get("checked", {}).get("verdict", "mark"))
+            verdict = data.get("checked", {}).get("verdict", "mark")
+            if verdict == "withhold":
+                self._withheld(data)
+            else:
+                self._assistant(data["text"], verdict)
         elif kind == "tool_call":
-            self._say("tool", name=data["name"])
+            self._say("tool", name=data["name"], **_place(data))
         elif kind == "tool_result":
             ok = bool(data.get("ok"))
             error = data.get("error") or {}
@@ -247,6 +264,7 @@ class Chat:
                 ok=ok,
                 code=why.get("code") or error.get("code"),
                 text=why.get("text") or error.get("text"),
+                **_place(data),
             )
             if ok and data["name"] in _ORDERS:
                 self._on_order()
@@ -275,6 +293,11 @@ class Chat:
                 text=data.get("text"),
                 retry=bool(data.get("retry")),
             )
+
+
+def _place(data: dict[str, Any]) -> dict[str, int]:
+    """Which call of one answer of the model this is, and of how many."""
+    return {k: data[k] for k in ("number", "of") if k in data}
 
 
 def _unapproved(value: Any) -> Iterator[tuple[str, set[str]]]:
@@ -449,6 +472,7 @@ class Chats:
                 on_hand_in=lambda: self.on_hand_in(*key),
                 auditing=lambda: self.auditing(*key),
                 note=_MODELLING_NOTE if modelling else "",
+                modelling=modelling,
             )
             self._chats[key] = chat
             who = self._settings.recipient

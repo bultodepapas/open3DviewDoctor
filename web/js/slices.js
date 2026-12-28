@@ -1,14 +1,17 @@
 // The images: NiiVue draws the grey volume, and this module draws everything on top of it.
 //
 // NiiVue sits behind this small interface so that it can be replaced: goTo, step, tiles, and the
-// onMove and onPick callbacks, all in patient LPS millimetres.
+// onMove and onPick callbacks, all in patient LPS millimetres. There is one point, `point`, exactly
+// where it was set; each plane shows the slice nearest to it.
 //
 // Whatever is drawn on top (outlines, tint, crosshair, letters) uses one mapping per plane, from
 // screen to patient, asked from NiiVue itself: the same function it uses to place a click.
 
 import { NVImage, Niivue, SHOW_RENDER, SLICE_TYPE } from '../vendor/niivue/niivue.js';
 import { invertAffine, lettersOf, rasToLps, transform } from './bridge.js';
+import { drawBand, drawCrosshair, drawOutline, nameBands } from './marks.js';
 import { crossSection } from './section.js';
+import { bandOf, frameOf, placeIn, pointOn, stackOf } from './slab.js';
 
 export const PLANES = ['axial', 'coronal', 'sagittal'];
 const TYPE_OF = {
@@ -20,28 +23,6 @@ const TYPE_OF = {
 /** The RAS voxel axis a plane is stacked along. */
 const STACK_AXIS = { axial: 2, coronal: 1, sagittal: 0 };
 
-/**
- * The colour of a structure as a line on a dark image: the same hue, not darker than `least`
- * (OKLab lightness). A dark red artery would otherwise be lost on black.
- */
-export function lineColour(hex, least) {
-  const [r, g, b] = [1, 3, 5].map((n) => {
-    const v = parseInt(hex.slice(n, n + 2), 16) / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  });
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  const up = Math.max(0, least - (0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s));
-  const [x, y, z] = [l + up, m + up, s + up].map((v) => v ** 3);
-  const out = [
-    4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z,
-    -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z,
-    -0.0041960863 * x - 0.7034186147 * y + 1.707614701 * z,
-  ].map((v) => Math.min(1, Math.max(0, v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)));
-  return `rgb(${out.map((v) => Math.round(255 * v)).join(' ')})`;
-}
-
 const minus = (a, b) => a.map((v, n) => v - b[n]);
 const largest = (v) => v.reduce((best, x, n) => (Math.abs(x) > Math.abs(v[best]) ? n : best), 0);
 
@@ -49,15 +30,23 @@ export class Slices {
   /**
    * @param {{canvas: HTMLCanvasElement, overlay: HTMLCanvasElement, tokens: object,
    *          onMove: (point: number[]) => void, onPick: (point: number[]) => void,
-   *          onLayout: (tiles: object[]) => void}} options
+   *          onLayout: (tiles: object[]) => void, others?: () => object[],
+   *          nameOf?: (frame: object) => string}} options
+   * `others`: the slices that other views show now, as frames of slab.js. `nameOf`: their names.
    */
-  constructor({ canvas, overlay, tokens, onMove, onPick, onLayout }) {
+  constructor({ canvas, overlay, tokens, onMove, onPick, onLayout, others = () => [], nameOf = () => '' }) {
     this.canvas = canvas;
     this.overlay = overlay;
     this.style = tokens.slice;
     this.onMove = onMove;
     this.onPick = onPick;
     this.onLayout = onLayout;
+    this.others = others;
+    this.nameOf = nameOf;
+    this.zoom = 1;
+    this.bare = false; // the images alone, with nothing drawn on them
+    this.point = null;
+    this.outside = false; // whether this series does not cover the point
     this.outlines = [];
     this.labels = null;
     this.tint = null;
@@ -96,7 +85,7 @@ export class Slices {
       this.redraw();
       return result;
     };
-    this.nv.onLocationChange = () => this.onMove(this.crosshair());
+    this.nv.onLocationChange = () => this._moved();
     this._measureGrid();
     this._listenForPicks();
     this.setPlanes('multi');
@@ -114,34 +103,86 @@ export class Slices {
     ];
     this.patientToFraction = invertAffine(this.fractionToPatient);
     this.shape = [...this.nv.volumes[0].dimsRAS].slice(1, 4);
+    this.setSeries({});
+  }
+
+  /**
+   * What the record says of the series: the direction its slices were stacked in, LPS, and how
+   * thick they are in mm. In that direction a slice is as thick as the scanner says; the other two
+   * planes are put together, one voxel thick.
+   */
+  setSeries({ direction = null, thickness = null }) {
+    const m = this.fractionToPatient;
+    const grid = [0, 1, 2].map((r) => {
+      const steps = [0, 1, 2].map((c) => m[r][c] / this.shape[c]);
+      return [...steps, m[r][3] + (steps[0] + steps[1] + steps[2]) / 2]; // centre of the first voxel
+    });
+    const along = (c) => {
+      const step = [0, 1, 2].map((r) => m[r][c]);
+      return Math.abs(step.reduce((sum, v, r) => sum + v * direction[r], 0)) / Math.hypot(...step);
+    };
+    this.acquired = direction && largest([0, 1, 2].map(along));
+    this.grid = [...grid, [0, 0, 0, 1]];
+    this.thickness = thickness;
+    this.stacks = Object.fromEntries(PLANES.map((plane) => [plane, this._stack(plane)]));
+  }
+
+  _stack(plane, order = {}) {
+    const axis = STACK_AXIS[plane];
+    const own = this.acquired === null || axis === this.acquired;
+    const voxel = Math.hypot(...[0, 1, 2].map((r) => this.grid[r][axis]));
+    return stackOf({
+      toPatient: this.grid, shape: this.shape, axis, ...order,
+      thickness: own ? this.thickness : voxel, from: own ? 'header' : 'voxel',
+    });
   }
 
   get ready() {
     return Boolean(this.fractionToPatient);
   }
 
-  /** The point the planes cross in, LPS mm. */
+  /** The point the planes cross in, LPS mm: the centre of the voxel that holds `point`. */
   crosshair() {
     return rasToLps([...this.nv.frac2mm(this.nv.scene.crosshairPos, 0, true)].slice(0, 3));
   }
 
-  /** Moves every plane to a point, on the centre of the voxel that holds it. */
-  goTo(point) {
-    if (!this.ready) return;
-    const fraction = transform(this.patientToFraction, point);
-    this.nv.scene.crosshairPos = fraction.map((f, n) => {
-      const voxel = Math.min(this.shape[n] - 1, Math.max(0, Math.floor(f * this.shape[n])));
-      return (voxel + 0.5) / this.shape[n];
-    });
-    this.nv.drawScene();
-    this.onMove(this.crosshair());
+  /** NiiVue moved the planes, from voxel to voxel. It also calls when nothing moved. */
+  _moved() {
+    if (this.at && [...this.nv.scene.crosshairPos].every((f, n) => Math.abs(f - this.at[n]) < 1e-6)
+      && !this.outside) return;
+    this.at = [...this.nv.scene.crosshairPos];
+    this.outside = false;
+    this.point = this.crosshair();
+    this.onMove(this.point);
   }
 
-  /** Moves one plane by whole images. */
+  /** Moves every plane to the slice nearest to a point. One that the series does not cover moves
+   * nothing: `outside` is then true, and no slice stands for it. */
+  goTo(point) {
+    if (!this.ready) return;
+    this.point = [...point];
+    this.outside = PLANES.some((p) => placeIn(this.stacks[p], point).where === 'outside');
+    if (!this.outside) {
+      const fraction = transform(this.patientToFraction, point);
+      this.at = fraction.map((f, n) => {
+        const voxel = Math.min(this.shape[n] - 1, Math.max(0, Math.floor(f * this.shape[n])));
+        return (voxel + 0.5) / this.shape[n];
+      });
+      this.nv.scene.crosshairPos = [...this.at];
+      this._centre();
+    }
+    this.nv.drawScene();
+    this.onMove(this.point);
+  }
+
+  /** Moves one plane by whole images. The point goes with it, to the middle of the new slice. */
   step(plane, by) {
-    const move = [0, 0, 0];
-    move[STACK_AXIS[plane]] = by;
-    this.nv.moveCrosshairInVox(...move);
+    if (this.outside) return;
+    const stack = this.stacks[plane];
+    const { at } = this.imageAt(plane);
+    const to = Math.min(stack.count - 1, Math.max(0, at + by));
+    const { column, row } = placeIn(stack, this.point);
+    if (to !== at) this.goTo(pointOn(frameOf(stack, to), column, row));
   }
 
   /** @param {'multi' | 'axial' | 'coronal' | 'sagittal'} planes */
@@ -167,9 +208,30 @@ export class Slices {
     this.redraw();
   }
 
+  setBare(bare) {
+    this.bare = bare;
+    this.redraw();
+  }
+
+  /** 1 is the whole image. Larger: that much closer, with the point in the middle. */
+  setZoom(zoom) {
+    if (zoom === this.zoom || !this.ready) return;
+    this.zoom = zoom;
+    if (!this.outside) this._centre();
+    this.nv.drawScene();
+  }
+
+  /** NiiVue draws a place p where zoom * p + pan would be in the whole image. In mm along the
+   * edges of the images, not of the patient: they differ if the scan was tilted. */
+  _centre() {
+    const [middle, at] = [[0.5, 0.5, 0.5], transform(this.patientToFraction, this.point)].map((f) => [...this.nv.frac2mm(f, 0, false)].slice(0, 3));
+    const pan = middle.map((v, n) => (this.zoom > 1 ? v - this.zoom * at[n] : 0));
+    this.nv.scene.pan2Dxyzmm = [...pan, this.zoom];
+  }
+
   /**
    * What to draw on the images.
-   * @param {{key: string, colour: string, dashed: boolean, selected: boolean,
+   * @param {{key: string, colour: string, dash: number[], over?: boolean, selected: boolean,
    *          surface: {points: Float32Array, index: Uint32Array}}[]} outlines
    * @param {{label: number, colour: string} | null} tint the label-map area to tint
    */
@@ -205,7 +267,17 @@ export class Slices {
         [0, 1, 2].map((r) => d.reduce((sum, v, i) => sum + this.fractionToPatient[r][i] * v, 0));
       const [across, down] = [linear(perX), linear(perY)];
       const back = (v) => v.map((s) => -s);
+      const [column, row] = [largest(perX), largest(perY)];
+      const stack = this._stack(plane, { across: column, down: row });
+      const image = Math.floor(slice.sliceFrac * this.shape[stack.axis]);
       tiles.push({
+        stack, outside: this.outside, place: this.point && placeIn(stack, this.point),
+        frame: { ...frameOf(stack, image), id: plane, plane, image: image + 1 },
+        // From a place in the picture, in voxels, to CSS pixels.
+        toScreen: (c, r) => [
+          x + ((c + 0.5) / this.shape[column] - origin[column]) / perX[column],
+          y + ((r + 0.5) / this.shape[row] - origin[row]) / perY[row],
+        ],
         plane, x, y, w, h, perX, perY, origin, toFraction,
         toPatient: (px, py) => transform(this.fractionToPatient, toFraction(px, py)),
         letters: {
@@ -214,8 +286,8 @@ export class Slices {
           top: lettersOf(back(down)),
           bottom: lettersOf(down),
         },
-        image: Math.floor(slice.sliceFrac * this.shape[STACK_AXIS[plane]]) + 1,
-        images: this.shape[STACK_AXIS[plane]],
+        image: image + 1,
+        images: this.shape[stack.axis],
       });
     });
     return tiles;
@@ -227,13 +299,15 @@ export class Slices {
       start = e.isPrimary && e.button === 0 ? [e.clientX, e.clientY] : null;
     });
     this.canvas.addEventListener('pointerup', (e) => {
-      if (!start || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 5) return;
+      const clicked = start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) <= 5;
       const box = this.canvas.getBoundingClientRect();
       const [x, y] = [e.clientX - box.left, e.clientY - box.top];
       const tile = this.tiles().find(
         (t) => x >= t.x && y >= t.y && x < t.x + t.w && y < t.y + t.h,
       );
-      if (tile) this.onPick(tile.toPatient(x, y));
+      if (clicked && tile) this.onPick(tile.toPatient(x, y));
+      // Not while the pointer is down: the image would run away under it.
+      if (this.zoom > 1 && start) this.goTo(this.point);
     });
   }
 
@@ -254,16 +328,27 @@ export class Slices {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, width, height);
     const tiles = this.tiles();
+    const others = this.others();
     for (const tile of tiles) {
       g.setTransform(1, 0, 0, 1, 0, 0);
+      if (tile.outside) {
+        // No slice of this series holds the point, so none is shown as if it did.
+        g.fillStyle = this.style.background;
+        g.fillRect(...[tile.x, tile.y, tile.w, tile.h].map((v) => v * ratio));
+        continue;
+      }
+      if (this.bare) continue;
       if (this.tint && this.labels) this._drawTint(g, tile, ratio);
       g.setTransform(ratio, 0, 0, ratio, 0, 0);
       g.save();
       g.beginPath();
       g.rect(tile.x, tile.y, tile.w, tile.h);
       g.clip();
+      const bands = [...tiles.map((t) => t.frame), ...others].filter((f) => f.id !== tile.frame.id)
+        .map((frame) => this._drawBand(g, tile, frame)).filter(Boolean);
       this._drawOutlines(g, tile);
-      this._drawCrosshair(g, tile);
+      if (tile.place) drawCrosshair(g, ...tile.toScreen(tile.place.column, tile.place.row), tile, this.style);
+      nameBands(g, bands, tile, this.style);
       g.restore();
     }
     this.onLayout(tiles);
@@ -300,43 +385,34 @@ export class Slices {
     const [across, down] = [largest(tile.perX), largest(tile.perY)];
     const through = 3 - across - down;
     const level = tile.origin[through];
-    const toScreen = (loop, n) => [
-      tile.x + (loop[n] - tile.origin[across]) / tile.perX[across],
-      tile.y + (loop[n + 1] - tile.origin[down]) / tile.perY[down],
+    const toScreen = (a, d) => [
+      tile.x + (a - tile.origin[across]) / tile.perX[across],
+      tile.y + (d - tile.origin[down]) / tile.perY[down],
     ];
-    const { outline, outline_selected: strong, outline_check_with_care: care } = this.style;
-    g.lineJoin = 'round';
     for (const item of [...this.outlines].sort((a, b) => a.selected - b.selected)) {
-      const look = item.selected ? strong : outline;
-      const path = new Path2D();
-      for (const loop of this._section(item, through, level, across, down)) {
-        for (let n = 0; n < loop.length; n += 2) {
-          if (n === 0) path.moveTo(...toScreen(loop, n));
-          else path.lineTo(...toScreen(loop, n));
-        }
-      }
-      g.setLineDash([]);
-      g.strokeStyle = look.casing;
-      g.lineWidth = look.width_px + 2 * look.casing_px;
-      g.globalAlpha = 0.6;
-      g.stroke(path);
-      g.globalAlpha = 1;
-      g.setLineDash(item.dashed ? care.dash_px : []);
-      g.strokeStyle = lineColour(item.colour, this.style.outline_lightness);
-      g.lineWidth = look.width_px;
-      g.stroke(path);
+      drawOutline(g, item, this._section(item, through, level, across, down), toScreen, this.style);
     }
-    g.setLineDash([]);
+  }
+
+  _drawBand(g, tile, frame) {
+    const band = bandOf(tile.frame, frame);
+    const points = band && drawBand(g, band, tile.toScreen, this.style);
+    return points && { points, name: this.nameOf(frame) };
+  }
+
+  /** The slices on the screen, for the other views. None while the series misses the point. */
+  frames() {
+    return this.outside ? [] : this.tiles().map((t) => t.frame);
   }
 
   /** Where the final 3D surface crosses a plane, kept until the plane moves. */
   _section(item, through, level, across, down) {
     const id = `${item.key}/${through}`;
     const kept = this.sections.get(id);
-    if (kept?.level === level) return kept.loops;
+    if (kept?.level === level && kept.surface === item.surface) return kept.loops;
     item.surface.fraction ??= this._toFractions(item.surface.points);
     const loops = crossSection(item.surface.fraction, item.surface.index, through, level, across, down);
-    this.sections.set(id, { level, loops });
+    this.sections.set(id, { level, surface: item.surface, loops });
     return loops;
   }
 
@@ -356,29 +432,98 @@ export class Slices {
     return out;
   }
 
-  _drawCrosshair(g, tile) {
-    const at = [...this.nv.scene.crosshairPos];
-    const [across, down] = [largest(tile.perX), largest(tile.perY)];
-    const x = tile.x + (at[across] - tile.origin[across]) / tile.perX[across];
-    const y = tile.y + (at[down] - tile.origin[down]) / tile.perY[down];
-    const { width_px: width, gap_px: gap, colour, opacity } = this.style.crosshair;
-    g.strokeStyle = colour;
-    g.lineWidth = width;
-    g.globalAlpha = opacity;
-    g.beginPath();
-    for (const [x1, y1, x2, y2] of [
-      [tile.x, y, x - gap, y],
-      [x + gap, y, tile.x + tile.w, y],
-      [x, tile.y, x, y - gap],
-      [x, y + gap, x, tile.y + tile.h],
-    ]) {
-      if (x2 > x1 || y2 > y1) {
-        g.moveTo(x1, y1);
-        g.lineTo(x2, y2);
+  /** The plane whose image goes into the 3D view: the chosen one, or the one the scan was made in,
+   * where the voxels are longest. */
+  get cutPlane() {
+    if (PLANES.includes(this.planes)) return this.planes;
+    const m = this.fractionToPatient;
+    const long = [0, 1, 2].map((a) => Math.hypot(m[0][a], m[1][a], m[2][a]) / this.shape[a]);
+    return PLANES.find((p) => STACK_AXIS[p] === largest(long));
+  }
+
+  /** Which image of a plane the crosshair stands on, from 0, and how many there are. */
+  imageAt(plane) {
+    const [through, all] = [STACK_AXIS[plane], this.shape[STACK_AXIS[plane]]];
+    return { at: Math.min(all - 1, Math.floor(this.nv.scene.crosshairPos[through] * all)), all };
+  }
+
+  /** Moves one plane to an image. */
+  goToImage(plane, at) {
+    const by = at - this.imageAt(plane).at;
+    if (by) this.step(plane, by);
+  }
+
+  /**
+   * The image under the crosshair, for the 3D view: one image of the scan as it is, never a mixture
+   * of two. `faces`: the measured structures {key, colour, surface}. The image is whole on the faces
+   * that the plane cuts through them, and in a picture of its own dimmed around them.
+   * Returns both pictures and where their corners lie, LPS mm: 0,0 - 1,0 - 0,1 - 1,1.
+   */
+  cut(faces, dimmed) {
+    const plane = this.cutPlane;
+    const through = STACK_AXIS[plane];
+    const [across, down] = [0, 1, 2].filter((a) => a !== through);
+    const level = this.nv.scene.crosshairPos[through];
+    const corner = (a, d) => {
+      const f = [level, level, level];
+      f[across] = a;
+      f[down] = d;
+      return transform(this.fractionToPatient, f);
+    };
+    const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, d]) => corner(a, d));
+    const wide = Math.hypot(...minus(corners[1], corners[0]));
+    const high = Math.hypot(...minus(corners[2], corners[0]));
+    const image = this._image(through, across, down, this.imageAt(plane).at);
+    const perMm = 1024 / Math.max(wide, high);
+    const sheet = () => {
+      const canvas = document.createElement('canvas');
+      Object.assign(canvas, { width: Math.round(wide * perMm), height: Math.round(high * perMm) });
+      return canvas;
+    };
+    const around = sheet();
+    const inside = sheet();
+    const { width, height } = around;
+    let g = around.getContext('2d');
+    g.globalAlpha = dimmed;
+    g.drawImage(image, 0, 0, width, height);
+    g = inside.getContext('2d');
+    for (const { key, colour, surface } of faces) {
+      const path = new Path2D();
+      for (const loop of this._section({ key: `${key}/cut`, surface }, through, level, across, down)) {
+        for (let n = 0; n < loop.length; n += 2) path[n ? 'lineTo' : 'moveTo'](loop[n] * width, loop[n + 1] * height);
+        path.closePath();
+      }
+      g.save();
+      g.clip(path, 'evenodd');
+      g.drawImage(image, 0, 0, width, height);
+      g.restore();
+      g.strokeStyle = colour;
+      g.lineWidth = this.style.outline.width_px * 1.5;
+      g.stroke(path);
+    }
+    return { around, inside, corners };
+  }
+
+  /** One image of the scan in the present window, a pixel for each voxel. */
+  _image(through, across, down, at) {
+    const canvas = document.createElement('canvas');
+    Object.assign(canvas, { width: this.shape[across], height: this.shape[down] });
+    const g = canvas.getContext('2d');
+    const out = g.createImageData(canvas.width, canvas.height);
+    const [volume] = this.nv.volumes;
+    const { low, high } = this.contrast;
+    const voxel = [at, at, at];
+    let n = 0;
+    for (voxel[down] = 0; voxel[down] < canvas.height; voxel[down]++) {
+      for (voxel[across] = 0; voxel[across] < canvas.width; voxel[across]++) {
+        const v = 255 * (volume.getValue(...voxel) - low) / (high - low);
+        out.data[n++] = v;
+        out.data[n++] = v;
+        out.data[n++] = v;
+        out.data[n++] = 255;
       }
     }
-    g.stroke();
-    g.globalAlpha = 1;
+    g.putImageData(out, 0, 0);
+    return canvas;
   }
 }
-

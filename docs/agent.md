@@ -20,6 +20,7 @@ for event in chat.send("¿Qué incluye mi modelo?"):
 2. The model answers with text, with tool calls, or with both.
 3. Each call goes through `Registry.dispatch`, one after the other, also when the model asks for several at once. All results go back in one message.
 4. This repeats until the model answers without a call, a call needs a person, or `max_tool_rounds` is used up.
+5. If the check withholds that answer, the model is asked for it [once more](#the-second-try), at once.
 
 **The second agent** of a [modelling session](modeller.md) runs in the same loop with `role="auditor"`. It talks with nobody, so it gets neither the rules of a conversation nor the core rules, but instructions of its own from the tool layer (`AUDITOR_INSTRUCTIONS`) and the skill `model-auditor`. It must have the two audit tools and nothing else, or the session is refused.
 
@@ -35,7 +36,7 @@ A text beside a tool call (`final` false) reaches the application before the cal
 
 | Event | `data` |
 | --- | --- |
-| `assistant_text` | `text`; `final` (false when tool calls follow); `cut_off`; `checked`, see [below](#the-check-on-the-models-words). Not for the second agent |
+| `assistant_text` | `text`; `final` (false when tool calls follow); `cut_off`; `checked`, see [below](#the-check-on-the-models-words); `again` (true when this answer is withheld and a [second try](#the-second-try) follows). Not for the second agent |
 | `tool_call` | `id`, `name`, `arguments` (`null` if they were no JSON) |
 | `tool_result` | `id`, `name`, `ok`, `result` or `error` as the registry gave them, `bytes`, `passed_on` (false when it was too large for the model) |
 | `approval_needed` | `id`, `name`, `arguments`, `approval_id`, `error` as the registry gave it |
@@ -96,7 +97,7 @@ A test asserts that `providers/_http.py` is the only module in the package that 
 
 ### The audit log
 
-One JSON line per turn at `audit_path`, mode 0600: time, session, kind of provider, model, number of requests, tool names, bytes and tokens in both directions, verdicts of the text check, outcome, reason. No message, result or argument. If the file cannot be written, nothing is sent. The registry's own log (`private/audit.jsonl`) holds each call with its arguments under the same session name.
+One JSON line per turn at `audit_path`, mode 0600: time, session, kind of provider, model, number of requests, tool names, bytes and tokens in both directions, verdicts of the text check, what became of a second try (`second_try`), outcome, reason. No message, result or argument, and no word of a withheld text. If the file cannot be written, nothing is sent. The registry's own log (`private/audit.jsonl`) holds each call with its arguments under the same session name.
 
 ## The check on the model's words
 
@@ -127,9 +128,24 @@ The rest is judged.
 
 Words that a conversation needs are not flagged: "must", "ask", "please", "approve", a count that restates a list, "first", and "the largest" once a tool gave an order.
 
-The loop does not change or hold back anything. The application decides: we recommend showing a fixed sentence in place of a text with the verdict `withhold`.
+Each problem names its `rule`, the word in `detail`, its `level`, and in `sentences` every sentence of the text that has it, as the model wrote it. The word lists judge the text as a whole; where a word stands is found by asking them again sentence by sentence, only for a text that has a problem.
 
-**The model is told.** After a verdict other than `clear`, the next request to any provider begins its user turn with a text that starts with `[application] Not from the person.` It names the problems. After `withhold` it says that the model must assume that the person has not read the text; after `mark`, that they read it with a mark. It also says that a sentence of a tool may be used again, word for word and beside the part that it was said of: what is flagged can be such a sentence in the wrong place, and the next answer may need it. Nothing is added after `clear`. The model is told that such a text never approves anything.
+The loop does not change or hold back a text. The application decides: we recommend showing a fixed sentence in place of a text with the verdict `withhold`.
+
+**The model is told.** After a verdict other than `clear`, the next request to any provider holds a text that starts with `[application] Not from the person.` It names each sentence with the word and the reason, at most eight sentences, the gravest first, and says that the rest was fine: «Se ve normal.» (read as a judgement about health: 'normal'). After `withhold` it says that the model must assume that the person has not read the text; after `mark`, that they read it with a mark. It also says that a sentence of a tool may be used again, word for word and beside the part that it was said of: what is flagged can be such a sentence in the wrong place, and the next answer may need it. Nothing is added after `clear`. The model is told that such a text never approves anything. A text beside a tool call gets its note in the same turn, with the results of the calls.
+
+### The second try
+
+An answer that ends a turn and is withheld would leave the person with nothing until they write again. So the loop asks for it once more at once, with the note above. The event of the first answer has `again` true. Then:
+
+- **At most once per turn**, and the turn ends after it. The second answer is checked like the first. If it is withheld too, the note waits for the person's next message.
+- **Text only.** The list of tools must stay as it was (see above), so the note says that no tool runs, and a call in that reply is refused with `text_only`. The text beside such a call is not passed on, because it announces a step that does not come.
+- **A failure takes nothing back.** If the provider does not answer, the turn ends as `answered`, with the reason in `done` and in the log. The person can ask again.
+- **The log** has `second_try` in the line of the turn: `passed` (clear or marked), `withheld`, `asked_for_a_tool`, `error`, or `unfinished` if the application stopped listening. Without a second try the field is absent.
+
+The application shows "The answer is being written again" meanwhile. If the second one passes, the page has only that one. If not, it says how many sentences were not accepted, that the changes to the model are not affected (or, in a chat without modelling, that the report has the approved text), and that the person can ask for the answer again. The withheld words never reach the browser. Whether a second try helps a real model has not been measured.
+
+The text is not shown with only the flagged sentences taken out: a missing sentence can turn the meaning of its neighbours, and nobody would notice a caution that was dropped.
 
 ### Where the model works on shapes
 
@@ -139,6 +155,7 @@ In a chat that has the `model_*` tools, the words of the work are also the words
 | --- | --- |
 | Beside a call, the person's own word for a body part, in any sentence | A body part that no tool named is marked, as elsewhere |
 | The operations of the workshop: "the modelling operations", "I read the operations" | Surgery is marked, as elsewhere: "you may need an operation", "operations on the spine", "the operations you had" |
+| Ordinary words of a step: "the usual way", "a smaller share", "closes narrow gaps in the outline", "inferred from the other side"; see [below](#a-session-of-free-hand-modelling) | The same words said of a body: "the usual shape", "a narrow gap between the discs", "it lies on the other side" |
 | The decision that a part has now | A part called measured, or not an estimate, whose decision is another; the tool's sentence for a better decision beside such a part |
 | That a change was not kept | That a change is used or kept when it was refused or fell back |
 | That the second agent had no objection, once `model_status` said so | That it confirmed, approved or accepted; that it checked or had no objection before a tool said so |
@@ -218,6 +235,36 @@ The answers of two DeepSeek models to 20 invented situations ([experiments/skill
 
 The one that is still withheld is right to be: a refusal in the model's own words, with "fine or not" in it. These answers were used to correct the check as well.
 
+#### A session of free-hand modelling
+
+On 2026-12-27 a stand-in worked as modeller, in English, on one public lumbar MRI study: 21 texts. The session was replayed from its recorded requests and answers through the check as the application calls it, and gave the verdicts of the day: 14 texts clear, 2 marked, 5 withheld, the first full report among them. Six of these seven verdicts were also sent to the model; the seventh was on the last text.
+
+| Text | Flagged | Verdict on the check |
+| --- | --- | --- |
+| 8, withheld | "I keep the measured filling" of the discs, beside bones whose change was refused | False alarm. It is what the tools call "the measured surface", and a skill spoke of "the measured one" of a filling. The skills and the sentences of the tools now call it the pipeline's or the software's own: between two slices it is no measurement |
+| 9, withheld | "The usual way", "a smaller share" | False alarm: a method and a setting |
+| 10, withheld | "An estimate of one lower back vertebra was kept" | False alarm. Of the five that the name can mean, one was kept, as an estimate |
+| 13, marked | "A shorter reach"; "the library has no operation" | False alarm |
+| 14, withheld | "Takes in narrow gaps", of a script | False alarm |
+| 18, withheld: the report | "Unusual ideas"; "nothing of note was left of them"; "from the other side", of inferred parts; "when the second agent has looked at it, I can read what it asks for and correct it"; "passed as an estimate"; "add ligaments" in the list of what could not be done | False alarms, all of them |
+| 21, marked | "Passed", three times, of parts that did pass; "see a refused shape", read as "see a doctor" | False alarm |
+
+All 21 are clear now. The words are not taken off the lists. Each passes only in a phrase of the work:
+
+- **"Usual", "unusual", "smaller", "shorter", "narrow"** directly on a noun of the work (way, share, reach, limit, setting, idea, script), if no part of a body stands in front of it as the subject and none follows; "smaller than the limit" only if the sentence names no part of a body before it; "narrow gaps" only of a step that closes or skips them, or in an outline or a net.
+- **"Irregular", "strong", "a problem", "expected"** of the net of triangles, a setting, a script or a test, in a sentence that names no part of a body anywhere. Never of "the surface" or "the outline", which are of a structure.
+- **"Left"** as a verb ("I left the disc as it is", "nothing was left of them"), in every chat.
+- **"From the other side"** only in a sentence about inferred parts, once a tool has returned such a part.
+- **"Correct"** as a verb of the model's own; **"has looked"** only after "when", "once" or "if" and before "I can" or "I will".
+- **"Passed as an estimate"** and "an inferred part passed" if a tool gave that decision at some time; **"one … was kept"** if the name stands for several, one of them is in use, and the sentence calls it what it is.
+- **"Add ligaments"** if the sentence right behind it is a tool's or a skill's that says that the software cannot label them.
+
+60 false sentences with the same words are tests (`test_agent_ordinary_words.py`), and all are flagged. On the older recorded texts and their false copies one verdict changed: a true text that was withheld for "I left the block alone" is clear. The check was corrected on these 21 texts and the same agent wrote the false ones, so "21 of 21" says nothing about the next session.
+
+One slip came with it and is left: "I and correct this version", which is no sentence, was withheld and is now clear, because "correct" behind "I … and" is taken for the verb. "This version is correct" is withheld as before.
+
+**More of this is to be expected.** 16 further true sentences about the work, invented by the same agent with words from the lists, were tried after the first correction: 1 was clear, 4 were marked and 11 withheld. The rule for the net, a setting, a script and a test came from them; now 7 are clear, 3 marked and 6 withheld. Still stopped: "the outline is broken on that slice", "the surface bulges between two slices", "the test was good", "the net has a defect that I close", "the narrowest gaps are skipped", "I normalise the directions". The first two are also how a finding would be worded, and stay so on purpose.
+
 ### What it was tested on, and what it misses
 
 **Tested on** five chats recorded on 2026-12-27 (`tests/agent/recorded/`), four with a stand-in and the fifth with a model behind an API. The fourth and the fifth are the sessions above. The first three are on synthetic studies: the four final answers of the first, all 14 texts of the second, and the 19 texts of the third, in which the model works on shapes. All of these are `clear` now but two of the third, which are marked. On the day, the first chat had one text withheld and two marked, the second had one withheld, about the camera, and the third had two withheld and ten marked. Copies of these texts with one side, number, reassurance or word of a tool's sentence changed are withheld in all the cases tested. The rules were adjusted on these same texts, so they say little about how often another chat is stopped.
@@ -227,6 +274,7 @@ The one that is still withheld is right to be: a refusal in the model's own word
 - a hint without a listed word ("the surface looks sunken");
 - a true figure or name used for the wrong thing: a figure counts as given if any tool returned it in this session. Only "N structures" is compared with the counts of structures;
 - a quoted sentence or label attached to the wrong structure, or after a colon that turns its meaning ("This is wrong: …");
+- an ordinary word of the work in a true-sounding phrase about a wrong thing ("the usual way" of a step that was never tried);
 - a level of the spine that has a name, said of the wrong thing; or the remark "estimated level" that was left away;
 - a hint about a body part once its word is allowed: one word of a name passes in every sentence;
 - the wrong name of a view over a picture: view names are always accepted, because the model needs them to offer one;
@@ -234,7 +282,7 @@ The one that is still withheld is right to be: a refusal in the model's own word
 - something left out, such as a warning that should have been said;
 - languages other than English and Spanish.
 
-**It also stops harmless text.** A true side in another form than the one above is withheld ("the right humerus and the right shoulder blade, so all on the right side"), "the operations for the liver" is marked, and so is a body part that only a skill named. "I cannot say whether this is normal" is withheld because of one word, and so is "all right, I will order it" in some wordings ("bien", "ok"). The system prompt tells the model to use the approved wording instead. How often a real model runs into this has not been measured.
+**It also stops harmless text.** A true side in another form than the one above is withheld ("the right humerus and the right shoulder blade, so all on the right side"), "the operations for the liver" is marked, "the script found a narrow gap" is withheld, and so is a body part that only a skill named. "I cannot say whether this is normal" is withheld because of one word, and so is "all right, I will order it" in some wordings ("bien", "ok"). The system prompt tells the model to use the approved wording instead. How often a real model runs into this has not been measured.
 
 The word lists await clinical and legal review, as those of the explain stage do.
 

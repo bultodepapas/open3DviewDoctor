@@ -36,6 +36,9 @@ MESSAGES: dict[str, str] = {
         "This model holds a structure of accuracy tier C or D. The template has no reviewed look "
         "for it, so it makes no picture. render_view can make plain stills."
     ),
+    "no_ai_version": (
+        "No AI agent has handed in a version of this model that changed anything. Use 'measured'."
+    ),
     "job_refused": (
         "The renderer's own check refused this order, so nothing was written. It was logged for "
         "the operator."
@@ -45,6 +48,7 @@ MESSAGES: dict[str, str] = {
     ),
     "step_refused": "This modelling step did not run or gave nothing. 'reason' and 'detail' say why.",
     "step_budget_exhausted": "The steps of this modelling workspace are used up. Hand in what there is.",
+    "dry_run_budget_exhausted": "The dry runs of this modelling workspace are used up. Run the script as a step, or leave it.",
     "nothing_submitted": "No agent's version of this model was handed in, so there is nothing to audit.",
     "own_work": "This session made the version. Another session, with another agent, has to audit it.",
     "no_look": "This cannot be looked at. 'reason' says why.",

@@ -14,9 +14,12 @@ export async function getJson(url) {
   return answer.json();
 }
 
+/** Where the files of the exam on this page are, seen from its address. */
+export const HERE = 'study/';
+
 /** Downloads a file of the study and reports progress as (bytes so far, all bytes). */
-export async function getFile(name, size, onProgress) {
-  const answer = await fetch(`study/${name}`);
+export async function getFile(name, size, onProgress = () => {}, base = HERE) {
+  const answer = await fetch(`${base}${name}`);
   if (!answer.ok) throw new Error(`${name}: ${answer.status}`);
   const all = Number(answer.headers.get('Content-Length')) || size;
   const data = new Uint8Array(all);
@@ -49,12 +52,11 @@ export async function openStudy() {
   ]);
   const wording = new Wording({ phrases, explanations: { patient, clinician }, report });
   const agent = await readAgent(manifest);
-  const structures = (report?.structures ?? []).map((s) => {
-    const group = table?.structures.find((t) => t.key === s.key)?.group ?? null;
-    return { ...s, group, partial: Boolean(s.touches_scan_edge), ...lookOf(s.key, group, tokens) };
-  });
+  const structures = structuresOf(report, table, tokens);
   return {
     manifest, tokens, report, wording, structures, has,
+    // In an exam of the spine: what is not the spine. The server says which (serve/focus.py).
+    around: new Set(manifest.around_the_spine ?? []),
     measured: structures, // what `structures` goes back to after the agent's version
     agent,
     levels: levelsOf(levels, manifest),
@@ -62,6 +64,11 @@ export async function openStudy() {
     sidesUnsure: failed(report).some((g) => g.gate === 2),
   };
 }
+
+export const structuresOf = (report, table, tokens) => (report?.structures ?? []).map((s) => {
+  const group = table?.structures.find((t) => t.key === s.key)?.group ?? null;
+  return { ...s, group, partial: Boolean(s.touches_scan_edge), ...lookOf(s.key, group, tokens) };
+});
 
 const AGENT_MODEL = 'agent/model-agent.glb';
 const AGENT_ILLUSTRATIONS = 'agent/model-agent-illustrations.glb';
@@ -82,9 +89,9 @@ export function askedVersion({ search, pathname }) {
 export const isInferred = (part) => part?.decision === 'inferred';
 
 /** The version an agent worked on, or null. The server offers it only if a change was accepted. */
-export async function readAgent(manifest) {
+export async function readAgent(manifest, base = HERE) {
   if (!(AGENT_MODEL in manifest.files)) return null;
-  const record = await getJson(`study/${AGENT_RECORD}`);
+  const record = await getJson(`${base}${AGENT_RECORD}`);
   if (!record.changed) return null;
   // What lies past the edge of the scan has a file of its own.
   const files = [{ name: AGENT_MODEL, sha256: record.model_sha256 }];
@@ -92,6 +99,14 @@ export async function readAgent(manifest) {
     files.push({ name: AGENT_ILLUSTRATIONS, sha256: record.illustrations.sha256 });
   }
   return { record, files };
+}
+
+/** A file and its record were written together. While the second agent works they change. */
+export async function fits(buffer, sha256) {
+  const digest = globalThis.crypto?.subtle && await crypto.subtle.digest('SHA-256', buffer);
+  if (!digest) return; // only where the page is not from this machine and not over HTTPS
+  const found = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (found !== sha256) throw new Error('the version changed while it was read');
 }
 
 /**
@@ -160,10 +175,10 @@ export function lookOf(key, group, tokens) {
  * series, such as the vertebrae: half a pair, or one bone of a spine, looks like something is
  * missing. A rule of size only. It says nothing about importance.
  */
-export function firstFew(structures) {
+export function firstFew(structures, around = new Set()) {
   const families = new Map();
   for (const s of structures) {
-    if (s.state === 'not_reliable' || s.part_of) continue;
+    if (s.state === 'not_reliable' || s.part_of || around.has(s.key)) continue;
     const name = familyOf(s.key);
     const family = families.get(name) ?? { system: s.system, size: 0, keys: [] };
     family.size += s.volume_mm3 ?? 0;

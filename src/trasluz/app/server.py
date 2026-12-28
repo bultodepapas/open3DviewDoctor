@@ -36,6 +36,7 @@ from trasluz.phantoms import chiral_block
 from trasluz.segment.settings import SegmentationError, require_usage_stats_off
 from trasluz.segment.settings import Settings as SegmentSettings
 from trasluz.serve import server as viewer
+from trasluz.serve.changes import NAME as CHANGES
 from trasluz.tools import ToolError
 from trasluz.tools.admin import add_phantom
 from trasluz.tools.wording import draft_note
@@ -49,6 +50,7 @@ from .files import AuditLog, now, private_folder, take
 from .history import History
 from .inbox import FOLDER as INBOX_FOLDER
 from .inbox import Inbox
+from .pairs import Pairs
 from .patients import Patient, Patients, UnknownPatient
 from .remarks import Remark, Remarks, UnknownRemark
 from .results import STAGES, NoResult, Results
@@ -64,6 +66,8 @@ VIEWER_CSP = viewer.CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self
 MAX_JSON_BYTES = 64 * 1024
 #: Letters in a person's own words: the name of a study, the label of a patient, a note.
 LONGEST = {"name": 80, "label": 60, "note": 2000, "text": 4000}
+#: The picture tools that a person may use from the page.
+_ORDERS = ("render_look", "render_view", "render_turntable")
 #: Those that may have several lines.
 _LINES = ("note", "text")
 #: One wait for news of a chat; then a comment is sent, so that both sides notice a lost line.
@@ -129,9 +133,13 @@ _ROUTES: tuple[Route, ...] = (
     _route("GET", "/api/studies/<study>/comparison", "compare"),
     _route("GET", "/api/studies/<any run>/report", "read_report"),
     _route("GET", "/api/studies/<any run>/pictures", "read_pictures"),
+    _route("POST", "/api/studies/<any run>/pictures", "order_pictures"),
+    _route("GET", "/api/studies/<study>/pairs", "list_pairs"),
+    _route("POST", "/api/studies/<study>/pairs", "order_pair"),
+    _route("GET", r"/api/studies/<study>/pairs/(?P<number>\d{1,6})\.png", "send_pair"),
     _route(
         "GET",
-        r"/api/studies/<any run>/pictures/(?P<job>jb_[0-9a-f]{16})/(?P<name>[a-z]+\.(png|mp4))",
+        r"/api/studies/<any run>/pictures/(?P<job>jb_[0-9a-f]{16})/(?P<name>[a-z_]+\.(png|mp4))",
         "send_picture",
     ),
     _route("GET", r"/api/studies/<any run>/download/(?P<name>[a-z-]+\.[a-z]+)", "download"),
@@ -194,6 +202,7 @@ class AppServer(ThreadingHTTPServer):
             self.uploads = Uploads(self.store, limits)
             self.results = Results(self.store)
             self.comparisons = Comparisons(self.store, self.results)
+            self.pairs = Pairs(self.store, self.results)
             self.remarks = Remarks(self.store)
             self.history = History(self.store, self.results, self.comparisons, self.remarks)
             self.worker = Worker(self.store, self.audit)
@@ -897,6 +906,7 @@ class _Handler(viewer.Answering):
         self.server.auditors.stop(study_id, run)
         self.server.results.forget(study)
         self.server.comparisons.forget(study_id, run)
+        self.server.pairs.forget(study_id, run)
         self.server.audit("run_deleted", study=study_id, run=run)
         self._send(self._study(store.get(study_id)))
 
@@ -1039,7 +1049,49 @@ class _Handler(viewer.Answering):
 
     def read_pictures(self, study_id: str, run: int | None = None) -> None:
         study = self.server.store.get(study_id, run)
-        self._send({"orders": self.server.results.orders(study), "pictures": study.pictures})
+        answer = {"orders": self.server.results.orders(study), "pictures": study.pictures}
+        around = self.server.results.around_the_spine(study)
+        self._send(answer | {"can_draw": find_blender() is not None, "around_the_spine": around})
+
+    def order_pictures(self, study_id: str, run: int | None = None) -> None:
+        """A person picks a look, a view and what it is about. The order goes through the tool that
+        an assistant has, which checks it."""
+        data = self._json_body()
+        self._can_render()
+        tool = self._text(data, "tool", among=_ORDERS)
+        study = self.server.store.get(study_id, run)
+        arguments = {k: v for k, v in data.items() if k != "tool"}
+        order = self.server.results.order(study, tool, arguments)
+        self.server._ordered(*study.key)
+        self._send(order)
+
+    def _can_render(self) -> None:
+        if find_blender() is None:
+            raise Refused(HTTPStatus.CONFLICT, "no_blender")
+
+    def list_pairs(self, study_id: str) -> None:
+        self.server.store.get(study_id)
+        pairs = self.server.pairs.all(study_id)
+        self._send({"pairs": pairs, "can_draw": find_blender() is not None})
+
+    def order_pair(self, study_id: str) -> None:
+        data = self._json_body()
+        self._can_render()
+        a, b = (Pick.read(self._text(data, side)) for side in ("a", "b"))
+        view = self._text(data, "view") if "view" in data else "left"
+        language = self._text(data, "language", among=("en", "es"))
+        pair = self.server.pairs.order(study_id, a, b, view, language)
+        if pair["state"] == "queued":
+            self.server._ordered(study_id, b.run)
+        self._send(pair)
+
+    def send_pair(self, study_id: str, number: str) -> None:
+        self.server.store.get(study_id)
+        path = self.server.pairs.picture(study_id, int(number))
+        if self._query.get("save") == ["1"]:
+            self.server.audit("download", study=study_id, what="picture")
+            self._attachment(f"side-by-side-{int(number)}.png")
+        self._file(path, self._with_body)
 
     def send_picture(self, study_id: str, job: str, name: str, run: int | None = None) -> None:
         path = self.server.results.picture(self.server.store.get(study_id, run), job, name)
@@ -1081,6 +1133,12 @@ class _Handler(viewer.Answering):
         if path == "/phrases.json":
             words = self.server.results.fitted(study, self.server.phrases)
             return self._bytes(words, ".json", self._with_body, store=False)
+        if path == f"/study/{CHANGES}":
+            beside = self._query.get("beside")
+            other = Pick.read(beside[0]) if beside else None
+            here = Pick(study.key[1], version, handed_in)
+            key = (self._query.get("key") or [""])[0]
+            return self._send(self.server.comparisons.places(study_id, here, other, key))
         files = self.server.results.viewer_files(study, version, handed_in)
         if path == "/study/manifest.json":
             self.server.audit("viewed", study=study_id)

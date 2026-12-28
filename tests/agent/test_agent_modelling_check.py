@@ -721,6 +721,26 @@ def test_what_a_call_keeps_does_not_change_what_its_operations_make():
     assert output.check(ILU, **beside)["verdict"] == "clear"
 
 
+def test_a_dry_run_gives_numbers_to_quote_and_changes_what_no_part_counts_as():
+    """The third turn's rejected change of s1, once as a step and once as a dry run."""
+    (step,) = (s for s in steps_of(THIRD[2]) if s.get("tool") == "model_apply" and s["result"]["results"])
+    reading = {"number": "added_max_px", "value": 7.77, "before_step": 6.66, "limit_shown": 1.5}
+    tried = {**step["result"]["results"][0], "readings": [reading]}
+
+    def after(result):
+        output, *_ = at(THIRD, 2)
+        output.add_result("model_script", json.dumps({"ok": True, "result": result}))
+        return output._modelling
+
+    before = at(THIRD, 2)[0]._modelling
+    dry, real = after({"results": [tried], "dry_run": True}), after({"results": [tried]})
+    assert real._never_kept - before._never_kept == {("s1", "main")}
+    assert (dry._decision, dry._never_kept, dry._not_used) == (
+        before._decision, before._never_kept, before._not_used
+    )  # fmt: skip
+    assert {7.77, 6.66} <= dry._readings["added_max_px"]
+
+
 @pytest.mark.parametrize(
     ("turns", "kind"), [(THIRD, "synthetic"), (FOURTH, "public"), (FIFTH, "public")]
 )

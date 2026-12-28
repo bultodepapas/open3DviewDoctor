@@ -56,7 +56,7 @@ After the first password the page asks one question: "I am looking at my own exa
 
 1. **Upload.** A ZIP, a folder with DICOM files or one NIfTI file. The page sends the files numbered; their names and folders stay on the person's computer. The limits are those of the ingest stage (50,000 files, 32 GiB), and 5 GiB of the disk stay free. A ZIP is not opened here: ingest does that, with its own checks. The person says whose images they are, and for NIfTI whether it is CT or MRI, because the file does not say.
 2. **Queue.** One job at a time, oldest first.
-3. **Job.** A process of its own: the tool `build_model`, then two orders to the [studio templates](../studio/README.md): stills from four sides and a short turntable. The model can be opened while the pictures are being made.
+3. **Job.** A process of its own: the tool `build_model`, then two orders to the [studio templates](../studio/README.md): from the left as in an atlas (in an exam of the spine also from behind) and, if the images the model was made from are there, cut open with the image on the cut. Other looks, plain stills and a turntable are ordered on the page or in the chat. The model can be opened while the pictures are being made.
 4. **Result.** Before the first model on a device the notice stands in its place, and the viewer is loaded once it was read. Then: the viewer, the fidelity report in words, the pictures, the files to download, and the chat. Until the fixed wording has had its clinical review, a line beside it says that it is a draft ([decision 29](decisions.md)). Under the pictures stand the structures they leave out or draw without a mark, with the reasons.
 
 **A study that is already on the server** needs no upload. Whoever can write into the data directory puts it into `DIR/inbox/personal`, `DIR/inbox/public` or `DIR/inbox/synthetic`: one folder or one file (a ZIP) per study. The folder it is put into is that person's statement about whose images they are. The application looks every few seconds, moves the entry into a new study with its files numbered, so that no name is kept here either, and queues it. The limits are those of an upload. An entry whose name starts with a dot is left alone: copy a study under such a name and rename it when it is whole. As a second guard an entry is taken in only when nothing in it has changed for 20 seconds. What cannot be a study (empty, too large, a link) is moved to `DIR/inbox/refused`, and the log says why without the name. A NIfTI file still goes through the page, because somebody has to say whether it is CT or MRI.
@@ -107,6 +107,8 @@ Every study can be processed again once its last run has ended, however it ended
 - the remarks.
 
 **Remarks** are dated texts about a run or about one AI version of it, up to 4,000 characters, as many as wanted, each with an optional label of up to 60 characters. Each says who wrote it: `person`, on the page, or `developer`, who posts observations through the address below. That field is what the writer said, not a check: whoever is logged in can post as either. They can be changed (the date of the change is kept) and deleted. Like the name and the note they are somebody's own words: shown as text, kept in `remarks.json` and nowhere else, not in the audit log, not in the workspace of an assistant, not sent to a provider.
+
+**Two of them in one picture.** At the top a person picks two entries and a side. The picture shows the first, the second, and the second coloured by its distance from the first in millimetres, which the program that draws works out from the two files ([design.md](design.md#two-models-beside-each-other)). The pictures are kept in `pairs/` of the study. One is offered only while both entries are as they were when it was made, and goes when one of the two runs is deleted.
 
 **Save the history** gives all of it as one JSON file, with the whole record of each run, what each part of an AI version counts as and why, the whole comparisons and the remarks. It holds a person's own words and facts about the study. The audit log says that a history was saved, and for which study.
 
@@ -182,6 +184,8 @@ All under `/api/`, JSON in and out, and all but the first three need a session.
 | `PUT`, `DELETE studies/<id>/remarks/<remark>` | Change `text`, `label` or both (a label of `null` removes it); delete |
 | `GET studies/<id>/making` | How a run was made, with the whole record |
 | `GET studies/<id>/comparison?a=1&b=2` | Two runs; `2.1` is version 1 of an agent's in run 2 |
+| `POST studies/<id>/pictures` | Orders a picture: `tool` (`render_look`, `render_view` or `render_turntable`) and its fields, as an assistant would give them, without `report_id` |
+| `GET`, `POST studies/<id>/pairs`, `GET …/pairs/<n>.png` | Pictures of two entries of the history side by side: `a` and `b` (`2`, or `2.1` for an AI version), `view`, `language` |
 | `GET studies/<id>/report`, `…/pictures`, `…/pictures/<job>/<file>`, `…/download/<file>` | |
 | `POST studies/<id>/modelling`, `POST studies/<id>/audit` | The switch for the agent's work on the model; an audit that did not finish, once more |
 | `GET`, `POST`, `DELETE studies/<id>/chat`; `GET …/chat/events` | State, a message, the end; events as they happen (server-sent events) |
@@ -199,7 +203,7 @@ The loop, the providers and the check of what a model writes are described in [a
 - **Consent.** Nothing is sent until a person has allowed it for this study and this receiver, in a box that is not ticked beforehand, with the facts shown that are sent first. Another receiver needs a consent of its own, and putting another provider or model in use ends every conversation.
 - **One study.** The model works in a workspace that holds only the run on the page. It can read facts at level L1 and order pictures. It cannot start a build. It can work on the model only where a person switched that on (next section).
 - **Orders.** Every picture it orders waits until a person approves it on the page.
-- **Words.** An answer with the verdict `withhold` is not sent to the browser; a fixed sentence says so. One marked `mark` carries a caution. What the model says beside an order stands before the question about that order.
+- **Words.** An answer with the verdict `withhold` is not sent to the browser, only the number of its sentences that were not accepted. The model is asked for it [once more](agent.md#the-second-try) at once, and the page says meanwhile that the answer is being written again. If the second one passes, only that one is shown. If not, the page says how many sentences the check did not accept and that the person can ask for the answer again; where the agent may work on the model, also that the changes to the model are not affected, and elsewhere that the report has the approved text. A text withheld beside a tool call has no such second try, and the page does not offer to ask for it again. One marked `mark` carries a caution. What the model says beside an order stands before the question about that order.
 - **A text the model wrote.** It waits on the page, whole, with what to do and the button to approve it beside it. A message in the chat approves nothing ([decision 29](decisions.md)). An answer that quotes such a text waits with it. Fixed wording needs no approval.
 - **The end.** A new conversation, another provider or model, a deleted run or a deleted study ends the conversation and tells the provider so. A turn that is still running stops at its next event first.
 - **DeepSeek.** Its hosted service is refused for studies marked as the person's own ([decision 6](decisions.md)).
@@ -213,9 +217,9 @@ A conversation is kept in memory and ends with the service.
 1. **The switch.** On, the chat offers the `model_…` tools for this study; off, they do not exist there. Changing it ends the conversation. The first message of a new one carries a note of the application that the agent may work on copies if the person asks, and where its instructions are.
 2. **Two approvals.** A script that the agent wrote is shown whole, with the structures it works on, before a person lets it run. Handing in a version needs an approval too. The operations of the library need none.
 3. **The second agent.** Handing in starts it: a session of its own at the same provider, with `audit_get`, `audit_decide` and the skill `model-auditor`, and no word of the conversation. No text of it is shown; only its decisions count, and they can only take away. The page says that it is at work, then what the tool layer says of the outcome. An audit that decided nothing, left parts out after two reminders, or was stopped is called unfinished, and can be started again. No new version can be handed in while one is being checked: an approval that a person gives in that time waits on the page and is sent by itself when the check ends.
-4. **The AI version.** Each version that is handed in is kept, and any of them can be opened from the list of runs. The viewer offers the newest one beside the measured model if a change was accepted. The measured model is always the one shown first. With the AI version stand its note and what became of its audit. A shape that counts as modelled is paler, has slanted lines, and says "Modelled by the AI" in the list and in its panel, with the reasons. An illustration beyond the scan is grey, has words drawn across the picture, and is off until someone turns it on in the list. A change that was not used is named in the panel of its structure. Sizes and sides stay those of the report.
+4. **The AI version.** Each version that is handed in is kept, and any of them can be opened from the list of runs. The viewer offers the newest one beside the measured model if a change was accepted. The measured model is always the one shown first. With the AI version stand its note and what became of its audit. A shape that counts as modelled is paler, has slanted lines, and says "Modelled by the AI" in the list and in its panel, with the reasons. An illustration beyond the scan is grey with crossed lines, has its words in the legend and under the pointer, and is off until someone turns it on in the list. A change that was not used is named in the panel of its structure. Sizes and sides stay those of the report.
 5. **Files.** The measured model and the AI version are separate downloads under names that say which is which. Illustrations are a third file, as [design.md](design.md) asks, and its name says that it is not the anatomy of the scanned person. The viewer loads it with the AI version.
-6. **Pictures** show the measured model only, and the page says so beside the AI version.
+6. **Pictures** show the measured model, unless a person or the chat asks for the AI version. Then the text with the picture says so, and every part of it that is not measured carries its marks.
 
 An agent's script runs in the sandbox or not at all. Where the sandbox cannot be built, as on macOS, the page says so and the script is refused; the library works without it. The service removes `TRASLUZ_UNSAFE_SCRIPTS` from its environment.
 
@@ -298,8 +302,8 @@ Two whole jobs on 2026-12-27, one after the other, from the upload to the last p
 | Levels of detail | 381 | 32 |
 | Export and texts | 3 | 0.3 |
 | Everything else before the pictures (hashing, triage, checks of files) | 45 | 2 |
-| Four stills | 57 | 40 |
-| Turntable, 24 frames | 97 | 79 |
+| Four stills (no longer made by default) | 57 | 40 |
+| Turntable, 24 frames (no longer made by default) | 97 | 79 |
 | **From the start of the job to a model that can be opened** | **709** | **72** |
 | **To the last picture** | **863** | **192** |
 

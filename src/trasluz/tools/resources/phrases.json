@@ -261,6 +261,22 @@
     "inferior": {
       "en": "The camera is below the patient's feet and looks towards the head.",
       "es": "La cámara está por debajo de los pies del paciente y mira hacia la cabeza."
+    },
+    "anterior_left": {
+      "en": "The camera stands in front of the patient, towards their left side, and looks at their front and their left side.",
+      "es": "La cámara está delante del paciente, hacia su lado izquierdo, que se ve por delante y por la izquierda."
+    },
+    "anterior_right": {
+      "en": "The camera stands in front of the patient, towards their right side, and looks at their front and their right side.",
+      "es": "La cámara está delante del paciente, hacia su lado derecho, que se ve por delante y por la derecha."
+    },
+    "posterior_left": {
+      "en": "The camera stands behind the patient, towards their left side, and looks at their back and their left side.",
+      "es": "La cámara está detrás del paciente, hacia su lado izquierdo, que se ve por detrás y por la izquierda."
+    },
+    "posterior_right": {
+      "en": "The camera stands behind the patient, towards their right side, and looks at their back and their right side.",
+      "es": "La cámara está detrás del paciente, hacia su lado derecho, que se ve por detrás y por la derecha."
     }
   },
   "view": {
@@ -287,6 +303,22 @@
     "inferior": {
       "en": "View from below",
       "es": "Vista desde abajo"
+    },
+    "anterior_left": {
+      "en": "View from the front left",
+      "es": "Vista desde delante y la izquierda"
+    },
+    "anterior_right": {
+      "en": "View from the front right",
+      "es": "Vista desde delante y la derecha"
+    },
+    "posterior_left": {
+      "en": "View from the back left",
+      "es": "Vista desde detrás y la izquierda"
+    },
+    "posterior_right": {
+      "en": "View from the back right",
+      "es": "Vista desde detrás y la derecha"
     }
   },
   "camera_object": {
@@ -313,6 +345,22 @@
     "inferior": {
       "en": "The camera is below the test object and looks up.",
       "es": "La cámara está por debajo del objeto de prueba y mira hacia arriba."
+    },
+    "anterior_left": {
+      "en": "The camera stands in front of the test object, towards its left side.",
+      "es": "La cámara está delante del objeto de prueba, hacia su lado izquierdo."
+    },
+    "anterior_right": {
+      "en": "The camera stands in front of the test object, towards its right side.",
+      "es": "La cámara está delante del objeto de prueba, hacia su lado derecho."
+    },
+    "posterior_left": {
+      "en": "The camera stands behind the test object, towards its left side.",
+      "es": "La cámara está detrás del objeto de prueba, hacia su lado izquierdo."
+    },
+    "posterior_right": {
+      "en": "The camera stands behind the test object, towards its right side.",
+      "es": "La cámara está detrás del objeto de prueba, hacia su lado derecho."
     }
   },
   "camera_turn_object": {
@@ -361,6 +409,18 @@
     "geometry_unchanged": {
       "en": "The renderer compared the geometry before and after its work and recorded no change.",
       "es": "El programa que crea las imágenes comparó la geometría antes y después de su trabajo y no registró ningún cambio."
+    },
+    "ai_version": {
+      "en": "These pictures show the version that an AI agent worked on. Slanted lines: modelled, not measured. Grey dots: inferred, not seen in the images. Grey with crossed lines: an illustration.",
+      "es": "Estas imágenes muestran la versión en la que trabajó un agente de IA. Líneas inclinadas: modelado, no medido. Puntos grises: inferido, no se ve en las imágenes. Gris con líneas cruzadas: una ilustración."
+    },
+    "around_faint": {
+      "en": "The spine is drawn in full and the other structures faintly.",
+      "es": "La columna se dibuja completa y las demás estructuras, tenues."
+    },
+    "around_left_out": {
+      "en": "Only the spine is drawn. The other structures are left out of these pictures, not of the model.",
+      "es": "Solo se dibuja la columna. Las demás estructuras faltan en estas imágenes, no en el modelo."
     }
   },
   "video": {
@@ -857,6 +917,10 @@
       "en": "The steps for work on this model are used up.",
       "es": "Ya se usaron todos los pasos para trabajar en este modelo."
     },
+    "dry_run_budget_exhausted": {
+      "en": "The agent has used up the trial runs that it may make of its own scripts.",
+      "es": "El agente agotó las pruebas que puede hacer con sus propios scripts."
+    },
     "nothing_submitted": {
       "en": "No version of this model was handed in, so there is nothing to audit.",
       "es": "No se entregó ninguna versión de este modelo, así que no hay nada que auditar."
@@ -912,6 +976,10 @@
     "internal_error": {
       "en": "The function failed. The error was recorded.",
       "es": "La función falló. El error quedó registrado."
+    },
+    "no_ai_version": {
+      "en": "There is no version of this model by an AI agent that can be drawn.",
+      "es": "No hay ninguna versión de este modelo hecha por un agente de IA que se pueda dibujar."
     }
   },
   "render_reason": {
@@ -922,6 +990,48 @@
     "record_mismatch": {
       "en": "The renderer's record does not match this order, so nothing that it made is used. Whoever is in charge of this software, which may be you, must look at it.",
       "es": "El registro del programa que crea las imágenes no coincide con este pedido, así que no se usa nada de lo que hizo. Quien esté a cargo de este programa, que puede ser usted, debe revisarlo."
+    }
+  },
+  "look": {
+    "atlas": {
+      "en": "The material and the colours are chosen for clarity. They are not what the body looks like.",
+      "es": "El material y los colores se eligieron para que se vea con claridad. El cuerpo no tiene ese aspecto."
+    },
+    "crystal": {
+      "en": "The bones are drawn as glass, so that what lies inside can be seen.",
+      "es": "Los huesos se dibujan como vidrio, para que se vea lo que hay dentro."
+    },
+    "lantern": {
+      "en": "The chosen structures are drawn bright, only to show where they are. What stands in front of them is opened.",
+      "es": "Las estructuras elegidas se dibujan iluminadas, solo para mostrar dónde están. Lo que queda delante se abre."
+    },
+    "through": {
+      "en": "This is drawn from the 3D model. It is not an X-ray image.",
+      "es": "Esto se dibuja a partir del modelo 3D. No es una radiografía."
+    },
+    "cutaway": {
+      "en": "The model is cut open. On the cut stands the study's own image that is nearest to it.",
+      "es": "El modelo está cortado. En el corte aparece la imagen del estudio más cercana."
+    },
+    "cutaway_plain": {
+      "en": "The model is cut open. The flat faces are the cut, not a surface of the body.",
+      "es": "El modelo está cortado. Las caras planas son el corte, no una superficie del cuerpo."
+    },
+    "apart": {
+      "en": "The parts are moved apart. Their sizes are true, the distances between them are not.",
+      "es": "Las partes están separadas. Sus tamaños son reales; las distancias entre ellas, no."
+    },
+    "levels": {
+      "en": "Here colour shows the region of the spine, nothing else.",
+      "es": "Aquí el color indica la región de la columna, nada más."
+    },
+    "layers": {
+      "en": "The same model stands side by side, each time with less in front.",
+      "es": "El mismo modelo aparece repetido, cada vez con menos por delante."
+    },
+    "clay": {
+      "en": "The model is drawn in one material, to show its shape alone.",
+      "es": "El modelo se dibuja en un solo material, para mostrar solo su forma."
     }
   }
 }

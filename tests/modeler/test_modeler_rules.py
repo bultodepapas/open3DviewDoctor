@@ -10,7 +10,7 @@ import pytest
 from trasluz.core.structures import State, Tier, lowest_tier
 from trasluz.explain.phrases import find_terms, load, words
 from trasluz.modeler import phrases, rules
-from trasluz.modeler.records import Basis
+from trasluz.modeler.records import Basis, HeldOut
 from trasluz.modeler.workspace import StepRefused, checked, operations
 
 SURFACE = {
@@ -318,3 +318,75 @@ def test_the_workshop_checks_the_same_ranges():
             if r["type"] != "choice":
                 with pytest.raises(library.Refused):
                     library.check_parameters(name, {p: r["high"] + 1})
+
+
+# -- a surface that was filled from a reference shape -------------------------------
+
+
+def filled(**changed):
+    """Between the slices it goes further than the limits; at them and past the ends it keeps to them."""
+    base = numbers("surface", outline_max_px=0.0, ends_added_px=0.0, ends_removed_px=0.0, ends_alone_px=0.0)
+    return base | {"added_max_px": 3.0, "removed_max_px": 3.0, "change_alone_px": 3.0, "added_new_px": 3.0} | changed
+
+
+def test_the_hidden_slices_stand_in_for_the_limits_between_the_slices():
+    v = judge("surface", filled(), Tier.A, hidden_slices_decide=True)
+    assert (v.decision, v.reasons, v.tier) == ("modelled", ["filled_from_reference", "local_change"], Tier.C)
+    assert v.modelled_by_ai and v.state is State.CARE
+    v = judge("surface", filled())
+    assert (v.decision, v.reasons) == ("rejected", ["added", "removed", "local_change"])
+
+
+@pytest.mark.parametrize(("number", "limit"), [(n, x) for r, n, _, _, x in LIMITS if r == "surface"])
+def test_what_is_not_rejected_without_them_stays_as_it_is(number, limit):
+    """So nothing becomes easier to call measured, and nothing that was shown is refused."""
+    n = numbers("surface", outline_max_px=9.0, ends_added_px=9.0, ends_removed_px=9.0, ends_alone_px=9.0)
+    for share in (0.999, 1.001):
+        without = judge("surface", n | {number: share * limit})
+        if without.decision != "rejected":
+            assert judge("surface", n | {number: share * limit}, hidden_slices_decide=True) == without
+
+
+@pytest.mark.parametrize(
+    ("number", "reason", "limit"),
+    [
+        ("outline_max_px", "outline", 1.5), ("ends_added_px", "added", 1.5), ("ends_removed_px", "removed", 1.5),
+        ("ends_alone_px", "local_change", 2.0), ("voxel_depth_max_px", "removed", 2.0),
+        ("change_max_mm", "far_from_measured_model", 2.0), ("volume_change_pct", "volume", 25.0),
+        ("shift_in_slice_px", "shifted", 0.5), ("shift_across_mm", "shifted", 1.0),
+    ],
+)  # fmt: skip
+def test_the_slices_the_ends_and_the_ceiling_still_refuse(number, reason, limit):
+    def of(share):
+        return judge("surface", filled(**{number: share * limit}), hidden_slices_decide=True)
+
+    assert of(0.999).decision == "modelled"
+    assert (of(1.001).decision, of(1.001).reasons) == ("rejected", [reason])
+
+
+def test_every_number_of_the_second_table_has_a_sentence():
+    table = rules.checks(filled(**{rules.FILLED: True}), "surface")
+    assert {c.number for c in table} <= set(phrases.codes("number"))
+    assert {c.reason for c in table} | {"filled_from_reference"} <= set(phrases.codes("reason"))
+
+
+def test_who_may_ask_the_hidden_slices():
+    better, worse = HeldOut(error_mm=0.1, pipeline_error_mm=0.2), HeldOut(error_mm=0.3, pipeline_error_mm=0.2)
+    ask = rules.hidden_slices_decide
+    assert ask("surface", ["fit_reference", "fair"], better)
+    assert not ask("surface", ["fit_reference"], worse) and not ask("surface", ["fit_reference"], None)
+    assert not ask("surface", ["fit_reference", "script"], better)
+    assert not ask("surface", ["rebuild"], better) and not ask("estimate", ["fit_reference"], better)
+
+
+# -- against the measured surface --------------------------------------------------------------
+
+
+def test_only_what_departs_further_than_the_measured_surface_is_held_against_a_part():
+    already = numbers("surface", added_max_px=9.0, removed_max_px=9.0, added_changed_px=0.0, removed_changed_px=0.0)
+    assert judge("surface", already).decision == "measured"
+    for side in ("added", "removed"):
+        for value, decision in ((1.499, "measured"), (1.501, "rejected")):
+            assert judge("surface", already | {f"{side}_changed_px": value}).decision == decision
+    # Where nothing was compared with the measured surface the whole number counts.
+    assert judge("surface", numbers("surface", added_max_px=1.6)).reasons == ["added"]

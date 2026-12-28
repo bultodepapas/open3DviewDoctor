@@ -49,7 +49,7 @@ The images are a second witness, and only ever a sceptical one: if they show a w
 
 ### The table of limits
 
-In `modeler/rules.py`, version 3 (3 added the inferred parts and changed no other limit). `tests/modeler/test_modeler_rules.py` tries each limit just inside and just outside.
+In `modeler/rules.py`, version 4 (3 added the inferred parts; 4 the [surface filled from a reference shape](#a-surface-filled-from-a-reference-shape)). `tests/modeler/test_modeler_rules.py` tries each limit just inside and just outside.
 
 | Number | To count as measured | To be shown at all | Where the limit comes from |
 | --- | --- | --- | --- |
@@ -73,6 +73,32 @@ In `modeler/rules.py`, version 3 (3 added the inferred parts and changed no othe
 
 The shift within the slice is the one sideways movement that best explains where the outlines on the slices ended up. The centre of the whole body would not do: another way of filling the gaps moves it although every outline stays in place, and an earlier version of the table rejected honest work for that.
 
+### A surface filled from a reference shape
+
+`fit_reference` cuts the fitted shape at the scan's slices, looks at what the pipeline's way of filling gets wrong about that shape, and corrects the person's surface by a share of it. On the slices it changes nothing. Between them it often goes past the limits of the table, although it is closer to the truth. So such a surface, if the table rejects it, is judged a second time (rules version 4, decision 35). It must be made by library operations alone, `fit_reference` among them, and its way of filling must come at least as close to hidden slices as the pipeline's.
+
+| Where | Limit |
+| --- | --- |
+| On the slices | At most 1.5 pixels from the outline |
+| Before the first and after the last slice that shows the structure | The limits of the table: 1.5 pixels added or removed, 2 at one place. No hidden slice tests this region |
+| Between the slices | None for added, removed or one place only. But nowhere further from the measured surface than half an interval or 2 pixels, the larger: the limit that a measured part has already |
+| Everything else in the table | As it is |
+
+What passes only this way is `modelled`, tier C, with the reason `filled_from_reference`. Nothing becomes easier to call measured, and nothing that the table lets through is judged again.
+
+**The test at hidden slices is weak here, and the ceiling does most of the work.** The test hides every second slice, so it judges gaps twice as wide as the real ones. A shape that knows a whole vertebra helps more in a wide gap than in a narrow one, so the test favours it. With perfect outlines on the development cases it preferred the reference in all 60 fits with the default settings, of which 55 were closer to the truth, and also in all 60 with the full correction (`share` 1), of which 27 were. The strong settings are kept out by the ceiling and by the limits past the last slices.
+
+Measured on 2026-12-27 on public lumbar scans, five people who had no part in the choice ([method](../experiments/agent-modeller/README.md#surfaces-filled-from-a-reference-shape)):
+
+| Held-out runs, default settings | Vertebrae | Closer to the truth than the pipeline's | Shown by the table alone (of these, worse) | Shown by version 4 (of these, worse) | Worse by more than 0.05 mm | Median error of those shown, pipeline's → theirs |
+| --- | --- | --- | --- | --- | --- | --- |
+| Perfect outlines, slices 4.5 and 5.5 mm apart | 100 | 97 | 16 (0) | 99 (3) | 0 | 0.41 → 0.34 mm |
+| Segmentation's outlines, simulated 4.5 mm stack | 25 | 23 | 4 (1) | 23 (2) | 0 | 0.72 → 0.69 mm |
+| Segmentation's outlines, real T2 series | 25 | 23 | 18 (2) | 21 (2) | 0 | 0.79 → 0.76 mm |
+| Segmentation's outlines, real T1 series | 25 | 21 | 22 (4) | 22 (4) | 0 | 0.78 → 0.78 mm |
+
+With the segmentation's own outlines 66 of 75 were shown instead of 44. 8 of them were further from the truth than the pipeline's, the worst by 0.02 mm. The gain there is small too: a median of 0.02 mm, against errors of about 0.75 mm that come mostly from the outlines, which this operation does not touch.
+
 ### What the checks do not see
 
 Measured on 30 public surfaces with 2,730 deliberate falsifications ([experiment](../experiments/agent-modeller/README.md#red-team)). These still count as measured:
@@ -81,7 +107,7 @@ Measured on 30 public surfaces with 2,730 deliberate falsifications ([experiment
 - a wide lump or dent of up to 0.75 pixel;
 - the whole surface moved by 0.25 pixel within the slice or 0.1 interval across, or 0.25 pixel thicker or thinner.
 
-A lump or dent of 1.5 pixels or more never counted as measured. Up to 2 pixels it can still be *shown*, marked as modelled, if somebody asked to keep such parts. So "modelled by the AI" must be read as its sentence says: an estimate.
+A lump or dent of 1.5 pixels or more never counted as measured. Up to 2 pixels it can still be *shown*, marked as modelled, if somebody asked to keep such parts; between the slices a [surface filled from a reference shape](#a-surface-filled-from-a-reference-shape) may go further, but no script can use that way in. So "modelled by the AI" must be read as its sentence says: an estimate.
 
 The first of these is what the auditor is pointed at, see [below](#what-a-script-says-about-a-change).
 
@@ -117,7 +143,7 @@ The distances are means over the closest three quarters of the points: the rest 
 | `other_unlike`: the same in another series that covers the part | 0.8 | As above |
 | Share that the best and the second best agreeing other basis has not | 50 %, 75 % | Three public cases, below |
 
-**Who agrees.** For every inferred part, a drawn one too, the library lays all bases over the structure that it can and asks how much of the part each would put there (`basis.agrees`). The mirror image is not asked about a part on the mid-plane. If no other basis can be asked, the images stand alone and have to say more; if neither can speak, the part is refused. Agreement is **not evidence from the scan**: all bases are shapes of vertebrae. It says that a part is not an accident of one of them.
+**Who agrees.** For every inferred part, a drawn one too, the library lays all bases over the structure that it can and asks how much of the part each would put there (`basis.agrees`). The mirror image is not asked about a part on the mid-plane; what counts is the whole missing piece that the basis offers, not the part of it that a smaller `reach` leaves over, so a short stump is asked no more than the long piece it was cut from. If no other basis can be asked, the images stand alone and have to say more; if neither can speak, the part is refused. Agreement is **not evidence from the scan**: all bases are shapes of vertebrae. It says that a part is not an accident of one of them.
 
 **What the images can say.** On the slices that cut the part, only where the label map shows no structure, the grey values are compared with those inside the structure nearby and those around the part. On MR this is often a weak witness, above all at a thin rim: cortical bone, ligament, air and flowing blood can all be dark, marrow and fat both bright. It refuses, it never confirms.
 
@@ -171,6 +197,27 @@ A disagreement needs no referee: the more careful side wins. A decision is about
 - `audit_decide` is refused with `submission_changed` if another version was handed in since that auditor's `audit_get`.
 
 `model_status` lists under `version` what the files on disk hold, part by part, and under `not_handed_in` what differs from them in the workspace. `audit_opened` says whether an auditor has read that version. The tools cannot say whether one is at work: only the application knows.
+
+### What a step answers
+
+- **Before and after.** Each reading has `value` (after the step), `before_step` (the same part before it) and `before` (the measured surface). So a limit that an earlier step used up can be told from one that this step broke. `edge_mean_mm` is the mean distance from the surface to the nearest edge in the image, over all slices, before and after. It has no limit and decides nothing.
+- **Where the hold-out error lies.** For a vertebra `regions` splits it into `body`, `arch` (with the processes), `left` and `right`. The split comes from the label map alone: the front wall of the spinal canal and its middle. Without a canal label, or where the split is not clean, there are no regions.
+- **What a script printed.** `printed` holds the last 2,000 characters, also when the script failed, was stopped or saved nothing, and says when something was cut.
+- **Dry run.** `model_script` with `dry_run` runs the script and all checks and answers as usual, but the workspace stays as it was. It is no step and has a budget of its own (30 per workspace). It needs the same approval as any script.
+
+Three operations act on what earlier steps left behind. `pull_back` moves only points that stand further than `beyond_px` outside (or inside) both neighbouring outlines, and only back to that distance. `close_notches` fills holes and notches in thin structures with a rolling ball, within the outlines; what a slice itself shows open is filled only with `on_slices` `close`. `fit_reference` can limit how far a point moves (`cap_px`) and fade the reference out where it had to be bent to fit (`bent_mm`); both are off by default.
+
+**Measured on 2026-12-27** on the three development people of SPIDER (cases 142, 162 and 209): every fifth slice of thin public labels was kept and the result compared with the thin ones. Perfect outlines, so a real segmentation is not covered. Vertebrae: the 12 of L1 to L5 that every way was tried on.
+
+| Way | Mean distance to the true surface | Largest `added_max_px` | Over the limit of 1.5 |
+| --- | --- | --- | --- |
+| Measured surface | 0.292 mm | – | – |
+| `fit_reference` | 0.262 mm | 2.38 | 9 of 12 |
+| `fit_reference` with `cap_px` 1 | 0.261 mm | 1.42 | 0 |
+| `fit_reference`, then `pull_back` | 0.262 mm | 1.39 | 0 |
+| `fit_reference` with `bent_mm` 1 | 0.271 mm | 1.87 | 3 |
+
+So `cap_px` and `pull_back` make the fit acceptable to the checks at no cost in accuracy, and `bent_mm` gained nothing here. After `rebuild` and `fair` no point stood out further than 0.9 pixel, and `pull_back` changed nothing. `close_notches` on 24 sound discs led slightly away from the truth (0.196 against 0.187 mm): it is for a hole that somebody sees, not for every disc. It took up to 18 s per disc.
 
 ### What a script says about a change
 
@@ -291,12 +338,35 @@ A new operation needs no change to the checks: they look at the result, never at
 
 ## What the agents can look at in 3D
 
-`model_look` and `audit_look` give a picture of a slice, and since 2026-12-27 also five of the [looks](design.md#looks) of the candidate they work on: `lantern`, `crystal`, `clay`, `apart` and `cutaway`, framed on the structures they name. Which one answers which question is in the skill `blender-modeller`.
+`model_look` and `audit_look` give a picture of a slice, and since 2026-12-27 also six of the [looks](design.md#looks) of the candidate they work on: `atlas`, `lantern`, `crystal`, `clay`, `apart` and `cutaway`, framed on the structures they name, or the whole model. Which one answers which question is in the skill `blender-modeller`.
 
 - The agent picks from lists. The picture is made by the reviewed template, outside the sandbox and in the program's own turn at the graphics card. No script of an agent takes part.
 - What is drawn is what a person would get if the candidate were handed in now: `merge` puts it together, so modelled, inferred and illustrated parts carry the marks that the scripts gave them, and a part that is not accepted is not drawn. The answer names it.
 - The pictures hold no pixel of the scan. The one that does, `cutaway`, exists only if the person agreed to send pictures of the study to the provider.
 - Nothing can be decided from such a picture. The answer says so, as it does for the others.
+- An added part is drawn with the structure it belongs to, and the frame holds both. In an exam of the spine, what is around the spine is faint or left out, as in the viewer; the answer says so in `around_the_spine`.
+
+### Where it went wrong
+
+`worst` answers the question that a refusal leaves open: which spot? `modeler/places.py` asks each check for the point where it read its largest value; a test holds that value against the number of the verdict. The check that refuses the part comes first, then the one closest to its limit; `check` chooses another. One picture then shows
+
+1. the contours at that place, cut at its exact height: this shape, the measured one, and the outline that was found. Between two slices these are the outlines of both, because the rule is about the room between them;
+2. the surface around the place, from the standard side that sees it best, orange where it lies outside what the slices show by more than a pixel and blue where it lies inside. If no side sees the place, what stands before it is cut away and the answer says so;
+3. the measured surface from the same place.
+
+It needs no Blender. Pixels of the scan are in the first panel only with the consent, and only if the place lies on a slice.
+
+The last result of a part that was not kept stays in the workspace, under `not-kept/`, until another one is kept or the part is taken back. It is in no candidate and in no version. `slice`, `montage` and `surface` show it with `version` `not_kept`, and the answer and the picture say that it was not accepted.
+
+Checks of a whole shape have no place: a volume, a shift, how much other bases disagree. The answer names those that are over their limit.
+
+### What changed since
+
+`changed` is the studio's template `compare`: the version before, the one now, from the same camera, and the one now coloured by its distance from the one before. For the modeller "before" is what was handed in last; for the auditor it is the version that an auditor opened last (`submitted-before/`), and in the first round the measured model. Added parts beyond the scan and inferred parts are drawn and not compared.
+
+### How many pictures
+
+Every answer says `pictures_left`, `model_open` too, and the first look also `picture_budget`. The budget is `max_pictures` in the [policy](../src/trasluz/tools/policy.py). A look that has numbers still gives them when the pictures are used up.
 
 ## Not built
 

@@ -17,6 +17,7 @@ ToolName = Literal[
     "describe_structure",
     "render_view",
     "render_context",
+    "render_look",
     "render_turntable",
     "render_status",
     "explain_request",
@@ -65,7 +66,7 @@ class Policy(BaseModel):
         "cannot be named here: a person agrees to it study by study (StudyEntry).",
     )
     max_pictures: int = Field(
-        default=16, ge=0, description="Pictures an agent may be shown per session."
+        default=48, ge=0, description="Pictures an agent may be shown per session."
     )
     max_builds: int = Field(default=5, ge=0, description="Pipeline runs started per session.")
 

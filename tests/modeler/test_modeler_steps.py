@@ -253,3 +253,67 @@ def test_the_first_look_lets_a_modelling_script_pass():
 def test_what_blender_says_itself_is_not_passed_on():
     said = "Blender 5.2\n00:00.070  system.path      | WARNING Could not list\n1:02 is mine\n"
     assert _printed(said) == "1:02 is mine"
+
+
+# -- beside the verdict ------------------------------------------------------------------
+
+
+def test_a_step_says_what_the_part_was_before_it(space):
+    space.apply(BLOCK, step("rebuild"))
+    first = space.state.parts[BLOCK]["main"].verdict.numbers
+    beside = space.beside[BLOCK, "main"]
+    assert beside.before == space.run.numbers("block") and beside.before["change_max_mm"] == 0
+    space.apply(BLOCK, step("fair"))
+    assert space.beside[BLOCK, "main"].before == first
+    assert [s.script for s in space.beside[BLOCK, "main"].history] == ["rebuild", "fair"]
+
+
+def test_the_distance_to_the_images_edges_follows_the_surface(space):
+    """The phantom's edges are where its solids end, so a surface moved by 1 mm is that far off."""
+    from modeler_helpers import grown
+
+    from trasluz.modeler.measures import edge_distance_mm
+
+    run = space.run
+    own = run.measured("block")
+    near, off = (
+        edge_distance_mm(m, run.image(), run.slice_axis) for m in (own, grown(own, 1.0))
+    )
+    assert near < 0.5 and off == pytest.approx(1.0, abs=0.3)
+    space.apply(BLOCK, step("fair"))
+    before, after = space.beside[BLOCK, "main"].edge_mm
+    assert before == near and after > 0
+
+
+def test_a_dry_run_says_what_would_happen_and_changes_nothing(space, development):
+    good = SAVE + "workshop.save('s1', *workshop.run(p, 'fair'))"
+
+    def files():
+        return {p: p.read_bytes() for p in space.folder.rglob("*") if p.is_file()}
+
+    was, state = files(), space.state.model_dump(exclude={"dry_runs"})
+    ((_, v, kept),), printed = space.script(good, [BLOCK], dry=True)
+    assert (v.decision, kept, printed) == ("measured", True, "points True")
+    with pytest.raises(StepRefused):
+        space.script(SAVE, [BLOCK], dry=True)
+    now = files()
+    assert {p for p in now if now[p] != was.get(p)} == {space.folder / "workspace.json"}
+    assert space.state.model_dump(exclude={"dry_runs"}) == state
+    assert Modelling(space.folder, space.run).state.dry_runs == 2
+    ((_, real, kept),), _ = space.script(good, [BLOCK])
+    assert kept and real == v and space.state.dry_runs == 2
+
+
+def test_what_a_script_printed_comes_back_when_it_fails(space, development):
+    for code in (SAVE, SAVE + "x = 1 / 0", SAVE + "raise workshop.Refused('no')"):
+        with pytest.raises(StepRefused):
+            space.script(code, [BLOCK])
+        assert space.printed == "points True"
+    long = "for n in range(3000):\n    print('line', n)\n"
+    with pytest.raises(StepRefused):
+        space.script(long, [BLOCK])
+    first, *rest = space.printed.split("\n")
+    assert first.startswith("(cut:") and rest[-1] == "line 2999"
+    assert len(space.printed) <= 2100
+    space.hold_out(BLOCK, code=SAVE + "workshop.save('s1', *workshop.run(p, 'rebuild'))")
+    assert space.printed == "points False\npoints False"  # the two halves of the test

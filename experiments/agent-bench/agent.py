@@ -37,11 +37,13 @@ def ask(url: str, key: str, body: dict, timeout: float = 600) -> dict:
 
 def judge_truth(folder: str, bench: Bench) -> dict:
     truth = truth_surfaces(folder, bench.case.home.image)
-    out = {}
+    out, result = {}, bench.result()
     for key, variants in bench.variants.items():
         first = variants[MEASURED].mesh
         out[key] = {
             "kept": bench.kept.get(key, MEASURED),
+            # The kept shape may be the recipe built again with every slice: not the variant's own.
+            "kept_shape": error(result[key], truth[key], first),
             "variants": {name: error(v.mesh, truth[key], first) for name, v in variants.items()},
         }
     return out
@@ -102,7 +104,7 @@ def main() -> None:
     (out / "talk.json").write_text(json.dumps(talk, indent=1))
     for key, t in record["truth"].items():
         best = min(t["variants"], key=lambda n: t["variants"][n]["mean_mm"])
-        print(f"RESULT {key}: kept {t['kept']} {t['variants'][t['kept']]['mean_mm']:.3f} mm; measured "
+        print(f"RESULT {key}: kept {t['kept']} {t['kept_shape']['mean_mm']:.3f} mm; measured "
               f"{t['variants'][MEASURED]['mean_mm']:.3f}; best made {best} {t['variants'][best]['mean_mm']:.3f}", flush=True)
 
 

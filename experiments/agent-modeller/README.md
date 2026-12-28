@@ -296,6 +296,48 @@ How to read it:
 
 **What this cannot show.** The segmentation model was trained with SPIDER, so its outlines may be better here than elsewhere. Lumbar vertebrae only, and nobody was chosen for unusual anatomy, where the bases would agree on something wrong. The real series were laid over the thin one by registration, whose error is part of every distance. `drawn` parts were not tested.
 
+## Surfaces filled from a reference shape
+
+Run on 2026-12-27 for [decision 35](../../docs/decisions.md#35-a-surface-filled-from-a-reference-shape-may-be-judged-by-hidden-slices). Script: `reference_rules.py`. `fit_reference` was tried with five settings on every lumbar vertebra of the cases above, compared with the thin mask, asked to predict every second slice, and judged as the tool judges it. Outlines: perfect ones on slices 4.5 and 5.5 mm apart, each stack at two positions, and the segmentation's own (`model`, `t2`, `t1`).
+
+**What was refused, and why.** On the slices no surface of any setting left its outline by more than 0.50 pixels. The refusals came from between the slices or from past the last ones; 38 surfaces, 36 of them with `share` 0.8 or 1, had also grown a loose piece. There `added` measures the distance outside both neighbouring outlines, and a true bulge between two slices lies outside both.
+
+**The rule** was chosen on cases 142, 162 and 209. With the default settings and perfect outlines 55 of 60 vertebrae came closer to the truth there, and the table showed 13; with the new rule it is 46, 2 of them worse. With real outlines 17 of 25 came closer, 15 were shown and 21 are now.
+
+Held out (5, 7, 11, 18, 22):
+
+| Held-out runs, default settings | Vertebrae | Closer to the truth than the pipeline's | Shown by the table alone (of these, worse) | Shown by version 4 (of these, worse) | Worse by more than 0.05 mm | Median error of those shown, pipeline's → theirs |
+| --- | --- | --- | --- | --- | --- | --- |
+| Perfect outlines, slices 4.5 and 5.5 mm apart | 100 | 97 | 16 (0) | 99 (3) | 0 | 0.41 → 0.34 mm |
+| Segmentation's outlines, simulated 4.5 mm stack | 25 | 23 | 4 (1) | 23 (2) | 0 | 0.72 → 0.69 mm |
+| Segmentation's outlines, real T2 series | 25 | 23 | 18 (2) | 21 (2) | 0 | 0.79 → 0.76 mm |
+| Segmentation's outlines, real T1 series | 25 | 21 | 22 (4) | 22 (4) | 0 | 0.78 → 0.78 mm |
+
+| Setting and outlines, held out | Vertebrae | Closer to the truth | Preferred by hidden slices | Shown by the table | Shown by version 4 | of these, worse | Median change of the error, mm | Largest distance from the measured surface, intervals |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `share` 0.5, `reach` 0.5 (default), perfect | 100 | 97 | 100 | 16 | 99 | 3 | -0.062 | 0.49 |
+| `reach` 1, perfect | 100 | 94 | 100 | 10 | 77 | 6 | -0.049 | 0.65 |
+| `share` 0.8, perfect | 100 | 91 | 100 | 0 | 8 | 1 | -0.047 | 1.97 |
+| `share` 1, perfect | 100 | 84 | 100 | 0 | 2 | 1 | -0.016 | 2.08 |
+| `share` 1, 24 modes, tolerance 2, perfect | 100 | 82 | 100 | 0 | 0 | – | – | 2.09 |
+| `share` 0.5, `reach` 0.5 (default), real | 75 | 67 | 75 | 44 | 66 | 8 | -0.023 | 0.49 |
+| `reach` 1, real | 75 | 63 | 75 | 41 | 69 | 12 | -0.018 | 0.53 |
+| `share` 0.8, real | 75 | 68 | 75 | 2 | 10 | 2 | -0.010 | 1.35 |
+| `share` 1, real | 75 | 67 | 75 | 1 | 3 | 1 | -0.015 | 1.44 |
+| `share` 1, 24 modes, tolerance 2, real | 75 | 69 | 75 | 1 | 5 | 1 | -0.019 | 1.54 |
+
+- None of the held-out ones that are shown was worse by more than 0.05 mm. On the development cases one was, by 0.06 mm (`reach` 1), and the table showed it before.
+- On the real T1 series nothing extra is shown with the default settings.
+- **Hidden slices are a weak judge here.** On the held-out cases they preferred the reference every time, whatever the setting. On the development cases with `share` 1 they were wrong in 33 of 60. The gaps they judge are twice as wide as the real ones.
+- The strong settings are kept out by the ceiling of half an interval and by the limits past the last slices, not by the hidden slices.
+- With real outlines the gain is small. Most of the error is in the outlines, and this operation leaves those alone.
+
+**A larger set for the next choice.** These eight people are used up. The thin series of 33 others in SPIDER made the reference shape. Building it again with some of them left out (`shapes.py --without`) turns those into held-out cases, at the cost of computing time only. They also need outlines from the segmentation for the real-outline runs.
+
+For 145 of the 175 held-out fits with the default settings the verdict of version 4 was computed from the stored numbers and not by the shipped code. Where both exist, 150 fits with all settings, they agree in 149.
+
+Hardware: AMD Ryzen 5 5500 in the lab container for the held-out runs, Apple M1 for part of the development runs. This repository's working tree on top of commit 224bf11, table of limits version 4. No language model took part.
+
 ## Pictures
 
 SPIDER 5, L3 and the disc below it, drawn before and after by `studio/templates/context.py` from the left and from behind. Side by side the two are nearly the same. The outline, the pieces and the posterior parts are equal; the fine contour lines between slices run a little differently. Nobody would choose one over the other by eye. The pictures are not in the repository. Parts that count as modelled cannot be drawn yet: the templates refuse tier C.
@@ -326,6 +368,10 @@ python inferred.py FOLDER held.jsonl --cases 5 7 11 18 22 --kinds cut0 cut1 cut2
 python inferred.py FOLDER held2.jsonl --cases 5 7 11 18 22 --kinds model t2 t1 --jobs 5
 python inferred.py FOLDER held3.jsonl --cases 5 7 11 18 22 --kinds model t2 t1 --jobs 5 --offers
 python inferred_rules.py held2.jsonl              # other rules on the same parts; held3 for shared pieces
+
+# Surfaces filled from a reference shape. The same folder.
+python reference_rules.py FOLDER ref.jsonl --cases 5 7 11 18 22 --kinds model t2 t1 --jobs 5
+python reference_rules.py - ref.jsonl --ceiling 0.5 --ways default share_1       # only the tables
 ```
 
 ## Sources

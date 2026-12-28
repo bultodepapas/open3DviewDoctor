@@ -134,6 +134,8 @@ The central feature is linked views: select a structure in 3D and see it outline
 | Sharing and AR | `<model-viewer>` with GLB and USDZ | One element covers Android and Apple | Apple's `<model>` element |
 | Full radiology viewer | OHIF, later and optional | Experts expect it. Not built by us | VolView |
 
+All views share one point in patient millimetres. A click in 3D or on any slice sets it, and every series that has the coordinates of the model's series goes to its own nearest slice, or says that it does not cover the point. Where the slice of one view crosses another, it is drawn as a band as wide as the slice is thick, not as far as the slices lie apart (`web/js/slab.js`). When there are two versions of a model, both outlines can be drawn, and the server measures where the two surfaces are farthest apart (`trasluz.compare.places`): a distance between two versions, never an error against the body.
+
 NiiVue 1.0 was still a release candidate on the research date, and its old repository is being archived in January 2027. The first prototype uses NiiVue alone to test accuracy; the bridge sits behind a small interface so the slice engine can be replaced.
 
 ### Two modes, one model
@@ -245,7 +247,7 @@ The pipeline language is Python, because every imaging library and model above i
 ```
 docs/               concept, architecture, roadmap, decisions, research
 src/trasluz/        the pipeline (provisional package name, decision 20)
-  core/             shared contracts: coordinates, volume, structure table, gate results, fidelity report
+  core/             shared contracts: coordinates, volume, structure table, gate results, fidelity report, reading a finished run folder
   phantoms/         generators for the G0 test set
   ingest/ triage/   find and read DICOM and NIfTI, gate 1, choose the series
   segment/          runs the segmentation models as subprocesses

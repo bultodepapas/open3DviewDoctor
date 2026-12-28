@@ -196,32 +196,138 @@ FALSE = "Está del lado derecho."
 
 
 def test_the_model_is_told_what_the_check_found(ws):
-    chat, model = session(ws, FALSE, "Es más grande.", "Hola.", "Hola.")
+    chat, model = session(ws, FALSE, FALSE, "Es más grande.", "Hola.", "Hola.")
     texts = []
     for message in ("¿Qué lado es?", "¿Y el tamaño?", "Gracias", "Adiós"):
         run(chat.send(message))
         texts.append([b["text"] for b in model.requests()[-1]["messages"][-1]["content"]])
-    assert texts[0] == ["¿Qué lado es?"] and texts[3] == ["Adiós"]  # nothing to say about "clear"
+    (at_once,) = texts[0]  # the second try, see below
+    assert at_once.startswith("[application] Not from the person.")
+    assert texts[3] == ["Adiós"]  # nothing to say about "clear"
     note, message = texts[1]
     assert message == "¿Y el tamaño?" and note.startswith("[application] Not from the person.")
-    assert "has not read it" in note and "side: states 'right'" in note
-    assert "shown with a mark" in texts[2][0] and "forbidden_comparison" in texts[2][0]
+    assert "has not read it" in note and "a side that no tool gave there: states 'right'" in note
+    assert "«Está del lado derecho.»" in note and "The rest was fine." in note
+    assert "shown with a mark" in texts[2][0] and "«Es más grande.» (read as a comp" in texts[2][0]
     # What was flagged may be a tool's sentence that the next answer needs.
     for said in (note, texts[2][0]):
         assert "A sentence that a tool returned stays yours to use: word for word" in said
 
 
 def test_what_the_check_found_survives_a_failure(ws):
-    chat, model = session(ws, FALSE, ProviderError("overloaded"), "Hola.", "Hola.")
+    chat, model = session(ws, FALSE, FALSE, ProviderError("overloaded"), "Hola.", "Hola.")
     run(chat.send("a"))
     run(chat.send("b"))
     run(chat.resume())
-    assert model.bodies[2] == model.bodies[1] and b"[application]" in model.bodies[2]
-    chat, model = session(ws, FALSE, ProviderError("auth"), "Hola.")
+    assert model.bodies[3] == model.bodies[2] and b"[application]" in model.bodies[3]
+    chat, model = session(ws, FALSE, FALSE, ProviderError("auth"), "Hola.")
     run(chat.send("a"))
     run(chat.send("b"))
     run(chat.send("c"))
-    assert len(model.requests()[2]["messages"][-1]["content"]) == 2
+    assert len(model.requests()[3]["messages"][-1]["content"]) == 2
+
+
+def said_last(model):
+    """What the last request says to the model, without the results of tools."""
+    return [b["text"] for b in model.requests()[-1]["messages"][-1]["content"] if b.get("text")]
+
+
+def second_tries(log):
+    return [json.loads(x).get("second_try") for x in log.read_text().splitlines()]
+
+
+def test_the_note_names_the_sentences_the_word_and_the_rule(ws):
+    good = "El modelo se construyó con un programa."
+    bad = "Se ve **normal**, y eso es todo."
+    chat, model = session(ws, f"{good}\n\n- {bad}\n- {good}", good)
+    first, second = (e.data for e in run(chat.send("hola"))[:2])
+    (problem,) = first["checked"]["problems"]
+    assert problem["rule"] == "forbidden_normality" and problem["sentences"] == [bad]
+    (note,) = said_last(model)
+    assert f"because of «{bad}» (read as a judgement about health: 'normal'). The rest" in note
+    assert good not in note and "Write the whole answer again now" in note
+    assert second["checked"]["verdict"] != "withhold"
+
+
+def test_many_sentences_are_not_all_named(ws):
+    bad = [f"La parte {w} se ve normal." for w in "abcdefghijk"]
+    chat, model = session(ws, " ".join(bad), "Hola.")
+    run(chat.send("hola"))
+    (note,) = said_last(model)
+    assert note.count("«") == 8 and "and 3 more like these. The rest was fine." in note
+
+
+def test_a_withheld_answer_is_asked_for_again_once(ws, tmp_path):
+    log = tmp_path / "audit.jsonl"
+    chat, model = session(ws, FALSE, "Hola.", "Adiós.", audit_path=log)
+    events = run(chat.send("¿Qué lado es?"))
+    assert kinds(events) == ["assistant_text", "assistant_text", "done"]
+    assert [e.data["again"] for e in events[:2]] == [True, False]
+    assert events[1].data["text"] == "Hola." and events[2].data["outcome"] == "answered"
+    before, after = model.requests()
+    assert after["tools"] == before["tools"] and after["system"] == before["system"]
+    # Only added to: the question, the answer, and the note.
+    assert [m["role"] for m in after["messages"]] == ["user", "assistant", "user"]
+    assert "no tool runs in this step" in said_last(model)[0]
+    run(chat.send("Gracias"))
+    assert said_last(model) == ["Gracias"]
+    assert second_tries(log) == ["passed", None]
+    lines = [json.loads(x) for x in log.read_text().splitlines()]
+    assert lines[0]["text_checks"] == ["withhold", "clear"] and "derecho" not in log.read_text()
+
+
+def test_there_is_no_third_try(ws, tmp_path):
+    log = tmp_path / "audit.jsonl"
+    chat, model = session(ws, FALSE, FALSE, "Hola.", audit_path=log)
+    events = run(chat.send("¿Qué lado es?"))
+    assert [e.data.get("again") for e in events] == [True, False, None]
+    assert len(model.bodies) == 2 and second_tries(log) == ["withheld"]
+    run(chat.send("¿Y ahora?"))
+    note, message = said_last(model)
+    assert "If the text is still needed" in note and message == "¿Y ahora?"
+
+
+def test_a_call_in_the_second_try_does_not_run(ws, tmp_path):
+    log = tmp_path / "audit.jsonl"
+    chat, model = session(ws, FALSE, [("list_studies", {})], "Hola.", audit_path=log)
+    events = run(chat.send("¿Qué lado es?"))
+    assert kinds(events) == ["assistant_text", "done"] and events[-1].data["outcome"] == "answered"
+    assert second_tries(log) == ["asked_for_a_tool"]
+    run(chat.send("¿Y ahora?"))
+    (answer,) = last_results(model.requests()[-1]).values()
+    assert answer["error"]["code"] == "text_only"
+    assert "has not read it" in said_last(model)[0]
+
+
+@pytest.mark.parametrize("reason", ["overloaded", "auth"])
+def test_a_second_try_that_fails_takes_nothing_back(ws, tmp_path, reason):
+    log = tmp_path / "audit.jsonl"
+    steps = [("list_studies", {})], FALSE, ProviderError(reason), "Hola."
+    chat, model = session(ws, *steps, audit_path=log)
+    events = run(chat.send("¿Qué lado es?"))
+    assert kinds(events) == ["tool_call", "tool_result", "assistant_text", "done"]
+    assert second_tries(log) == ["error"] and reason in log.read_text()
+    run(chat.send("¿Y ahora?"))
+    roles = [m["role"] for m in model.requests()[-1]["messages"]]
+    assert roles == ["user", "assistant", "user", "assistant", "user"]
+    assert "If the text is still needed" in said_last(model)[0]
+
+
+def test_a_text_withheld_beside_a_call_is_told_in_the_same_turn(ws, tmp_path):
+    log = tmp_path / "audit.jsonl"
+
+    def beside(body):
+        call = ToolCall("t1", "list_studies", "{}")
+        block = {"type": "tool_use", "id": "t1", "name": call.name, "input": {}}
+        return Reply("tools", FALSE, (call,), [{"type": "text", "text": FALSE}, block])
+
+    chat, model = session(ws, beside, "Hola.", audit_path=log)
+    events = run(chat.send("¿Qué lado es?"))
+    assert events[0].data["checked"]["verdict"] == "withhold" and not events[0].data["again"]
+    assert len(model.bodies) == 2 and last_results(model.requests()[-1])
+    (note,) = said_last(model)
+    assert "«Está del lado derecho.»" in note and "If the text is still needed" in note
+    assert second_tries(log) == [None]  # the work goes on; there is nothing to ask for again
 
 
 def test_a_text_beside_a_call_comes_before_the_question(tmp_path):
@@ -319,6 +425,25 @@ def test_parallel_calls_and_one_that_waits(tmp_path):
     run(chat.resume())
     # One message holds every result, in the order of the calls.
     assert list(last_results(model.requests()[2])) == ["toolu_2", "toolu_3", "toolu_4"]
+
+
+def test_each_finished_call_is_told_before_the_next_one_starts(ws, monkeypatch):
+    """Several calls in one answer: whoever waits sees which are done, and how many there are."""
+    ran = []
+    real = Registry.dispatch
+    monkeypatch.setattr(
+        Registry, "dispatch", lambda self, name, args: (ran.append(name), real(self, name, args))[1]
+    )
+    asked = ["list_studies", "get_skills", "list_studies"]
+    chat, _ = session(ws, [(name, {}) for name in asked], "Listo.")
+    seen = [
+        (e.kind, e.data["number"], e.data["of"], len(ran))
+        for e in chat.send("hola") if e.kind in ("tool_call", "tool_result")
+    ]  # fmt: skip
+    assert seen == [
+        (kind, n, 3, n - (kind == "tool_call"))
+        for n in (1, 2, 3) for kind in ("tool_call", "tool_result")
+    ]  # fmt: skip
 
 
 def test_the_step_limit(ws):

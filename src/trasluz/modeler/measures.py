@@ -13,7 +13,8 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components, minimum_spanning_tree
 from scipy.spatial import cKDTree
 from vtkmodules.util.numpy_support import numpy_to_vtk, vtk_to_numpy
-from vtkmodules.vtkCommonCore import vtkDoubleArray
+from vtkmodules.vtkCommonCore import reference, vtkDoubleArray
+from vtkmodules.vtkCommonDataModel import vtkStaticCellLocator
 from vtkmodules.vtkFiltersCore import vtkImplicitPolyDataDistance
 
 from trasluz.core.volume import Volume
@@ -36,6 +37,8 @@ ROUGHNESS_PLACES = 4000
 MAX_PLACES = 1500
 #: A place counts as changed when the surface moved by more than this.
 CHANGED_PX = 0.25
+#: A place departs further from the slices than the measured surface does there, if by more than this.
+ROOM_PX = 0.1
 Numbers = dict[str, float | int | bool | str | None]
 
 
@@ -51,6 +54,12 @@ def _shells(mesh: TriangleMesh) -> tuple[int, np.ndarray]:
 
 def crossing_triangles(mesh: TriangleMesh) -> int | None:
     """Triangles that pass through another triangle they share no corner with. None: not run."""
+    hit = crossings(mesh)
+    return None if hit is None else int(hit.sum())
+
+
+def crossings(mesh: TriangleMesh) -> np.ndarray | None:
+    """Which ones they are, one truth value per triangle."""
     t = mesh.triangles
     if len(t) > MAX_CROSSING_TRIANGLES:
         return None
@@ -68,7 +77,7 @@ def crossing_triangles(mesh: TriangleMesh) -> int | None:
         a, b = a[apart], b[apart]
         cross = _edges_cut(corners[a], corners[b]) | _edges_cut(corners[b], corners[a])
         hit[a[cross]] = hit[b[cross]] = True
-    return int(hit.sum())
+    return hit
 
 
 def _near_pairs(centre: np.ndarray, reach: np.ndarray) -> np.ndarray:
@@ -189,8 +198,9 @@ def surface_numbers(
         alone, place = change_alone_mm(points, change, e)
         height = e.mask.patient_to_index(points[place][None])[0, 2]
         out |= {
-            "added_new_px": _new(points, added, measured) / px,
-            "removed_new_px": _new(points, removed, measured) / px,
+            **_departures("added", points, added, measured, e),
+            **_departures("removed", points, removed, measured, e),
+            **_ends(points, added, removed, change, e),
             "outline_new_px": _new(middle, np.abs(d), measured) / px,
             "change_alone_px": alone / px,
             "change_alone_slice": _slice_of(e, points[place]),
@@ -214,6 +224,49 @@ def _new(points: np.ndarray, excess: np.ndarray, measured: TriangleMesh) -> floa
         moved = distance_to_surface(points[some], measured)
         top = max(top, float(np.minimum(excess[some], moved).max()))
     return top
+
+
+def more_than_measured(
+    points: np.ndarray, excess: np.ndarray, measured: TriangleMesh, e: Evidence, side: int
+) -> np.ndarray:
+    """By how much each point departs further from the slices than the measured surface next to it,
+    in mm. ``side``: 0 for added, 1 for removed. Never more than ``excess``, nor than the way the
+    surface moved: the evidence jumps from slice to slice, so the difference alone could be."""
+    near = nearest_on(points, measured)
+    more = np.maximum(excess - e.distance_to_evidence(near)[side], 0.0)
+    return np.minimum(more, np.linalg.norm(points - near, axis=1))
+
+
+def nearest_on(points: np.ndarray, mesh: TriangleMesh) -> np.ndarray:
+    """The closest point of a surface to each point."""
+    find = vtkStaticCellLocator()
+    find.SetDataSet(to_polydata(mesh))
+    find.BuildLocator()
+    out, at = np.empty_like(points), [0.0, 0.0, 0.0]
+    cell, sub, far = reference(0), reference(0), reference(0.0)
+    for n, p in enumerate(points):
+        find.FindClosestPoint(p, at, cell, sub, far)
+        out[n] = at
+    return out
+
+
+def _departures(name: str, points, excess, measured: TriangleMesh, e: Evidence) -> Numbers:
+    """How far the surface departs from the slices where the measured surface does not already.
+
+    ``_new`` is the largest increase at one place. ``_changed`` is the largest departure, in full,
+    among the places that depart further than before by more than ``ROOM_PX``.
+    """
+    px, side = e.pixel_mm, ("added", "removed").index(name)
+    new = changed = 0.0
+    order = np.argsort(excess)[::-1]
+    for start in range(0, len(order), 4000):
+        some = order[start : start + 4000]
+        if excess[some[0]] <= max(min(new, changed), ROOM_PX * px):
+            break
+        more = more_than_measured(points[some], excess[some], measured, e, side)
+        new = max(new, float(more.max()))
+        changed = max(changed, float(excess[some][more > ROOM_PX * px].max(initial=0.0)))
+    return {f"{name}_new_px": new / px, f"{name}_changed_px": changed / px}
 
 
 def signed_change(points: np.ndarray, measured: TriangleMesh) -> np.ndarray:
@@ -353,6 +406,25 @@ def _shift_across_mm(mesh: TriangleMesh, e: Evidence, measured: TriangleMesh | N
     normal = np.cross(e.mask.affine[:3, 0], e.mask.affine[:3, 1])
     normal /= np.linalg.norm(normal)
     return abs(float((solid_centre(mesh) - start) @ normal))
+
+
+def past_the_ends(points: np.ndarray, e: Evidence) -> np.ndarray:
+    """Which points lie before the first or after the last slice that shows the structure."""
+    height = e.mask.patient_to_index(points)[:, 2]
+    return (height < e.slices[0]) | (height > e.slices[-1])
+
+
+def _ends(points, added, removed, change, e: Evidence) -> Numbers:
+    """The numbers with a limit, only past the ends. No hidden slice can test what is there."""
+    end = past_the_ends(points, e)
+    if not end.any():
+        return {"ends_added_px": 0.0, "ends_removed_px": 0.0, "ends_alone_px": 0.0}
+    alone, _ = change_alone_mm(points, np.where(end, change, 0.0), e)
+    return {
+        "ends_added_px": float(added[end].max()) / e.pixel_mm,
+        "ends_removed_px": float(removed[end].max()) / e.pixel_mm,
+        "ends_alone_px": alone / e.pixel_mm,
+    }
 
 
 def change_numbers(mesh: TriangleMesh, measured: TriangleMesh, e: Evidence) -> Numbers:
@@ -524,20 +596,26 @@ def completion_numbers(mesh: TriangleMesh, e: Evidence) -> Numbers:
     """As ``ghost_numbers``, and how well the part meets the cut face it goes on from."""
     out = ghost_numbers(mesh, e)
     if out["cut_by_scan"]:
-        first, last = e.scan_ends
-        low = e.mask.patient_to_index(mesh.points)[:, 2].mean() < (first + last) / 2
-        k, way = (first, -1) if low else (last, 1)
-        # Just past the outer face of the end slice, where the part begins.
-        height = k + way * (0.5 + 0.25 * e.pixel_mm / e.mask.spacing[2])
-        affine = e.mask.affine.copy()
-        affine[:3, 3] = e.mask.index_to_patient([0, 0, height])
-        there = revoxelise(mesh, Volume(np.zeros((*e.mask.shape[:2], 1), bool), affine))[:, :, 0]
+        there, k = face_of(mesh, e)
         differs = there != e.mask.data[:, :, k]
         off = np.abs(e.outline[:, :, k][differs])
         out["face_off_px"] = (float(off.max()) if len(off) else 0.0) / e.pixel_mm
         # Only where the part begins: further out it may be wider than the cut.
         out.pop("outside_face_px", None)
     return out
+
+
+def face_of(mesh: TriangleMesh, e: Evidence) -> tuple[np.ndarray, int]:
+    """The pixels that a part beyond the scan holds where it begins, and the end slice it meets."""
+    first, last = e.scan_ends
+    low = e.mask.patient_to_index(mesh.points)[:, 2].mean() < (first + last) / 2
+    k, way = (first, -1) if low else (last, 1)
+    # Just past the outer face of the end slice, where the part begins.
+    height = k + way * (0.5 + 0.25 * e.pixel_mm / e.mask.spacing[2])
+    affine = e.mask.affine.copy()
+    affine[:3, 3] = e.mask.index_to_patient([0, 0, height])
+    grid = Volume(np.zeros((*e.mask.shape[:2], 1), bool), affine)
+    return revoxelise(mesh, grid)[:, :, 0], k
 
 
 # -- the image, as a second witness --------------------------------------------
@@ -571,3 +649,26 @@ def edge_agreement(
     here, most = slope[:, slope.shape[1] // 2], slope.max(axis=1)
     ok = most > 1e-6
     return float((here[ok] / most[ok]).mean()) if ok.any() else None
+
+
+def edge_distance_mm(
+    mesh: TriangleMesh, image: Volume, slice_axis: int, reach_mm: float = 3.0
+) -> float | None:
+    """Mean distance from the surface to the nearest clear edge of the image, over every slice that
+    cuts it: the ``edge_mean_mm`` of a look (``eyes.py``), of all slices together. Each place along the
+    outlines counts the same. None: no slice has a clear edge within ``reach_mm`` of the surface."""
+    from trasluz.simulate.edges import edges_near
+    from trasluz.simulate.section import plane_of, rim
+
+    height = image.patient_to_index(mesh.points)[:, slice_axis]
+    low = max(int(np.ceil(height.min())), 0)
+    high = min(int(np.floor(height.max())), image.shape[slice_axis] - 1)
+    found = [np.zeros(0)]
+    for number in range(low, high + 1):
+        plane = plane_of(image, slice_axis, number)
+        line = rim(mesh, plane)
+        if len(line.spots):
+            edges = edges_near(plane.image, plane.pitch, line, reach_mm)
+            found.append(np.abs(edges.offset_mm[edges.found]))
+    size = np.concatenate(found)
+    return float(size.mean()) if len(size) else None

@@ -212,8 +212,10 @@ export function comparePage(id, wanted, beside = false) {
     const can = [a, b].every((p) => p.run.has_3d_model && (!p.version || p.version.changed));
     if (!can) return el('p', { class: 'note' }, t('side_not'));
     const button = el('button', { type: 'button', id: 'side', 'aria-expanded': String(side), onclick: () => { side = !side; drawResult(); document.getElementById('side')?.focus(); } }, t(side ? 'side_close' : 'side_open'));
-    if (!side) return el('p', {}, button);
-    return el('section', {}, el('p', {}, button),
+    // One page with the outlines of both on the images. The page of the first run says which is which.
+    const images = el('a', { href: `view/${id}/${a.value}/?audience=clinician&beside=${b.value}`, target: '_blank', rel: 'noopener' }, t('both_on_images'));
+    if (!side) return el('p', { class: 'side-choice' }, button, ' ', images);
+    return el('section', {}, el('p', { class: 'side-choice' }, button, ' ', images),
       (a.version || b.version) && el('p', { class: 'note' }, t('side_version_help')),
       el('div', { class: 'side-by-side' }, [a, b].map((p, n) => el('figure', {},
         el('figcaption', {}, el('strong', {}, `${'AB'[n]}: `), pickName(p), ' · ',

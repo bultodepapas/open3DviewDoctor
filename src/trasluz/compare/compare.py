@@ -98,6 +98,11 @@ def compare_runs(
     )
 
 
+def images_differ(folder_a: str | Path, folder_b: str | Path) -> str | None:
+    """How the images of two runs differ, or None: they were made from the same ones."""
+    return _images_differ(_Run.read(folder_a, "A").images, _Run.read(folder_b, "B").images)
+
+
 # -- one run ---------------------------------------------------------------------
 
 

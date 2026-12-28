@@ -59,6 +59,8 @@ class Outcome:
     """The end of what the program printed."""
     used: str = ""
     """What it had used when it was stopped, for the one who has to change the step."""
+    cut: bool = False
+    """It printed more than ``log`` holds."""
 
 
 class NoSandbox(RuntimeError):
@@ -150,6 +152,10 @@ def run_contained(box: Path, command: list[str], limits: Limits) -> Outcome:
         return _run(whole, limits)
 
 
+#: Of what a program printed, this much is read: the end.
+_LOG_BYTES = 4000
+
+
 def _run(command: list[str], limits: Limits) -> Outcome:
     keep = ("PATH", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "LANG")
     environment = {k: os.environ[k] for k in keep if k in os.environ}
@@ -180,14 +186,15 @@ def _run(command: list[str], limits: Limits) -> Outcome:
             _, status, use = os.wait4(process.pid, 0)
         process.returncode = os.waitstatus_to_exitcode(status)
         size = log.seek(0, os.SEEK_END)
-        log.seek(max(size - 4000, 0))
+        cut = size > _LOG_BYTES
+        log.seek(max(size - _LOG_BYTES, 0))
         text = log.read().decode("utf-8", errors="replace")
     code = process.returncode
     if late:
-        return Outcome("time_limit", None, text, f"{limits.wall_s:g} s")
+        return Outcome("time_limit", None, text, f"{limits.wall_s:g} s", cut)
     if code in (-signal.SIGKILL, 128 + signal.SIGKILL, 128 + signal.SIGXCPU):
-        return Outcome(*_which_limit(code, use, limits), text, _used(use, limits))
-    return Outcome("done" if code == 0 else "failed", code, text)
+        return Outcome(*_which_limit(code, use, limits), text, _used(use, limits), cut)
+    return Outcome("done" if code == 0 else "failed", code, text, cut=cut)
 
 
 def _which_limit(code: int, use: Any, limits: Limits) -> tuple[Status, int]:

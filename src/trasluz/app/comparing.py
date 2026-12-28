@@ -28,6 +28,7 @@ from trasluz.core.making import RUN_NAME
 from trasluz.modeler.merge import AGENT_RECORD
 from trasluz.modeler.versions import VERSIONS_FOLDER, keep, versions
 from trasluz.run import REPORT_NAME
+from trasluz.serve.changes import AGENTS, MEASURED, Changes, ChangesRefused, NoChanges
 
 from .files import private_folder, read_json, write_private
 from .made import version_folders
@@ -82,21 +83,17 @@ class Comparisons:
         self._one = threading.Lock()
         self._process: subprocess.Popen | None = None
         self._closing = False
+        self._changes = Changes()
 
     def get(self, study_id: str, a: Pick, b: Pick) -> dict[str, Any]:
         if a.handed_in or b.handed_in:
             raise ComparisonRefused("malformed")
-        if a == b:
-            raise ComparisonRefused("same_twice")
-        if (a.version is None) != (b.version is None) and a.run != b.run:
-            # A distance between them would mix what two scans of labels differ by with what an
-            # agent did.
-            raise ComparisonRefused("compare_like_with_like")
+        _like_with_like(a, b)
         outs = [self._out(study_id, pick) for pick in (a, b)]
         folder = self._store.folder(study_id) / FOLDER
         path = folder / f"{a}-{b}.json"
         with self._one:
-            key = _key(outs, (a, b))
+            key = key_of(outs, (a, b))
             kept = read_json(path)
             if kept is None or kept.get("key") != key:
                 found = self._measure(private_folder(folder), outs, (a, b))
@@ -106,6 +103,28 @@ class Comparisons:
                     private_folder(folder)  # another run may have been deleted meanwhile
                     write_private(path, json.dumps(kept) + "\n")
         return {"a": _side(a), "b": _side(b), **kept["found"]}
+
+    def places(self, study_id: str, a: Pick, b: Pick | None, key: str) -> dict[str, Any]:
+        """Where the two are farthest apart in one structure (trasluz.serve.changes). Without ``b``:
+        the measured model of a run and the agent's version that the viewer shows with it."""
+        try:
+            if b is None:
+                return self._changes.of(self._viewer_files(study_id, a), key)
+            _like_with_like(a, b)
+            sides = [
+                (self._viewer_files(study_id, p), MEASURED if p.version is None else AGENTS)
+                for p in (a, b)
+            ]
+            return self._changes.between(*sides, key)
+        except NoChanges:
+            raise NoResult from None
+        except ChangesRefused as refused:
+            code = "not_comparable" if refused.code == "not_comparable" else "comparison_failed"
+            raise ComparisonRefused(code) from None
+
+    def _viewer_files(self, study_id: str, pick: Pick) -> Any:
+        study = self._store.get(study_id, pick.run)
+        return self._results.viewer_files(study, pick.version, pick.handed_in)
 
     def kept(self, study_id: str, a: Pick, b: Pick) -> dict[str, Any] | None:
         """What was measured before, in this order or the other, if it still holds. Measures
@@ -119,7 +138,7 @@ class Comparisons:
                 outs = [self._out(study_id, pick) for pick in pair]
             except (NoResult, UnknownStudy):
                 return None
-            if kept.get("key") == _key(outs, pair):
+            if kept.get("key") == key_of(outs, pair):
                 return {"a": _side(pair[0]), "b": _side(pair[1]), **kept["found"]}
         return None
 
@@ -177,8 +196,18 @@ class Comparisons:
 
     def close(self) -> None:
         self._closing = True
+        self._changes.close()
         if process := self._process:
             process.kill()
+
+
+def _like_with_like(a: Pick, b: Pick) -> None:
+    if a == b:
+        raise ComparisonRefused("same_twice")
+    if (a.version is None) != (b.version is None) and a.run != b.run:
+        # A distance between them would mix what two scans of labels differ by with what an
+        # agent did.
+        raise ComparisonRefused("compare_like_with_like")
 
 
 def _of_run(name: str, run: int) -> bool:
@@ -193,7 +222,7 @@ def _side(pick: Pick) -> dict[str, int | None]:
     return {"run": pick.run, "version": pick.version}
 
 
-def _key(outs: list[Path], picks: tuple[Pick, Pick]) -> str:
+def key_of(outs: list[Path], picks: tuple[Pick, Pick]) -> str:
     """Changes when a side does, or the program that compares."""
     said: list[Any] = [__version__]
     for out, pick in zip(outs, picks, strict=True):

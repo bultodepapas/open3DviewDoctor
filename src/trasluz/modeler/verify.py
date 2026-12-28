@@ -59,7 +59,7 @@ def judge_mesh(
     others: Sequence[TriangleMesh] = (),
 ) -> PartVerdict:
     """Measure one mesh and apply the rules. ``history``: the steps that made it. For an inferred
-    part also ``basis``, and the inferred parts that stand already, of its structure and of others."""
+    part also ``basis`` (a completion has one too, for the record), and the inferred parts that stand already, of its structure and of others."""
     if role == "inferred":
         if part == MAIN or basis is None:
             raise ValueError("an inferred part has a name of its own and says what it rests on")
@@ -72,12 +72,19 @@ def judge_mesh(
             cautions=rules.weak_points(numbers) if "gap_to_own_mm" in numbers else [],
         )  # fmt: skip
         return verdict.model_copy(update={"basis": basis})
-    verdict = _judge(run, key, part, role, mesh, images)
-    return rules.with_reference(verdict, [s.script for s in history], held_out)
+    steps = [s.script for s in history]
+    decide = rules.hidden_slices_decide(role, steps, held_out)
+    verdict = _judge(run, key, part, role, mesh, images, decide)
+    if role == "completion" and basis is not None:
+        mirrored = basis.kind == "symmetry"
+        why = ["completion_mirror" if mirrored and r == "completion" else r for r in verdict.reasons]
+        return verdict.model_copy(update={"reasons": why, "basis": basis})
+    return rules.with_reference(verdict, steps, held_out)
 
 
 def _judge(
-    run: RunFolder, key: str, part: str, role: Role, mesh: TriangleMesh, images: bool
+    run: RunFolder, key: str, part: str, role: Role, mesh: TriangleMesh, images: bool,
+    hidden_slices_decide: bool = False,
 ) -> PartVerdict:
     said, evidence = run.said(key), run.evidence(key)
     if (part == MAIN) != (role in ("surface", "estimate")):
@@ -129,6 +136,7 @@ def _judge(
         state=said.state,
         measured=own,
         cautions=cautions,
+        hidden_slices_decide=hidden_slices_decide,
     )
 
 

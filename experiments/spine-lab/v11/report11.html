@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; base-uri 'none'">
+<meta name="referrer" content="no-referrer"><title>V11 · Two-pass surface review</title>
+<style>
+*{box-sizing:border-box}body{background:#08131c;color:#edf6fa;margin:0;font:16px/1.55 system-ui,sans-serif}
+main{max-width:1250px;padding:28px 4vw 48px;margin:auto}
+nav,header{display:flex;gap:12px 20px;flex-wrap:wrap;align-items:center}header{justify-content:space-between}
+header,.tag{color:#82dfd0;letter-spacing:.08em;text-transform:uppercase;font-size:12px;font-weight:650}
+h1,h2,h3,h4,p{margin:0}h1,h2,h3{letter-spacing:-.039em;line-height:1.15}
+h1{margin:18px 0 12px;font-size:clamp(33px,4vw,54px)}h2{font-size:clamp(21px,1.85vw,25px);margin:8px 0}h3{font-size:26px}h4{font-size:18px;margin:18px 0 6px}
+p,li,footer{color:#b3c8d6}strong,b{color:#e2f4ff}p{margin:9px 0 16px}a{color:#85e1d0;text-decoration:none;font-weight:570}
+a:hover{text-decoration:underline;text-underline-offset:4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,293px),1fr));gap:17px;margin:22px 0 25px}
+article,details{background:#10202d;border:1px solid #284050;border-radius:16px;min-width:0;overflow:hidden}
+article{display:flex;flex-direction:column}.pad{padding:18px;display:flex;flex-direction:column;flex:1}
+.pad p{margin:0}.pad .labels{font-size:14px;margin:4px 0 18px}.pad nav{margin-top:auto}
+.image{display:block;text-align:center;background:radial-gradient(ellipse at 55% 42%,#2a4153,#0f1b25);height:clamp(220px,29vh,330px);position:relative}
+.image img{height:100%;width:100%;object-fit:contain}
+.image span{font-size:12px;position:absolute;right:11px;top:12px;background:#091621bc;border-radius:16px;padding:5px 10px;color:#e3f4f8}
+.button{border-radius:8px;padding:10px 12px;color:#11242b;background:#88e2d1}
+.button:hover{background:#c2f1e6;text-decoration:none}
+nav{font-size:14px}section{margin:28px 0}section>p{max-width:97ch}.card{border-left:3px solid #eeb67a;padding:14px 20px;background:#1a2630;border-radius:0 10px 10px 0}
+.card strong{color:#ffce93}.card p{margin:3px 0}
+details{margin:11px 0}summary{cursor:pointer;padding:16px 20px;font-weight:600}summary span{float:right;color:#a9c3cf;font-size:14px;font-weight:400}
+summary:hover{color:#8be1d3}.body{padding:0 21px 22px}.body p,li{font-size:15px}
+li{margin-bottom:13px}ul{padding-left:19px}blockquote{margin:10px 0;padding:6px 15px;border-left:2px solid #5b9c9c;color:#cbe7ee}
+.scroll{overflow:auto;margin:14px 0}table{border-collapse:collapse;font-size:14px;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
+td,th{border-bottom:1px solid #2a3c48;text-align:right;padding:9px}
+th{font-weight:500;color:#b5c8d6;background:#10202d}td:first-child,th:first-child{position:sticky;background:#10202d;left:0;text-align:left}
+.why{text-align:left;white-space:normal;min-width:265px;color:#b9cddb}footer{font-size:14px;margin-top:24px;padding-top:15px;border-top:1px solid #305163}
+footer a{margin-right:12px}code{color:#a1e4da}
+@media(max-width:680px){main{padding-top:18px}.grid{gap:12px}.pad{padding:15px}summary span{display:block;float:none;padding-left:20px}header{font-size:10px;gap:6px}
+h3{font-size:22px}.body{padding:0 13px 20px}.image{height:220px}td,th{padding:7px}summary{padding:13px}}
+</style></head>
+<body><main>
+<header><span>V11 &nbsp; / &nbsp; Private research</span><span>%%HEAD%%</span></header>
+<h1>Two-pass surface review</h1>
+<p>Open a study and select <strong>Both</strong> to compare the two contours on the same MRI slice. Use <strong>Largest change</strong> to find the peak displacement. The browser starts with Pass 1. Blender opens on Pass 2.</p>
+<div class="grid">%%CARDS%%</div>
+<div class="card"><strong>Keep the first pass as the reference</strong><p>%%MAIN%%</p></div>
+<section><h3>What the reviewers saw</h3>
+<p>Open an examination to read the English review, inspect the exact images, and see which corrections were attempted or declined. Select a surface name to locate it in 3D.</p>
+%%DETAILS%%</section>
+<section><h3>What changed on reserved slices?</h3>
+%%TABLE%%
+<p>Each pair is one target and one stack. Values are mean changes in center-plane edge support in percentage points. Positive values indicate more edge agreement. Small changes can miss a whole slice or follow a different tissue boundary. The V10 comparison includes both the new initialization and the second pass.</p></section>
+%%EXTRA%%
+<details><summary>Method and limits</summary><div class="body">
+<h4>Pass 1 · Assemble and freeze</h4>
+<p>Start with the indexed reference for this examination. Give the guarded V9 hybrid two thirds of the initial displacement and the V10 part choice one third. This weighting is an experimental choice. Preserve the fixed context, triangle order and original image geometry. Modelled surfaces can have artificial caps and stair steps near the field boundary.</p>
+<h4>Pause · Review the images without audit results</h4>
+<p>A separate reviewer inspected two example odd-numbered slices from each development stack, with and without contours. The reviewer had to specify what would contradict an edit. Each surface required an explicit veto, permission for a cross-orientation test, or permission for a cautious repeated-contrast test.</p>
+<h4>Pass 2 · Apply bounded edits</h4>
+<p>Two scales of the image gradient must support a local peak. The script rejects competing edges, incompatible directions, insufficient clearance and endpoints near the image boundary. It tests edits against the odd slices. First-to-second motion is limited to 0.12 mm per vertex. The total displacement budget from the original reference is 0.16 mm. Neither limit describes anatomical accuracy.</p>
+<h4>Audit · Freeze before comparing</h4>
+<p>On matched even slices, compare the share of contour length within 0.5 mm of a strong edge against the mean of controls shifted ±1.5 mm. Repeat at the center and at a quarter of the slice thickness on either side, with the same image pixels. A local check separately asks how many moved vertices have corresponding gradient profiles.</p>
+<p>Older experiments used the same acquisitions. Registration and segmentation share the underlying data. These are retrospective checks. They cannot validate clinical accuracy, tissue density, nerve contact or a diagnosis.</p>
+<h4>Blender</h4><p>In Scene Properties → Custom Properties set <code>V11_mix</code> to 0 or 1. Use <code>MR_card</code> to show an embedded plane, or 0 to hide it. The file's <code>START HERE</code> text lists plane numbers. GLB exports contain surfaces only.</p>
+</div></details>
+<footer><nav><a href="review_prompt.md">English review instructions</a><a href="v11-agent-kit.zip">Agent kit ↓</a></nav>
+<p>Local files include sensitive medical images. Keep the folders together and private. Visualization only.</p></footer>
+</main></body></html>

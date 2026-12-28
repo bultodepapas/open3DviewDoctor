@@ -20,8 +20,10 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
+from .changes import NAME as CHANGES
+from .changes import Changes, ChangesRefused, NoChanges
 from .study import StudyFiles, inside, study_files
 
 #: The viewer's folder and the design tokens it is styled with, in a source checkout.
@@ -80,11 +82,16 @@ class StudyServer(ThreadingHTTPServer):
         self.phrases = phrases()
         self.allowed_hosts = {h.lower() for h in allowed_hosts} | {"localhost"}
         self.compressed = Compressed()
+        self.changes = Changes()
         super().__init__(address, _Handler)
 
     @property
     def url(self) -> str:
         return address(self)
+
+    def server_close(self) -> None:
+        self.changes.close()
+        super().server_close()
 
 
 def static_files(web_dir: Path) -> dict[str, Path]:
@@ -247,12 +254,16 @@ class _Handler(Answering):
         if not self._host_allowed():
             return self._error(HTTPStatus.MISDIRECTED_REQUEST, body)
         try:
-            path = unquote(urlsplit(self.path).path, errors="strict")
+            parts = urlsplit(self.path)
+            path = unquote(parts.path, errors="strict")
+            asked = parse_qs(parts.query, max_num_fields=10)
         except (UnicodeDecodeError, ValueError):
             return self._error(HTTPStatus.BAD_REQUEST, body)
         if path == "/study/manifest.json":
             data = json.dumps(self.server.study.manifest()).encode()
             return self._bytes(data, ".json", body, store=False)
+        if path == f"/study/{CHANGES}":
+            return self._changes(asked.get("key", [""])[0], body)
         if path == "/phrases.json":
             return self._bytes(self.server.phrases, ".json", body)
         if path.startswith("/study/"):
@@ -264,6 +275,15 @@ class _Handler(Answering):
         if static is None:
             return self._error(HTTPStatus.NOT_FOUND, body)
         return self._static(static, body)
+
+    def _changes(self, key: str, body: bool) -> None:
+        try:
+            found = self.server.changes.of(self.server.study, key)
+        except NoChanges:
+            return self._error(HTTPStatus.NOT_FOUND, body)
+        except ChangesRefused:
+            return self._error(HTTPStatus.CONFLICT, body)
+        return self._bytes(json.dumps(found).encode(), ".json", body, store=False)
 
 
 _RANGE = re.compile(r"bytes=(\d*)-(\d*)")

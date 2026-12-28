@@ -25,7 +25,7 @@ from trasluz.core.structures import State, Tier, lowest_tier
 from .measures import Numbers
 from .records import Basis, Decision, HeldOut, PartVerdict, Role
 
-VERSION = "3"
+VERSION = "5"
 
 #: To count as measured.
 KEEP = {
@@ -87,6 +87,11 @@ INFERRED_BY = {
 }
 #: Operations that take something from a reference shape.
 REFERENCE_OPERATIONS = ("fit_reference", "complete", "infer_reference")
+
+#: Operations that fill the gaps between the slices from a reference shape, and nothing else.
+FILLED_BY = "fit_reference"
+#: Among the numbers of a surface that was judged by the hidden slices between its slices.
+FILLED = "hidden_slices_decide"
 
 SOURCE = {
     "volume_pct": "gate 5",
@@ -181,9 +186,14 @@ def checks(n: Numbers, role: Role) -> list[Check]:
     shown = MODELLED["estimate_px" if estimate else "surface_px"]
     volume = KEEP["volume_thin_pct" if n["thin"] else "volume_pct"]
     k, m = KEEP, MODELLED
+    # Where the measured surface already lies as far out, that is not held against the part. The
+    # numbers are missing where nothing was compared with the measured surface.
+    added, removed = (
+        f"{side}_{'changed' if f'{side}_changed_px' in n else 'max'}_px" for side in ("added", "removed")
+    )
     table = [
-        Check("added_beyond_gaps_px" if estimate else "added_max_px", "added", None, shown),
-        Check("removed_max_px", "removed", None, shown),
+        Check("added_beyond_gaps_px" if estimate else added, "added", None, shown),
+        Check(removed, "removed", None, shown),
         Check("voxel_depth_max_px", "removed", None, m["voxel_depth_px"]),
         Check("volume_change_pct", "volume", volume, m["volume_pct"]),
         Check("shift_in_slice_px", "shifted", k["shift_in_slice_px"], m["shift_in_slice_px"]),
@@ -196,14 +206,24 @@ def checks(n: Numbers, role: Role) -> list[Check]:
         Check("label_max_voxels", "label_distance", k["label_max_voxels"], None),
         Check("outline_p95_px", "outline", k["outline_p95_px"], None),
     ]  # fmt: skip
+    apart, filled = max(k["change_px"] * px, k["change_intervals"] * gap), bool(n.get(FILLED))
+    if filled:
+        # Between the slices the test at hidden slices has decided. The slices themselves and what
+        # lies past the first and the last of them keep their limits, and nothing may go further
+        # from the measured surface than a measured part may.
+        table = [c for c in table if c.number not in (added, removed)] + [
+            Check("outline_max_px", "outline", None, shown),
+            Check("ends_added_px", "added", None, shown),
+            Check("ends_removed_px", "removed", None, shown),
+            Check("ends_alone_px", "local_change", None, m["alone_px"]),
+        ]
     if "change_max_mm" in n:
-        apart = max(k["change_px"] * px, k["change_intervals"] * gap)
         table += [
-            Check("change_max_mm", "far_from_measured_model", apart, None),
+            Check("change_max_mm", "far_from_measured_model", apart, apart if filled else None),
             Check("added_new_px", "local_change", k["new_px"], None),
             Check("removed_new_px", "local_change", k["new_px"], None),
             Check("outline_new_px", "local_change", k["new_px"], None),
-            Check("change_alone_px", "local_change", k["alone_px"], m["alone_px"]),
+            Check("change_alone_px", "local_change", k["alone_px"], None if filled else m["alone_px"]),
         ]
     return table
 
@@ -252,6 +272,16 @@ def _wrong_place(n: Numbers) -> list[str]:
     return found
 
 
+def hidden_slices_decide(role: Role, made_with: list[str], held_out: HeldOut | None) -> bool:
+    """Whether the test at hidden slices may stand in for the limits between the slices.
+
+    Only for a surface that the library alone made, with a reference shape, and whose way of filling
+    came at least as close to hidden slices as the pipeline's. A script may have changed anything.
+    """
+    ours = role == "surface" and FILLED_BY in made_with and "script" not in made_with
+    return bool(ours and held_out is not None and held_out.as_good)
+
+
 def _surface(n: Numbers, role: Role, measured: Numbers) -> tuple[Decision, list[str]]:
     faults = _broken(n, measured)
     if "not_closed" in faults or "inside_out" in faults:
@@ -262,6 +292,8 @@ def _surface(n: Numbers, role: Role, measured: Numbers) -> tuple[Decision, list[
     if role == "estimate":
         return "modelled", ["estimate"]
     why = not_measured(n)
+    if n.get(FILLED):
+        return "modelled", ["filled_from_reference", *why]
     return ("modelled", why) if why else ("measured", [])
 
 
@@ -333,9 +365,15 @@ def judge(
     measured: Numbers | None = None,
     cautions: list[str] | None = None,
     unchanged: bool = False,
+    hidden_slices_decide: bool = False,
 ) -> PartVerdict:
-    """The verdict on one part. ``tier`` and ``state`` are those of the measured structure."""
+    """The verdict on one part. ``tier`` and ``state`` are those of the measured structure.
+    ``hidden_slices_decide``: what the function of that name says. It matters only to a surface that
+    is rejected without it."""
     decision, reasons = _RULES[role](numbers, role, measured or {})
+    if decision == "rejected" and hidden_slices_decide:
+        numbers = {**numbers, FILLED: True}
+        decision, reasons = _RULES[role](numbers, role, measured or {})
     cautions = list(cautions or [])
     verdict = PartVerdict(
         key=key,
@@ -393,7 +431,7 @@ def against(n: Numbers, measured: Numbers) -> Numbers:
     """The same numbers of the pipeline's own surface, for comparison. Nothing here has a limit."""
     out: Numbers = {
         f"{k}_measured": measured[k]
-        for k in ("roughness_deg", "crossing_triangles", "triangles")
+        for k in ("roughness_deg", "crossing_triangles", "triangles", "added_max_px", "removed_max_px")
         if measured.get(k) is not None
     }
     if "volume_change_pct" in n and "volume_change_pct" in measured:

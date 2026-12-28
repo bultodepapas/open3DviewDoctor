@@ -135,14 +135,20 @@ else:
     names = [f"{{v}}.png" for v in job["views"]]
 for name in names:
     (renders / name).write_bytes(b"\\x89PNG " + name.encode())
-report = json.loads((job_file.parents[2] / "out" / "fidelity-report.json").read_text())
-keys = [s["key"] for s in report["structures"] if s["key"] not in job.get("hide", [])]
 record = {{"template": job["template"], "version": job["version"], "blender": "5.2.6",
           "geometry": {{"unchanged": True}}}}
+if job["template"] == "compare":
+    record |= {{k: job[k] for k in ("model_sha256", "other_model_sha256")}}
+    record |= {{"other_geometry": {{"unchanged": True}}}}
+    (renders / "render.json").write_text(json.dumps(record))
+    sys.exit()
+report = json.loads((job_file.parents[2] / "out" / "fidelity-report.json").read_text())
+keys = [s["key"] for s in report["structures"] if s["key"] not in job.get("hide", [])]
 if job["version"] == 1:
     record |= {{"views": names, "structures_shown": keys}}
 else:
     focus = job.get("focus", [])
+    record |= {{k: job[k] for k in ("look",) if k in job}}
     record |= {{"model_sha256": job["model_sha256"], "pictures": [{{"file": n}} for n in names],
                "structures": [{{"key": k, "role": "focus" if k in focus else "context"}}
                               for k in keys]}}

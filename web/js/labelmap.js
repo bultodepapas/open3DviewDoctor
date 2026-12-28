@@ -4,43 +4,19 @@
 // Reading it apart from NiiVue also means that the two can be checked against each other.
 
 import { invertAffine, transform } from './bridge.js';
-
-const TYPES = {
-  2: Uint8Array,
-  4: Int16Array,
-  8: Int32Array,
-  256: Int8Array,
-  512: Uint16Array,
-  768: Uint32Array,
-};
-
-async function gunzip(buffer) {
-  const head = new Uint8Array(buffer, 0, 2);
-  if (head[0] !== 0x1f || head[1] !== 0x8b) return buffer;
-  const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return new Response(stream).arrayBuffer();
-}
+import { readNifti } from './nifti.js';
 
 export class LabelMap {
   /** @param {ArrayBuffer} buffer a NIfTI-1 file, gzipped or not */
   static async read(buffer) {
-    return new LabelMap(await gunzip(buffer));
+    return new LabelMap(await readNifti(buffer));
   }
 
-  constructor(raw) {
-    const view = new DataView(raw);
-    if (view.getInt32(0, true) !== 348) throw new Error('the label map is not a NIfTI-1 file');
-    this.shape = [1, 2, 3].map((n) => view.getInt16(40 + 2 * n, true));
-    const Type = TYPES[view.getInt16(70, true)];
-    if (!Type) throw new Error('the label map does not hold whole numbers');
-    if (view.getInt16(254, true) <= 0) throw new Error('the label map has no position record');
-    const start = view.getFloat32(108, true);
-    const [ni, nj, nk] = this.shape;
-    this.data = new Type(raw, start, ni * nj * nk);
-    // NIfTI rows are RAS. Negating the x and y rows gives LPS (bridge.js).
-    const row = (n, sign) =>
-      [0, 1, 2, 3].map((c) => sign * view.getFloat32(280 + 16 * n + 4 * c, true));
-    this.toPatient = [row(0, -1), row(1, -1), row(2, 1), [0, 0, 0, 1]];
+  constructor({ shape, data, toPatient }) {
+    if (data instanceof Float32Array || data instanceof Float64Array) {
+      throw new Error('the label map does not hold whole numbers');
+    }
+    Object.assign(this, { shape, data, toPatient });
     this.toIndex = invertAffine(this.toPatient);
     this._measure();
   }

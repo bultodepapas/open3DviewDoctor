@@ -285,6 +285,18 @@ def test_every_version_of_an_agent_can_be_seen_and_compared(ready):
     assert all(p["between"]["max_mm"] > 0 for p in parts)
     (own,) = [p for p in page.ok("GET", f"{address}?a=1&b=1.1")["agents"]["parts"] if p["b"]]
     assert own["from_measured"]["b"]["p95_mm"] > 0
+    # The same for one structure on the images: where the two are farthest apart.
+    asked = f"/view/{study}/1/study/changes.json"
+    code, _, answer = page.raw("GET", f"{asked}?key=ball_left&beside=1.1")
+    places = json.loads(answer)["places"]
+    assert code == 200 and places[0]["mm"] == pytest.approx(own["from_measured"]["b"]["max_mm"], abs=0.02)
+    # Without a second one in the address it is the newest version, whose ball is the measured one.
+    code, _, answer = page.raw("GET", f"{asked}?key=ball_left")
+    assert code == 200 and json.loads(answer)["places"] == []
+    assert page.raw("GET", f"{asked}?key=ball_left&beside=7")[0] == 404
+    assert page.raw("GET", f"{asked}?key=..%2Fmodel&beside=1.1")[0] == 404
+    assert page.raw("GET", f"{asked}?key=ball_left", headers={"Cookie": None})[0] in (302, 303, 401)
+    assert page.raw("GET", f"/view/{study}/1.1/study/changes.json?key=ball_left&beside=1.1")[0] == 409
     assert page.ok("GET", f"studies/{study}")["modelling"]["version"]["changed"]
 
 
@@ -303,6 +315,7 @@ def test_agents_work_on_the_run_they_were_asked_about(ready):
     assert page.ok("GET", f"studies/{study}/chat")["state"] == "ready"  # the consent is the exam's
     refused = page.ask("GET", f"studies/{study}/comparison?a=2&b=1.1")
     assert refused == (409, {"error": "compare_like_with_like"})
+    assert page.raw("GET", f"/view/{study}/2/study/changes.json?key=ball_left&beside=1.1")[0] == 409
     until(lambda: not page.app.worker.busy_with(study))
     page.ok("DELETE", f"studies/{study}/runs/1")
     assert chat.closed
@@ -444,6 +457,17 @@ def test_the_comparison_on_the_page(start, window):
     for n in range(2):
         frame = w.frame_locator("iframe").nth(n)
         frame.locator("body[data-ready]").wait_for(timeout=60_000)
+    link = w.get_by_role("link", name="Both outlines on the images")
+    address = w.evaluate("(e) => e.href", link.element_handle())
+    both = window(page, address.removeprefix(page.app.url))
+    both.wait_for_function("() => window.viewer?.versions?.surfaces", timeout=60_000)
+    assert both.locator("#compare").is_checked()
+    legend = both.locator("#two-legend").inner_text()
+    assert "Run 1" in legend and "Run 2" in legend
+    both.locator("[data-id=ball_left]").click()
+    both.locator("#change-largest").click()
+    both.get_by_text("the surface is the same in both versions").wait_for(timeout=60_000)
+    assert both.trouble == []
     w.locator("#pick-b").select_option("1")
     w.get_by_text("Choose two different ones.").wait_for()
     assert w.trouble == []

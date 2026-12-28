@@ -4,7 +4,7 @@ import json
 import threading
 
 import pytest
-from app_helpers import KEY, Model, fake_blender, until
+from app_helpers import KEY, PASSWORD, Model, fake_blender, until
 
 QUESTION = {"text": "What does this model show?", "language": "en", "audience": "clinician"}
 STANDIN = {"kind": "standin", "model": "standin"}
@@ -122,6 +122,96 @@ def test_a_text_that_names_disease_is_never_sent_to_the_page(ready):
     page.ok("POST", f"studies/{study}/chat", QUESTION)
     events = turn(page, study)
     assert "tumour" not in json.dumps(events)
+    tries = [e for e in events if e["kind"] == "assistant"]
+    assert [(e["text"], e["check"], e["sentences"]) for e in tries] == [
+        (None, "again", 1),
+        (None, "withhold", 1),
+    ]
+    log = page.app.store.workspace(*page.app.store.get(study).key).private / "chat-audit.jsonl"
+    (line,) = map(json.loads, log.read_text().splitlines())
+    assert line["second_try"] == "withheld" and "tumour" not in log.read_text()
+
+
+def test_the_page_hears_how_many_sentences_were_stopped_and_no_word_of_them():
+    from trasluz.agent.events import Event
+    from trasluz.app.chat import Chat
+
+    def problem(level, *sentences):
+        return {"rule": "r", "detail": "SECRET", "level": level, "sentences": [*sentences]}
+
+    found = [problem("withhold", "SECRET 1", "SECRET 2"), problem("withhold", "SECRET 2")]
+    found.append(problem("mark", "SECRET 3"))
+    checked = {"verdict": "withhold", "problems": found}
+
+    class Session:
+        def send(self, _):
+            for final, again in ((False, False), (True, True)):
+                data = {"text": "SECRET", "checked": checked, "final": final, "again": again}
+                yield Event("assistant_text", data)
+            yield Event("done", {"outcome": "answered"})
+
+    chat = Chat(Session(), Unused, lambda: None, modelling=True)
+    chat.send("Go on.")
+    until(lambda: chat.after(0, 0)[-1]["kind"] == "done")
+    said = [e for e in chat.after(0, 0) if e["kind"] == "assistant"]
+    assert [(e["check"], e["final"]) for e in said] == [("withhold", False), ("again", True)]
+    assert all(e["sentences"] == 2 and e["modelling"] for e in said)
+    assert "SECRET" not in json.dumps(said)
+
+
+def test_a_person_reads_that_an_answer_is_written_again(ready, chrome):
+    page, study = ready
+    allow(page, study)
+    page.ok("PUT", "mode", {"mode": "patient"})
+    folder = page.app.data / "standin"
+    context = chrome.new_context(locale="en-US")
+    window = context.new_page()
+    trouble = []
+    window.on("pageerror", lambda e: trouble.append(str(e)))
+    window.goto(page.app.url)
+    window.get_by_label("Password").fill(PASSWORD)
+    window.get_by_role("button", name="Log in").click()
+    window.goto(f"{page.app.url}#/study/{study}")
+    window.get_by_role("button", name="I have read this").click()
+    window.get_by_role("button", name="Ask").click()
+    log = window.locator(".log")
+    again = "The answer is being written again: the automatic check stopped {}."
+    stopped = "An answer was withheld because the automatic check did not accept {}."
+    bad = "The images show a tumour in the block."
+
+    def ask(answer):
+        Model(folder, answer)
+        window.get_by_label("Your question").fill("What is it?")
+        window.get_by_role("button", name="Send").click()
+
+    # The second try passes: nothing is left to say about the first.
+    ask(bad)
+    log.get_by_text(again.format("one sentence")).wait_for()
+    Model(folder, "Your answer was received.")
+    log.get_by_text("Your answer was received.").wait_for()
+    assert log.locator(".withheld").count() == 0
+    # It does not: how many sentences, and what to do.
+    ask(bad)
+    log.get_by_text(again.format("one sentence")).wait_for()
+    Model(folder, f"{bad} Everything is normal.")
+    log.get_by_text(stopped.format("2 sentences")).wait_for()
+    (said,) = log.locator(".withheld").all_inner_texts()
+    assert said.endswith("The report has the approved text. You can ask for it again.")
+    # Where the agent may work on the model, the report says nothing about its work.
+    page.app.chats.get(study)._modelling = True
+    ask(bad)
+    log.get_by_text(again.format("one sentence")).wait_for()
+    Model(folder, bad)
+    log.get_by_text(stopped.format("one sentence")).wait_for()
+    said = log.locator(".withheld").all_inner_texts()[-1]
+    assert said.endswith("The changes to the model are not affected. You can ask for it again.")
+    window.locator("label[lang=es]").click()
+    log.get_by_text(
+        "no aceptó una frase. Esto no afecta a los cambios del modelo. Puede"
+    ).wait_for()
+    assert "tumour" not in window.content()
+    context.close()
+    assert trouble == []
 
 
 @pytest.mark.parametrize("approved", [True, False])

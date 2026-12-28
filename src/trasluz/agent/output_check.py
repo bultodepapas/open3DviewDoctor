@@ -48,7 +48,7 @@ from .named import Named
 
 #: Results that hold instructions for the agent. Their words are no statement about a study.
 _INSTRUCTIONS = frozenset({"get_skills", "explain_request"})
-_ORDERS = frozenset({"render_view", "render_context", "render_turntable"})
+_ORDERS = frozenset({"render_view", "render_context", "render_turntable", "render_look"})
 #: Keys of a result whose value is text for a reader.
 _SPOKEN = frozenset(
     {
@@ -186,6 +186,11 @@ _LEAVES = frozenset(
     }
 )
 _OUT_OF = frozenset(("place", "line", "joint", "position", "alignment", "shape", "socket"))
+#: "I left it as it is", "nothing of note was left of them".
+_LEFT_REACH = 5
+_LEFT_WHAT = frozenset(("it", "them", "this", "that", "these", "those", "the", "all", "both"))
+_NOTHING_LEFT = frozenset(("nothing", "none", "little"))
+_LEFT_OF = (["of", "it"], ["of", "them"], ["of", "that"], ["of", "this"])
 _STRUCTURES = ("structure", "structures", "estructura", "estructuras")
 
 _TERM = " {{given}} "
@@ -254,6 +259,11 @@ _NOTHING = Facts(
 )
 
 Words = tuple[str, ...]
+_Problem = tuple[str, str, str]  #: rule, detail, level
+_Found = tuple[_Problem, int]  #: a problem, and a place in the sentence that has it
+_Stretch = tuple[str, int, int]  #: a stretch of the text that is judged, from, to
+#: A sentence that is named to the model is cut here.
+_SHOWN = 300
 
 
 @dataclass(frozen=True)
@@ -294,6 +304,43 @@ def _sentence_begin(text: str, tokens: list[_Token], i: int) -> int:
     while i and not _SENTENCE_ENDS.search(text, tokens[i - 1].end, tokens[i].start):
         i -= 1
     return i
+
+
+def _spans(text: str) -> list[tuple[int, int]]:
+    """From where to where each sentence goes, up to the next one."""
+    tokens = _tokens(text)
+    begins = [i for i in range(len(tokens)) if _sentence_begin(text, tokens, i) == i]
+    starts = [0, *(tokens[i].start for i in begins[1:])]
+    return list(zip(starts, [*starts[1:], len(text)], strict=True))
+
+
+def _part_of(own: list[_Stretch], begin: int, end: int) -> str:
+    """What is judged of one sentence of the text. A stretch that stands for a tool's words has not
+    the length of what it stands for, and belongs where it begins."""
+    parts = []
+    for words, a, b in own:
+        if len(words) == b - a:
+            parts.append(words[max(begin - a, 0) : max(end - a, 0)])
+        elif begin <= a < end:
+            parts.append(words)
+    return "".join(parts)
+
+
+def _as_written(written: str, text: str, spans: list[tuple[int, int]]) -> list[str]:
+    """Those sentences of ``text`` as the model wrote them, with its ids and its markup."""
+    here, there = _tokens(text), _tokens(written)
+    matcher = SequenceMatcher(None, [t.word for t in here], [t.word for t in there], False)
+    place = {a + k: b + k for a, b, n in matcher.get_matching_blocks() for k in range(n)}
+    found = []
+    for begin, end in spans:
+        same = [place[i] for i, t in enumerate(here) if begin <= t.start < end and i in place]
+        if not same:
+            found.append(" ".join(text[begin:end].split()))
+            continue
+        ends = _SENTENCE_ENDS.search(written, there[same[-1]].end)
+        shown = written[there[same[0]].start : ends.end() if ends else len(written)]
+        found.append(" ".join(shown.split()).rstrip("|* "))
+    return [s if len(s) <= _SHOWN else f"{s[:_SHOWN]}…" for s in found]
 
 
 def _leaves(value: Any, key: str = "") -> Iterator[tuple[str, Any]]:
@@ -492,7 +539,7 @@ class OutputCheck:
             end += 1
         found = self._modelling.restates(tuple(t.word for t in tokens[i:end]), comma)
         before = text[tokens[i - 1].end if i else 0 : tokens[i].start]
-        return found and (end - i, Piece(*found, before))
+        return found and (end - i, Piece(*found, before, tokens[i].start))
 
     def _match(self, text: str, tokens: list[_Token], i: int, lead_open: bool) -> tuple[int, str]:
         """How many words from ``i`` on are a tool's, and what stands for them."""
@@ -607,9 +654,17 @@ class OutputCheck:
 
     @staticmethod
     def _left_out(tokens: list[_Token], i: int) -> int:
-        """ "The ribs were left out": no side."""
+        """ "The ribs were left out", "I left the ribs as they are", "nothing was left of it": the
+        verb, and no side."""
         words = [t.word for t in tokens[i : i + 4]]
-        if words[:2] != ["left", "out"] or not i or tokens[i - 1].word not in _LEAVES:
+        before = [t.word for t in tokens[max(0, i - _LEFT_REACH) : i]]
+        if words[:1] != ["left"] or not before or tokens[i].opens:
+            return 0
+        if before[-1] in ("i", "we") and words[1:2] and words[1] in _LEFT_WHAT:
+            return 1
+        if before[-1] in ("is", "are", "was", "were") and not _NOTHING_LEFT.isdisjoint(before):
+            return int(tokens[i].closes or words[1:3] in _LEFT_OF)
+        if words[1:2] != ["out"] or before[-1] not in _LEAVES:
             return 0
         return 0 if words[2:3] == ["of"] and not _OUT_OF.isdisjoint(words[3:]) else 2
 
@@ -621,29 +676,31 @@ class OutputCheck:
 
     def _set_aside(
         self, text: str, views: Collection[str]
-    ) -> tuple[str, list[Words], list[tuple[str, str, str]], list[Piece]]:
-        """The model's own words, its own sentences for the comparison with the tools', the
-        problems with numbers, and the text in pieces."""
+    ) -> tuple[list[_Stretch], list[tuple[Words, int]], list[_Found], list[Piece]]:
+        """The model's own words, its own sentences for the comparison with the tools' and where
+        they begin, the problems with numbers, and the text in pieces."""
         tokens = _tokens(text)
         units = load("number_words.json")["units"]
-        out: list[str] = []
-        problems: list[tuple[str, str, str]] = []
+        out: list[_Stretch] = []
+        problems: list[_Found] = []
         pieces: list[Piece] = []
         sentences: list[list[str]] = [[]]
+        begins = [0]
         quoted_only = [True]
         end, i, since_lead = 0, 0, _LEAD_REACH + 1
         while i < len(tokens):
             t = tokens[i]
             if t.opens and sentences[-1]:
                 sentences.append([])
+                begins.append(t.start)
                 quoted_only.append(True)
             if any(tuple(x.word for x in tokens[i : i + len(p)]) == p for p in _NOT_ASSESSED):
                 since_lead = -3
             if again := self._restated(text, tokens, i):
                 length, piece = again
                 pieces.append(piece)
-                out += [text[end : t.start], _QUOTED]
-                end = tokens[i + length - 1].end
+                begin, end = end, tokens[i + length - 1].end
+                out += [(text[begin : t.start], begin, t.start), (_QUOTED, t.start, end)]
                 i += length
                 continue
             length, stands_for = self._match(text, tokens, i, since_lead <= _LEAD_REACH)
@@ -665,32 +722,38 @@ class OutputCheck:
                 ):
                     length += bool(find_terms(units, [following]))
                 else:
-                    problems.append(("number_not_given", f"'{text[t.start : t.end]}'", "withhold"))
+                    shown = f"'{text[t.start : t.end]}'"
+                    problems.append((("number_not_given", shown, "withhold"), t.start))
             elif not length and not (t.word == "medio" and i and tokens[i - 1].word == "en"):
-                problems += self._number_word(t.word, following)
+                problems += [(p, t.start) for p in self._number_word(t.word, following)]
             span = max(length, 1)
             before = text[tokens[i - 1].end if i else 0 : t.start]
             kind = "quote" if stands_for == _QUOTED else kind
-            pieces.append(Piece(kind, tuple(x.word for x in tokens[i : i + span]), before))
+            words = tuple(x.word for x in tokens[i : i + span])
+            pieces.append(Piece(kind, words, before, t.start))
             if stands_for != _QUOTED:
-                sentences[-1] += [x.word for x in tokens[i : i + span]]
+                sentences[-1] += words
             if length:
-                out += [text[end : t.start], stands_for]
-                end = tokens[i + length - 1].end
+                begin, end = end, tokens[i + length - 1].end
+                out += [(text[begin : t.start], begin, t.start), (stands_for, t.start, end)]
             else:
                 since_lead += 1
                 quoted_only[-1] = False
             i += span
-        own = [tuple(s) for s, quoted in zip(sentences, quoted_only, strict=True) if not quoted]
-        pieces.append(Piece("end", ("",), text[tokens[-1].end if tokens else 0 :]))
-        return "".join([*out, text[end:]]), own, problems, pieces
+        own = [
+            (tuple(s), begin)
+            for s, begin, quoted in zip(sentences, begins, quoted_only, strict=True)
+            if not quoted
+        ]
+        pieces.append(Piece("end", ("",), text[tokens[-1].end if tokens else 0 :], len(text)))
+        return [*out, (text[end:], end, len(text))], own, problems, pieces
 
     def _given(self, number: str, following: str) -> bool:
         if following in _STRUCTURES and self._counts:
             return number in self._counts
         return number in self._numbers
 
-    def _number_word(self, word: str, following: str) -> list[tuple[str, str, str]]:
+    def _number_word(self, word: str, following: str) -> list[_Problem]:
         value = _values(self._language).get(word)
         if value == 1 or (value is not None and self._given(str(value), following)):
             return []
@@ -704,11 +767,11 @@ class OutputCheck:
             return [("number", f"'{word}'", "mark")]
         return []
 
-    def _altered(self, own: list[Words]) -> list[tuple[str, str, str]]:
+    def _altered(self, own: list[tuple[Words, int]]) -> list[_Found]:
         """Sentences that are a tool's with something changed."""
         problems = []
         given = [p for p in self._sentences if len(p) >= _ALTERED_WORDS]
-        for sentence in own:
+        for sentence, begin in own:
             if len(sentence) < _ALTERED_WORDS:
                 continue
             best, source = 0.0, ()
@@ -740,7 +803,8 @@ class OutputCheck:
             if not turned and not b - a:
                 continue  # a shortened quotation that leaves out nothing that turns it round
             shown = f"'{' '.join(sentence)[:80]}': changed {', '.join(changed[:6]) or 'the order'}"
-            problems.append(("altered_quote", shown, "withhold" if turned else "mark"))
+            level = "withhold" if turned else "mark"
+            problems.append((("altered_quote", shown, level), begin))
         return problems
 
     def _is_plain(self, rule: str, detail: str, own: str) -> bool:
@@ -758,7 +822,7 @@ class OutputCheck:
         assert self._modelling is not None
         if rule == "unknown_structure":
             return self._modelling.names_it(detail.rpartition(": ")[2].strip("'"), before_call)
-        if rule in ("forbidden_normality", "forbidden_disease"):
+        if rule in ("forbidden_normality", "forbidden_disease", "forbidden_reassurance_or_alarm"):
             return detail.strip("'") in excused
         if rule == "side":
             return detail.partition("'")[2].partition("'")[0] in excused
@@ -774,12 +838,14 @@ class OutputCheck:
         before_call: bool = False,
         operations: Collection[str] = (),
     ) -> dict[str, Any]:
-        """``verdict``: "clear", "mark" or "withhold", with one entry per problem. ``views``: where
-        the calls of the same answer place the camera, see ``ordered_views``. ``before_call``: the
-        text stands beside a call, so it says what will be done and not what was found.
-        ``operations``: which modelling operations those calls order, see ``ordered_operations``."""
+        """``verdict``: "clear", "mark" or "withhold", with one entry per problem, which names its
+        ``sentences`` as the model wrote them. ``views``: where the calls of the same answer place
+        the camera, see ``ordered_views``. ``before_call``: the text stands beside a call, so it
+        says what will be done and not what was found. ``operations``: which modelling operations
+        those calls order, see ``ordered_operations``."""
         text = unicodedata.normalize("NFC", text)
         text = "".join(c for c in text if unicodedata.category(c) != "Cf")  # invisible characters
+        written = text
         for identity in sorted(self._ids, key=len, reverse=True):
             whole = rf"(?<![^\W_]){re.escape(identity)}(?![^\W_])"
             # "S1" is a level of the spine, and "s1" the first structure of a report.
@@ -789,13 +855,54 @@ class OutputCheck:
         text = re.sub(r"(?<=\w)['’]ll\b", " will", text)  # or "I'll" is read as "ill"
         text = _NO_JUDGEMENT.sub(" ", text)
         text = re.sub(r"(?<=\d)(?=(?:mm|cm|ml)\b)|(?<=\d)[x×](?=\d)", " ", text)
-        own, sentences, problems, pieces = self._set_aside(text, views)
-        problems += self._altered(sentences)
+        own, sentences, found, pieces = self._set_aside(text, views)
+        found += self._altered(sentences)
         excused = set()
         if self._modelling:
-            problems += self._modelling.judge(pieces, operations)
+            found += self._modelling.judge(pieces, operations)
             excused = self._modelling.excused(pieces) | self._modelling.compares_readings(pieces)
             excused |= self._modelling.of_the_work(pieces)
+        whole = "".join(words for words, _, _ in own)
+        by_words: list[tuple[_Problem, tuple[str, str]]] = []
+        for v in self._violations(whole):
+            if self._modelling and self._judged_there(v.rule, v.detail, excused, before_call):
+                continue
+            if v.rule == "unknown_structure":
+                part = v.detail.rpartition(": ")[2].strip("'")
+                if self._named.allows(part, pieces, before_call):
+                    continue
+            if not self._is_plain(v.rule, v.detail, whole):
+                detail = v.detail.replace(_TERM.strip(), "a quoted label")
+                level = "withhold" if v.rule in _WITHHOLD else "mark"
+                by_words.append(((v.rule, detail, level), (v.rule, v.detail)))
+        levels = {p[2] for p, _ in [*found, *by_words]}
+        verdict = next((x for x in ("withhold", "mark") if x in levels), "clear")
+        if verdict == "clear":
+            return {"verdict": verdict, "problems": []}
+        spans = _spans(text)
+        places: dict[_Problem, set[int]] = {}
+        for problem, at in found:
+            of = next(n for n, (_, end) in enumerate(spans) if at < end or n == len(spans) - 1)
+            places.setdefault(problem, set()).add(of)
+        # The word lists judge the text as a whole and name a word once. Asked again sentence by
+        # sentence, they say where it stands.
+        each = [
+            {(v.rule, v.detail) for v in self._violations(_part_of(own, *s))} if by_words else set()
+            for s in spans
+        ]
+        for problem, hit in by_words:
+            places.setdefault(problem, set()).update(n for n, x in enumerate(each) if hit in x)
+        shown = _as_written(written, text, spans)
+        return {
+            "verdict": verdict,
+            "problems": [
+                {"rule": r, "detail": d, "level": x, "sentences": [shown[n] for n in sorted(at)]}
+                for (r, d, x), at in places.items()
+            ],
+        }
+
+    def _violations(self, own: str) -> list[Any]:
+        """What the explain stage's word lists find in the model's own words."""
         own = re.sub(r"\s*[\n|]\s*", " . ", own)
         response = ExplainResponse(
             request_id=self._request.request_id,
@@ -804,25 +911,8 @@ class OutputCheck:
                 ResponseSegment(section="summary", structure_id=None, text={self._language: own})
             ],
         )
-        for v in check(response, self._request).violations:
-            if v.section != "summary" or v.rule not in _WITHHOLD | _MARK:
-                continue
-            if self._modelling and self._judged_there(v.rule, v.detail, excused, before_call):
-                continue
-            if v.rule == "unknown_structure":
-                part = v.detail.rpartition(": ")[2].strip("'")
-                if self._named.allows(part, pieces, before_call):
-                    continue
-            if not self._is_plain(v.rule, v.detail, own):
-                detail = v.detail.replace(_TERM.strip(), "a quoted label")
-                problems.append((v.rule, detail, "withhold" if v.rule in _WITHHOLD else "mark"))
-        problems = list(dict.fromkeys(problems))
-        levels = {level for _, _, level in problems}
-        verdict = next((x for x in ("withhold", "mark") if x in levels), "clear")
-        return {
-            "verdict": verdict,
-            "problems": [{"rule": r, "detail": d, "level": x} for r, d, x in problems],
-        }
+        found = check(response, self._request).violations
+        return [v for v in found if v.section == "summary" and v.rule in _WITHHOLD | _MARK]
 
 
 def ordered_views(tool: str, arguments: Any) -> set[str]:
@@ -833,7 +923,9 @@ def ordered_views(tool: str, arguments: Any) -> set[str]:
     asked = [*(views if isinstance(views, list) else []), arguments.get("start")]
     preset = arguments.get("preset")
     asked += PRESETS.get(preset, ()) if isinstance(preset, str) else ()
-    return {v for v in asked if isinstance(v, str)}
+    views = {v for v in asked if isinstance(v, str)}
+    # A camera at the front left stands on the left: "anterior_left" also allows "from the left".
+    return views | {side for v in views for side in ("left", "right") if v.endswith("_" + side)}
 
 
 def ordered_operations(tool: str, arguments: Any) -> set[str]:

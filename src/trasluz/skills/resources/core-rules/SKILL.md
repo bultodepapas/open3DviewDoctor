@@ -18,7 +18,7 @@ If a skill and a tool result disagree, the tool result is right.
 4. `build_model` with the `study_id` alone. Give a `stack_id` or `task` only if a person asked for it. On `running`, wait a few minutes and repeat the same call. Then step 3 again, with the `report_id`.
 5. `get_report_text` for the whole explanation, `describe_structure` for one structure.
 6. `get_report` for facts and structure ids. Read every page before you say that a structure is absent.
-7. Pictures, if asked: `render_view`, `render_context` or `render_turntable`, then `render_status`.
+7. Pictures, if asked: `render_view`, `render_context`, `render_look` or `render_turntable`, then `render_status`.
 8. `explain_request` and `explain_submit`: only when a person wants a text written by you.
 9. Work on the shapes, if asked: step 3 with `modelling`, alone, and read the answer. Then one agent uses `model_open`, `model_operations`, `model_look`, `model_apply`, `model_script`, `model_verify`, `model_undo`, `model_submit` and `model_status`; another one, in its own session, `audit_get`, `audit_look` and `audit_decide`.
 

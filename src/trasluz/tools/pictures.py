@@ -17,8 +17,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from trasluz.core.hashing import sha256_file, verify_sidecar
+from trasluz.core.hashing import HashMismatch, sha256_file, verify_sidecar
 from trasluz.core.report import FidelityReport
+from trasluz.core.run_folder import not_the_spine, volume_of_the_model
 from trasluz.core.structures import State, Tier
 from trasluz.explain import build_facts
 from trasluz.explain.facts import structure_ids
@@ -86,7 +87,8 @@ class _Order:
 def _checked(ctx: Context, args: Any) -> _Order:
     record, report = load_report(ctx, args.report_id)
     ids = structure_ids(report)
-    hidden, focus = known(ids, args.hide), known(ids, getattr(args, "focus", []))
+    hidden = known(ids, args.hide)
+    focus = known(ids, [*getattr(args, "focus", []), *getattr(args, "close", [])])
     if not has_model(ctx, record.key):
         raise ToolError("no_model")
     shown = {
@@ -96,10 +98,12 @@ def _checked(ctx: Context, args: Any) -> _Order:
         raise ToolError("nothing_to_show")
     if missing := [i for i in focus if i not in shown]:
         raise ToolError("not_in_model", structure_ids=missing)
-    if not isinstance(args, s.RenderViewIn) and any(
+    if not isinstance(args, (s.RenderViewIn, s.RenderLookIn)) and any(
         x.tier not in (Tier.A, Tier.B) for x in shown.values()
     ):
         raise ToolError("no_reviewed_look")
+    if getattr(args, "model", "measured") == "ai_version":
+        _ai_version(ctx, record.key)
     return _Order(record, report, {i: x.key for i, x in shown.items()}, hidden)
 
 
@@ -152,6 +156,101 @@ def render_context(ctx: Context, args: s.RenderContextIn) -> s.RenderOut:
     )
 
 
+def _ai_version(ctx: Context, run_key: str) -> tuple[Path, Any]:
+    """The current version by an agent, if it changed something and belongs to this very model."""
+    from trasluz.modeler.merge import AgentModel  # an optional part
+    from trasluz.modeler.versions import AGENT_FOLDER
+
+    out = ctx.workspace.run_dir(run_key) / "out"
+    folder = out / AGENT_FOLDER
+    try:
+        record = AgentModel.load(folder)
+    except (HashMismatch, OSError, ValueError):
+        raise ToolError("no_ai_version") from None
+    if not record.changed or record.measured_model_sha256 != sha256_file(out / GLB_NAME):
+        raise ToolError("no_ai_version")
+    return folder, record
+
+
+#: Between the key of a structure and the name of a part that an agent added to it.
+_PART_OF = "__"
+
+
+def model_files(out: Path, folder: Path | None, record: Any) -> dict[str, Any]:
+    """What the job of a look or of a comparison says about one model: the measured one of the run
+    in ``out``, or the version ``record`` that an agent left in ``folder``."""
+    labels = out / "segment" / "labels.nii.gz"
+    found: dict[str, Any] = {"labels": str(labels) if labels.is_file() else None}
+    if folder is None:
+        return found | {"model": str(out / GLB_NAME), "model_sha256": sha256_file(out / GLB_NAME)}
+    found |= {"model": str(folder / record.model), "model_sha256": record.model_sha256}
+    if record.illustrations is not None:
+        more = folder / record.illustrations.file
+        found |= {"more": str(more), "more_sha256": record.illustrations.sha256}
+    return found
+
+
+def _with_parts(keys: list[str], record: Any) -> list[str]:
+    """The names in the model: an AI version has added parts beside a structure's own surface."""
+    added: dict[str, list[str]] = {}
+    for structure in record.structures if record else ():
+        added[structure.key] = [p.node for p in structure.parts if p.node not in (None, structure.key)]
+    return [name for key in keys for name in (key, *added.get(key, []))]
+
+
+def source_image(out: Path) -> Path | None:
+    """The study's own image that the model was made from, as the pipeline stored it."""
+    path = volume_of_the_model(out)
+    return path if path is not None and path.name.endswith(".nii.gz") else None
+
+
+#: Taller than wide for one model, the other way round for a row of them.
+_LOOK_SIZE = {"layers": (1800, 1200)}
+
+
+def _around(out: Path, order: _Order, args: s.RenderLookIn) -> list[str]:
+    """In an exam of the spine: what is drawn faintly, as in the viewer. Never what was chosen."""
+    if not args.spine_first:
+        return []
+    chosen = {order.in_model[i] for i in (*args.focus, *args.close)} | set(order.hidden_keys)
+    drawn = set(order.in_model.values()) - chosen
+    return [key for key in not_the_spine(out) if key in drawn]
+
+
+def render_look(ctx: Context, args: s.RenderLookIn) -> s.RenderOut:
+    order = _checked(ctx, args)
+    out = ctx.workspace.run_dir(order.record.key) / "out"
+    folder, record = (
+        _ai_version(ctx, order.record.key) if args.model == "ai_version" else (None, None)
+    )
+    focus, close = list(dict.fromkeys(args.focus)), list(dict.fromkeys(args.close))
+    image = source_image(out) if args.look == "cutaway" else None
+    width, height = _LOOK_SIZE.get(args.look, (1200, 1600))
+    around = _around(out, order, args)
+    fields = {
+        **model_files(out, folder, record),
+        "look": args.look,
+        "views": list(dict.fromkeys(args.views)),
+        "focus": _with_parts([order.in_model[i] for i in focus], record),
+        "close": _with_parts([order.in_model[i] for i in close], record),
+        "hide": _with_parts(order.hidden_keys, record),
+        "around": _with_parts(around, record),
+        "image": str(image) if image else None,
+        "width": width, "height": height, "samples": 32,
+        "language": args.language,
+    }  # fmt: skip
+    said = wording.own("look", "cutaway_plain" if args.look == "cutaway" and not image else args.look)
+    if around and args.look != "layers":
+        missing = args.look in ("apart", "cutaway")
+        said = wording.join(said, wording.own("picture", "around_left_out" if missing else "around_faint"))
+    if record is not None:
+        said = wording.join(said, wording.own("picture", "ai_version"))
+    return _place(
+        ctx, order, s.LookJob, fields, look=args.look, drawing_text=said, focus=focus or None,
+        marks_not_drawn=_unmarked(order, []),
+    )  # fmt: skip
+
+
 def render_turntable(ctx: Context, args: s.RenderTurntableIn) -> s.RenderOut:
     order = _checked(ctx, args)
     fields = {
@@ -200,13 +299,14 @@ def _place(
     verify_sidecar(model)
     job_id = ctx.session.issue("jb", f"{order.record.key}/{os.urandom(8).hex()}")
     folder = ctx.workspace.run_dir(order.record.key) / "jobs" / job_id
-    job = form(model=str(model), out_dir=str(folder / "renders"), hide=order.hidden_keys, **fields)
+    whole = {"model": str(model), "hide": order.hidden_keys, **fields}
+    job = form(out_dir=str(folder / "renders"), **whole)
     folder.mkdir(parents=True)
     path = folder / "job.json"
     path.write_text(job.model_dump_json(indent=2, exclude_none=True) + "\n", encoding="utf-8")
     frames = getattr(job, "frames", None) or len(job.views)
     try:
-        _accept(path)
+        accept(path)
         if not ctx.session.spend("frames", ctx.policy.max_frames, frames):
             left = ctx.policy.max_frames - ctx.session.spent("frames")
             raise ToolError("frame_budget_exhausted", left=left)
@@ -263,7 +363,7 @@ def _due(ctx: Context, record: RunRecord, out: s.RenderOut) -> list[Coded]:
     return must_say(ctx, record, notes, said=(caveat.code,) if caveat else ())
 
 
-def _accept(path: Path) -> None:
+def accept(path: Path) -> None:
     """The studio's own check of a job.
 
     Run as a separate program: the studio is GPL-3.0-or-later and never shares a process with this
@@ -346,6 +446,8 @@ def _drawn(
     """The ids of the structures drawn. Raises if the record is not about this order."""
     if any(record[k] != job[k] for k in ("template", "version")):
         raise ValueError("the record is of another template")
+    if "look" in job and record["look"] != job["look"]:
+        raise ValueError("the record is of another look")
     if job["version"] == 1:
         made, keys = set(record["views"]), record["structures_shown"]
     else:
@@ -365,7 +467,7 @@ def _drawn(
         raise ValueError("a picture is missing")
     # A key that this report does not have raises KeyError: then the record is not trusted.
     by_key = {key: i for i, key in ids.items()}
-    shown = [by_key[key] for key in keys]
+    shown = list(dict.fromkeys(by_key[key.partition(_PART_OF)[0]] for key in keys))
     if set(shown) & {x.id for x in order.hidden} or not shown:
         raise ValueError("other structures were drawn")
     return shown

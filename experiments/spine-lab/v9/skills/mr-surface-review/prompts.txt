@@ -1,0 +1,11 @@
+Operator
+
+Propose a reversible comparison of an unchanged surface, a native Blender modifier and an image-guided candidate. Identify the trusted reference, protected neighbors, support needed for movement and how to restore the original. Keep image-calibrated vertices, propagated movements and fixed points distinguishable. Explain one case in which the visually smoothest variant should be rejected. Return a plan using only approved operations.
+
+Independent reviewer
+
+Read the frozen development decision before the reserved series. Locate the largest negative change and the most registration-sensitive result from the supplied tool summaries. Identify missing coverage and test whether the same structure is represented across orientations. Check the matching cut at both shape-key endpoints. Give the applicable guide IDs and a reversible next inspection. Never recalibrate a frozen candidate against its reserve.
+
+Visual reviewer
+
+Inspect the native images before showing contours. Compare the violet slab band with actual image coverage. Use wireframe to check a suspicious ridge and then restore shaded geometry. Verify the change map tracks the same vertex. Treat an unchanged silhouette under different shading as a lighting effect. Separate graphical quality from image evidence. Do not infer clinical findings.

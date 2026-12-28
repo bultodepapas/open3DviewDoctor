@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Spine Lab · V7 cross-reference</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--line:#2d424f;--mint:#79ead0;--amber:#ffc078;--dim:#b3c7d4;--panel:#121f29;background:#0e171f;color:#ebf4fb;font:14px/1.5 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;accent-color:var(--mint);scrollbar-color:#587384 #11232e}
+body,h1,h2,p{margin:0}
+body{min-height:100dvh;display:flex;flex-direction:column}
+header,.line,nav,.group,footer,.strip,.head{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header,footer,.line,.head,.strip{justify-content:space-between}
+header,.strip,footer,.line{padding:16px 22px}
+header, .line, .strip{border-bottom:1px solid var(--line)}
+header{background:var(--panel)}
+h1{font-weight:650;font-size:24px;line-height:1.2;letter-spacing:-.035em}
+h1 span,.highlight{color:var(--mint)}
+h2{font-weight:580;font-size:16px;letter-spacing:-.015em}
+small,footer,.sub{font-size:13px;color:var(--dim)}
+a{color:var(--mint);text-underline-offset:4px}
+button,select{color:inherit;background:#1c303d;border-radius:6px;border:1px solid #3a515f;min-height:36px;font:550 13px/1.2 system-ui;padding:8px 13px;cursor:pointer}
+button:hover,select:hover{background:#294651}
+button:disabled{opacity:.46;cursor:default}
+button[aria-pressed="true"]{background:var(--mint);color:#08261f;border-color:var(--mint)}
+nav{gap:3px;background:#091319;padding:4px;border-radius:9px}nav button{background:transparent;border:0}
+input{margin:0;cursor:pointer}label{display:flex;align-items:center;gap:7px}
+:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+::selection{background:var(--mint);color:#07131a}
+.line{padding-block:11px}.group{gap:10px}#overlay{color:var(--amber);max-width:215px}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);background:#080f15;gap:1px}
+section{display:flex;flex-direction:column;min-width:0;background:#0d1821}
+.head{padding:13px 17px;min-height:63px;border-bottom:1px solid var(--line)}
+.head select{min-width:0;max-width:195px}
+.viewport{position:relative;min-height:375px;flex:1;overflow:hidden;background:#060b10}
+#screen{background:radial-gradient(ellipse at 50% 45%,#273c48,#0e1a23 85%)}
+canvas{display:block;position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:manipulation}
+#mesh{cursor:grab;touch-action:none}#mesh:active{cursor:grabbing}
+#pin{position:absolute;width:12px;height:12px;border-radius:50%;border:2px solid white;box-shadow:0 0 0 2px #081412;transform:translate(-50%,-50%);pointer-events:none}
+.caption{min-height:86px;padding:12px 17px;background:var(--panel);border-top:1px solid var(--line)}
+.slice{display:flex;gap:10px;align-items:center;margin-bottom:7px}
+.slice input{min-width:0;flex:1}.slice button{min-height:28px;padding:6px;line-height:10px}
+svg{display:block;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.scale{position:absolute;left:15px;bottom:14px;right:15px;display:flex;gap:12px;align-items:center;justify-content:center;pointer-events:none;color:#d3e0e8;font-size:12px}
+.scale i{height:6px;flex:1;max-width:165px;border-radius:2px;background:linear-gradient(90deg,#516575,#48dbbf,#ffca71)}
+.strip{min-height:85px;background:#162832;gap:12px;border-top:1px solid var(--line)}
+#spot{font-size:17px;font-weight:600}
+#observation{max-width:65ch}
+#where{font:13px/1.6 ui-monospace,Menlo,monospace;color:#c9e0e7}
+.dot{display:inline-block;width:12px;height:2px;background:var(--mint);vertical-align:middle}
+.dash{width:12px;border-top:2px dashed var(--amber)}
+footer{font-size:12px;gap:12px;padding-block:11px}footer a{font-size:13px}
+#progress{position:fixed;inset:0;z-index:5;display:grid;place-content:center;background:#0e1821;text-align:center;gap:10px;font-size:16px;padding:30px}
+[hidden]{display:none!important}
+@media(max-width:1130px){.head{padding:10px}.head h2{font-size:14px}.head select{max-width:140px}.line,.strip,header,footer{padding:12px 15px}.caption{padding:10px}.sub,small{font-size:12px}}
+@media(max-width:910px){main{grid-template-columns:1fr 1fr}section:first-child{grid-column:1/-1}.viewport{min-height:50dvh}.caption{min-height:0}header{gap:12px}.strip{gap:15px}}
+@media(max-width:620px){main{display:block}.head{min-height:0;padding:10px 14px}.head select{max-width:185px}.viewport{min-height:54dvh}nav{width:100%}nav button{flex:1;padding:7px;font-size:12px}.caption{padding:12px 16px}.line,.strip{gap:10px}.group{flex-wrap:wrap;gap:9px}.strip{padding-block:16px}footer{gap:8px}h1{font-size:22px}#where{font-size:12px}button,select{font-size:13px;padding:8px 10px}.slice button{min-height:36px;padding:8px}}
+</style>
+</head>
+<body>
+<header><div><h1>Spine Lab <span>/ V7</span></h1><small>Experimental candidate · Private MRI</small></div>
+<nav aria-label="3D display"><button data-mode="material" aria-pressed="true">Anatomy</button><button data-mode="motion" aria-pressed="false">Motion vs V5</button><button data-mode="support" aria-pressed="false">Edge evidence</button></nav>
+<div class="group"><button id="focus">Find a change</button><button id="reset">Reset view</button></div></header>
+<div class="line">
+<div class="group"><label><input id="anatomy" type="checkbox">Soft tissues</label><label><input id="canal" type="checkbox">Canal &amp; cord</label></div>
+<div class="group"><label><input id="show" type="checkbox" checked><span class="dot"></span> V7 contours</label>
+<label><span class="dash"></span>Compare<select id="overlay"><option value="">None</option><option value="v5">V5 / V6</option><option value="display">App · by level</option><option value="legacy">App · pooled</option></select></label>
+<label>Slice zoom <select id="zoom"><option value="fit">Fit</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label></div>
+</div>
+<main>
+<section><div class="head"><h2>3D surface</h2><div class="group"><select id="part" aria-label="Show structure"><option value="">Whole spine</option></select><select id="view" aria-label="Camera"><option value="oblique">Oblique</option><option value="front">Front</option><option value="side">Side</option><option value="back">Back</option><option value="top">Top</option><option value="free" disabled>Free</option></select></div></div>
+<div class="viewport" id="screen"><canvas id="mesh" tabindex="0" aria-label="3D surface. Click a part to locate it in the MRI"></canvas><div id="pin" hidden></div><div class="scale" id="legend"></div></div>
+<div class="caption"><h2 id="meshName"></h2><p class="sub" id="observation"></p></div></section>
+</main>
+<div class="strip"><div><div id="spot" aria-live="polite"></div><p id="where"></p></div><div class="group"><label>Vertebra <select id="bone"></select></label><button id="front">Front peak</button><button id="posterior">Posterior peak</button></div></div>
+<footer><span>Select a vertex or an MRI pixel to link the views. Dashed lines are reference contours. Levels and tissue boundaries are estimates.</span><div class="group"><a href="report.html">Study report</a><a href="history.html">Code review</a></div></footer>
+<div id="progress" role="status">Opening the local model and registered images…</div>
+<template id="panel"><section><div class="head"><select class="family" aria-label="Image orientation"></select><small class="frame"></small></div>
+<div class="viewport"><canvas tabindex="0" aria-label="Native MRI. Click a pixel to locate it"></canvas></div>
+<div class="caption"><div class="slice"><button class="prev" aria-label="Previous slice"><svg viewBox="0 0 16 16"><path d="m10 3-5 5 5 5"/></svg></button>
+<input type="range" min="0" value="0" aria-label="Browse acquired slices"><button class="next" aria-label="Next slice"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button></div><p class="sub location"></p></div></section></template>
+<!--LICENSE-->
+<script id="meta" type="application/json"><!--MODELS--></script>
+<script id="images" type="text/plain"><!--images--></script>
+<script id="v7" type="text/plain"><!--v7--></script>
+<script id="v5" type="text/plain"><!--v5--></script>
+<script id="display" type="text/plain"><!--display--></script>
+<script id="legacy" type="text/plain"><!--legacy--></script>
+<script type="module">
+const modules=/*MODULES*/;
+/*PROGRAM*/
+</script></body></html>

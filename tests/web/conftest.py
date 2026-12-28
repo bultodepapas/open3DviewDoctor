@@ -23,6 +23,8 @@ from trasluz.phantoms.shapes import Sphere
 from trasluz.run import run_study
 from trasluz.serve import make_server
 
+from .exam import build_exam, bumped
+
 READY_MS = 60_000
 
 
@@ -42,10 +44,12 @@ def build_run(phantom: Phantom, folder) -> object:
 
 
 def add_agent_version(
-    run_dir, *, modelled: str, inferred: str, illustrated: str, higher_mm: float = 15.0
+    run_dir, *, modelled: str, inferred: str, illustrated: str, higher_mm: float = 15.0,
+    reshape=lambda mesh: mesh,
 ) -> None:
     """An AI version of a run, written by hand: no agent worked on it. One surface counts as
-    modelled, one part as inferred and one as an illustration; their shapes are measured ones."""
+    modelled, one part as inferred and one as an illustration; their shapes are measured ones, and
+    that of the modelled one goes through ``reshape``."""
     from trasluz.core.hashing import sha256_file, write_sidecar
     from trasluz.core.structures import State, Tier
     from trasluz.export import GlbStructure, write_glb
@@ -58,6 +62,7 @@ def add_agent_version(
     for key in run.shown():
         said = run.said(key)
         structure, mesh = run.structure(key), run.measured(key)
+        mesh = reshape(mesh) if key == modelled else mesh
         kinds = {modelled: ("modelled", Tier.C), inferred: ("inferred", Tier.D)}
         kind, tier = kinds.get(key) or {illustrated: ("illustration", Tier.D)}.get(key, (None, None))
         parts = []
@@ -138,6 +143,31 @@ def agent_url(chiral, tmp_path_factory):
         result.out_dir, modelled="block", inferred="marker_right", illustrated="marker_anterior"
     )
     with serving(result.out_dir) as url:
+        yield url
+
+
+@pytest.fixture(scope="session")
+def exam(tmp_path_factory):
+    """Several series, and an AI version whose block has two spikes. Gives the run and their tips."""
+    result = build_exam(tmp_path_factory.mktemp("exam"))
+    assert result.status == "complete", result.reason
+    tips = []
+
+    def reshape(mesh):
+        mesh, found = bumped(mesh)
+        tips.extend(found)
+        return mesh
+
+    add_agent_version(
+        result.out_dir, modelled="block", inferred="marker_right", illustrated="marker_anterior",
+        reshape=reshape,
+    )
+    return result.out_dir, tips
+
+
+@pytest.fixture(scope="session")
+def exam_url(exam):
+    with serving(exam[0]) as url:
         yield url
 
 

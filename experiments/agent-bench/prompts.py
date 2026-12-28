@@ -15,15 +15,18 @@ model's outline, which was drawn on a coarse grid of 1.5 mm.
 'image'), and it can use other series for the shape between slices ('views').
 
 What the numbers mean:
-- on_edge: share of a surface that lies on an edge of a series. by_chance: the same for the \
+- on_edge: share of a surface, cut where a series has its slices, that lies on an edge of that \
+series. by_chance: the same for the \
 surface pushed aside. net is their difference, and it is what counts. spread says how much net \
-varies by itself: two variants whose net differs by less than twice the spread are not told apart.
+varies from slice to slice. Two variants are compared slice by slice: a difference below its \
+counts_from is none.
 - A series with role 'built_from' or 'used' only describes the variant: an outline drawn with an \
 image always scores well on that image. Only a series with role 'judge' is evidence. A series is \
-a judge when the recipe did not list it in 'views'. You see a judge near half of its slices. The \
+a judge when the recipe did not list it in 'views'. You see a judge on half of its slices. The \
 other half is held back. A series listed in 'views' helps with every second slice only, and its \
-other slices are held back as well: 'keep' gives the verdict from all held-back slices. If they speak against a variant the \
-measured surface stays; if not, the kept recipe is built again with every slice. So a variant tuned to the numbers you see, and not to the body, fails.
+other slices are held back as well: 'keep' gives the verdict from all held-back slices. Only if they show a \
+variant to be better, also when it is shifted and turned by what the registration does not know, \
+is it kept, and its recipe built again with every slice; else the measured surface stays. So a variant tuned to the numbers you see, and not to the body, fails.
 - between_slices_mm: slices of the home series were hidden and predicted. Lower is better. It \
 compares ways of filling between slices.
 - from_measured_*: how far the variant went from the pipeline's surface. A variant that went far \

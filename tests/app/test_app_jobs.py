@@ -138,10 +138,11 @@ def test_pictures_come_from_reviewed_templates(start, tmp_path, monkeypatch):
     ended = page.wait(study, "complete", "failed")
     assert ended["pictures"] == {"state": "made"}, ended
     orders = page.ok("GET", f"studies/{study}/pictures")["orders"]
-    assert {o["drawing"]: [p["file"] for p in o["pictures"]] for o in orders} == {
-        "still": ["anterior.png", "posterior.png", "left.png", "right.png"],
-        "turntable": ["turntable.mp4"],
-    }
+    # As in an atlas and, because the images it was made from are there, cut open.
+    assert [(o["drawing"], o["look"], [p["file"] for p in o["pictures"]]) for o in orders] == [
+        ("look", "atlas", ["left.png"]),
+        ("look", "cutaway", ["left.png"]),
+    ]
     job = orders[0]["job_id"]
     assert (
         page.raw("GET", f"/api/studies/{study}/pictures/{job}/left.png")[2] == b"\x89PNG left.png"
@@ -149,7 +150,52 @@ def test_pictures_come_from_reviewed_templates(start, tmp_path, monkeypatch):
     assert page.raw("GET", f"/api/studies/{study}/pictures/{job}/superior.png")[0] == 404
     _, _, archive = page.raw("GET", f"/api/studies/{study}/download/pictures.zip")
     names = zipfile.ZipFile(BytesIO(archive)).namelist()
-    assert len(names) == 6 and "NOTICE.txt" in names
+    assert "01-atlas-left.png" in names and len(names) == 3 and "NOTICE.txt" in names
+
+
+def test_a_person_orders_a_picture(start, tmp_path, monkeypatch):
+    monkeypatch.setenv("TRASLUZ_BLENDER", str(fake_blender(tmp_path)))
+    page = start()
+    study = page.ok("POST", "studies/example")["id"]
+    page.wait(study, "complete")
+    until(lambda: page.study(study)["pictures"]["state"] == "made")
+    address = f"studies/{study}/runs/1/pictures"
+    before = page.ok("GET", address)
+    assert before["can_draw"] is True
+    first, *_ = page.ok("GET", f"studies/{study}/report")["structures"]
+    lit = {
+        "tool": "render_look", "look": "lantern", "views": ["anterior_left"],
+        "focus": [first["id"]], "close": [first["id"]], "language": "es",
+    }  # fmt: skip
+    order = page.ok("POST", address, lit)
+    assert (order["status"], order["look"], order["focus"]) == ("queued", "lantern", [first["id"]])
+
+    def made():
+        orders = page.ok("GET", address)["orders"]
+        return all(o["status"] == "rendered" for o in orders) and orders
+
+    *earlier, new = until(made)
+    assert earlier == before["orders"] and new["job_id"] == order["job_id"]
+    assert [p["file"] for p in new["pictures"]] == ["anterior_left.png"]
+    path = f"/api/{address}/{new['job_id']}/anterior_left.png"
+    assert page.raw("GET", path)[2] == b"\x89PNG anterior_left.png"
+    page.ok("POST", address, {"tool": "render_turntable"})
+    until(lambda: (o := made()) and len(o) == 4)
+
+    refused = [
+        (lit | {"focus": []}, 409),  # nothing to light
+        (lit | {"look": "x-ray"}, 409),
+        (lit | {"tool": "build_model"}, 400),  # not a picture
+        (lit | {"model": "ai_version"}, 409),  # there is none
+        (lit | {"report_id": "rp_0000000000000000"}, 200),  # it is always this run's
+        ({"look": "atlas"}, 400),
+    ]
+    for body, status in refused:
+        assert page.ask("POST", address, body)[0] == status, body
+    monkeypatch.setenv("TRASLUZ_BLENDER", str(tmp_path / "gone"))
+    status, said = page.ask("POST", address, lit)
+    assert (status, said["error"]) == (409, "no_blender")
+    assert page.ok("GET", address)["can_draw"] is False
 
 
 def test_results_are_still_there_after_the_data_directory_moved(start, tmp_path, monkeypatch):
@@ -363,3 +409,14 @@ def test_a_run_is_told_where_the_earlier_runs_of_its_study_are(tmp_path):
     other.mkdir(parents=True)
     assert earlier_outputs(study / "runs/10") == (outs["2"], outs["a"])
     assert earlier_outputs(study) == (outs["10"], outs["2"])
+
+
+def test_an_exam_of_the_spine_is_also_shown_from_behind():
+    from trasluz.app.job import standard_orders
+
+    def wanted(**what):
+        return [(a["look"], a["views"]) for _, a in standard_orders("rp", **what)]
+
+    assert wanted(with_image=True) == [("atlas", ["left"]), ("cutaway", ["left"])]
+    assert wanted(with_image=True, spine=True) == [("atlas", ["left", "posterior"]), ("cutaway", ["left"])]
+    assert wanted(with_image=False, spine=True) == [("atlas", ["left", "posterior"])]

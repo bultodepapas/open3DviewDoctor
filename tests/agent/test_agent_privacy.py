@@ -165,15 +165,16 @@ def test_the_audit_log_holds_counts_and_no_text(tmp_path):
     log.touch(mode=0o644)
     ws = workspace(tmp_path / "ws")
     chat, model = session(
-        ws, [("list_studies", {}), ("CANARYTOOL", {})], "CANARYANSWER normal", audit_path=log
+        ws, [("list_studies", {}), ("CANARYTOOL", {})], *["CANARYANSWER normal"] * 2, audit_path=log
     )
     run(chat.send("CANARYQUESTION"))
     (line,) = [json.loads(x) for x in log.read_text().splitlines()]
     assert "CANARY" not in log.read_text() and log.stat().st_mode & 0o777 == 0o600
     assert line["provider"] == "anthropic" and line["model"] == "claude-opus-5-6"
-    assert line["tools"] == ["list_studies", "(unknown)"] and line["requests"] == 2
+    assert line["tools"] == ["list_studies", "(unknown)"] and line["requests"] == 3
     assert line["bytes_out"] == sum(map(len, model.bodies))
-    assert line["outcome"] == "answered" and line["text_checks"] == ["withhold"]
+    assert line["outcome"] == "answered" and line["text_checks"] == ["withhold"] * 2
+    assert line["second_try"] == "withheld"
 
 
 def test_without_a_log_nothing_is_sent(tmp_path):

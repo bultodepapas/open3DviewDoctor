@@ -109,6 +109,9 @@ def test_the_new_words_are_listed_and_the_tiers_are_the_approved_ones():
 def test_parts_levels_and_regions():
     assert looks.part_of("vertebrae_L3", TOKENS) == "bone"
     assert looks.part_of("intervertebral_disc_L3_L4", TOKENS) == "disc"
+    assert looks.part_of("vertebrae_L5__beyond", TOKENS) == "bone"  # a separate part by the AI
+    assert looks.part_of("iliopsoas_left__beyond", TOKENS) == "muscle"
+    assert looks.level_of("vertebrae_L5__beyond") is None
     assert looks.part_of("spinal_canal", TOKENS) == "canal"
     assert looks.part_of("spinal_cord", TOKENS) == "cord"
     assert looks.part_of("iliopsoas_left", TOKENS) == "muscle"
@@ -136,10 +139,21 @@ def test_names_beside_the_column_keep_their_order_and_their_distance():
     assert looks.spread([3.0, 1.0], 0.5).tolist() == [3.0, 1.0]
 
 
-def test_phrases_are_never_cut():
-    said = ["a" * 10, "b" * 10, "c" * 30, "d" * 5]
-    rows = looks.in_rows(said, 30)
-    assert rows == ["a" * 10 + "    " + "b" * 10, "c" * 30, "d" * 5]
+def test_phrases_stand_in_columns_that_fit_and_do_not_meet():
+    said = [c * n for c, n in zip("abcdefg", (24, 32, 18, 30, 24, 25, 33), strict=True)]
+    rows, starts, size = looks.in_columns(said, 1.0, 0.012)
+    assert [p for row in rows for p in row] == said and len(rows) > 1
+    for row in rows:
+        ends = [x + 0.52 * size * len(p) for x, p in zip(starts, row, strict=False)]
+        assert all(end < x for end, x in zip(ends, starts[1:], strict=False))
+        assert starts[0] >= -0.5 and ends[-1] <= 0.5
+    # A little smaller rather than a third row.
+    five = [c * 26 for c in "abcde"]
+    rows, _, small = looks.in_columns(five, 0.9, 0.025)
+    assert len(rows) == 3 and small < 0.025
+    rows, _, small = looks.in_columns(five, 1.05, 0.025)
+    assert len(rows) == 2 and small == pytest.approx(0.023)
+    assert looks.in_columns(said[:1], 1.0, 0.012) == ([said[:1]], [0.0], 0.012)
 
 
 def test_dots_are_dots():
@@ -231,3 +245,73 @@ def test_the_image_on_a_cut_is_read_where_the_model_lies(tmp_path):
     assert grey[values == low].max() < grey[values == high].min()
     _, covered = image.grey(places + [10.0, 0, 0])
     assert not covered.any()
+
+
+def test_two_models_a_second_file_and_a_close_view_are_asked_for_by_name():
+    other = {"other_model": "/data/b.glb", "other_model_sha256": "0" * 64}
+    full = v.check(job("compare", **other))
+    assert (full["views"], full["close"], full["run"], full["more"]) == (["left"], [], None, None)
+    assert v.check(job("compare", **other, run=1, other_run=1, other_agent_version=2))
+    assert full["titled"] == "by_run" and v.check(job("compare", **other, titled="before_and_now"))
+    more = {"more": "/data/more.glb", "more_sha256": "0" * 64}
+    assert v.check(job("look", look="clay", close=["vertebrae_L3"], **more))["close"]
+
+
+@pytest.mark.parametrize(
+    ("template", "changes"),
+    [
+        ("compare", {}),
+        ("compare", {"other_model": "/data/b.glb"}),
+        ("compare", {"other_model": "b.glb", "other_model_sha256": "0" * 64}),
+        ("compare", {"other_model": "/b.glb", "other_model_sha256": "0" * 64, "run": 0}),
+        ("compare", {"other_model": "/b.glb", "other_model_sha256": "0" * 64, "title": "Better"}),
+        ("compare", {"other_model": "/b.glb", "other_model_sha256": "0" * 64, "titled": "Better"}),
+        ("compare", {"other_model": "/b.glb", "other_model_sha256": "0" * 64, "scale_mm": 1}),
+        ("look", {"look": "clay", "more": "/data/more.glb"}),
+        ("look", {"look": "clay", "close": ["a"], "hide": ["a"]}),
+        ("look", {"look": "layers", "close": ["a"]}),
+        ("context", {"focus": ["a"], "close": ["a"]}),
+    ],
+)
+def test_what_they_refuse(template, changes):
+    assert problems(job(template, **changes))
+
+
+def test_the_words_beside_a_part_and_the_numbers_of_a_comparison_exist_twice():
+    for said in (*words.KIND.values(), words.ONLY_ILLUSTRATION, *words.COMPARE.values()):
+        assert said["en"] and said["es"] and said["en"].count("{") == said["es"].count("{")
+
+
+# -- slits ---------------------------------------------------------------------------------
+
+
+def _rim(wide):
+    """A bone above a disc, seen from the side, with a slit of ``wide`` pixels between them that
+    shows what lies 10 mm behind. Depth in metres."""
+    depth = np.full((60, 40), 0.100, np.float32)
+    depth[30 : 30 + wide] = 0.110
+    bone, disc = np.zeros((60, 40), bool), np.zeros((60, 40), bool)
+    bone[:30], disc[30 + wide :] = True, True
+    return depth, disc, bone
+
+
+def test_a_slit_between_disc_and_vertebra_takes_what_is_beside_it():
+    depth, disc, bone = _rim(3)
+    rows, cols, from_rows, from_cols = looks.slits(depth, disc, bone, 2, 0.0015)
+    assert set(rows) == {30, 31, 32} and len(rows) == 3 * 40
+    assert not (set(from_rows) & {30, 31, 32}) and np.abs(from_rows - rows).max() <= 2
+    assert (from_cols == cols).all()
+
+
+def test_a_wide_gap_and_a_gap_between_two_vertebrae_stay_open():
+    depth, disc, bone = _rim(9)
+    assert len(looks.slits(depth, disc, bone, 2, 0.0015)[0]) == 0
+    depth, disc, bone = _rim(3)
+    assert len(looks.slits(depth, np.zeros_like(disc), bone | disc, 2, 0.0015)[0]) == 0
+
+
+def test_a_step_from_a_near_to_a_far_surface_is_no_slit():
+    depth, disc, bone = _rim(3)
+    depth[30:] = 0.110  # the disc lies farther back, with nothing between
+    disc[30:33] = True
+    assert len(looks.slits(depth, disc, bone, 2, 0.0015)[0]) == 0

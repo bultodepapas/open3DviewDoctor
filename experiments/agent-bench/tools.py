@@ -28,8 +28,9 @@ TOOLS = [
         "name": "build",
         "description": "Make a variant of one or more structures with a recipe, and get its "
         "numbers. Nothing is kept by this. A series that is not in 'views' has no part in the "
-        "variant and judges it: only a judge's 'net' is evidence, and a difference smaller than "
-        "twice its 'spread' is none. A judge is shown near half of its slices; the other half is "
+        "variant and judges it: only a judge's 'net' is evidence, and a 'difference' below "
+        "'counts_from' is none. 'farthest_from_measured' is the largest change and its place, which "
+        "an average hides. A judge is shown on half of its slices; the other half is "
         "held back for the verdict of 'keep'. The home series always has a part. Up to 12 "
         "variants per structure.",
         "parameters": {
@@ -48,7 +49,8 @@ TOOLS = [
         "description": "Every variant of one structure in a short table, the measured one "
         "included. 'against' names the variant that the others are weighed against (default: "
         "measured): use your best one so far, to see whether a new idea beats it. 'differences' "
-        "gives each witness's difference and from what size it counts.",
+        "gives each witness's difference, on the slices that both surfaces reach, and from what size it "
+        "counts.",
         "parameters": {
             "type": "object",
             "properties": {"structure": {"type": "string"}, "against": {"type": "string"}},
@@ -61,8 +63,9 @@ TOOLS = [
         "description": "Choose the variant of a structure that goes into the model. 'measured' is "
         "the pipeline's own surface and stays when you keep nothing. A variant that left what the "
         "segmentation model outlined is refused, with the reasons. The answer is the verdict on "
-        "the slices of the judges that were held back: if they speak against the variant, the "
-        "measured surface stays. You may keep at most three times per structure.",
+        "the slices of the judges that were held back: unless they show the variant to be better, "
+        "also when it is shifted and turned by what the registration does not know, the measured "
+        "surface stays. You may keep at most three times per structure.",
         "parameters": {
             "type": "object",
             "properties": {"structure": {"type": "string"}, "name": {"type": "string"}},

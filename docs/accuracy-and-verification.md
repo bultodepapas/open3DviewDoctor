@@ -38,7 +38,7 @@ Rules:
 1. **The lowest tier wins.** A structure takes the lowest tier of any step that produced it.
 2. **Tiers only go down automatically.** Raising one needs a named human reviewer and a date.
 3. **Refusing is a valid result.** If the input cannot support a 3D model, the tool shows the 2D images and says why.
-4. **Tier D never mixes silently with patient data.** It lives in a separate layer with a distinct flat style and a watermark that survives export and screenshots.
+4. **Tier D never mixes silently with patient data.** It lives in a separate layer with a distinct flat style, a pattern on the part itself and a counted line in the legend of every picture.
 5. **Absence is not evidence.** The report lists what was not assessed. A model with no visible tumour says nothing about tumours.
 6. **Tier and provenance travel with every export.**
 

@@ -434,3 +434,28 @@ Until now everything inside the scan that lay further than 1.5 pixels from the o
 **What this does not settle.** A part can be plausible and still not be this person's: an unusual vertebra is exactly what every basis would get wrong. The checks cannot see that. Whether people read "inferred" as intended has not been tested. There is a reference shape for the lower back only.
 
 **Rejected.** Widening the limit for `modelled`: such a part would no longer mean "no slice contradicts it". Adding the missing piece to the surface of the vertebra: nobody could tell afterwards which half was seen. Letting a drawn part in on the images' word alone wherever another basis can be asked.
+
+## 35. A surface filled from a reference shape may be judged by hidden slices
+
+**Decided 2026-12-27** by the lead, on measurements.
+
+`fit_reference` fills the gaps between thick slices with what a fitted reference shape says about them. It leaves the slices alone, and yet the table of limits refused most of its results with well-drawn outlines: the limits between slices ask whether a surface lies outside both neighbouring outlines, and a true bulge does.
+
+**What changes** (rules version 4). Such a surface, if the table rejects it, is judged again. If only library operations made it and its way of filling comes at least as close to hidden slices as the pipeline's, the limits between the slices give way to one: nowhere further from the measured surface than half an interval or 2 pixels, the larger. It is then shown as `modelled`, tier C, with the reason `filled_from_reference`.
+
+| Held-out runs, default settings | Vertebrae | Closer to the truth than the pipeline's | Shown by the table alone (of these, worse) | Shown by version 4 (of these, worse) | Worse by more than 0.05 mm | Median error of those shown, pipeline's → theirs |
+| --- | --- | --- | --- | --- | --- | --- |
+| Perfect outlines, slices 4.5 and 5.5 mm apart | 100 | 97 | 16 (0) | 99 (3) | 0 | 0.41 → 0.34 mm |
+| Segmentation's outlines, simulated 4.5 mm stack | 25 | 23 | 4 (1) | 23 (2) | 0 | 0.72 → 0.69 mm |
+| Segmentation's outlines, real T2 series | 25 | 23 | 18 (2) | 21 (2) | 0 | 0.79 → 0.76 mm |
+| Segmentation's outlines, real T1 series | 25 | 21 | 22 (4) | 22 (4) | 0 | 0.78 → 0.78 mm |
+
+Five public scans (SPIDER) that had no part in the choice, on an AMD Ryzen 5 5500, table of limits version 4. The condition set beforehand was, with real outlines, at most one in ten worse by more than 0.05 mm and a median error not above the pipeline's. It is met.
+
+**The gain is small.** With real outlines it is a median of 0.02 mm, and on the T1 series nothing extra is shown with the default settings. The error there comes mostly from the outlines, which this operation leaves alone.
+
+**The risk.** The test at hidden slices is weak: it judges gaps twice as wide as the real ones and so favours a reference shape. With the full correction it preferred the reference in 60 of 60 fits on the development scans, and 27 were better. The ceiling does most of the work. An unusual vertebra is filled like a usual one between its slices, by up to that ceiling, and no check sees it.
+
+**What stays refused.** Anything that departs on the slices or past the last ones, touches another structure, or loses or adds a piece; every surface in whose making a script had a part; every surface for which no slices were hidden. Nothing becomes easier to call measured. The limits for inferred parts are those of decision 34.
+
+**Rejected.** Wider limits for every surface: a lump drawn by a script between two slices would come in with them. Hidden slices alone, without a ceiling. Details in [modeller.md](modeller.md#a-surface-filled-from-a-reference-shape).

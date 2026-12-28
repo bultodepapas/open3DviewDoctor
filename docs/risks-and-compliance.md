@@ -88,7 +88,7 @@ Likelihood and impact are judgements, to be revised as evidence arrives.
 | A mirrored model (left and right swapped) | Medium | Severe | Orientation gate; one coordinate convention; determinant test; asymmetric phantom on every commit; markers generated from the transform |
 | False reassurance: a clean model looks healthy | High | High | "This model does not look for disease" stated in the view; a list of what was not assessed |
 | Alarm: a rough or missing part looks like disease | Medium | Medium | Truncated and low-confidence structures marked; neutral colours; no red for "problem" |
-| A generic illustration mistaken for the patient's anatomy | Medium | High | Separate layer, distinct flat style, watermark that survives export |
+| A generic illustration mistaken for the patient's anatomy | Medium | High | Separate layer, distinct flat style, a pattern on the part and a counted line in the legend |
 | Over-trust in a realistic render | High | Medium | Plain default look; realism opt-in; source slices one click away |
 | Wrong vertebral level | Medium | Medium | Levels labelled "estimated" unless the scan supports a count; no planning use |
 | Explanation text adds a finding or a wrong side | Medium | High | Text generated from structured facts only; automatic checker; human approval; template fallback |
