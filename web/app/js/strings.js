@@ -777,6 +777,7 @@ const STRINGS = {
   outlines_by: ['Outlines found by {model}', 'Contornos hallados por {model}'],
   outlines_task: [', task {task}', ', tarea {task}'],
   outlines_spine: ['; single vertebrae, discs, canal and cord by {model}', '; vértebras una a una, discos, canal y médula por {model}'],
+  made_handed_over: ['The model was given the images filled in between the slices, and its outlines were read at the scanned slices', 'El modelo recibió las imágenes rellenadas entre los cortes, y sus contornos se leyeron en los cortes escaneados'],
   made_refined: ['The outlines of the bones were moved onto the edges seen in the images', 'Los contornos de los huesos se ajustaron a los bordes vistos en las imágenes'],
   made_other_series: ['Other series of the exam that shaped the surface between the slices: {n}', 'Otras series del examen que dieron forma a la superficie entre los cortes: {n}'],
   outlines_given: ['The outlines came with the test object; no model looked for them', 'Los contornos venían con el objeto de prueba; ningún modelo los buscó'],

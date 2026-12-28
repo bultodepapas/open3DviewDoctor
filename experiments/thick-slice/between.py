@@ -3,8 +3,8 @@
     python between.py <work folder> <study folder> [<study folder> ...]
 
 The chosen (sagittal) series is segmented with the spine model and refined, and the surfaces are made
-twice: ``fill`` from its slices alone, ``own`` with the spine model's 1 mm map deciding between the
-slices. The images of a series in another plane are read at the surface, only away from the sagittal
+three times: ``fill`` from its slices alone, ``own`` with how the spine model's 1 mm map departs from
+that between the slices, ``as_is`` with that map taken as it is there. The images of a series in another plane are read at the surface, only away from the sagittal
 slices: ``on_edge`` is the share of the surface that lies on an edge there
 (``trasluz.verify.image_edges``). No label of that other series is used.
 """
@@ -65,8 +65,10 @@ def study_rows(source: Path, work: Path) -> list[dict]:
     fine = fine.with_data(np.where(fine.data > 0, fine.data.astype(np.int32) + 100, 0).astype(np.uint8))
     own = side_view(fine, None, np.eye(4), filled_grid(done.labels, 1.0))
     meshes, passed = {}, {}
-    for name, others in (("fill", []), ("own", [own])):
-        full = interpolate_labels(done.labels, target_spacing_mm=1.0, outline=done.outline, others=others)
+    every = [int(v) for v in np.unique(done.labels.data) if v > 100]
+    for name, shaped, as_is in (("fill", [], []), ("own", every, []), ("as_is", every, every)):
+        full = interpolate_labels(done.labels, target_spacing_mm=1.0, outline=done.outline, model_view=own,
+                                  model_view_for=shaped, model_view_as_is_for=as_is)
         made = build_meshes(done.labels, table, DisplayParameters(), filled=full.volume, outline=full.outline)
         meshes[name] = {k: m for k, m in made.meshes.items() if m.structure.label > 100}
         gate = check_roundtrips(
@@ -114,11 +116,12 @@ def main() -> None:
         for part in ("vertebrae", "disc", "canal", "cord"):
             q = [r for r in rows if part in r["structure"]]
             if q:
-                mean = [np.mean([r[w][c] for r in q]) for c in ("on_edge", "displaced") for w in ("fill", "own")]
-                better = sum(r["own"]["on_edge"] > r["fill"]["on_edge"] for r in q)
-                print(f"{source.name:18s} {part:10s} {len(q):3d} on edge {mean[0]:.3f} -> {mean[1]:.3f}"
-                      f"  displaced {mean[2]:.3f} {mean[3]:.3f}  own better in {better}"
-                      f"  gate 5 refused {sum(not r['fill']['gate5'] for r in q)} -> {sum(not r['own']['gate5'] for r in q)}", flush=True)
+                for w in ("fill", "own", "as_is"):
+                    better = sum(r[w]["on_edge"] > r["fill"]["on_edge"] for r in q)
+                    print(f"{source.name:18s} {part:10s} {w:6s} {len(q):3d}"
+                          f"  on edge {np.mean([r[w]['on_edge'] for r in q]):.3f} (better than fill {better})"
+                          f"  displaced {np.mean([r[w]['displaced'] for r in q]):.3f}"
+                          f"  gate 5 refused {sum(not r[w]['gate5'] for r in q)}", flush=True)
 
 
 if __name__ == "__main__":

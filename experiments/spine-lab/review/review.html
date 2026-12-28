@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Columna · Revisión por cortes</title>
+<style>
+/*TOKENS*/
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{--rule:1px solid var(--ui-border);--hit:36px;--ref:#f4ce87;--v2:#e8acfc;--v3:#65ead9;
+margin:0;color:var(--ui-text);background:var(--ui-surface);font:var(--text-sm)/1.4 var(--font-sans);
+font-variant-numeric:tabular-nums;display:grid;height:100vh;height:100dvh;grid-template-rows:auto minmax(0,1fr) auto}
+h1,h2,p{margin:0}h1{font-size:var(--text-lg)}h2{font-size:var(--text-md);margin:0 0 10px}
+.hint,footer{font-size:var(--text-xs);color:var(--ui-text-muted);text-wrap:pretty}
+header,.row,nav,label,.tools,.mode,#track,#names,#buttons{display:flex;align-items:center;gap:8px}
+header{padding:10px 16px;border-bottom:var(--rule);justify-content:space-between;gap:14px}
+button,select{font:inherit;color:inherit;min-height:var(--hit);border:var(--rule);border-radius:var(--radius-sm);
+background:var(--ui-surface);cursor:pointer;padding:0 12px}
+button:hover,select:hover{color:var(--ui-on-accent-soft);background:var(--ui-accent-soft)}
+button:disabled{cursor:default;color:var(--ui-text-muted);background:none}
+.mode button[aria-pressed=true]{color:var(--ui-on-accent);background:var(--ui-accent)}
+.mode{border-radius:var(--radius-md);background:var(--ui-surface-sunken);padding:3px;gap:0}
+.mode button{background:transparent;border-color:transparent}
+.mode button:hover{color:var(--ui-accent)}
+.mode button[aria-pressed=true]:hover{color:var(--ui-on-accent)}
+svg{width:20px;height:20px}
+.icon{width:var(--hit);padding:0;display:grid;place-items:center;flex:none}
+label{min-height:var(--hit)}
+input{margin:0;accent-color:var(--ui-accent);cursor:pointer}
+input[type=checkbox]{width:17px;height:17px}
+input[type=range]{min-width:48px;width:100%;height:var(--hit)}
+main{display:grid;grid-template-columns:255px minmax(0,1fr);min-height:0}
+aside{border-right:var(--rule);overflow:auto;scrollbar-color:var(--ui-border-strong) transparent}
+section{padding:16px}section+section{border-top:var(--rule)}section select{width:100%}
+section p{margin:6px 0}
+section label{justify-content:space-between}
+section label.key{justify-content:flex-start;cursor:pointer}
+.key i,#names i{display:inline-block;margin-right:5px;width:22px;border-top:3px solid var(--stroke);vertical-align:middle}
+#buttons{flex-wrap:wrap;margin:12px 0}
+#buttons button{padding:0 5px;flex:1;white-space:nowrap}
+#stage{min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;background:var(--slice-background)}
+#names{padding:10px 0 6px;min-height:34px;gap:0}
+#names span{text-align:center;flex:1}
+#pic{position:relative;min-height:0}
+canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}canvas:focus-visible{outline-offset:-4px}
+#message{position:absolute;top:50%;text-align:center;width:100%;pointer-events:none}
+#track{border-top:var(--rule);padding:10px 16px;background:var(--ui-surface)}
+#track output{min-width:105px;text-align:center}
+.tools{background:var(--scene-background);padding:8px 16px;justify-content:space-between}
+#buttons:empty{display:none}
+#zoom{min-width:42px;text-align:center}
+#reset{color:var(--ui-accent)}
+footer{padding:8px 16px;background:var(--ui-notice-bg);color:var(--ui-notice-text)}
+::selection{background:var(--ui-accent);color:var(--ui-on-accent)}
+@media(pointer:coarse){body{--hit:44px}}
+@media(max-width:860px){
+body{height:auto;min-height:100dvh;grid-template-rows:auto auto auto}
+main{display:flex;flex-direction:column-reverse}
+header{flex-wrap:wrap;gap:8px;padding:10px 12px}header>div{width:100%}
+header label{flex:1;min-width:132px}header label span{display:none}
+header select{min-width:0;width:100%;padding:0 4px}
+.mode button{padding:0 8px}aside{border-right:none;border-top:var(--rule)}
+#stage{height:max(430px,68dvh)}.tools,#track{padding:7px 10px}
+.tools .hint{display:none}.tools{justify-content:center}
+#track output{min-width:91px;font-size:var(--text-xs)}
+section{padding:12px}#names{font-size:var(--text-xs)}
+}
+</style>
+</head>
+<body>
+<div hidden><!--ICONS--></div>
+<header>
+<div><h1>Columna por cortes</h1><p class="hint">Las líneas son intersecciones de mallas estimadas con cada imagen.</p></div>
+<label><span>Serie</span><select aria-label="Serie" id="series"></select></label>
+<nav class="mode" aria-label="Comparación"><button id="split">En paralelo</button><button id="overlay">Superponer</button></nav>
+</header>
+<main>
+<aside>
+<section>
+<h2>Contornos</h2>
+<div id="separate">
+<label for="left">Comparar con V3</label>
+<select id="left"><option value="1">Versión 2</option><option value="0">Referencia</option><option value="-1">Imagen sin líneas</option></select>
+</div>
+<div id="joined" hidden>
+<label class="key" style="--stroke:var(--ref)"><input type="checkbox" data-layer="0"><i></i>Referencia</label>
+<label class="key" style="--stroke:var(--v2)"><input type="checkbox" data-layer="1" checked><i></i>Versión 2</label>
+<label class="key" style="--stroke:var(--v3)"><input type="checkbox" data-layer="2" checked><i></i>Versión 3</label>
+</div>
+<label for="part">Estructura</label>
+<select id="part" aria-describedby="partInfo"></select>
+<p id="partInfo" class="hint"></p>
+<label for="opacity">Opacidad <output id="amount"></output></label>
+<input type="range" min="0" max="100" id="opacity" value="90" aria-label="Opacidad de los contornos">
+<label class="key"><input type="checkbox" id="hide">Imagen sin líneas</label>
+</section>
+<section>
+<h2>Mayor cambio de V2 a V3</h2>
+<p class="hint" id="explain"></p>
+<div id="buttons"></div>
+<p class="hint" id="picked" role="status"></p>
+</section>
+<section>
+<h2>Imagen</h2>
+<label for="contrast">Contraste <output id="gain"></output></label>
+<input type="range" min="65" max="200" step="5" id="contrast" value="100" aria-label="Contraste">
+<p class="hint">Solo se incluyen cortes con contornos. Los números indican la posición en la pila. Las letras de orientación siguen los ejes de la imagen.</p>
+</section>
+</aside>
+<div id="stage">
+<div id="names"></div>
+<div id="pic"><canvas tabindex="0" aria-label="Imágenes de la resonancia. Usa las flechas para recorrer los cortes, más y menos para ampliar y espacio para ocultar los contornos."></canvas><p role="status" id="message">Preparando la imagen…</p></div>
+<div class="tools">
+<p class="hint">Arrastra para mover. Mantén espacio para ver la imagen sola.</p>
+<div class="row"><button class="icon" id="minus" title="Alejar" aria-label="Alejar"><svg><use href="#farther"/></svg></button><output id="zoom"></output><button class="icon" id="plus" title="Acercar" aria-label="Acercar"><svg><use href="#closer"/></svg></button><button id="reset">Ver corte completo</button></div>
+</div>
+<div id="track">
+<button class="icon" id="prev" title="Corte anterior" aria-label="Corte anterior"><svg><use href="#turn-left"/></svg></button>
+<input type="range" id="frame" min="0" step="1" aria-label="Corte">
+<output for="frame" aria-live="polite" id="counter"></output>
+<button class="icon" id="next" title="Corte siguiente" aria-label="Corte siguiente"><svg><use href="#turn-right"/></svg></button>
+</div>
+</div>
+</main>
+<footer>Archivo privado con imágenes de resonancia. El registro puede tener errores. Uso educativo, sin fines diagnósticos.</footer>
+<script type="application/json" id="payload"><!--PAYLOAD--></script>
+<script>
+/*APP*/
+</script>
+</body>
+</html>

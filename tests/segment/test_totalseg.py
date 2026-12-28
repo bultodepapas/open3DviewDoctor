@@ -8,7 +8,7 @@ import time
 import numpy as np
 import pytest
 
-from trasluz.core.hashing import verify_sidecar
+from trasluz.core.hashing import sha256_file, verify_sidecar
 from trasluz.core.volume import Volume, load_nifti, save_nifti
 from trasluz.segment import (
     GridMismatch,
@@ -76,7 +76,7 @@ def lab(tmp_path, monkeypatch):
         @staticmethod
         def plan(**kw):
             voxels = kw.pop("voxels", {"5": [3, 4, 1], "3": [3, 4, 5], "23": [4, 4, 5]})
-            (env / "fake.json").write_text(json.dumps({"voxels": voxels, **kw}))
+            (env / "fake.json").write_text(json.dumps({"voxels": voxels, "slices": image.shape[2], **kw}))
 
         @staticmethod
         def calls():
@@ -104,6 +104,21 @@ def test_result_is_on_the_input_grid_and_written_with_hashes(lab):
     assert not r.preview and r.preview_gates() == []
     assert {s.key for s in r.table.structures} == {"liver", "kidney_left"}
     assert r.not_found == ["kidney_right", "spleen"]
+
+
+def test_the_record_says_how_the_images_were_handed_over_and_keeps_them_to_itself(lab):
+    result = lab.run()
+    said, tool = result.provenance, result.tool.parameters
+    for record in (said, tool):
+        assert record["handed_over"] == "filled_along_slice_axis"
+        assert record["handed_over_method"] == "cubic"
+        assert record["handed_over_spacing_mm"] == pytest.approx(lab.volume.spacing[2] / 3, abs=1e-3)
+    assert said["input_sha256"] == sha256_file(lab.volume_path)
+    # The images made for the model are gone with the working folder.
+    assert {p.name.removesuffix(".sha256") for p in lab.out.iterdir()} == {
+        "labels.nii.gz", "structures.json", "provenance.json"
+    }
+    assert not list(lab.settings.work_dir.iterdir())
 
 
 def test_disease_classes_are_removed(lab):

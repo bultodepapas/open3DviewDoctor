@@ -393,7 +393,106 @@ Together 14 of 18 vertebrae and 9 of 11 discs gained. The surface pushed 1.5 mm 
 
 Every structure passed gate 5 both ways. The step adds about 1.6 seconds to a public lumbar MRI. At the size of a whole spine the change cannot be seen.
 
-For discs the 1 mm map drawn as it is was better than anything the pipeline makes from it. That is the next thing to look into, on patients not used here.
+For discs the 1 mm map drawn as it is was better than anything the pipeline makes from it. The next section follows that up.
+
+### Discs and canal: the 1 mm map as it is
+
+Run on 2026-12-27 (`discs.py`). Above, the map only says how the shape *departs* from the plain fill. Here it gives the shape between the slices itself; the slices stay as they are, and an outline may still not go further than half a pixel past those of both neighbours. The patients above were used to choose; 34, 35, 45 and 50 had no part in any choice.
+
+| Structure | Patients | n | Departures (before) | As it is (now) | Better | Map outside the pipeline |
+| --- | --- | --- | --- | --- | --- | --- |
+| Discs | chosen on | 39 | 0.602 mm | 0.592 mm | 35 of 38 | 0.570 mm |
+| Discs | **held out** | 31 | 0.605 mm | **0.590 mm** | 31 of 31 | 0.565 mm |
+| Canal | all nine | 9 | 0.766 mm (plain fill) | **0.709 mm** | 9 of 9 | 0.701 mm |
+
+"Better" counts pairs that could be compared. The canal's held-out part alone, in a first form of the rule: 0.743 to 0.686 mm, 4 of 4. So about a third of the gap to the map itself is closed. The rest is on the slices, where the labels are read from the map by the segmentation stage. Another blur of the map (0.3, 1.0, 1.5 mm) and a level that keeps the number of voxels were tried on the first five patients: none was clearly better.
+
+Three more judges:
+
+- *Edges of the thin scan*, which no model and no mask had a part in. Discs: 0.256 to 0.259 of the surface on an edge, better in 35 of 69. That is no evidence either way. Canal: 0.549 to 0.582, 9 of 9.
+- *An axial series nobody used* (`between.py`, three studies): the canal gained in all three against the plain fill (0.409 to 0.522, 0.231 to 0.271, 0.362 to 0.373). Discs could be judged in one study only: 0.183 to 0.201, and 0.222 with the departures; three discs.
+- *Gate 5*: no disc refused, one canal of nine. A refused structure goes back to the slices alone, as before.
+
+**The cord stays with its slices.** There is no truth for it. On the edges of the thin scan the map was worse in all three development patients that could be judged and better in two of four others; on the axial series it gained in three of three. That does not decide it. A canal from the map beside a cord from the slices squeezed the cord in two of nine patients, so much that it was shown in steps. The canal is therefore taken from the map whole, cord included, and gets all of that but what the cord holds. After that no cord was shown in steps.
+
+**Vertebrae** keep the departures. "Other series" and "map as it is" were tied (0.591 and 0.592 mm). A choice per structure by hidden slices cannot be made: the model saw every slice, so none can be hidden from its map.
+
+SPIDER is training data of the spine model. All figures against its masks are likely too good.
+
+### Muscles with ridges: labels put back beside their slice
+
+Run on 2026-12-27. On thick sagittal series the back muscles come out with ridges one slice interval apart. A large part of that was not the model. TotalSegmentator 2.18.0 takes the images to its 1.5 mm grid with the centres of the first and last sample kept in place, and brings the labels back with the outer edges kept in place. On thick slices the two differ, so a slice gets the outline that the model saw beside it: by nothing in the middle of the series and by up to half the difference between interval and grid at the ends, in opposite directions. `there_and_back.py` shows it without a model:
+
+| Slices | Second | A quarter in | Middle | Three quarters | Last but one |
+| --- | --- | --- | --- | --- | --- |
+| 23, 4.5 mm apart | +1.42 mm | +0.79 mm | 0.00 | -0.79 mm | -1.42 mm |
+| 17, 5.0 mm apart | +1.56 mm | +0.84 mm | 0.00 | -0.84 mm | -1.56 mm |
+| 15, 3.3 mm apart | +0.79 mm | +0.50 mm | 0.00 | -0.50 mm | -0.79 mm |
+| 120, 1.5 mm apart | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+
+The spine model does not have this fault: `there_and_back_spine.py` finds 0.000 mm on the way to its grid, and its labels are read by place.
+
+**The remedy.** The images are filled in along the slice axis before the model gets them (cubic; an odd number of samples per slice, as near to 1.5 mm as that allows), and the labels are read at the slices of the scan (`trasluz.segment.handover`). The filled images are a private input of the model. They are not a measurement and are not kept.
+
+Error is the distance between outlines on the slices of the scan (`handed_over.py`). "Better" and "worse" count changes above 0.01 mm. First, muscles outlined by hand: MyoSegmenTUM [8], ten people, a sagittal series of 17 slices, 5 mm apart, simulated from axial images.
+
+| Muscles outlined by hand | People | n | Before | After | Better | Worse |
+| --- | --- | --- | --- | --- | --- | --- |
+| Back muscles | chosen on (4) | 8 | 11.44 mm | 9.59 mm | 7 | 1 |
+| Psoas | chosen on (4) | 8 | 8.31 mm | 6.24 mm | 8 | 0 |
+| Back muscles | **held out (6)** | 12 | 11.06 mm | **9.68 mm** | 11 | 1 |
+| Psoas | **held out (6)** | 9 | 10.29 mm | **8.81 mm** | 7 | 2 |
+
+The errors stay large. These are water images, blurred along the body by their 4 mm slices, and the model draws the muscles much smaller than the hand did. They say which way is better, not how good the model is on a clinical series.
+
+Second, everything the model draws, on simulated 4.5 mm sagittal series of SPIDER patients. The goal is what the same model finds in the thin scan the series was made from. That is not a truth, but it has no thick slices. Held out (34, 35, 45, 50, 142):
+
+| Group | n | Before | After | Better | Worse | Before to after, patients chosen on (5, 7, 11, 18, 22) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Muscles | 22 | 4.00 mm | 2.82 mm | 14 | 8 | 3.54 to 2.07 mm, 14 better, 7 worse |
+| of these, back muscles | 10 | 5.79 mm | 3.11 mm | 10 | 0 | 3.38 to 2.20 mm, 10 better |
+| of these, iliopsoas | 10 | 1.47 mm | 1.49 mm | 3 | 7 | 1.63 to 1.71 mm, 3 better, 7 worse |
+| Organs | 22 | 2.10 mm | 1.61 mm | 18 | 4 | 4.15 to 3.28 mm, 19 better, 9 worse |
+| Vessels | 24 | 2.25 mm | 1.76 mm | 18 | 6 | 3.02 to 2.01 mm, 21 better, 6 worse |
+| Other bones (hip) | 7 | 7.17 mm | 5.03 mm | 6 | 1 | 4.45 to 3.76 mm, 4 better, 1 worse |
+| Spine, before the spine model | 20 | 0.90 mm | 0.83 mm | 11 | 6 | 0.80 to 0.75 mm, 16 better, 4 worse |
+
+No group got worse, so the change holds for all of them. Within the groups some kinds did. The iliopsoas moved away from the model's own reading of the thin scan by 0.02 to 0.08 mm, and towards the hand's outline by 1.5 to 2 mm (15 of 17 muscles). Discs as `total_mr` draws them went from 0.55 to 0.60 mm on the held-out patients (one better, three worse); the spine model replaces them. The gluteus maximus went from 7.75 to 7.99 mm, two muscles that the scan cuts.
+
+**What did not help** (`across.py`, SPIDER patients chosen on, 10 muscles each):
+
+| Tried | Back muscles | Iliopsoas |
+| --- | --- | --- |
+| As it was | 3.38 mm | 1.63 mm |
+| Outlines smoothed across slices, moved at most 0.3 mm | 3.39 mm | 1.64 mm |
+| the same, at most 0.5 mm | 3.69 mm | 1.83 mm |
+| the same, at most 1.5 mm | 3.98 mm | 2.09 mm |
+| Mean with a mirrored run | 4.54 mm | 1.90 mm |
+| Mean with a run shifted by half a voxel of the model | 4.32 mm | 1.86 mm |
+| *Filled in before the model (adopted)* | *2.20 mm* | *1.71 mm* |
+| Images taken to the model's grid on all three axes | 2.30 mm | 1.76 mm |
+| Filled in, then smoothed by at most 0.5 mm | 2.45 mm | 1.87 mm |
+
+Smoothing flattens ridges and makes the outline wrong: the muscle shrinks at its sides. It loses on the hand-outlined muscles too. The last row but one also removes a smaller mismatch within the slices, up to 0.45 mm at the border of an image with 0.6 mm pixels, and was no better.
+
+Smoothing by less than half a pixel does not change a label, so it was tried on the finished surface in 3D (`even.py`, after the remedy). Held-out patients: back muscles 1.577 to 1.584 mm (3 of 10 better), iliopsoas 0.751 to 0.743 mm (7 of 10). The surface gets about a tenth less rippled. It was not adopted: for the back muscles, where the ridges are, it does not bring the surface nearer to anything.
+
+**Back muscles and iliopsoas are no longer moved to the image's edges** on MR (`left_as_drawn`). That step made them less even from slice to slice, and no nearer:
+
+| | As drawn, then moved (before) | As drawn (now) | Better |
+| --- | --- | --- | --- |
+| Surface, SPIDER chosen on: back muscles, iliopsoas | 1.249, 0.818 mm | 1.210, 0.794 mm | 8 of 10, 9 of 10 |
+| Surface, SPIDER **held out** | 1.577, 0.751 mm | **1.553, 0.725 mm** | 8 of 10, 10 of 10 |
+| Outline, by hand, chosen on | 9.75, 6.36 mm | 9.59, 6.24 mm | |
+| Outline, by hand, **held out** | 9.69, 10.63 mm | **9.68, 10.44 mm** | |
+
+The gain is about 2 to 3 % against the model's own reading of the thin scan and next to nothing against the hand. Other muscles were not measured and are still moved.
+
+**What is left.** On the hand-outlined set a slice stands out from its neighbours by 2.3 mm in the back muscles (2.8 mm before; the hand 1.0 mm; held-out people, median second difference along the slices). So ridges get smaller and do not go away; on a public clinical lumbar series they can still be seen. Nothing tried here removes them without moving outlines away from the reference. A picture should show these muscles as context, faint or translucent, and not as a solid surface whose relief looks measured.
+
+Not measured: CT with thick slices, where the same code of TotalSegmentator runs, and series in other planes than sagittal.
+
+Filling takes 0.3 seconds for a series of 400 x 500 x 23, most of it writing the larger file (Ryzen 5 5500). The model's own grid does not grow. Its jobs took 17 to 87 seconds before and 17 to 53 after (RTX 3060 Ti, ten series each, other work on the card the whole time), so no difference can be given beyond "none seen".
 
 ### Two series that disagree
 
@@ -436,7 +535,7 @@ Region statistics and gradient flux, solved voxel by voxel, carved holes into th
 
 ### To repeat
 
-`series.py` (simulated series), `fine_truth.py` (knee and CT), `soft.py` (the model's outlines), then `surfaces.py` (errors in 3D), `outlines.py` (on the slices), `edges.py` (second series as judge), `register_test.py`, `shots.py` and `overlay.py` (pictures). With the spine model: `surfaces.py --spine` (ways with `+own` use its 1 mm map), `between.py`, `apart.py`. `muscles.py` for the muscles. `soft.py` needs a GPU.
+`series.py` (simulated series), `fine_truth.py` (knee and CT), `soft.py` (the model's outlines), then `surfaces.py` (errors in 3D), `outlines.py` (on the slices), `edges.py` (second series as judge), `register_test.py`, `shots.py` and `overlay.py` (pictures). With the spine model: `surfaces.py --spine` (ways with `+own` use its 1 mm map), `between.py`, `apart.py`. `discs.py` for discs, canal and cord. `muscles.py` for muscles sliced in two directions; `there_and_back.py`, `stepped.py`, `handed_over.py`, `across.py` and `even.py` for the ridges. `soft.py` needs a GPU.
 
 ## Reproduce
 
@@ -478,3 +577,4 @@ python reach_time.py torsos/s0011-all.nii.gz
 5. Wasserthal J. et al. TotalSegmentator dataset, small subset, version 2.0.1. https://doi.org/10.5281/zenodo.10047263 (CC BY 4.0)
 6. LumbarSR: A Paired Clinical CT and Photon-Counting Micro-CT Dataset for Human Lumbar Vertebrae. Zenodo, record 19404387. https://doi.org/10.5281/zenodo.19404387 (CC BY 4.0)
 7. Soscia E., Romano D., Maddalena L., Gregoretti F. KneeBones3Dify-Annotated-Dataset v1.0.0. Zenodo, 2024. https://doi.org/10.5281/zenodo.10534328 (CC BY 4.0)
+8. Burian E. et al. Lumbar muscle and vertebral bodies segmentation of chemical shift encoding-based water-fat MRI: the reference database MyoSegmenTUM spine. BMC Musculoskeletal Disorders 20:152, 2019. https://doi.org/10.1186/s12891-019-2528-x (article CC BY 4.0; data CC0 according to its data statement). Subject 02 was left out: one of its mask files is cut short at the source.

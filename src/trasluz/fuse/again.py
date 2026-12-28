@@ -2,9 +2,9 @@
 
 A run segments every other series it uses, and that is most of the time fusion takes. The images of a
 study do not change between its runs, so the labels can be taken from an earlier one. Only when nothing
-that shapes them has changed: the same images, the same task, the same weights and versions as the run
-used for its chosen series a moment ago, and the same code of the segmentation stage. Anything missing
-or different means that the series is segmented again.
+that shapes them has changed: the same images, the same task, the same weights, versions and way of
+handing over the images as the run used for its chosen series a moment ago, and the same code of the
+segmentation stage. Anything missing or different means that the series is segmented again.
 """
 
 from __future__ import annotations
@@ -57,6 +57,8 @@ def _models(said: dict) -> tuple:
             said.get("pipeline_version"),
             said.get("versions"),
             said.get("weights_sha256"),
+            # The rule, not what it came to: that depends on the slices of each series.
+            said.get("handed_over_rule"),
             spine.get("used"),
             spine.get("weights_sha256"),
         )

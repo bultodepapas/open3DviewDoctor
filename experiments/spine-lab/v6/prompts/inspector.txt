@@ -1,0 +1,1 @@
+Use mr-blender-review on a copy of the review scene. Start with a consistency check of world units and image pixel centres. Investigate a vertex near a disagreement between views. Return its recorded support class, coverage and the distinction between indexed motion and nearest-surface distance. Stop geometry editing during this pass. Mark absent evidence explicitly.

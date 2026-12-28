@@ -92,6 +92,8 @@ def interpolate_labels(
     others: Sequence[SideView] = (),
     model_view: SideView | None = None,
     model_view_for: Collection[int] = (),
+    model_view_as_is_for: Collection[int] = (),
+    model_view_holds: Mapping[int, int] | None = None,
 ) -> Interpolated:
     """Add slices until they are at most ``target_spacing_mm`` apart.
 
@@ -120,6 +122,11 @@ def interpolate_labels(
     Used in the same way, for the labels in ``model_view_for`` that no other series helps. There is
     no test for it here: the model saw every slice, so none can be hidden from it. It is the
     model's reading, and the record says so.
+    ``model_view_as_is_for``: those of ``model_view_for`` for which what the model drew is taken as
+    it is between the slices, and not only how it departs from what the slices predict.
+    ``model_view_holds``: a label of these and the one that lies inside it, as the cord lies in the
+    canal. In ``model_view`` the outer one is then drawn whole. It gets all of that but what the inner
+    one holds here, which is filled in by its own rule: no gap opens between them and neither gives way.
     """
     data = labels.data
     if not np.issubdtype(data.dtype, np.integer):
@@ -154,6 +161,7 @@ def interpolate_labels(
     reach: dict[int, float] = {}
     helped: set[int] = set()
     by_model: set[int] = set()
+    as_is: set[int] = set()
     grid = filled_grid(labels, target_spacing_mm, slice_axis) if others or model_view else None
     if not all(o.labels.same_grid(grid) for o in [*others, *([model_view] if model_view else [])]):
         raise ValueError("another series is not on the grid of the result")
@@ -178,7 +186,9 @@ def interpolate_labels(
         if model_view is not None:
             by_model = (set(model_view_for) & set(reach)) - helped - set(usual_reach_for)
         used = [(views, helped), ([turned(model_view)] if by_model else [], by_model)]
-        _fill(slices, out, n, pitch, limits, USUAL_REACH * interval, near, away, used)
+        as_is = by_model & set(model_view_as_is_for)
+        holds = {a: b for a, b in (model_view_holds or {}).items() if a in as_is and b in reach}
+        _fill(slices, out, n, pitch, limits, USUAL_REACH * interval, near, away, used, as_is, holds)
     elif away is not None:
         away[...] = 0.5 if near is None else np.repeat(near, n, axis=2)
 
@@ -204,6 +214,7 @@ def interpolate_labels(
                     "hold_out": tests.get(f.label),
                     "other_series": f.label in helped,
                     "model_between": f.label in by_model,
+                    "model_as_is": f.label in as_is,
                 }
             )
             for f in _fills(slices, out, n, interval / n, volume.voxel_volume_mm3)
@@ -273,12 +284,15 @@ def _fill(
     near=None,
     away=None,
     used=(),
+    as_is=frozenset(),
+    holds=None,
 ) -> None:
     """Overwrite the slices of ``out`` between measured ones. Holds one interval at a time.
 
     ``limits`` in mm, one per label and none below ``usual``. ``away``, when given, receives how
     far each voxel is from the outline next to it. ``used``: pairs of views and the labels they
-    shape between the slices.
+    shape between the slices. ``as_is``: the labels whose shape in the view is taken as it is;
+    ``holds``: which label lies inside one of them.
 
     Two structures in contact share an outline. With one reach they give way to each other at the
     same place. With two reaches a thin gap can open between them. So where one structure follows
@@ -288,6 +302,14 @@ def _fill(
         return
     fields = _Fields(slices, pitch, limits, near)
     others = {v: aside for views, labels in used for aside in [_Others(views, n, fields)] for v in labels}
+    holds = holds or {}
+
+    def boxed(v: int, q: int, box) -> np.ndarray:
+        """The distances of one label in the box of another."""
+        whole = np.full(slices.shape[:2], -limits[v], np.float32)
+        whole[fields.boxes[v]] = fields.at(v, q)
+        return whole[box]
+
     limit_of = np.zeros(int(slices.max()) + 1)
     limit_of[list(limits)] = list(limits.values())
     shares = [_catmull_rom(m / n) for m in range(1, n)]
@@ -297,20 +319,31 @@ def _fill(
         seam = (a != 0) & (b != 0) & (limit_of[a] != limit_of[b])
         claims = _Claims((n - 1, *a.shape), slices.dtype, usual if away is not None else None)
         by_usual = _Claims((n - 1, *a.shape), slices.dtype) if seam.any() else None
+
         for v in here:
             box = fields.boxes[v]
             around = [fields.at(v, q) for q in (k - 1, k, k + 1, k + 2)]
             far = tuple(min(max(q, 0), slices.shape[2] - 1) for q in (k - 1, k, k + 1, k + 2))
 
             def claim(to: _Claims, around, limit: float, v=v, box=box, far=far, k=k) -> None:
+                held = [boxed(holds[v], q, box) for q in (k - 1, k, k + 1, k + 2)] if v in holds else None
+                if held is not None:  # the two as one; the inner one is taken out again below
+                    around = [np.maximum(f, h) for f, h in zip(around, held, strict=True)]
                 for m, share in enumerate(shares):
                     value = sum(w * f for w, f in zip(share, around, strict=True))
                     if v in others:
-                        more = others[v].adds(v, k * n + n // 2 + 1 + m, far, share, limit)
+                        layer = k * n + n // 2 + 1 + m
+                        if v in as_is:
+                            there, known = others[v].itself(v, layer, limit)
+                            there = np.where(known > 0, there, value)
+                        else:
+                            there = value + others[v].adds(v, layer, far, share, limit)
                         room = BEYOND_PIXELS * min(pitch)
                         low = np.minimum(value, np.minimum(around[1], around[2]) - room)
                         high = np.maximum(value, np.maximum(around[1], around[2]) + room)
-                        value = np.clip(value + more, low, high)
+                        value = np.clip(there, low, high)
+                    if held is not None:
+                        value = np.minimum(value, -sum(w * h for w, h in zip(share, held, strict=True)))
                     to.add(m, box, v, value)
 
             claim(claims, around, limits[v])
@@ -380,6 +413,11 @@ class _Others:
                 departs = departs - w * np.clip(f, -limit, limit)
             total, known = total + here * departs, known + here
         return total / np.maximum(known, 1) if self.views else 0.0
+
+    def itself(self, label: int, layer: int, limit: float) -> tuple[np.ndarray, np.ndarray]:
+        """The first view's own signed distance at one output slice, and where the view reaches."""
+        own, weight = self.views[0]
+        return np.clip(own.at(label, layer), -limit, limit), weight[:, :, layer][own.boxes[label]]
 
     def forget_before(self, layer: int) -> None:
         for own, _ in self.views:
@@ -532,6 +570,8 @@ def interpolate_files(
     others: Sequence[SideView] = (),
     model_view: SideView | None = None,
     model_view_for: Collection[int] = (),
+    model_view_as_is_for: Collection[int] = (),
+    model_view_holds: Mapping[int, int] | None = None,
 ) -> InterpolationRecord:
     """The stage as a file-to-file step: ``labels.nii.gz`` and ``interpolation.json``, and
     ``outline.nii.gz`` when ``outline_path`` (``refine_files``) says where the outlines run."""
@@ -548,6 +588,8 @@ def interpolate_files(
         others=others,
         model_view=model_view,
         model_view_for=model_view_for,
+        model_view_as_is_for=model_view_as_is_for,
+        model_view_holds=model_view_holds,
     )
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)

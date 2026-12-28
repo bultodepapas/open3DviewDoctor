@@ -64,6 +64,9 @@ EDGE_FOUND = 0.5
 #: bones once they were refined, but not with its discs, canal and cord
 #: (experiments/thick-slice/README.md).
 SPINE_MODEL = "TotalSpineSeg"
+#: On MR the back muscles and the iliopsoas came out no nearer to any reference when moved, and less
+#: even from slice to slice. Not measured for other muscles, nor on CT.
+MR_MUSCLES = ("autochthon_", "iliopsoas_")
 #: The steps in the outlines that are kept: the grid of that model.
 KEPT_STEP_MM = 1.0
 
@@ -258,7 +261,8 @@ def left_as_drawn(table: StructureTable) -> set[int]:
     return {
         s.label
         for s in table.structures
-        if s.model.startswith(SPINE_MODEL) and not s.key.startswith(("vertebrae_", "sacrum"))
+        if (s.model.startswith(SPINE_MODEL) and not s.key.startswith(("vertebrae_", "sacrum")))
+        or ("total_mr" in s.model and s.key.startswith(MR_MUSCLES))
     }
 
 

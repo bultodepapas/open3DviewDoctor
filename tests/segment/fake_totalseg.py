@@ -25,8 +25,10 @@ if plan.get("no_gpu"):
 
 img = nib.load(args[args.index("-i") + 1])
 labels = np.zeros(img.shape, dtype=np.uint8)
+# Places are given on the grid of the scan; thick slices arrive with samples in between.
+per_slice = img.shape[2] // plan["slices"] if "slices" in plan else 1
 for label, (i, j, k) in plan["voxels"].items():
-    labels[i, j, k] = int(label)
+    labels[i, j, k * per_slice : (k + 1) * per_slice] = int(label)
 boxes = plan.get("boxes", {})
 boxes = boxes.get(args[args.index("--task") + 1], boxes)
 for label, box in boxes.items():

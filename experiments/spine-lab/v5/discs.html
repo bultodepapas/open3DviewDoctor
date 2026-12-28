@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Discos · Resonancia y modelos V4 y V5</title>
+<style>
+/*TOKENS*/
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{
+  --line:1px solid var(--ui-border);--hit:36px;--v4:#e8acfc;--v5:#65ead9;
+  margin:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(340px,1fr) auto auto;
+  height:100vh;height:100dvh;background:var(--ui-surface);color:var(--ui-text);
+  font:var(--text-sm)/1.45 var(--font-sans);font-variant-numeric:tabular-nums;
+  accent-color:var(--ui-accent);scrollbar-color:var(--ui-border-strong) var(--ui-surface-sunken)
+}
+::selection{background:var(--ui-accent);color:var(--ui-on-accent)}
+p,h1{margin:0}h1{font-size:var(--text-lg);font-weight:var(--weight-bold)}
+header,nav,.bar,.row,.switch,label,.controls,.track,button{display:flex;align-items:center;gap:8px}
+header,nav,.bar,.controls,.track,footer{padding:9px 16px}
+header,nav,.bar,.controls{justify-content:space-between;flex-wrap:wrap}
+header,nav,.bar{border-bottom:var(--line)}
+header{gap:10px 20px}nav{background:var(--scene-background);gap:8px 16px}
+.hint,.note,.track,footer{font-size:var(--text-xs);color:var(--ui-text-muted)}
+button,select,label{min-height:var(--hit);cursor:pointer;white-space:nowrap}
+input{cursor:pointer;margin:0}
+input[type=checkbox]{width:17px;height:17px}
+button,select{
+  background:var(--ui-surface);color:inherit;font:inherit;font-weight:var(--weight-medium);
+  border:var(--line);border-radius:var(--radius-sm);padding:0 12px;justify-content:center
+}
+select{padding:0 7px}
+button:enabled:hover,select:enabled:hover{color:var(--ui-on-accent-soft);background:var(--ui-accent-soft)}
+button:disabled,select:disabled,label:has(:disabled){color:var(--ui-text-muted);cursor:default}
+button:disabled svg{opacity:.5}
+.switch{background:var(--ui-surface-sunken);border-radius:var(--radius-md);gap:1px;padding:3px}
+.switch button{border-color:transparent;background:none}
+.switch [aria-pressed=true]{color:var(--ui-on-accent);background:var(--ui-accent)}
+.switch #versions[aria-pressed=true],#model [aria-pressed=true]{
+  color:var(--ui-on-accent-soft);background:var(--ui-accent-soft);border-color:var(--ui-accent)
+}
+.icon{width:var(--hit);flex:none;padding:0}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#disc{font-size:var(--text-md);font-weight:var(--weight-bold);min-width:98px}
+#zoom{min-width:46px;text-align:center}
+#reset,.compare{color:var(--ui-accent)}
+#checks{gap:6px 16px;flex-wrap:wrap;justify-content:center}
+#checks label{gap:7px}
+.key{display:inline-block;width:18px;border-top:3px solid var(--v5)}
+.key.prev{border-color:var(--v4)}
+.key.both{border-color:var(--v4);border-bottom:2px solid var(--v5);height:9px}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--ui-border)}
+section{display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--ui-surface)}
+.bar{padding-block:6px}
+.bar strong{font-size:var(--text-md)}
+.pic{position:relative;background:var(--slice-background);color:var(--slice-text)}
+canvas{display:block;position:absolute;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}canvas:focus-visible{outline-offset:-4px}
+body.magnify canvas{cursor:crosshair}
+.pic>p{position:absolute;inset:45% 0 auto;text-align:center;pointer-events:none}
+.badge,.flag{position:absolute;display:flex;align-items:center;gap:7px;padding:4px 8px;
+  background:rgb(0 0 0 / 80%);border-radius:var(--radius-sm);font-size:var(--text-xs);pointer-events:none}
+.badge{left:10px;top:10px;font-weight:var(--weight-bold)}
+.flag{inset:auto 10px 40px auto;max-width:calc(100% - 20px);text-align:right;text-wrap:pretty}
+.track{border-top:var(--line)}
+.track input{width:100%;min-width:25px;height:var(--hit)}
+.track output{white-space:nowrap;min-width:94px;text-align:center;color:var(--ui-text)}
+.controls{border-top:var(--line);gap:4px 10px}
+#help{max-width:78ch;text-wrap:pretty}
+kbd{font:inherit;color:var(--ui-text);font-weight:var(--weight-bold)}
+footer{background:var(--ui-notice-bg);color:var(--ui-notice-text);text-align:center;text-wrap:pretty}
+@media(pointer:coarse){body{--hit:44px}}
+@media(max-width:1050px){
+  header,nav,.bar,.controls,.track,footer{padding:7px 10px}
+  header .hint,#help{display:none}
+  #checks{gap:10px}
+  .controls{justify-content:center}
+  button{padding-inline:8px}
+}
+@media(max-width:820px){
+  body{font-size:var(--text-xs)}
+  header,nav{justify-content:center;gap:6px 12px}
+  header h1{font-size:var(--text-md)}
+  .bar{gap:4px}.track{gap:5px}
+  .compare{padding-inline:6px}
+  .bar select{max-width:calc(100% - 120px)}
+  .note{order:3;text-align:center;width:100%}
+}
+@media(max-width:680px){
+  body{grid-template-rows:auto auto minmax(620px,1fr) auto auto}
+  main{grid-template-columns:auto;grid-template-rows:repeat(2,minmax(0,1fr))}
+  nav{gap:3px}
+  .controls{gap:4px}.controls .row{gap:5px;flex-wrap:wrap;justify-content:center}
+  header,nav,.bar,.track,.controls{padding:5px 8px}
+  .bar strong{font-size:var(--text-sm)}
+  .track output{min-width:81px}
+}
+@media(max-width:400px){#checks{gap:5px;flex-wrap:wrap;justify-content:center}}
+@media(max-width:370px){
+  #model button{padding-inline:5px}
+  #reset,#fit{padding-inline:4px}
+  .controls .row{gap:3px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Discos intervertebrales</h1><p class="hint">Cortes de la RM original con el mismo registro para ambas versiones.</p></div>
+  <div class="row" role="group" aria-label="Nivel del disco">
+    <button class="icon" id="up" aria-label="Disco anterior"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
+    <select id="disc" aria-label="Disco del modelo"></select>
+    <button class="icon" id="down" aria-label="Disco siguiente"><svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button>
+  </div>
+  <div class="switch" role="group" aria-label="Vista">
+    <button id="planes">Dos planos</button><button id="versions">V4 junto a V5</button>
+  </div>
+</header>
+<nav aria-label="Herramientas de comparación">
+  <div id="model" class="switch" role="group" aria-label="Contornos visibles">
+    <button data-mode="4"><span class="key prev"></span>V4</button>
+    <button data-mode="5"><span class="key"></span>V5</button>
+    <button data-mode="both"><span class="key both"></span>Ambos</button>
+    <button data-mode="rm">Solo RM</button>
+  </div>
+  <p id="linked" class="row" hidden><span class="key prev"></span> V4 <span class="key"></span> V5 · Corte y escala sincronizados</p>
+  <div id="checks" class="row">
+    <label hidden><input id="slab" type="checkbox">Grosor del corte</label>
+    <label><input id="guide" type="checkbox">Cruce de planos</label>
+    <label><input id="arc" type="checkbox">Borde hacia el canal</label>
+    <label><input id="lens" type="checkbox">Lupa 3×</label>
+    <label id="raw" hidden><input id="only" type="checkbox">Solo RM</label>
+  </div>
+</nav>
+<main></main>
+<template id="panel">
+  <section>
+    <div class="bar">
+      <select class="series"></select>
+      <button class="compare">Comparar corte</button>
+      <strong hidden></strong>
+    </div>
+    <div class="pic">
+      <canvas tabindex="0"></canvas>
+      <p role="status">Preparando el corte…</p>
+      <span class="badge"></span><span class="flag" hidden></span>
+    </div>
+    <div class="track">
+      <button class="icon prev" aria-label="Corte anterior"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
+      <input type="range" min="0" step="1">
+      <button class="icon next" aria-label="Corte siguiente"><svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button>
+      <output></output>
+    </div>
+  </section>
+</template>
+<div class="controls">
+  <p id="help" class="hint">Arrastra para mover. Pulsa <kbd>V</kbd> para alternar versiones y mantén <kbd>espacio</kbd> para ver la RM sola.</p>
+  <div class="row">
+    <button id="minus" class="icon" aria-label="Alejar ambos planos"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <output id="zoom"></output>
+    <button id="plus" class="icon" aria-label="Ampliar ambos planos"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+    <button id="reset">Centrar disco</button>
+    <button id="fit">Corte completo</button>
+  </div>
+</div>
+<footer>
+  <p id="slabNote" hidden>La sombra indica qué fracción del grosor ocupa el disco modelado. Solo hay línea cuando el disco cruza el plano central.</p>
+  <p id="scope" hidden>El trazo grueso marca aproximadamente la quinta parte del contorno más cercana al canal modelado en ese corte.</p>
+  <p>Modelo experimental. Los niveles son estimados. Esta vista no evalúa contacto con nervios ni permite hacer un diagnóstico.</p>
+</footer>
+<script type="application/json" id="payload"><!--PAYLOAD--></script>
+<script>/*APP*/</script>
+</body>
+</html>

@@ -72,6 +72,11 @@ class StructureFill(BaseModel):
         description="Between the slices the shape comes from the segmentation model's own finer "
         "map. That is the model's reading, not a measurement, and no slice could test it.",
     )
+    model_as_is: bool = Field(
+        default=False,
+        description="With model_between: that map was taken as it is between the slices, not only "
+        "how it departs from what the slices predict.",
+    )
     volume_mm3: float
     volume_change_pct: float = Field(
         description="Against repeating each slice (nearest). Report volumes from the label map "

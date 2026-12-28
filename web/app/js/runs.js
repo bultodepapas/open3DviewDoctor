@@ -68,6 +68,7 @@ export function madeWords(run) {
       : t('outlines_by', { model: [segmentation.model, segmentation.version].filter(Boolean).join(' ') || '—' })
         + (segmentation.task ? t('outlines_task', { task: segmentation.task }) : '')
         + (segmentation.spine_model ? t('outlines_spine', { model: segmentation.spine_model }) : '')),
+    segmentation?.handed_over === 'filled_along_slice_axis' && t('made_handed_over'),
     run.making.refined === true && t('made_refined'),
     run.making.other_series_used > 0 && t('made_other_series', { n: run.making.other_series_used }),
     filled === true && (run.making.slice_interval_mm && run.making.output_interval_mm

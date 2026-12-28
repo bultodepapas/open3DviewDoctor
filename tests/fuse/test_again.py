@@ -16,6 +16,7 @@ NOW = {
     "pipeline_version": "1",
     "versions": {"model": "2"},
     "weights_sha256": "a" * 64,
+    "handed_over_rule": "slices-between-1",
     "spine_model": {"used": True, "weights_sha256": "b" * 64},
 }
 
@@ -61,6 +62,8 @@ def test_an_earlier_run_gives_its_labels_and_the_new_folder_holds_them(study):
         {"versions": {"model": "3"}},
         {"weights_sha256": "c" * 64},
         {"weights_sha256": None},
+        {"handed_over_rule": None},
+        {"handed_over_rule": "another"},
         {"spine_model": {"used": False}},
         {"spine_model": {"used": True, "weights_sha256": "d" * 64}},
     ],
@@ -69,6 +72,17 @@ def test_another_way_of_making_them_means_making_them_again(study, change):
     image, folder, new = study
     assert again.labels_made_before(image, new, NOW | change, [folder.parents[1]]) is None
     assert not new.exists()
+
+
+def test_labels_from_before_the_images_were_filled_for_the_model_are_made_again(study):
+    image, folder, new = study
+    old = {k: v for k, v in NOW.items() if k != "handed_over_rule"}
+    write(folder, old | {"input_sha256": sha256_file(image)})
+    assert again.labels_made_before(image, new, NOW, [folder.parents[1]]) is None
+    # How many samples a series got depends on its own slices and is no reason.
+    write(folder, NOW | {"input_sha256": sha256_file(image), "handed_over": "as_they_are"})
+    now = NOW | {"handed_over": "filled_along_slice_axis"}
+    assert again.labels_made_before(image, new, now, [folder.parents[1]]) is not None
 
 
 def test_other_images_other_code_and_changed_files_do_not_count(study, monkeypatch):

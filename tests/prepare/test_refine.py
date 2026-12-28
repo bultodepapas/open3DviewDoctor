@@ -144,6 +144,17 @@ def test_of_the_spine_model_only_the_bones_are_moved():
     assert left_as_drawn(StructureTable(structures=rows)) == {3, 4, 5}
 
 
+def test_back_muscles_and_iliopsoas_stay_as_drawn_on_mr_only():
+    def rows(model):
+        keys = ("autochthon_left", "iliopsoas_right", "gluteus_maximus_left", "liver")
+        return StructureTable(structures=[
+            Structure(label=n, key=k, model=model, clinical_name=k, name_en=k, name_es=k) for n, k in enumerate(keys, 1)
+        ])
+
+    assert left_as_drawn(rows("TotalSegmentator 1 total_mr")) == {1, 2}
+    assert left_as_drawn(rows("TotalSegmentator 1 total")) == set()
+
+
 def test_the_result_repeats():
     a, b = (refine_labels(picture(5.0), from_model(), MODEL) for _ in range(2))
     assert np.array_equal(a.labels.data, b.labels.data)

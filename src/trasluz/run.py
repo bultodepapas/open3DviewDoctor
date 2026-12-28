@@ -39,7 +39,7 @@ from .explain import FactsError, explain, table_problem
 from .export import GlbStructure, MeshError, write_glb, write_levels
 from .fuse.companions import check_agreement
 from .fuse.companions import limits as fuse_limits
-from .fuse.own import model_between
+from .fuse.own import held_within, model_between, taken_as_is
 from .fuse.stage import fuse_study, judge_of
 from .ingest import SeriesRecord, StackRecord, ingest_study, tolerances
 from .ingest.errors import IngestError
@@ -492,6 +492,8 @@ def _run_study(
                 others=views,
                 model_view=own_view,
                 model_view_for=own_labels,
+                model_view_as_is_for=taken_as_is(own_labels, table),
+                model_view_holds=held_within(own_labels, table),
             )
             shape_map = load_nifti(out / "prepare" / "labels.nii.gz")
             filled = [check_measured_slices(label_map, Interpolated(shape_map, record))]
@@ -918,6 +920,7 @@ def _reaches(record: InterpolationRecord, table: StructureTable) -> dict[str, di
             "shape_between": "other series"
             if f.other_series
             else "the segmentation model's own finer map, not measured"
+            + (", as it is" if f.model_as_is else "")
             if f.model_between
             else "the slices alone",
         }
