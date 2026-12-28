@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline' blob:; worker-src blob:">
+<title>GOLD 04 · Revisión lumbar</title>
+<style>
+:root{color-scheme:dark;--dim:#b1c4cc;--amber:#ffcb75;--jade:#77e4ce;--border:#30414d}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:auto;padding:0 3.4vw 52px;max-width:1740px;background:#0b1319;color:#eef4f3;font:15px/1.5 system-ui,sans-serif}
+header,nav,.row,.group{display:flex;align-items:center;flex-wrap:wrap;gap:9px}header,.row{justify-content:space-between}
+header{padding:19px 0;border-bottom:1px solid var(--border);margin-bottom:17px}nav{gap:18px;font-size:14px}
+small,.mono{font:600 12px/1.45 ui-monospace,monospace;color:var(--amber);letter-spacing:.06em}a{color:var(--jade);text-underline-offset:4px}
+h1,h2{margin:0;letter-spacing:-.033em;font-weight:570;line-height:1.18}h1{font-size:clamp(28px,3.25vw,48px)}h2{font-size:22px}
+p{margin:6px 0 13px;color:var(--dim)}button,select,.file{padding:9px 12px;max-width:100%;border-radius:8px;border:1px solid #395360;background:#152630;color:inherit;font:500 14px system-ui;cursor:pointer;text-decoration:none}
+button:hover,select:hover{border-color:var(--jade)}.file,button[aria-pressed=true]{background:var(--jade);border-color:var(--jade);color:#0a1b20}
+button:disabled{opacity:.5;cursor:default}input{accent-color:var(--jade)}.meta,label{font-size:13px;color:var(--dim)}label{display:flex;align-items:center;gap:6px}
+main{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+article{background:#101d25;min-width:0;border:1px solid var(--border);border-radius:13px;overflow:hidden}
+article .row{min-height:60px;padding:10px 13px}canvas{display:block;width:100%;height:clamp(350px,51vh,680px);touch-action:none}
+#scene{background:radial-gradient(ellipse at 46% 38%,#273a45,#0b1319)}#mr{background:#05090c;cursor:crosshair}
+details{margin:18px 0;color:#bbd2db}summary{cursor:pointer}details p{margin:12px 0}#renderCaption{user-select:all;color:#f1f4f8}
+#slice{min-width:55px;flex:1}#alpha{width:100px}#progress{color:var(--amber)}
+.legend{margin:6px 0;gap:14px;font-size:13px}.legend span:before{content:"";display:inline-block;width:16px;height:3px;margin:0 6px 3px 0;background:currentColor}
+section{border-top:1px solid var(--border);margin-top:22px;padding-top:20px}strong{color:var(--amber)}
+#jump{margin:0 0 8px}.explain{max-width:105ch}
+@media(max-width:980px){main{grid-template-columns:minmax(0,1fr)}canvas{height:420px}.group{gap:6px}}
+@media(max-width:580px){canvas{height:355px}nav{gap:10px;font-size:13px}article .row{padding:9px}button,select,.file{font-size:13px;padding:8px}#seq{max-width:185px}#alpha{width:82px}nav{flex-wrap:wrap}}
+</style></head>
+<body><header><small>SPINE LAB &nbsp; / &nbsp; GOLD 04</small><nav><a href="README.md">Informe</a><a href="../gold-03-neural/index.html">GOLD 03</a><a class="file" href="gold04.blend" download>Blender ↓</a></nav></header>
+<div class="row"><h1>Revisión lumbar</h1><small>PRIVADO · EXPERIMENTAL</small></div>
+<p>Compara las superficies con la RM. Pulsa un punto de la imagen para localizarlo en 3D.</p>
+<div id="progress">Abriendo el modelo local…</div>
+<div class="row"><div id="jump" class="group"></div><div class="group"><label id="archive" hidden><input type="checkbox" id="legacy">Guías antiguas · hipotéticas</label><button id="old" aria-pressed="false">Comparar con GOLD 03</button></div></div>
+<main><article>
+<div class="row"><b id="title">Columna</b><div class="group"><button id="side">Oblicua</button><button id="back">Posterior</button><button id="match">Alinear</button><button id="home">Centrar</button></div></div>
+<canvas id="scene" aria-label="Modelo giratorio"></canvas>
+<div class="row"><label>Hueso <input type="range" id="alpha" value="69" min="0" max="100"></label><label><input type="checkbox" checked id="discs">Discos</label><label><input type="checkbox" id="space">Canal parcial</label><label><input type="checkbox" id="signal">Señal local</label><label id="choice" hidden>Zona 3D <select id="zone"></select></label></div>
+</article>
+<article><div class="row"><select id="seq" aria-label="Serie de RM"></select><span id="id" class="mono"></span><div class="group"><button id="wide">Campo completo</button><button id="ink">Contornos</button></div></div>
+<canvas id="mr" aria-label="RM original con intersecciones de superficies"></canvas>
+<div class="row"><button id="prev" aria-label="Anterior">‹</button><input type="range" id="slice" min="1" aria-label="Corte"><span id="count" class="meta"></span><button id="next" aria-label="Siguiente">›</button><label><input type="checkbox" id="marks">Marcas T2</label></div>
+</article></main>
+<div id="stamp" class="mono"></div>
+<div class="group legend"><span style="color:#dfa4ff">Hueso</span><span style="color:#66efbf">Disco</span><span style="color:#66dbff">Espacio central</span><span style="color:#ffbd50">Señal local</span><span style="color:#f5fa92">Marca T2</span><span style="color:#91acc6">Límite del modelo</span><span style="color:#ff8191">GOLD 03</span></div>
+<p id="caption" role="status"></p>
+<details id="companion"><summary>Rótulo para acompañar un render de Blender</summary>
+<p>Selecciona en el visor el mismo corte que en Blender y ajusta estos valores a los del render. La escena se controla por separado.</p>
+<div class="group">
+<label>Model_view <select id="cm"><option>0</option><option>1</option></select></label>
+<label>Section_view <select id="cs"><option>1</option><option>0</option><option>2</option></select></label>
+<label>Mark_view <select id="ck"><option>0</option><option>1</option><option>2</option></select></label>
+<label>Signal_view <select id="cg"><option>0</option><option>1</option></select></label>
+</div><p id="renderCaption"></p></details>
+<!-- PREVIEWS -->
+<section class="explain"><h2>Cómo leer esta revisión</h2>
+<p><strong>Señal local</strong> muestra regiones de contraste en cortes registrados de T1 y T2, tanto axiales como sagitales. Son candidatos para inspección. Ninguna región identifica un nervio. En 3D se muestra una sola zona ámbar a la vez. El selector permite localizarla en un corte adquirido. Las marcas amarillas del visor, turquesa en Blender, indican contraste repetido (línea continua) o localizado en un solo corte (línea discontinua). Pueden incluir artefactos. Las zonas gris azulado indican límites aproximados del campo o extremos sin resolver. Las áreas sin marcas también pueden contener estructuras.</p>
+<p><strong>Comparar con GOLD 03</strong> recupera el contorno previo de L5–S1 en rosa. Las guías antiguas son hipótesis descartadas y se activan por separado. Las líneas en la imagen son cortes de malla en el plano central. El espesor real de la adquisición y la incertidumbre del registro limitan la comparación. No se puede deducir contacto ni separación anatómica.</p>
+<p>En Blender usa <b>MR_card</b> para elegir el número de la imagen. Con <b>Section_view</b> en 0 ves el corte limpio, en 1 las secciones y en 2 también la referencia previa. <b>Model_view</b> cambia de versión en la vista 3D. Con <b>Mark_view</b> en 2 aparecen las marcas en los cortes axiales T2. Para inspeccionar una zona en 3D activa <b>Signal_view</b> y elige <b>Region</b>. Consulta START HERE dentro del archivo.</p>
+</section>
+<script id="payload" type="application/json">%%DATA%%</script>
+<!-- %%LICENSE%% -->
+<script>const modules=%%MODULES%%;
+%%JS%%
+</script></body></html>

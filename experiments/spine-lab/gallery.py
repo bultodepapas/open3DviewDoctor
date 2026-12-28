@@ -55,6 +55,20 @@ def legacy(folder, source):
 
 def prepare(gold, label, folder):
     guide = None
+    if label == "GOLD 04":
+        sys.path.insert(0, str(LAB / "gold04"))
+        from release04 import verify
+
+        release = verify(gold["root"], folder)
+        if release["volume"] != gold["volume"]:
+            raise ValueError("Different source volume")
+        # The app preview cannot show the plane controls or the uncertainty
+        # legend. Keep optional unassigned signal patches in Blender only.
+        items = surfaces(folder / "gold.npz")
+        parts = [part(k, m.points, m.triangles) for k, m in items.items()]
+        if not any(not p["context"] for p in parts):
+            raise ValueError("Missing subject")
+        return folder / "gold04.blend", release["files"]["gold04.blend"], parts
     if label == "GOLD 03 Neural":
         sys.path.insert(0, str(LAB / "neural03"))
         from release_neural import manifest
@@ -92,7 +106,7 @@ def build(reference, choices, output):
     output.mkdir(mode=0o700)
     entries = {}
     for label, folder in choices.items():
-        if not re.fullmatch(r"GOLD 0[123]( Neural)?|V1[1-6]( [A-H][12]?)?", label):
+        if not re.fullmatch(r"GOLD 0[123]( Neural)?|GOLD 04|V1[1-6]( [A-H][12]?)?", label):
             raise ValueError("Unsupported edition")
         slug = label.lower().replace(" ", "-")
         scene, expected, parts = prepare({**gold, "root": reference}, label, Path(folder))
