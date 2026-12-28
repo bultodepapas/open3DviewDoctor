@@ -1,5 +1,7 @@
 # Runs and how two of them are compared
 
+[Task index](guide/index.md) · [Recipe identities](guide/model.md) · [Trace the passes](guide/passes.md)
+
 One exam can be processed several times: by another version of the program, with other settings, with an agent's work on top. Every run keeps its own folder. This page says what a run records about its own making, and what `trasluz compare` measures between two of them.
 
 ## What a run records

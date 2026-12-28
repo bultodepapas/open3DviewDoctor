@@ -1,5 +1,9 @@
 # The modeller's bench
 
+[Task index](guide/index.md) · [App recipes](recipes.md)
+
+A bench recipe describes one candidate for one structure. Use the [portable format](recipes.md#importable-example) for the app catalogue.
+
 Where an AI agent chooses how a structure is modelled, and scripts say what each choice is worth. It is the answer to a finding of 2026-12-27: two different language models, working through the [modelling tools](modeller.md), handed in the same model. The tools left them nothing to decide, and the only witness of their work was the segmentation model's outline on a grid of 1.5 mm, so nothing they did could add resolution.
 
 The package is `src/trasluz/bench/`. What it achieves is measured in [experiments/agent-bench](../experiments/agent-bench/README.md). It is not yet offered to the agent inside the application: see [Not built](#not-built).

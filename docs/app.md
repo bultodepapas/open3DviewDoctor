@@ -1,8 +1,10 @@
 # The application
 
+[Task index](guide/index.md) · [Exam library](guide/library.md) · [Recipe format](recipes.md) · [Blender scenes](guide/blender.md)
+
 One service that takes a study from an upload to a checked 3D model, in a web page ([decision 27](decisions.md)). It is the code in `src/trasluz/app/` and `web/app/`. It adds no way of its own to build or to judge a model: every job goes through the [tool layer](../src/trasluz/tools/README.md) and the pipeline behind it, and every sentence about a result comes from there.
 
-It needs nothing beyond the packages of the pipeline. Without a segmentation environment only test objects can be built; without Blender there are no pictures; without a provider there is no chat. Everything else works in each case, and the page says what is missing.
+It needs nothing beyond the packages of the pipeline. Test objects work without segmentation weights. Automatic pictures require Blender. Chat requires a configured provider or stand-in. Everything else works in each case, and the page says what is missing.
 
 ## Start it
 
@@ -76,7 +78,7 @@ A run that is complete and has no model is not shown as a result. If no structur
 | `uploading` | Files are arriving. Deleted if the service restarts |
 | `queued` | Waits for its turn, also across a restart |
 | `running` | Its process is at work. The page shows the stage, read from the files each stage leaves |
-| `complete` | A model and a report exist. `pictures` says separately what became of the pictures |
+| `complete` | The pipeline finished. Check the report and model availability. `pictures` says separately what became of the pictures |
 | `stopped` | A check stopped it. There is a report without a model |
 | `refused` | The input does not allow a model, or could not be read |
 | `failed` | The program failed. `error.kind` says how: `crashed`, `interrupted`, `segmentation_unavailable`, or a code of the tool layer |
@@ -88,7 +90,7 @@ A job that was running when the service ended is `failed` with `interrupted`. It
 
 ## Modelling recipes and Blender scenes
 
-The [bilingual recipe guide](recipes.md) covers selection, historical passes, portable Spine Lab adaptations, an importable JSON example and Blender requirements. Each run keeps its own plan. Rebuilding can change the surfaces. Exporting a scene can change their presentation without rebuilding them.
+See [model selection](guide/model.md), [passes](guide/passes.md), [portable presets](guide/lab.md), the [import format](recipes.md) and [Blender requirements](guide/blender.md). Each run keeps its own plan. Rebuilding can change surfaces. Scene export changes their presentation without rebuilding them.
 
 ## The runs of a study
 
@@ -168,7 +170,7 @@ Folders have mode 0700 and files 0600. Deleting a study removes its folder. The 
 
 ## Addresses
 
-All under `/api/`, JSON in and out, and all but the first three need a session.
+Paths start at `/api/`. Requests and responses use JSON unless the route transfers files or events. All but the first three need a session.
 
 | Address | |
 | --- | --- |

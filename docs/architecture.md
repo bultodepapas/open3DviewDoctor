@@ -1,5 +1,9 @@
 # Architecture and technical direction
 
+[Task index](guide/index.md) · [Implemented components](guide/code.md) · [Current capabilities](status.md)
+
+This design includes proposed services, storage and exports. For a working installation use the [app setup](app.md#start-it).
+
 How a study travels from an uploaded file to a verified model in a browser, which component owns each step, and what was chosen for each layer.
 
 Every choice here comes from the research in [research/](research/) and is recorded with its reasons in [decisions.md](decisions.md). Code started on 2026-12-26 ([decision 20](decisions.md)); figures are published ones unless a page says they were measured. Phase 1 of the [roadmap](roadmap.md) tests the choices marked "to verify".

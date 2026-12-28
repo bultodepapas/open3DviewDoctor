@@ -1,0 +1,22 @@
+# Task index
+
+[Agent instructions](../../AGENTS.md) · [Purpose](../concept.md) · [Current scope](../status.md) · [Source map](./code.md)
+
+Open the guide for the task. Follow its links only when you need more detail.
+
+| Task | Start here |
+| --- | --- |
+| Run a synthetic exam offline | [Quickstart](./quickstart.md) |
+| Connect a client or configure chat | [Agent tools and approvals](./agents.md) |
+| Simulate an API call or test DeepSeek | [Stand-ins](./standin.md) · [DeepSeek](./deepseek.md) |
+| Choose a series or explain a refusal | [Input routing](./inputs.md) |
+| Select or change anatomy instructions | [Selection](./skills.md) · [Anatomy directory](../skills.md) |
+| Apply a model to another exam | [Model definition](./model.md) · [Passes](./passes.md) |
+| Import a custom model | [JSON and API](../recipes.md) |
+| Interpret an experimental preset | [Spine Lab](./lab.md) |
+| Export a scene, render or edit a copy | [Blender](./blender.md) · [Agent edits](./edits.md) |
+| Investigate a missing or suspect structure | [Fidelity and coordinates](./verification.md) |
+| Change modes, tags, translations or run selection | [Exam library](./library.md) |
+| Edit, test or hand off work | [Working rules](./contributing.md) · [Tests](./testing.md) |
+
+[Reference library](../README.md) for detailed contracts, studies and design decisions.

@@ -1,5 +1,7 @@
 # The agent as a modeller
 
+[Task index](guide/index.md) · [Edit a copy](guide/edits.md) · [Test the audit handoff](guide/standin.md#test-a-modelling-handoff)
+
 An AI agent inside the service can work on the shape of a model. It never decides what its work counts as. This page says how that is built. The rule behind it is [decision 28](decisions.md); the options that were weighed are in [research report 10](research/10-agent-as-modeller.md); what it achieves is measured in [experiments/agent-modeller](../experiments/agent-modeller/README.md).
 
 ```mermaid

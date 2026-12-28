@@ -1,5 +1,7 @@
 # Accuracy and verification
 
+[Task index](guide/index.md) · [Read a report](guide/verification.md) · [Current input support](guide/inputs.md)
+
 What "accurate" means in this project, what each kind of input can support, and the checks every model must pass before anyone sees it.
 
 The evidence behind this page is in [research/01](research/01-segmentation-models.md), [research/03](research/03-reconstruction-methods-and-limits.md) and [research/05](research/05-llm-roles-verification-compliance.md). Numbers quoted here are published figures unless a section says they were measured, with the hardware, data and version.

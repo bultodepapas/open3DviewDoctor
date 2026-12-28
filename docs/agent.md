@@ -1,8 +1,10 @@
 # The agent loop
 
-A person can talk about their model in a chat panel. A language model, reached with the person's own API key or [ChatGPT plan](#a-chatgpt-plan-in-place-of-a-key), chooses among the [typed tools](../src/trasluz/tools/README.md) and passes on what they return. This page describes the code in `src/trasluz/agent/`. What a language model may do at all is settled in [decision 1](decisions.md) and in [the language-model layer](architecture.md#the-language-model-layer); the pipeline finishes without any of this.
+[Task index](guide/index.md) · [Connect an agent](guide/agents.md) · [Stand-ins](guide/standin.md) · [DeepSeek](guide/deepseek.md)
 
-**State on 2026-12-27.** The loop, the stand-in and the three HTTP adapters are tested offline. No request has been sent to a real provider: there was no key. The adapters fit the documentation listed [below](#providers); whether the services agree is unverified.
+The [chat session](../src/trasluz/agent/session.py) connects a provider to [typed tools](../src/trasluz/tools/README.md). The core pipeline runs independently. For the current data boundaries see [what may be sent](#what-may-be-sent).
+
+Use [offline tests](../tests/agent/) for adapter behavior. The [DeepSeek session](#the-first-session-with-a-model-behind-an-api) is evidence for that specific setup only.
 
 ## The loop
 
@@ -22,7 +24,7 @@ for event in chat.send("¿Qué incluye mi modelo?"):
 4. This repeats until the model answers without a call, a call needs a person, or `max_tool_rounds` is used up.
 5. If the check withholds that answer, the model is asked for it [once more](#the-second-try), at once.
 
-**The second agent** of a [modelling session](modeller.md) runs in the same loop with `role="auditor"`. It talks with nobody, so it gets neither the rules of a conversation nor the core rules, but instructions of its own from the tool layer (`AUDITOR_INSTRUCTIONS`) and the skill `model-auditor`. It must have the two audit tools and nothing else, or the session is refused.
+The [auditor](modeller.md) runs in a separate session with `role="auditor"`. It receives `AUDITOR_INSTRUCTIONS` and `model-auditor`. Its only required tools are `audit_get` and `audit_decide`. Optional `audit_look` adds `model-eyes`. Any other tool set is refused.
 
 The history is only added to, and the rules and the tool list never change within a session. Current Claude models sign their reasoning together with everything before it and refuse a conversation that was edited. The one exception is cutting the end off after a failure, which leaves everything before it as it was.
 

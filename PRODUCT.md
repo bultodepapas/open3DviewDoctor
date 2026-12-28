@@ -12,7 +12,7 @@ Individuals explore their own exams. Health professionals organize multiple pati
 
 ## Product Purpose
 
-Open an imaging study, inspect the reconstruction beside its source and understand what was measured and what could not be shown.
+Help individuals and clinicians explore anatomy alongside the source images and in Blender. Show what each [modelling recipe](docs/guide/model.md) can represent and where the evidence ends. Exclude diagnosis and treatment advice.
 
 ## Operating Context
 
