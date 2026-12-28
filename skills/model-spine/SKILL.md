@@ -1,16 +1,16 @@
 ---
 name: model-spine
-description: How an agent models a spine on copies of the measured model. Which surfaces the slices fix and which they leave open, in what order to work, which witness to believe, where a reference shape helps and what must never be added. Use it when you work on the shapes of vertebrae, discs, canal or cord.
+description: Use it to model vertebrae, discs, canal and cord on copies of the measured surface. Check boundaries, compare views and separate inference from measurements.
 license: Apache-2.0
 ---
 
 # Modelling a spine
 
-Read `blender-modeller` and `model-eyes` first. This skill adds what is particular to a spine.
+Read `blender-modeller` and `model-eyes` first.
 
 ## What the slices fix, and what they leave open
 
-Most spine exams are MR with thick sagittal slices. Take that as the usual case and check it in `model_open`: `interval_mm` against `reading_pixel_mm`.
+Check slice direction and thickness. Compare `interval_mm` with `reading_pixel_mm` in `model_open`.
 
 | Surface | From sagittal slices | Your freedom |
 | --- | --- | --- |
@@ -25,17 +25,24 @@ On a CT with small voxels nothing is open. Only clean up.
 ## The order of work
 
 1. **Sort.** The bodies with their arches are one kind, the discs another, canal and cord a third, the `sacrum` a fourth.
-2. **Look before you change.** One `model_look` with `what` `montage` for the vertebrae on the series that the model was built from, and one on a series of another direction if `series` lists one.
-3. **Test the filling on three vertebrae** from different heights, with `hold_out`, as `blender-modeller` says. What wins at one height need not win at another: if the winners differ, split the kind. Read `regions`: a way that wins in the `body` and loses in the `arch` is no clear winner.
-4. **Discs after the bodies.** A disc lies between two plates. Fill the discs in the same way as the bodies beside them. `close_notches` only for a disc in which you see a hole or notch: on sound discs it led away from the true shape.
-5. **Canal and cord last**, and lightly. They are tubes: `smooth` with a small `limit_px` is usually all they need. Do not use `tube` on them unless they are in pieces and the person wants the whole shown.
+2. **Look first.** Use `model_look` with `what` `montage` on the source vertebrae and another direction if available.
+3. **Test filling** with `hold_out` on three vertebrae at different heights following `blender-modeller`. Split the kind if winners differ. Read `regions`. A gain in the `body` with a loss in the `arch` is inconclusive.
+4. **Discs after bodies.** Match the neighbouring bodies’ fill. Reserve `close_notches` for visible holes or notches. Elsewhere it reduced accuracy.
+5. **Canal and cord last.** Use gentle `smooth` with a small `limit_px`. Reserve `tube` for fragmented structures the person requests whole.
 
 ## Which witness to believe
 
-- **An axial series is the judge of a model from sagittal slices.** It shows the flanks of the bodies and the rims of the discs, which the sagittal slices leave open. Look at it after every kind.
+- **Check an accepted axial series** after each kind. Look at body flanks and disc rims left uncertain by sagittal slices.
 - **Read `shifted_mm` first.** People move between the series of a spine exam. A distance to the edges that is no larger than the shift says nothing.
-- **Do not hunt for the best number.** A way of filling that wins by little on one witness and loses on another is not better. In tests of this software on public spine scans with a known shape, the plain way with the other series was as good as a long search, and the long search sometimes ended worse than the measured model. Two or three tests of a kind are enough.
-- **Axial groups tilted to the discs** cover the discs and little of the bodies. They judge discs well and bodies hardly at all.
+- **Avoid score chasing.** Small conflicting gains are inconclusive. On public scans a plain fill with another series matched a long search, which sometimes worsened the measured model. Try two or three options per kind.
+- Tilted axial groups often cover discs and little of their neighbouring bodies.
+
+## A second look at a disc
+
+- Inspect original grey images first. Low signal, unassigned voxels and gaps between meshes differ. Darkness alone establishes neither empty space nor disc extent.
+- Check opposing faces and the outer rim separately on adjacent slices and another acquired plane. Reformats add no independent evidence.
+- Recheck the exact disc against both bodies and canal after substitution. Keep incompatible assemblies separate.
+- Retain the measured reference when slight alignment or depth changes reverse a ranking. Edge contrast cannot identify tissue. Exclude illustrative attachments from measurements.
 
 ## Reference shapes
 
@@ -72,7 +79,7 @@ Look at the result on another series if there is one. Treat neighbours alike: if
 
 ## Neighbours
 
-- Bodies and discs touch. After your steps, a disc must not reach into a body. Look at one `slice` through the middle of the row before you hand in.
+- Inspect the disc and its neighbours together on a central `slice` and the adjacent slices. Reject penetration. Never expand a disc solely to close a visible gap.
 - Two bodies never touch each other in the model unless they did in the measured one. If they do after a step, undo the step.
 - Treat all vertebrae of one region alike, and the discs between them alike. One vertebra with its own settings stands out and needs a reason from the readings.
 

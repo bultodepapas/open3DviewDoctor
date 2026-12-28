@@ -21,6 +21,8 @@ Use this as an extension of the [two-pass workflow](../../../v11/skills/mr-two-p
 
 ## Second pass — challenge every addition
 
+Before revising a dark disc margin, follow the [low-signal boundary review](disc-boundaries.md). Apply it to the whole circumference, even when the apparent gap is confined to the endplates.
+
 * Look at source images with contours off first. Then toggle the proposed outlines. For each part, record one supporting observation and the strongest competing explanation. Inspect adjacent slices, an independently acquired angle where present and the ends of the field. Mark uncertain borders provisional even when the model is stable.
 * For a floating disc, audit the source label grid, opposing mesh faces, transforms and the reloaded Blender scene separately. Verify both ends of each disc. Report area sampling, eligibility, coverage, the effect of interpolation and remaining gaps. Do not turn a segmentation gap into a medical finding.
 * If the source cannot separate the cartilage and bone, retain the bone and disc surfaces. A reversible junction illustration can occupy conservative opposing patches with positive clearance. Keep the peripheral rim, canal and posterior contour intact. Record residual clearances including eligible but uncovered samples. Do not assign cartilage thickness or infer contact from these values.
