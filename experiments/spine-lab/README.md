@@ -1,5 +1,7 @@
 # Spine surface experiment
 
+For a frozen Blender reference, per-disc image review and repeatable 3D comparisons, see the [GOLD protocol](gold/README.md).
+
 To test combinations against the five original designs, see the [V16 hybrid trials](v16/README.md).
 
 For a controlled comparison of independent modelling instructions, start with the [V15 stand-in trials](v15/README.md).

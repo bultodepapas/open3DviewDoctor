@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>GOLD 01 · Referencia lumbar</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1215;--line:#2b383d;--dim:#abbcc0;--fg:#f4f5f3;--gold:#f9cc80;--mint:#69e4cf;--orange:#ffa373}
+*{box-sizing:border-box}
+body{margin:0 auto;font:15px/1.54 system-ui,sans-serif;color:var(--fg);background:var(--bg);width:min(1510px,94vw)}
+header,.row,nav,.tabs,.group,.switch{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.row,header{justify-content:space-between}
+header{min-height:68px;border-bottom:1px solid var(--line)}
+.brand{font:600 13px ui-monospace,monospace;letter-spacing:.095em;display:flex;gap:14px;align-items:center}
+.brand i{display:inline-block;width:19px;height:5px;background:var(--gold);border-radius:65% 35%;box-shadow:0 7px 0 #f4ce9185,0 -7px 0 #f4ce9185;transform:skewY(-14deg)}
+.brand b{color:var(--gold)}
+nav{gap:22px;font-size:14px}
+h1,h2,p,h3{margin:0}
+h1{font-size:clamp(30px,3.1vw,46px);font-weight:560;line-height:1.10;letter-spacing:-.047em}
+h2{font-size:25px;letter-spacing:-.03em;font-weight:570}
+h3{font-size:16px;font-weight:580}
+p,small{color:var(--dim)}
+p{max-width:90ch}
+a{color:#d4e4e7;text-decoration:none}a:hover{text-decoration:underline}
+button,a.primary,select{font:inherit;font-size:13px;padding:7px 12px;border-radius:7px;background:#172228;color:inherit;border:1px solid #36464d;cursor:pointer}
+button:hover,select:hover{border-color:#789298}
+button[aria-pressed=true]{background:#1b3734;color:var(--mint);border-color:#4ea998}
+a.primary{background:var(--gold);color:#2a2316;border:0;font-size:14px;font-weight:610;padding:10px 17px}
+a.primary:hover{background:#ffdc9e;text-decoration:none}
+button:disabled{opacity:.43;cursor:default}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.lead{margin:26px 0 20px;align-items:flex-end;gap:16px}
+.lead p{margin-top:8px;font-size:14px}
+.lead label{font-size:13px;color:var(--dim)}
+#model{font-size:15px;color:var(--fg);min-width:221px}
+.tabs{gap:5px;margin:0 0 13px}
+.tabs button{font-weight:530;background:transparent;border-color:transparent;padding:6px 13px}
+.tabs button[aria-pressed=true]{background:#342c20;color:var(--gold);border-color:#886d42}
+.tabs button:hover{border-color:#64757c}
+.tabs b{color:var(--orange)}
+main{display:grid;grid-template-columns:1fr 1fr;overflow:hidden;border:1px solid var(--line);background:#141d21;border-radius:14px}
+article{min-width:0}
+article+article{border-left:1px solid var(--line)}
+article .row{padding:10px 14px;min-height:56px}
+article .row .group{gap:5px}
+article button,article select{padding:6px 10px}
+canvas{width:100%;height:clamp(390px,52vh,680px);display:block}
+#scene{touch-action:none;background:radial-gradient(ellipse at 50% 43%,#29383e,#111a1f 75%)}
+#slice{background:#060a0d}
+#slider{flex:1;accent-color:var(--mint);width:45%;min-width:65px;cursor:pointer}
+#count,#phase{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+#phase{font-size:12px}
+#series{font-size:14px}
+#progress{color:var(--gold);position:absolute;background:#162127;padding:13px;border-radius:8px;z-index:2}
+#mode{font-size:12px;color:var(--dim)}
+.legend{padding:12px 2px;color:var(--dim);font-size:13px}
+.legend i{display:inline-block;width:22px;vertical-align:middle;border-top:2px solid var(--mint);margin-right:5px}
+.legend .dash{border-top:2px dashed var(--orange)}
+.legend span{margin-right:14px}
+#heatkey{width:94px;height:7px;border-radius:4px;display:inline-block;background:linear-gradient(90deg,#39dcc6,#ffc667,#f15d52)}
+#layers{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+#layers[hidden],*[hidden]{display:none!important}
+.stats{display:grid;grid-template-columns:1.45fr 1fr 1fr 1fr;padding:18px 0;margin-top:6px;border-block:1px solid var(--line)}
+.stats>div{padding:4px 22px;border-left:1px solid var(--line)}
+.stats>div:first-child{border:0;padding-left:0}
+.stats small{font-size:13px}
+.stats strong{font-size:clamp(21px,2vw,31px);letter-spacing:-.035em;display:block;font-weight:520}
+.tag{font:600 12px ui-monospace,monospace;letter-spacing:.075em;color:var(--gold)}
+#which{font-size:20px;margin-top:8px;letter-spacing:-.015em}
+.details{margin:30px 0}
+.details p{font-size:14px;margin:8px 0 16px}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;text-align:right}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:480;color:var(--dim);font-size:13px}
+th:first-child,td:first-child{text-align:left}
+td:first-child{font-weight:540}
+tr.active{background:#19302e}
+td.good{color:var(--mint)}
+td.warn,#flag{color:var(--orange)}
+footer{border-top:1px solid var(--line);padding:22px 0 34px;color:var(--dim);font-size:13px}
+@media(max-width:1040px){main{grid-template-columns:1fr}article+article{border:0;border-top:1px solid var(--line)}canvas{height:480px}.stats{grid-template-columns:1fr 1fr;gap:15px}.stats>div:nth-child(odd){border:0;padding-left:0}}
+@media(max-width:620px){header{padding:14px 0}nav{gap:12px;font-size:12px}.brand{font-size:12px}a.primary{padding:8px 10px;font-size:13px}.lead{margin:20px 0 12px}article .row{padding:8px;min-height:48px}article h3{font-size:14px}button,select,article button,article select,.tabs button{padding:6px 8px;font-size:12px}.tabs{gap:2px}canvas{height:385px}#mode{font-size:11px}.stats>div{padding:0 10px}.stats small{font-size:12px}#which{font-size:17px}#series{max-width:55%}.stats{gap:8px}h2{font-size:22px}}
+</style>
+<header><div class="brand"><i></i>SPINE LAB <b>GOLD / 01</b></div><nav><a href="#audit">Revisión</a><a href="#compare">Comparaciones</a><a href="gold.glb" download>GLB ↓</a><a class="primary" href="gold.blend" download>Descargar Blender ↓</a></nav></header>
+<div class="row lead"><div><h1>Referencia lumbar</h1><p>Seis discos sobre la anatomía de V14. Elige un nivel para revisar su forma y el corte de la resonancia.</p></div>
+<label class="group">Comparar con <select id="model"></select></label></div>
+<div class="tabs" id="levels"></div>
+<div id="progress">Preparando la referencia local…</div>
+<main>
+<article>
+<div class="row"><h3 id="view-title">GOLD · 3D</h3><div class="group"><button id="front">Frontal</button><button id="side">Lateral</button><button id="orbit">Oblicua</button><button id="align">Plano RM</button></div></div>
+<canvas id="scene" aria-label="Modelos en 3D con cámara vinculada"></canvas>
+<div class="row"><div class="group"><button id="solo" aria-pressed="false">Solo discos</button><button id="heat" aria-pressed="false">Distancia 3D</button><button id="swap" aria-pressed="false">Candidato</button></div><button id="context" aria-pressed="false">Capas +</button></div>
+</article>
+<article>
+<div class="row"><select aria-label="Serie registrada" id="series"></select><span id="phase"></span><button id="outlines" aria-pressed="true">Contornos</button></div>
+<canvas id="slice" aria-label="Corte nativo y secciones de las dos mallas"></canvas>
+<div class="row"><button id="back" aria-label="Anterior">‹</button><input id="slider" aria-label="Corte" type="range" min="1" value="1"><button id="next" aria-label="Siguiente">›</button><span id="count"></span><button id="field" aria-pressed="false">Campo completo</button></div>
+</article>
+</main>
+<div class="row legend"><div><span><i></i>GOLD</span><span><i class="dash"></i><span id="other"></span></span><span id="scale" hidden>0 mm &nbsp;<b id="heatkey"></b>&nbsp; ≥3 mm</span></div><div id="mode"></div></div>
+<div id="layers" hidden></div>
+<section class="stats"><div><div class="tag" id="region"></div><h3 id="which"></h3></div>
+<div><small>Distancia media</small><strong id="mean"></strong></div><div><small>Percentil 95</small><strong id="p95"></strong></div><div><small>Superficie a ≤1 mm</small><strong id="within"></strong></div></section>
+<section id="audit" class="details"><h2>Comprobación en cortes reservados</h2><p id="summary"></p><div class="scroll"><table><thead><tr><th>Disco</th><th>Votos a favor</th><th>V14</th><th>GOLD</th><th>Cambio</th><th>Inspeccionar</th></tr></thead><tbody id="evidence"></tbody></table></div>
+<p>Los puntos expresan coincidencia con bordes de imagen tras descontar contornos desplazados. Una línea puede encontrar otro borde cercano. Los asteriscos señalan niveles donde la media bajó. Inspeccionar abre el corte con el cambio menos favorable frente a V14 en cada nivel. Las etiquetas de nivel son estimaciones. La tercera revisión contó con cortes axiales solo para los tres discos inferiores.</p></section>
+<section id="compare" class="details"><h2>Distancia entre modelos</h2>
+<p>Solo se comparan los discos que comparten todos los modelos. Se calcula la distancia de cada superficie a la otra en las dos direcciones, ponderada por área. El percentil 95 corresponde al mayor de los dos percentiles direccionales por disco. Cada disco aporta el mismo peso a la media. El mapa de color muestra la distancia desde GOLD al candidato en cada vértice.</p>
+<div class="scroll"><table><thead><tr><th>Modelo</th><th>Media</th><th>Percentil 95</th><th>A ≤1 mm</th><th></th></tr></thead><tbody id="scores"></tbody></table></div>
+<p>Una distancia pequeña indica que dos dibujos se parecen. La referencia es experimental y procede de un único estudio. No establece precisión clínica. Las capas de contexto incluyen recortes parciales y superficies inferidas. El botón Candidato muestra solo sus discos, sin insertarlos en otra anatomía.</p></section>
+<footer class="row"><span>GOLD 01 · Comparación privada · Uso experimental</span><nav><a href="README.md">Informe</a><a href="comparison.json">Datos</a><a href="../v16/index.html">V16 ↗</a><a href="../canonical/index.html">V14 ↗</a></nav></footer>
+<script type="application/json" id="payload">%%DATA%%</script>
+<!-- %%LICENSE%% -->
+<script>
+const modules=%%MODULES%%;
+%%LOADER%%
+  const db=JSON.parse($('#payload').textContent);$('#payload').remove();
+  const {ref,others,metrics,discs,levels,core:partsCore,cards}=db;
+  const names={V14:'Original',A:'Solo imágenes',B:'Sonda de sección',C:'Jaula de Blender',D:'Cinco revisiones',E:'Multiserie',F:'Dibujo y sonda',G:'Perfil y profundidad',H:'Consenso a ciegas'};
+  const layerNames={'Spine':'Columna','Neural context':'Canal y médula','Muscles':'Músculos','Bowel':'Intestino','Organs':'Órganos','Pelvic bone':'Pelvis','Vessels':'Vasos','Fat':'Grasa','Outer surface':'Superficie'};
+  const label=k=>k+' · '+(names[k]||(k.endsWith('1')?'Borrador':'Revisión'));
+  const num=(x,d=2)=>x.toFixed(d).replace('.',','),tit=i=>levels[i].replace('_','–');
+  const on=k=>$('#'+k).getAttribute('aria-pressed')==='true',set=(k,b)=>$('#'+k).setAttribute('aria-pressed',String(b));
+  const select=$('#model'),series=$('#series'),slider=$('#slider');
+  const v=(...p)=>new THREE.Vector3(...p),canvas=$('#scene'),scene=new THREE.Scene(),lights=new THREE.Group();
+  const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  const cam=new THREE.OrthographicCamera(-1,1,1,-1,1,3600);
+  cam.up.set(0,0,1);cam.position.set(760,-480,90);
+  scene.add(lights,new THREE.HemisphereLight(0xf3faff,0x9d9aaa,1.16));
+  for(const [x,y,z,power] of [[-4,5,4,2.4],[4,3,-1,.72],[2,2,-4,1.8]]){
+    const l=new THREE.DirectionalLight(0xfff7eb,power);l.position.set(x,y,z);lights.add(l);
+  }
+  const control=new OrbitControls(cam,canvas);
+  control.minZoom=.35;control.maxZoom=20;
+  const draw=()=>{lights.quaternion.copy(cam.quaternion);renderer.render(scene,cam)};
+  control.addEventListener('change',draw);
+  let level=0,card,photo,lines,list,revision=0,span=300,shown=new Set(),currentLayers=new Set(['Spine']);
+  const cache=new Map(),geometry=async id=>{
+    if(!cache.has(id))cache.set(id,(async()=>{
+      const [c,k]=id.split('/'),item=k?others[c][k]:ref[id];
+      const [n,bytes]=item.buf,raw=await unpack(bytes),geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(raw,0,n*3),3));
+      geo.setIndex(new THREE.BufferAttribute(new Uint32Array(raw,n*12),1));
+      geo.computeBoundingBox();geo.computeVertexNormals();
+      const tint=k?'#ff9b68':item.kind==='disc'?'#56d9c3':item.kind==='bone'?'#e9d9bf':new THREE.Color().setRGB(...item.color,THREE.SRGBColorSpace);
+      const mat=new THREE.MeshStandardMaterial({color:tint,roughness:.67,side:item.inferred?THREE.DoubleSide:THREE.FrontSide});
+      const mesh=new THREE.Mesh(geo,mat);mesh.userData.base=mat;return mesh;
+    })());
+    return cache.get(id);
+  };
+  const paint=new THREE.MeshBasicMaterial({vertexColors:true});
+  const ramp=[0x39dcc6,0xffc667,0xf15d52].map(c=>new THREE.Color(c));
+  async function distances(k,c){
+    const d=others[c][k];
+    if(!d.paint)d.paint=unpack(d.dist).then(raw=>{
+      const a=new Float32Array(raw),t=new Float32Array(3*a.length),color=new THREE.Color();
+      for(let i=0;i<a.length;i++){
+        const f=Math.min(2,a[i]/1.5),j=Math.min(1,Math.floor(f));
+        color.copy(ramp[j]).lerp(ramp[j+1],f-j).toArray(t,i*3);
+      }
+      return new THREE.BufferAttribute(t,3);
+    });
+    return d.paint;
+  }
+  function resize(){
+    const ratio=canvas.clientWidth/canvas.clientHeight,dy=span/2,dx=dy*ratio;
+    Object.assign(cam,{top:dy,bottom:-dy,left:-dx,right:dx});
+    cam.updateProjectionMatrix();renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);draw();
+  }
+  const meshGroup=new THREE.Group();scene.add(meshGroup);
+  let anchor=v();
+  function look(dir,up=v(0,0,1)){
+    control.target.copy(anchor);cam.up.copy(up);cam.position.copy(anchor).addScaledVector(dir.normalize(),920);
+    cam.zoom=1;cam.updateProjectionMatrix();control.update();draw();
+  }
+  const angle=()=>v(1,-.76,.08);
+  for(const [id,p] of [['front',[0,-1,0]],['side',[1,0,0]],['orbit',[1,-.76,.08]]])$('#'+id).onclick=()=>look(v(...p));
+  $('#align').onclick=()=>{
+    const axis=i=>v(...card.matrix.slice(0,3).map(r=>r[i])).normalize();
+    const up=axis(1).negate();look(axis(0).cross(up),up);
+  };
+  const context=$('#slice').getContext('2d');
+  function image(){
+    if(!photo||!lines)return;
+    const ce=context.canvas,w=ce.width=ce.clientWidth*2,h=ce.height=ce.clientHeight*2;
+    const rect=on('field')?[0,0,photo.width,photo.height]:card.frames[level];
+    const [x,y,dx,dy]=rect,r=card.ratio,s=Math.min(w/dx,h/(dy*r));
+    context.save();context.translate((w-s*dx)/2,(h-s*dy*r)/2);context.scale(s,s*r);context.translate(-x,-y);
+    context.drawImage(photo,0,0);
+    function trace(key,color,width,dashed){
+      context.strokeStyle=color;context.lineWidth=width/s;
+      context.setLineDash(dashed?[10/s,7/s]:[]);
+      for(const line of lines[key]||[]){
+        context.beginPath();
+        for(let i=0;i<line.length;i+=2)context.lineTo(line[i]+.5,line[i+1]+.5);
+        context.stroke();
+      }
+    }
+    if(on('outlines')){
+      for(const k of shown)if(!discs.includes(k)&&ref[k]){
+        const d=ref[k],color=d.kind==='bone'?'#f0cf8bbb':'rgba('+d.color.map(x=>Math.round(255*x)).join(',')+',.9)';
+        trace(k,color,1.9,false);
+      }
+      for(const k of (level?[discs[level-1]]:discs)){
+        trace(k,'#69f5d9',3.5,false);
+        trace(select.value+'/'+k,'#ff9968',3.1,true);
+      }
+    }
+    context.restore();
+    const k=discs[level-1];
+    $('#mode').textContent='MR_card '+String(card.number).padStart(3,'0')+(level?'   ·   '+[lines[k]?'GOLD visible':'Sin corte GOLD',lines[select.value+'/'+k]?'Candidato visible':'Sin corte del candidato'].join('   ·   '):'   ·   '+shown.size+' piezas en 3D');
+  }
+  async function go(){
+    const c=card=list[slider.value-1];
+    $('#count').textContent=slider.value+' / '+list.length;
+    $('#back').disabled=+slider.value===1;$('#next').disabled=+slider.value===list.length;
+    $('#phase').textContent=c.test?'Reservada':'Ajuste';
+    const im=new Image();im.src='data:image/png;base64,'+c.img;
+    const [raw]=await Promise.all([unpack(c.lines),im.decode()]);
+    if(card===c){photo=im;lines=JSON.parse(text.decode(raw));image()}
+  }
+  const axial=()=>/^(fit|ax)/.test(series.value);
+  function stack(number){
+    list=cards.filter(c=>c.name===series.value).sort((a,b)=>a.s-b.s);
+    slider.max=list.length;slider.value=number||1+Math.floor(list.length/2);go();
+  }
+  const groupNames={source:'T2 sagital',t1:'T1 sagital',stir:'STIR sagital',cross:'T2 coronal'};
+  for(let i=3;i<=5;i++)for(const [prefix,t] of [['ax','T2'],['fit','T1']])groupNames[prefix+i]=t+' axial · '+tit(i);
+  for(const [k,name] of Object.entries(groupNames))if(cards.some(c=>c.name===k))series.add(new Option(name,k));
+  series.onchange=()=>{if(axial())level=+series.value.slice(-1)+1;stack();show(true)};
+  slider.oninput=go;
+  $('#back').onclick=()=>{slider.stepDown();go()};$('#next').onclick=()=>{slider.stepUp();go()};
+  for(const key of ['outlines','field'])$('#'+key).onclick=()=>{set(key,!on(key));image()};
+  function stats(){
+    const c=select.value,record=metrics[c],row=level?record.parts[discs[level-1]]:record.aggregate;
+    $('#region').textContent=level?('DISCO  /  '+tit(level-1)):'MEDIA  /  SEIS DISCOS';
+    $('#which').textContent=label(c);$('#other').textContent=c;
+    $('#mean').textContent=num(row.assd_mm)+' mm';$('#p95').textContent=num(row.hd95_mm)+' mm';
+    $('#within').textContent=num(row.within_fraction*100,1)+' %';
+    $('#view-title').textContent=on('swap')?c+' · Discos':on('heat')?'GOLD · Distancia':'GOLD · 3D';
+    $('#scale').hidden=!on('heat');
+    for(const x of $('#scores').children)x.classList.toggle('active',x.dataset.id===c);
+    for(const [n,x] of [...$('#levels').children].entries())x.setAttribute('aria-pressed',String(n===level));
+  }
+  async function show(reset=false){
+    const version=++revision,code=select.value,swap=on('swap'),heat=on('heat');
+    stats();
+    const parts=level?[discs[level-1]]:discs;
+    const ids=swap?parts.map(k=>code+'/'+k):[...parts];
+    if(!swap&&!on('solo')){
+      if(level)ids.push(partsCore[5+level],partsCore[6+level]);
+      else ids.push(...partsCore.slice(6));
+    }
+    if(!swap&&on('context'))for(const k of Object.keys(ref))if(!partsCore.includes(k)&&currentLayers.has(ref[k].layer))ids.push(k);
+    const items=await Promise.all(ids.map(geometry));
+    const colors=heat?await Promise.all(parts.map(k=>distances(k,code))):[];
+    if(version!==revision)return;
+    meshGroup.clear();shown=new Set(ids);
+    for(const [i,m] of items.entries()){
+      if(heat&&i<parts.length){
+        m.geometry.setAttribute('color',colors[i]);m.material=paint;
+      }else m.material=m.userData.base;
+      meshGroup.add(m);
+    }
+    if(reset){
+      const bounds=new THREE.Box3();
+      for(const m of items.slice(0,level?1:items.length))bounds.union(m.geometry.boundingBox);
+      anchor=bounds.getCenter(v());
+      const size=bounds.getSize(v()),aspect=canvas.clientWidth/canvas.clientHeight;
+      span=Math.max(size.z*1.10,Math.max(size.x,size.y)*1.32/Math.min(1,aspect),level&&!on('solo')&&!swap?80:0);
+      look(level?v(1,-.38,.10):angle());resize();
+    }
+    draw();image();
+  }
+  function focusAt(n,review=null){
+    level=n;set('field',false);
+    if(review){series.value=review.series;set('outlines',true);set('swap',false);set('solo',false);set('context',false);$('#layers').hidden=true}
+    else if(axial())series.value=n>=4?series.value.slice(0,-1)+(n-1):'source';
+    stack(review?.number);show(true);
+  }
+  for(const k of ['solo','swap','heat','context'])$('#'+k).onclick=()=>{
+    set(k,!on(k));
+    if(on(k)){
+      if(k==='swap'){set('heat',false);set('context',false)}
+      if(k==='heat'||k==='context'||k==='solo')set('swap',false);
+      if(k==='context'){set('solo',false);level=0}
+      if(k==='solo')set('context',false);
+    }
+    $('#layers').hidden=!on('context');
+    show(k==='solo'||k==='context');
+  };
+  for(const [k,title] of Object.entries(layerNames))if(k!=='Spine'){
+    const b=document.createElement('button');b.textContent=title;
+    if(['Neural context','Muscles'].includes(k))currentLayers.add(k);
+    const paintBtn=()=>b.setAttribute('aria-pressed',String(currentLayers.has(k)));
+    paintBtn();b.onclick=()=>{if(currentLayers.has(k))currentLayers.delete(k);else currentLayers.add(k);paintBtn();show()};
+    $('#layers').appendChild(b);
+  }
+  function fill(row,items){
+    for(const str of items)row.insertCell().textContent=str;
+  }
+  function action(row,title,cb){
+    const btn=document.createElement('button');btn.textContent=title;
+    btn.onclick=()=>{cb();scrollTo(0,0)};row.insertCell().appendChild(btn);
+  }
+  for(const code of ['V14','A','B','C','D','E','F','G','H','F1','F2','G1','G2','H1','H2']){
+    select.add(new Option(label(code),code));
+    const record=metrics[code].aggregate;
+    const row=$('#scores').insertRow();row.dataset.id=code;
+    fill(row,[label(code),num(record.assd_mm)+' mm',num(record.hd95_mm)+' mm',num(100*record.within_fraction,1)+' %']);
+    action(row,'Comparar',()=>{select.value=code;set('swap',false);set('heat',true);show()});
+  }
+  select.onchange=()=>show();
+  const res=db.test,worst=%%REVIEW%%;
+  $('#summary').textContent='En '+res.pairs+' pares de disco y corte de STIR, T2 coronal y T1 axial, el ajuste medio cambió de '+num(res.mean.assembly)+' a '+num(res.mean.gold)+' puntos. Se dio el mismo peso a cada disco y a cada serie disponible dentro del nivel.';
+  for(let i=0;i<=levels.length;i++){
+    const btn=document.createElement('button');btn.textContent=i?tit(i-1):'Conjunto';btn.onclick=()=>focusAt(i);
+    $('#levels').appendChild(btn);
+    if(i){
+      const row=$('#evidence').insertRow(),k=discs[i-1],d=db.verdicts[k],m=res.rows[i-1],change=m.gold-m.assembly;
+      if(change<0)btn.innerHTML+=' <b>*</b>';
+      fill(row,[tit(i-1),d.votes.filter(x=>x===d.selected).length+' de '+d.votes.filter(Boolean).length,num(m.assembly),num(m.gold),(change>0?'+':'')+num(change)]);
+      row.cells[4].className=change<0?'warn':'good';
+      const hit=worst[i-1];
+      action(row,groupNames[hit.series]+' · '+hit.number,()=>{select.value='V14';focusAt(i,hit)});
+    }
+  }
+  new ResizeObserver(resize).observe(canvas);new ResizeObserver(image).observe(context.canvas);
+  stack();await show(true);status.hidden=true;
+}
+start().catch(err=>{console.error(err);status.textContent='No se pudo cargar GOLD. Usa un navegador con WebGL 2 y descompresión local.'});
+</script>
+</html>
