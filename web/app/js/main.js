@@ -3,6 +3,7 @@
 import { byId, el, icon } from '../../js/dom.js';
 import { get, post, setToken, whenLoggedOut } from './api.js';
 import { comparePage } from './compare.js';
+import { demoPage } from './demo.js';
 import { historyPage } from './history.js';
 import { homePage, patientPage } from './home.js';
 import { loginPage } from './login.js';
@@ -65,6 +66,7 @@ function show(draft) {
   } else {
     const [name, id, one, two, more] = location.hash.replace(/^#\/?/, '').split('/');
     if (name === 'settings') page = settingsPage({ onMode: () => { show(); announce(t('saved')); } });
+    else if (name === 'demo') page = demoPage();
     else if (name === 'study' && ID.test(id)) {
       const [, run, version, handedIn] = PICK.exec(one) ?? [];
       page = studyPage(id, run && Number(run), version && Number(version), Boolean(handedIn));

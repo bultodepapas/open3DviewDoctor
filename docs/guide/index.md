@@ -6,6 +6,7 @@ Open the guide for the task. Follow its links only when you need more detail.
 
 | Task | Start here |
 | --- | --- |
+| Explore or remove the public GOLD demo | [Public GOLD demo](./library.md#public-gold-demo) |
 | Run a synthetic exam offline | [Quickstart](./quickstart.md) |
 | Connect a client or configure chat | [Agent tools and approvals](./agents.md) |
 | Simulate an API call or test DeepSeek | [Stand-ins](./standin.md) · [DeepSeek](./deepseek.md) |

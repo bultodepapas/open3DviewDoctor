@@ -2,6 +2,7 @@
 // professional. Both show the same exams; only the order of things differs.
 
 import { el, icon } from '../../js/dom.js';
+import { demoCard } from './demo.js';
 import { editStudy } from './edit.js';
 import { professional } from './mode.js';
 import { report } from './parts.js';
@@ -16,7 +17,12 @@ import { uploadCard } from './upload.js';
 
 const LOOK_EVERY_MS = 2000;
 
-export const homePage = (draft) => (professional() ? patientsPage(draft) : myPage(draft));
+export function homePage(draft) {
+  const page = professional() ? patientsPage(draft) : myPage(draft);
+  // Keep the public sample out of patient lists, study counts, searches and jobs.
+  page.node.querySelector('.page-head').after(demoCard());
+  return page;
+}
 
 /**
  * What the lists share: asks again while something is at work, says what went wrong, and leaves

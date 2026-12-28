@@ -469,3 +469,9 @@ A freely rotated mesh cut cannot justify displaying a nearby acquired image on i
 ## 37. Give the model the initial workspace in simple view
 
 **2026-12-28.** In a completed exam on desktop, start simple view with the model and open the source images alongside it in full view. Keep review status and a direct way to open the source images visible. Selection opens details. Reuse the same scene when panels move so that a cut or camera change survives. The [synthetic comparison](research/18-visor-escritorio.md) records the space recovered and the cost of opening all panels.
+
+## 38. Separate a public GOLD display from patient studies
+
+**2026-12-28.** Offer the latest approved display in both home views. The installation stores only a verified release asset, its descriptor and, after deletion, an opt-out marker. Opening the demo can check the project's release descriptor. It never scans local study folders for candidates. This keeps private exams, local edits and experimental work outside the publication path.
+
+Release selection follows explicit review, publication permission and the checks in the [demo procedure](../experiments/spine-lab/demo/README.md). A newer experimental reconstruction can score worse in individual views. Date alone cannot establish greater accuracy.

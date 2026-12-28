@@ -14,7 +14,7 @@ python3.12 -m venv .venv
 .venv/bin/trasluz app --data "$(mktemp -d)"
 ```
 
-Open [localhost](http://127.0.0.1:8080), enter the one-time code from the terminal and set a password. Choose a view and select **Add a test object** on the upload page. The example works offline without a GPU, provider or Blender. The temporary directory is for this demo. Use a dedicated private directory for a [persistent installation](docs/app.md#start-it).
+Open [localhost](http://127.0.0.1:8080), enter the one-time code from the terminal and set a password. Choose a view. **Explore in 3D** opens the [public GOLD spine demo](docs/guide/library.md#public-gold-demo). The first use downloads the checked display from GitHub. For an offline synthetic exam select **Add a test object** on the upload page. Neither requires a GPU for segmentation, a provider or Blender. The temporary directory is for this demo. Use a dedicated private directory for a [persistent installation](docs/app.md#start-it).
 
 ## Work with an exam
 

@@ -710,3 +710,44 @@ body:has(.studio) #notice > span { display: none; }
   .studio .tabs button { min-height: 2.25rem; }
   .studio .study-popover { max-height: 48dvh; }
 }
+
+/* Public example, separate from patient records. */
+.demo-card, .gold-view > header, #gold-layers {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2);
+  background: var(--ui-surface); padding: var(--space-2) var(--space-4);
+}
+.demo-card { border: 1px solid var(--ui-border); border-radius: var(--radius-lg); gap: var(--space-3); }
+.demo-card > .icon { width: 2rem; height: 2rem; color: var(--ui-accent); }
+.demo-card .problem:empty { display: none; }
+.demo-name { display: grid; margin-right: auto; }
+.demo-name span { color: var(--ui-text-muted); font-size: var(--text-sm); }
+.demo-card :is(a, button) { font-size: var(--text-sm); }
+.gold-view { height: 100%; display: flex; flex-direction: column; }
+.gold-view > header { border-bottom: 1px solid var(--ui-border); }
+.gold-view > header a { display: grid; place-items: center; width: var(--control); min-height: var(--control); }
+.gold-view h1 { font-size: var(--text-md); margin-inline-end: auto; }
+.gold-view h1 strong { color: var(--ui-accent); }
+.gold-view > .note { padding: var(--space-1); text-align: center; }
+.gold-view :is(button, label, select, output) { font-size: var(--text-sm); }
+.gold-view button[aria-expanded=true] { background: var(--ui-accent-soft); color: var(--ui-on-accent-soft); }
+.gold-stage { display: flex; align-items: stretch; flex: 1; min-height: 20rem; }
+.gold-stage:has(> p), .gold-stage:has(.first-notice) {
+  flex-direction: column; align-items: center; justify-content: safe center; gap: var(--space-3);
+}
+.gold-canvas { position: relative; flex: 1; min-width: 0; background: var(--scene-background); }
+#gold-model { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+#gold-model:active { cursor: grabbing; }
+#gold-images {
+  width: min(37%, 32rem); min-width: 17rem; display: flex; flex-direction: column;
+  padding: var(--space-3); gap: var(--space-2); background: var(--ui-surface);
+}
+.gold-image { position: relative; min-height: 10rem; flex: 1; background: var(--slice-background); }
+.gold-image canvas { position: absolute; width: 100%; height: 100%; object-fit: contain; }
+#gold-images input[type=range] { flex: 1; min-width: 0; }
+#gold-images label, #gold-layers label { display: flex; align-items: center; gap: var(--space-1); }
+#gold-layers { justify-content: center; }
+@media (max-width: 719px) {
+  .gold-stage { flex-direction: column; min-height: auto; }
+  .gold-canvas { min-height: 48dvh; }
+  #gold-images { width: 100%; min-height: 60dvh; }
+}

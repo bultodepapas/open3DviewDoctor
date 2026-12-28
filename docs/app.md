@@ -6,6 +6,8 @@ One service that takes a study from an upload to a checked 3D model, in a web pa
 
 It needs nothing beyond the packages of the pipeline. Test objects work without segmentation weights. Automatic pictures require Blender. Chat requires a configured provider or stand-in. Everything else works in each case, and the page says what is missing.
 
+The [GOLD demo](guide/library.md#public-gold-demo) comes with the library in both modes. On the authenticated API, `GET /api/demo` returns visibility and edition, `POST /api/demo/open` accepts an empty JSON object and returns the verified gzip-encoded JSON, and `DELETE /api/demo` opts this installation out. The two changes require the session token. Opening the demo can contact GitHub from the server. Other library operations do not fetch demo data.
+
 ## Start it
 
 ```bash

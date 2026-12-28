@@ -49,6 +49,7 @@ from .auth import Auth, LoginSession, PasswordRefused, TooManyTries, cookie
 from .blender import find_blender
 from .chat import ChatRefused, Chats, load_agent
 from .comparing import ComparisonRefused, Comparisons, Pick
+from .demo import Demo
 from .files import AuditLog, now, private_folder, take
 from .history import History
 from .inbox import FOLDER as INBOX_FOLDER
@@ -120,6 +121,9 @@ _ROUTES: tuple[Route, ...] = (
     _route("POST", "/api/settings/chatgpt/finish", "finish_chatgpt_sign_in"),
     _route("POST", "/api/settings/<provider>/use", "use_provider"),
     _route("DELETE", "/api/settings/<provider>", "forget_provider"),
+    _route("GET", "/api/demo", "demo_status"),
+    _route("POST", "/api/demo/open", "demo_open"),
+    _route("DELETE", "/api/demo", "demo_delete"),
     _route("GET", "/api/studies", "list_studies"),
     _route("POST", "/api/studies", "create_study"),
     _route("POST", "/api/studies/example", "add_example"),
@@ -208,6 +212,7 @@ class AppServer(ThreadingHTTPServer):
             self.audit = AuditLog(self.data / "audit.jsonl")
             self.scene_lock = threading.Lock()
             self.recipes = Catalog(self.data / "recipes.json")
+            self.demo = Demo(self.data)
             self.store = Store(self.data / "studies")
             self.patients = Patients(self.data / "patients.json")
             self.uploads = Uploads(self.store, limits)
@@ -287,7 +292,9 @@ class AppServer(ThreadingHTTPServer):
 def _pages(shared: dict[str, Path]) -> dict[str, Path]:
     """The application's own files, and those it shares with the viewer."""
     root = APP_DIR.resolve(strict=True)
-    table = {k: p for k, p in shared.items() if k.startswith(("/design/", "/js/"))}
+    table = {
+        k: p for k, p in shared.items() if k.startswith(("/design/", "/js/", "/vendor/three/"))
+    }
     for path in root.rglob("*"):
         if path.suffix in (".html", ".js", ".css") and viewer.inside(root, path):
             table[f"/app/{path.relative_to(root).as_posix()}"] = path
@@ -834,6 +841,23 @@ class _Handler(viewer.Answering):
             "audit": study.audit,
             "version": self.server.results.agent_version(study),
         }
+
+    def demo_status(self) -> None:
+        self._send(self.server.demo.status())
+
+    def demo_open(self) -> None:
+        self._json_body()
+        try:
+            data = self.server.demo.open()
+        except OSError:
+            raise Refused(HTTPStatus.SERVICE_UNAVAILABLE, "demo_unavailable") from None
+        if data is None:
+            raise Refused(HTTPStatus.NOT_FOUND, "not_found")
+        self._bytes(data, ".json", True, store=False, gzipped=True)
+
+    def demo_delete(self) -> None:
+        self.server.demo.delete()
+        self._send(self.server.demo.status())
 
     def list_studies(self) -> None:
         self._send({"studies": [self._study(s) for s in self.server.store.all()]})
