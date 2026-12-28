@@ -6,6 +6,50 @@
 #hits a{padding:5px 0}#hits button{font-variant-numeric:tabular-nums}
 #detail{font-size:13px;color:var(--gold)}#scene{cursor:grab}
 #scene:active{cursor:grabbing}#slice{cursor:crosshair}
+body{width:min(1780px,96vw)}
+header{min-height:56px}.lead{margin:14px 0 10px;align-items:center}.lead h1{font-size:30px}
+.lead p{margin-top:4px}
+main{grid-template-columns:minmax(0,1fr) minmax(0,1fr) clamp(240px,18vw,300px)}
+main.wide{grid-template-columns:minmax(0,1fr) clamp(240px,18vw,300px)}
+main.wide #images{display:none}
+main.wide #native #field{display:none}
+main.wide #native{justify-content:center}
+main.wide #slider{max-width:660px}
+main.wide:has(#adjust[hidden]) canvas{height:clamp(325px,calc(100dvh - 396px),845px)}
+main article{display:grid;grid-template-rows:auto 1fr auto}
+article .row{padding:7px 10px;min-height:50px}
+article button,article select{padding:6px 8px}
+canvas{height:clamp(382px,calc(100dvh - 352px),900px)}
+aside{min-width:0;border-left:1px solid var(--line);background:#10191d;font-size:13px}
+aside section{padding:12px 14px;display:grid;gap:8px}
+aside section+section{border-top:1px solid var(--line)}
+aside input,aside select{min-width:0;width:100%;accent-color:var(--mint);margin:0}
+aside input[type=color]{width:42px;height:30px;border:1px solid #536369;border-radius:5px;background:none;cursor:pointer}
+aside .range{display:grid;grid-template-columns:68px 1fr 39px;align-items:center;gap:6px;min-height:28px}
+aside output{text-align:right;font-variant-numeric:tabular-nums}
+aside button,aside select{font-size:13px;padding:5px 8px}
+aside .row{gap:4px}aside h3{font-size:15px}
+aside p,#cut-note{font-size:12px;color:var(--dim);line-height:1.35}
+#cut-note{color:var(--gold)}#adjust{display:grid;gap:3px}
+#layers{margin:0;gap:4px}#layers button{font-size:12px}
+#materials{display:grid;gap:8px}
+.legend{padding:8px 2px}
+@media(min-width:1100px) and (max-height:810px){
+ header{min-height:48px}.lead{margin:10px 0}.lead h1{font-size:25px}.lead p{display:none}
+ canvas{height:clamp(355px,calc(100dvh - 308px),540px)}
+ aside section{padding:9px 12px;gap:6px}
+}
+@media(max-width:1099px){
+ main,main.wide{grid-template-columns:repeat(2,minmax(0,1fr))}
+ main.wide article,aside{grid-column:1/-1}
+ aside{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);border-left:0}
+ aside section+section{border-top:0;border-left:1px solid var(--line)}
+}
+@media(max-width:800px){
+ main,main.wide,aside{grid-template-columns:1fr}
+ aside section+section{border-top:1px solid var(--line);border-left:0}
+ canvas{height:48dvh}#regions{min-width:0}#series{max-width:100%}
+}
 </style>
 <header><div class="brand"><i></i>SPINE LAB <b>GOLD / 02</b></div><nav><a href="#audit">Revisión</a><a href="#signals">Señal axial</a><a href="gold.glb" download>GLB ↓</a><a class="primary" href="gold.blend" download>Descargar Blender ↓</a></nav></header>
 <div class="row lead"><div><h1>Columna lumbar</h1><p>Compara dos reconstrucciones con la resonancia original. Selecciona un nivel o explora la región del canal.</p></div>
@@ -14,17 +58,46 @@
 <div id="progress">Abriendo la escena local…</div>
 <main>
 <article>
-<div class="row"><h3 id="title">GOLD 02</h3><div class="group"><button id="front">Frontal</button><button id="side">Lateral</button><button id="orbit">Oblicua</button><button id="align">Plano RM</button></div></div>
+<div class="row"><h3 id="title">GOLD 02</h3><div class="group"><button id="front">Frontal</button><button id="side">Lateral</button><button id="orbit">Oblicua</button><button id="align">Alinear con RM</button></div></div>
 <canvas id="scene" aria-label="Columna en 3D con cámara compartida"></canvas>
-<div class="row"><div class="group"><button id="old" aria-pressed="false">GOLD 01</button><button id="heat" aria-pressed="false">Cambios</button><button id="plane" aria-pressed="false">Plano 3D</button><button id="cut" aria-pressed="false">Recortar</button><button id="flip" aria-pressed="false" hidden>Invertir</button></div><button id="more" aria-pressed="false">Capas +</button></div>
+<div class="row"><div class="group"><button id="old" aria-pressed="false">GOLD 01</button><button id="heat" aria-pressed="false">Cambios</button></div><button id="wide" aria-pressed="false">Ampliar 3D</button></div>
 </article>
-<article>
+<article id="images">
 <div class="row"><select aria-label="Serie de resonancia" id="series"></select><span id="phase"></span><button id="ink" aria-pressed="true">Contornos</button></div>
 <canvas id="slice" aria-label="Corte de resonancia con secciones de las mallas"></canvas>
-<div class="row"><button id="back" aria-label="Anterior">‹</button><input id="slider" type="range" aria-label="Corte" min="1" value="1"><button id="next" aria-label="Siguiente">›</button><span id="count"></span><button id="field" aria-pressed="false">Campo completo</button></div>
-</article></main>
+<div class="row" id="native"><button id="back" aria-label="Anterior">‹</button><input id="slider" type="range" aria-label="Corte" min="1" value="1"><button id="next" aria-label="Siguiente">›</button><span id="count"></span><button id="field" aria-pressed="false">Campo completo</button></div>
+</article>
+<aside aria-label="Herramientas del modelo">
+<section>
+  <div class="row"><h3>Corte 3D</h3><button id="reset-cut">Restablecer</button></div>
+  <select id="basis" aria-label="Plano de corte">
+    <option value="card">Vinculado a la RM</option>
+    <option value="axial">Axial · modelo</option>
+    <option value="sagittal">Sagital · modelo</option>
+    <option value="coronal">Coronal · modelo</option>
+    <option value="camera">Desde la cámara · modelo</option>
+  </select>
+  <div class="row"><button id="cut" aria-pressed="false">Recortar</button><button id="flip" aria-pressed="false" hidden>Invertir</button><button id="plane" aria-pressed="false">Ver RM</button><button id="capture" hidden>Tomar vista</button></div>
+  <div id="adjust" hidden>
+    <label class="range">Inclinación<input id="tilt" type="range" min="-90" max="90" value="0"><output for="tilt"></output></label>
+    <label class="range">Giro<input id="turn" type="range" min="-90" max="90" value="0"><output for="turn"></output></label>
+    <label class="range">Posición<input id="offset" type="range" min="-100" max="100" value="0"><output for="offset"></output></label>
+  </div>
+  <p id="cut-note" role="status"></p>
+</section>
+<section>
+  <div class="row"><h3>Capas 3D</h3><button id="more" aria-pressed="false" aria-controls="layers">Añadir capas</button></div>
+  <div id="layers" hidden></div>
+  <div id="materials">
+    <select id="part" aria-label="Capa para ajustar"></select>
+    <label class="range">Opacidad<input id="alpha" type="range" min="1" max="100" value="100"><output for="alpha"></output></label>
+    <div class="row"><label class="group">Color <input type="color" id="tint"></label><button id="restore">Restaurar capas</button></div>
+    <p id="finish-note"></p>
+  </div>
+</section>
+</aside>
+</main>
 <div class="row legend"><div><span><i></i>GOLD 02</span><span><i class="dash"></i>GOLD 01</span><span id="loops"><i class="loop"></i>Señal axial</span><span id="scale" hidden>0 mm &nbsp;<b id="heatkey"></b>&nbsp; ≥0,6 mm</span></div><span id="mode"></span></div>
-<div id="layers" hidden></div>
 <div class="row"><p id="detail"></p><button id="marks" aria-pressed="true">Marcas axiales</button></div>
 <section class="stats">
 <div><div class="tag">CORTES EMPAREJADOS</div><h3 id="which"></h3></div>
@@ -78,6 +151,8 @@ const modules=%%MODULES%%;
       const g=new THREE.BufferGeometry();
       const attrs=[now,old].map(a=>new THREE.BufferAttribute(a,3));
       g.setIndex(new THREE.BufferAttribute(t,1));g.setAttribute('position',attrs[0]);g.computeBoundingBox();
+      const bounds=g.boundingBox.clone();
+      if(r.changed)bounds.union(new THREE.Box3().setFromBufferAttribute(attrs[1]));
       const colors=new Float32Array(n),tint=new THREE.Color();
       for(let i=0;i<n;i+=3){
         const q=Math.min(2,Math.hypot(now[i]-old[i],now[i+1]-old[i+1],now[i+2]-old[i+2])/.30),j=Math.min(1,Math.floor(q));
@@ -89,7 +164,7 @@ const modules=%%MODULES%%;
       const paint=new THREE.MeshBasicMaterial({vertexColors:true});
       const m=new THREE.Mesh(g,base);
       delete r.buf;
-      return {m,attrs,base,paint};
+      return {m,attrs,base,paint,bounds,original:base.color.clone()};
     })());
     return memo.get(key)
   }
@@ -119,28 +194,58 @@ const modules=%%MODULES%%;
   function place(c,x,y){
     return axis(c,3).addScaledVector(axis(c,0),x).addScaledVector(axis(c,1),y);
   }
-  const section=new THREE.Plane();
+  const section=new THREE.Plane(),basis=$('#basis'),adjust=$('#adjust');
+  const linked=()=>basis.value==='card';
+  const viewNormal=v(),viewRight=v(),cutBounds=new THREE.Box3();
+  function captureView(){
+    cam.updateMatrixWorld();
+    viewNormal.set(0,0,-1).applyQuaternion(cam.quaternion);
+    viewRight.set(1,0,0).applyQuaternion(cam.quaternion);
+  }
+  // The camera direction is sampled once. All subsequent rotations stay in model space.
+  function freePlane(){
+    const [normal,u]={
+      axial:[v(0,0,1),v(1,0,0)],sagittal:[v(1,0,0),v(0,1,0)],
+      coronal:[v(0,1,0),v(1,0,0)],camera:[viewNormal.clone(),viewRight]
+    }[basis.value];
+    const other=v().crossVectors(normal,u).normalize();
+    normal.applyAxisAngle(other,THREE.MathUtils.degToRad($('#turn').valueAsNumber));
+    normal.applyAxisAngle(u,THREE.MathUtils.degToRad($('#tilt').valueAsNumber));
+    if(cutBounds.isEmpty())return;
+    const half=cutBounds.getSize(v()).multiplyScalar(.5);
+    const extent=half.dot(v(...normal.toArray().map(Math.abs)));
+    section.setFromNormalAndCoplanarPoint(normal,cutBounds.getCenter(v()));
+    section.constant-=extent*$('#offset').valueAsNumber/100;
+  }
   function clip(){
     const enabled=on('cut');
     $('#flip').hidden=!enabled;
+    $('#plane').hidden=!linked();
+    $('#capture').hidden=basis.value!=='camera';
+    adjust.hidden=linked();
+    $('#native').hidden=on('wide')&&!linked();
+    const note=linked()?'Usa el control de la imagen para recorrer los cortes.':
+      'Solo malla. La RM y sus contornos siguen en su plano original.';
+    if($('#cut-note').textContent!==note)$('#cut-note').textContent=note;
     if(enabled){
-      const normal=axis(card,0).cross(axis(card,1)).normalize();
-      if(on('flip'))normal.negate();
-      section.setFromNormalAndCoplanarPoint(normal,axis(card,3));
+      if(linked())section.setFromNormalAndCoplanarPoint(axis(card,0).cross(axis(card,1)).normalize(),axis(card,3));
+      else freePlane();
+      if(on('flip'))section.negate();
     }
     for(const mesh of group.children){
-      mesh.material.clippingPlanes=enabled?[section]:null;
-      mesh.material.side=(enabled||ref[mesh.name].open)?THREE.DoubleSide:THREE.FrontSide;
-      mesh.material.needsUpdate=true;
+      const mat=mesh.material,side=(enabled||ref[mesh.name].open)?THREE.DoubleSide:THREE.FrontSide;
+      if(Boolean(mat.clippingPlanes)!==enabled||mat.side!==side)mat.needsUpdate=true;
+      mat.clippingPlanes=enabled?[section]:null;
+      mat.side=side;
     }
   }
   function markView(){
-    notes.visible=on('marks')&&['canal','axial','spinal_canal'].includes(active);
+    notes.visible=linked()&&on('marks')&&['canal','axial','spinal_canal'].includes(active);
     for(const m of notes.children)m.visible=(active!=='axial'&&!on('cut'))||m.userData.card===card.i;
   }
   function paintPlane(){
     if(screen){scene.remove(screen);screen.material.map.dispose();screen.material.dispose();screen.geometry.dispose();screen=null}
-    if(!photo||!on('plane'))return;
+    if(!photo||!on('plane')||!linked())return;
     const t=new THREE.Texture(photo);t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;
     const size=[photo.width,photo.height], geo=new THREE.PlaneGeometry(1,1),pos=geo.attributes.position;
     for(const [i,x,y] of [[0,0,0],[1,1,0],[2,0,1],[3,1,1]]){
@@ -150,6 +255,85 @@ const modules=%%MODULES%%;
     scene.add(screen)
   }
   const ctx=$('#slice').getContext('2d');
+  function updateTools(){
+    for(const input of adjust.querySelectorAll('input')){
+      const value=input.value+(input.id==='offset'?'%':'°');
+      input.nextElementSibling.value=value;
+      input.setAttribute('aria-valuetext',value);
+    }
+    clip();markView();draw();
+  }
+  function resetPlane(enabled){
+    set('cut',enabled);set('flip',false);set('plane',false);
+    for(const input of adjust.querySelectorAll('input'))input.value='0';
+    if(basis.value==='camera')captureView();
+    paintPlane();updateTools();
+  }
+  basis.onchange=()=>resetPlane(true);
+  $('#capture').onclick=()=>resetPlane(true);
+  $('#reset-cut').onclick=()=>{basis.value='card';resetPlane(false)};
+  adjust.oninput=()=>{set('cut',true);updateTools()};
+  $('#wide').onclick=()=>{
+    set('wide',!on('wide'));
+    $('main').classList.toggle('wide',on('wide'));
+    $(on('wide')?'main article':'#images').append($('#native'));
+    $('#wide').textContent=on('wide')?'Mostrar RM':'Ampliar 3D';
+    clip();resize();image();
+  };
+  const finishes=new Map(),part=$('#part'),alpha=$('#alpha'),tint=$('#tint');
+  let visibleParts=[];
+  function selection(){
+    return visibleParts.filter(({m})=>part.value==='*'||m.name===part.value||
+      (part.value===':disc'&&discs.includes(m.name))||(part.value===':bone'&&bones.includes(m.name)));
+  }
+  function applyFinish(item){
+    const {m,base,original}=item,key=m.name;
+    const finish=on('heat')?null:finishes.get(key);
+    base.color.copy(original);
+    if(finish?.color)base.color.set(finish.color);
+    const veil=key===neural[0]&&active!=='spinal_canal';
+    const opacity=finish?.opacity??(veil?(active==='axial'?.16:.31):1);
+    const mat=m.material;
+    if(mat.transparent!==(opacity<1))mat.needsUpdate=true;
+    mat.transparent=opacity<1;mat.depthWrite=!mat.transparent;mat.opacity=opacity;
+  }
+  function readFinish(){
+    const parts=selection(),first=parts[0];
+    if(!first)return;
+    alpha.disabled=tint.disabled=on('heat');
+    const value=first.m.material.opacity;
+    alpha.value=Math.round(value*100);
+    const mixed=parts.some(({m})=>m.material.opacity!==value);
+    alpha.nextElementSibling.value=mixed?'Varía':alpha.value+'%';
+    alpha.setAttribute('aria-valuetext',mixed?'Opacidades distintas':alpha.value+'%');
+    tint.value='#'+first.base.color.getHexString();
+    const varied=parts.some(({base})=>!base.color.equals(first.base.color));
+    $('#finish-note').textContent=on('heat')?'Cambios usa su propia escala. Los ajustes se conservan.':
+      (varied?'Varios colores. Se muestra el primero. ':'')+
+      (finishes.size?'Estilo personalizado solo en 3D.':'El color de los contornos identifica la versión.');
+  }
+  function listParts(parts){
+    visibleParts=parts;
+    const last=part.value;
+    part.replaceChildren(new Option('Todo lo visible','*'));
+    if(shown.some(k=>discs.includes(k)))part.add(new Option('Discos visibles',':disc'));
+    if(shown.some(k=>bones.includes(k)))part.add(new Option('Huesos visibles',':bone'));
+    for(const k of shown)part.add(new Option(names[k]||k.replaceAll('_',' '),k));
+    if([...part.options].some(o=>o.value===last))part.value=last;
+    readFinish();
+  }
+  function editFinish(change){
+    if(on('heat'))return;
+    for(const item of selection()){
+      const key=item.m.name;
+      finishes.set(key,{...finishes.get(key),...change});applyFinish(item);
+    }
+    readFinish();draw();
+  }
+  part.onchange=readFinish;
+  tint.oninput=()=>editFinish({color:tint.value});
+  alpha.oninput=()=>editFinish({opacity:alpha.valueAsNumber/100});
+  $('#restore').onclick=()=>{finishes.clear();visibleParts.forEach(applyFinish);readFinish();draw()};
   function project(c,point){
     const d=point.clone().sub(axis(c,3));
     return [0,1].map(i=>d.dot(axis(c,i))/axis(c,i).lengthSq())
@@ -167,7 +351,7 @@ const modules=%%MODULES%%;
     return box
   }
   function image(){
-    if(!photo||!lines||!group.children.length)return;
+    if(!photo||!lines||!group.children.length||!ctx.canvas.clientWidth)return;
     const el=ctx.canvas,w=el.width=2*el.clientWidth,h=el.height=2*el.clientHeight;
     let x=photo.width/2,y=photo.height/2,dx=photo.width,dy=photo.height;
     const [px,py]=card.pitch;
@@ -262,20 +446,23 @@ const modules=%%MODULES%%;
       const i=+active.slice(3);
       ids=[discs[i],bones[i],bones[i+1],neural[0]];
     }
+    const principal=ids.length;
     if(on('more'))for(const k of Object.keys(ref))if(extra.has(ref[k].layer)&&!ids.includes(k))ids.push(k);
     const all=await Promise.all(ids.map(geometry));
     if(id!==revision)return;
-    shown=ids;group.clear();
+    shown=ids;group.clear();cutBounds.makeEmpty();
+    // Switching editions or adding background layers must leave the cut in place.
+    for(const item of all.slice(0,principal))cutBounds.union(item.bounds);
     for(const [i,{m,attrs,base,paint}] of all.entries()){
       const key=ids[i],attr=attrs[Number(on('old'))],geo=m.geometry;
       if(geo.attributes.position!==attr||!geo.attributes.normal){
         geo.setAttribute('position',attr);geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere()
       }
-      const veil=key===neural[0]&&active!=='spinal_canal';
       m.name=key;m.material=on('heat')&&ref[key].changed?paint:base;
-      m.material.transparent=veil;m.material.depthWrite=!veil;m.material.opacity=veil?(active==='axial'?.16:.31):1;
+      applyFinish(all[i]);
       group.add(m)
     }
+    listParts(all);
     clip();markView();if(reset)zoom();draw();image()
   }
   const featured=cards.filter(c=>c.loops.length).sort((a,b)=>b.loops.length-a.loops.length)[0]||cards.find(c=>c.series==='ax4'&&c.s===3);
@@ -324,7 +511,10 @@ const modules=%%MODULES%%;
     b.setAttribute('aria-pressed','false')
   }
   const actions={prior:'Conservada',blend:'Promedio',first:'Pasada A',reverse:'Pasada B',rim:'Borde',caps:'Caras',agree:'Coincidencia'};
-  const jump=fn=>{set('ink',true);set('cut',false);set('plane',false);set('old',false);set('heat',false);fn();scrollTo(0,0)};
+  const jump=fn=>{
+    if(on('wide'))$('#wide').click();
+    basis.value='card';resetPlane(false);set('ink',true);set('old',false);set('heat',false);fn();scrollTo(0,0)
+  };
   for(const k of targets){
     const item=scores[k],row=$('#evidence').insertRow(),m=item.scores;
     row.dataset.key=k;

@@ -8,7 +8,7 @@ This is a specification, not a description of what is built. Values live in [`de
 
 1. **The images are the authority.** Every surface leads to its outline on the source images in one action.
 2. **Trust is one look away, and what was not measured never looks measured.** The state of every structure is in the list, in a count over the 3D view, and on the model itself when "Fidelity marks" is on. A part modelled by the AI and an illustration are visibly different on the model at all times.
-3. **Colour means body system and nothing else.** Never the side, the tier, the state or a value.
+3. **Colour identifies the body system by default.** The [viewer](guide/viewer.md) labels reversible level and custom palettes explicitly. Colour never assigns side, tier or state.
 4. **Say what is not there.** Structures that are not shown, and things not assessed, have a place on the screen.
 5. **A good picture, not a photograph.** Light, soft shade and a finish per tissue show the form. No texture, pores, blood or other detail that no image showed. Realism is opt-in and only for rendered images.
 6. **Nothing depends on the network, a language model or Blender.**
@@ -199,7 +199,7 @@ Kidneys and bladder are green, which no atlas does. The hue keeps them apart fro
 | Around the selection | What touches it stays readable, with less colour and light. What stands in front of it opens, with a soft edge | `scene.focus.near`, `scene.focus.open` |
 | Under the pointer | The structure is lighter, most at its edge | `web/js/surface.js` |
 | Glass | A switch, off at opening. Every structure is clear where it faces the viewer and firm at its edge; the brain and the cord stay solid. What is not measured keeps its lines and dots | `look.finish.glass`, `look.finish.membrane` |
-| Cut | A switch, off at opening. The model is cut where an image of the scan stands, the half towards the viewer is left out, and the image stands on the cut: whole on the cut faces, `around` as strong beside them. It is always one image as it is, never a mixture of two, and a slider goes from image to image together with the image panel. **Only what was measured has the image on its cut face**: on a shape by the AI it would look like a confirmation | `scene.cut`, `web/js/slices.js` |
+| Cut | Off at opening. A grid plane can clip the model, show a linked image or do both. **Only measured faces carry the full image.** The surrounding image is dimmed. A gap or missing coverage removes the plane. Free angles clip geometry alone. See [controls and limits](guide/viewer.md) | `scene.cut`, `web/js/slices.js` |
 | Background | Neutral, light or dark with the page, darker at the corners. No floor and no cast shadow | `scene.background`, `scene.background_edge` |
 | First view | From the front, 38° towards the patient's left and 12° from above, the model as large as fits | `web/js/scene.js` |
 | The spine first | In an exam of the spine: vertebrae, discs, sacrum, canal and cord in full, everything else faint. See below | `scene.context_opacity`, `src/trasluz/core/focus.py` |

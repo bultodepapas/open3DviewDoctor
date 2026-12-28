@@ -696,3 +696,211 @@ def test_a_chosen_structure_is_never_faint(open_page, chiral_url):
 def test_other_exams_open_as_before(open_page, chiral_url):
     page = open_page(chiral_url)
     assert page.evaluate(FAINT) == [] and page.locator("#spine-first").count() == 0
+
+
+def test_window_and_level_refresh_the_cut_without_moving_it(open_page, chiral_url):
+    page = open_page(chiral_url)
+    choose(page, "mode", "clinician")
+    page.select_option("#planes", "axial")
+    _cut(page)
+    before = crosshair(page)
+    grey = """() => {
+        const image = viewer.scene.sheets[1].sheet.material.map.image;
+        const g = document.createElement('canvas').getContext('2d');
+        g.drawImage(image, -Math.floor(image.width/2), -Math.floor(image.height/2));
+        return g.getImageData(0, 0, 1, 1).data[0];
+    }"""
+    for control, key in [("#window", "End"), ("#level", "Home")]:
+        old = page.evaluate(grey)
+        page.locator(control).press(key)
+        page.wait_for_timeout(250)
+        low, high = page.evaluate("[viewer.slices.contrast.low, viewer.slices.contrast.high]")
+        expected = np.clip(255 * (100 - low) / (high - low), 0, 255)
+        assert page.evaluate(grey) == pytest.approx(expected, abs=1)
+        assert page.evaluate(grey) != old
+        np.testing.assert_allclose(crosshair(page), before)
+
+
+def test_isolation_and_export_describe_only_the_visible_model(open_page, chiral_url):
+    page = open_page(chiral_url, before=_spine)
+    page.locator("#spine-first").click()
+    page.locator("[data-id=marker_right] .name").click()
+    page.get_by_role("button", name="Show only this").click()
+    choose(page, "mode", "clinician")
+    assert shown(page) == {"marker_right"}
+    assert "1 of 4 visible" in text(page, "#trust")
+    assert "drawn in full" not in text(page, "#trust")
+    page.evaluate("""() => {
+        const original = CanvasRenderingContext2D.prototype.fillText;
+        window.exported = [];
+        CanvasRenderingContext2D.prototype.fillText = function(word, ...rest) {
+            if (!this.canvas.isConnected) window.exported.push(word);
+            return original.call(this, word, ...rest);
+        };
+    }""")
+    with page.expect_download():
+        page.locator("#save").click()
+    words = page.evaluate("exported.join(' ')")
+    assert "1 of 4 visible" in words and "Put the spine first" not in words
+    assert NOTICE_EN in words
+
+
+def test_cut_axis_lock_flip_and_independent_image(open_page, oblique_url):
+    page = open_page(oblique_url)
+    points = page.evaluate(POINTS)
+    _cut(page)
+    for plane in ("coronal", "axial", "sagittal"):
+        page.select_option("#cut-axis", plane)
+        page.wait_for_function("(axis) => viewer.slices.cutPlane === axis", arg=plane)
+        assert page.locator("#planes").input_value() == plane
+        page.wait_for_function(
+            "(axis) => document.querySelector('#cut-at').ariaValueText.startsWith(axis)",
+            arg=plane.capitalize(),
+        )
+    page.locator("#cut-lock").check()
+    page.wait_for_function("() => viewer.scene.fixedCut")
+    normal = "viewer.scene.cut.normal.toArray()"
+    locked = np.array(page.evaluate(normal))
+    for direction in ("left", "right", "front", "back"):
+        page.evaluate("(d) => { viewer.scene.view(d); viewer.scene.drawNow(); }", direction)
+        np.testing.assert_allclose(page.evaluate(normal), locked)
+    page.click("#cut-next")
+    page.click("#cut-flip")
+    np.testing.assert_allclose(page.evaluate(normal), -locked, atol=1e-6)
+    page.click("#cut-flip")
+    choose(page, "mode", "clinician")
+    assert page.evaluate(
+        "viewer.slices.planes === 'multi' && viewer.slices.cutPlane === 'sagittal'"
+    )
+    np.testing.assert_allclose(page.evaluate(normal), locked, atol=1e-6)
+    page.select_option("#cut-kind", "plane")
+    page.wait_for_function("() => !viewer.scene.cut && viewer.scene.sheets[0].sheet.visible")
+    assert page.locator("#cut-flip").is_disabled()
+    page.select_option("#cut-kind", "model")
+    page.wait_for_function(
+        "() => !!viewer.scene.cut && viewer.scene.sheets.every(s => !s.sheet.visible)"
+    )
+    page.select_option("#cut-axis", "coronal")
+    page.wait_for_function(
+        "() => !viewer.scene.fixedCut && !document.querySelector('#cut-lock').checked"
+    )
+    page.click("#cut-reset")
+    page.wait_for_function("() => !viewer.scene.fixedCut && viewer.scene.sheets[1].sheet.visible")
+    assert page.evaluate(POINTS) == points
+
+
+@pytest.mark.parametrize("width", [320, 390])
+def test_cut_tools_on_touch_do_not_cover_the_model(open_page, chiral_url, width):
+    page = open_page(chiral_url, width=width, height=844, has_touch=True, is_mobile=True)
+    choose(page, "language", "es")
+    page.tap("#layers")
+    page.tap("#marks")
+    page.tap("#layers")
+    page.tap("#cut")
+    page.select_option("#cut-axis", "sagittal")
+    page.tap("#cut-flip")
+    assert page.locator("#cut-lock").is_checked()
+    assert page.evaluate("""() => {
+        const model = document.querySelector('#model').getBoundingClientRect();
+        return document.querySelector('#trust').getBoundingClientRect().bottom <= model.top + 1
+          && model.height > 200
+          && ['#scene-tools', '#cut-choice', '#scene'].every(id => {
+            const el = document.querySelector(id);
+            return el.scrollWidth <= el.clientWidth;
+          });
+    }""")
+
+
+@pytest.mark.parametrize("url", ["chiral_url", "oblique_url"])
+def test_oblique_cut_pivots_about_the_cursor_without_a_source_image(open_page, request, url):
+    page = open_page(request.getfixturevalue(url))
+    points = page.evaluate(POINTS)
+    _cut(page)
+    normal = "viewer.scene.cut.normal.toArray()"
+    base = np.array(page.evaluate(normal))
+    page.select_option("#cut-kind", "oblique")
+    page.locator("#cut-lock").check()
+    for angle in (0, 30, 45, 90):
+        page.locator("#cut-tilt").fill(str(angle))
+        page.wait_for_function(
+            "(a) => document.querySelector('output[for=cut-tilt]').value === a", arg=f"{angle}°"
+        )
+        assert abs(base @ page.evaluate(normal)) == pytest.approx(
+            np.cos(np.radians(angle)), abs=1e-6
+        )
+        assert page.evaluate("""() => {
+            const {scene, slices} = viewer;
+            const [x,y,z] = slices.point;
+            const pivot = scene.camera.position.clone().set(x/1000,z/1000,-y/1000);
+            return Math.abs(scene.cut.distanceToPoint(pivot)) < 1e-7 &&
+              scene.sheets.every(({sheet}) => !sheet.visible && !sheet.material.map);
+        }""")
+    assert "No image" in text(page, "#trust")
+    page.locator("#cut-turn").fill("30")
+    page.wait_for_function("() => document.querySelector('output[for=cut-turn]').value === '30°'")
+    limits = page.evaluate("""() => {
+        const {scene, slices} = viewer;
+        const distances = slices.volumeCorners().map(([x,y,z]) =>
+            scene.cut.distanceToPoint(scene.camera.position.clone().set(x/1000,z/1000,-y/1000)));
+        return [Math.min(...distances), Math.max(...distances)];
+    }""")
+    sign = page.evaluate("viewer.scene.cutSign")
+    start = page.evaluate("viewer.scene.cut.constant")
+    for offset in (-100, 50, 100):
+        page.locator("#cut-offset").fill(str(offset))
+        page.wait_for_function(
+            "(v) => document.querySelector('output[for=cut-offset]').value === v", arg=f"{offset}%"
+        )
+        expected = start - limits[int(offset * sign > 0)] * abs(offset) / 100
+        assert page.evaluate("viewer.scene.cut.constant") == pytest.approx(expected, abs=1e-7)
+    page.click("#cut-reset")
+    assert page.locator("#cut-tilt").input_value() == "0"
+    assert page.evaluate(POINTS) == points
+
+
+def test_layers_change_only_the_display_and_reset(open_page, chiral_url):
+    page = open_page(chiral_url, before=_spine)
+    points = page.evaluate(POINTS)
+    colour = "viewer.scene.colourOf('marker_right')"
+    original = page.evaluate(colour)
+    page.click("#layers")
+    page.locator("#context-opacity").fill("8")
+    assert page.evaluate(
+        "viewer.scene.structures.get('block').mesh.material.opacity"
+    ) == pytest.approx(0.08)
+    page.click("[data-id=marker_right] .name")
+    page.locator("#part-colour").fill("#623de1")
+    assert page.evaluate(colour) == "#623de1"
+    assert page.evaluate("viewer.slices.tint.colour") == "#623de1"
+    assert (
+        page.evaluate("viewer.slices.outlines.find(o => o.key === 'marker_right').colour")
+        == "#623de1"
+    )
+    swatch = page.locator("[data-id=marker_right] .swatch")
+    assert swatch.evaluate("e => e.style.backgroundColor") == "rgb(98, 61, 225)"
+    assert "Custom display colours" in text(page, "#trust")
+    page.locator("#colour-group").check()
+    page.locator("#part-colour").fill("#716999")
+    assert page.evaluate("viewer.scene.colourOf('block')") == "#716999"
+    page.select_option("#palette", "system")
+    assert page.evaluate(colour) == original
+    page.select_option("#palette", "custom")
+    assert page.evaluate(colour) == "#716999"
+    page.click("#reset-colours")
+    assert page.evaluate(colour) == original and page.evaluate(POINTS) == points
+    assert page.evaluate("viewer.slices.tint.colour") == original
+    assert not page.evaluate("Object.values(localStorage).some(v => v.includes('716999'))")
+
+
+def test_custom_colours_do_not_cross_versions_or_repaint_ai(open_page, agent_url):
+    page = open_page(agent_url)
+    page.click("#layers")
+    page.click("[data-id=block] .name")
+    page.locator("#part-colour").fill("#a86bb5")
+    page.locator("label:has(input[name=version][value=agent])").click()
+    page.wait_for_function("() => viewer.state.version === 'agent'")
+    assert page.locator("#part-colour").is_disabled()
+    assert page.evaluate("viewer.scene.colourOf('block')") != "#a86bb5"
+    page.locator("label:has(input[name=version][value=measured])").click()
+    page.wait_for_function("() => viewer.state.version === 'measured'")
+    assert page.evaluate("viewer.scene.colourOf('block')") == "#a86bb5"

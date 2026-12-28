@@ -352,3 +352,22 @@ def test_on_a_phone_nothing_is_cut_off(open_page, exam_url, language):
         " && !e.getAttribute('aria-label') && !e.textContent.trim() && !e.labels?.length).length"
     )
     assert unnamed == 0
+
+
+def test_cut_suspends_without_coverage_and_resumes_at_the_new_point(page):
+    page.locator("#cut").check()
+    go(page, 0, 0, 0)
+    assert page.evaluate("!!viewer.scene.cut")
+    for x, reason in [(47, "outside"), (2.5, "between")]:
+        go(page, x, 0, 0)
+        assert page.evaluate(
+            "viewer.scene.cut === null && viewer.scene.sheets.every(s => !s.sheet.visible)"
+        )
+        assert page.locator("#cut-at").is_disabled()
+        assert page.locator("#cut-image").inner_text() == ""
+        assert reason in page.locator("#trust").inner_text()
+        assert page.locator("#cut").is_checked()
+        go(page, 5, 0, 0)
+        assert page.evaluate("viewer.scene.sheets.every(s => s.sheet.visible)")
+        assert page.evaluate("Math.abs(viewer.scene.cut.constant)") == pytest.approx(0.005)
+        assert page.locator("#cut-at").is_enabled()

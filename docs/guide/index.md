@@ -14,6 +14,7 @@ Open the guide for the task. Follow its links only when you need more detail.
 | Apply a model to another exam | [Model definition](./model.md) · [Passes](./passes.md) |
 | Import a custom model | [JSON and API](../recipes.md) |
 | Interpret an experimental preset | [Spine Lab](./lab.md) |
+| Explore a model, cut a section or change layers | [Viewer and GOLD 02](./viewer.md) · [Audit (Spanish)](../research/16-spine-visualization.md) |
 | Export a scene, render or edit a copy | [Blender](./blender.md) · [Agent edits](./edits.md) |
 | Investigate a missing or suspect structure | [Fidelity and coordinates](./verification.md) |
 | Change modes, tags, translations or run selection | [Exam library](./library.md) |

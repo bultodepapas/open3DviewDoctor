@@ -7,6 +7,7 @@ import re
 import sys
 from collections import defaultdict
 from pathlib import Path
+from urllib.parse import quote
 
 import numpy as np
 from decide_gold import frozen
@@ -141,10 +142,17 @@ def pack(out):
     write_sidecar(target)
 
 
-def render(out):
-    if (out / "release.json").exists():
-        raise ValueError("Frozen edition")
-    sealed(out / "browser-data.json")
+def page(out, *, companion=False):
+    template = (HERE / "compare02.html").read_text()
+    if companion:
+        # The isolated copy lives in a new sibling directory. Keep downloads linked
+        # to the originals without copying them or changing in-page navigation.
+        prefix = "../" + quote(out.name, safe="") + "/"
+        template = re.sub(
+            r'href="(gold\.glb|gold\.blend|gold\.png|neural\.png|README\.md)"',
+            lambda m: f'href="{prefix}{m[1]}"',
+            template,
+        )
     subs = {
         "HEAD": (HERE / "gold.html").read_text().split("</style>")[0].replace("GOLD 01", "GOLD 02"),
         "DATA": (out / "browser-data.json").read_text(),
@@ -159,12 +167,38 @@ def render(out):
     }
     if "</script" in subs["DATA"].lower():
         raise ValueError("Unexpected script")
+    return re.sub("%%([A-Z]+)%%", lambda x: subs[x[1]], template)
+
+
+def render(out):
+    if (out / "release.json").exists():
+        raise ValueError("Frozen edition")
+    sealed(out / "browser-data.json")
     path = out / "index.html"
-    text = re.sub("%%([A-Z]+)%%", lambda x: subs[x[1]], (HERE / "compare02.html").read_text())
-    path.write_text(text)
+    path.write_text(page(out))
+    write_sidecar(path)
+
+
+def desktop(out, destination):
+    """Create a standalone companion without ever editing a frozen edition."""
+    if out.is_symlink() or out.resolve().parent != destination.resolve().parent:
+        raise ValueError("Choose a new sibling directory")
+    release = document(out / "release.json")
+    if release.get("edition") != "GOLD 02" or release["files"]["browser-data.json"] != sealed(
+        out / "browser-data.json"
+    ):
+        raise ValueError("Expected the sealed GOLD 02 display payload")
+    text = page(out, companion=True)
+    destination.mkdir(mode=0o700)
+    path = destination / "index.html"
+    with path.open("x") as output:
+        output.write(text)
     write_sidecar(path)
 
 
 if __name__ == "__main__":
     os.umask(0o077)
-    {"pack": pack, "render": render}[sys.argv[1]](Path(sys.argv[2]))
+    if sys.argv[1] == "desktop":
+        desktop(Path(sys.argv[2]), Path(sys.argv[3]))
+    else:
+        {"pack": pack, "render": render}[sys.argv[1]](Path(sys.argv[2]))

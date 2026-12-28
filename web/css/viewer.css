@@ -60,13 +60,13 @@ input[type='checkbox'] { accent-color: var(--ui-accent); width: 1.1rem; height: 
 #from { max-width: 8rem; }
 
 /* ---- What lies over the 3D view ---- */
-.pad, #trust > p, #hover-name {
+.pad, #hover-name {
   background: color-mix(in srgb, var(--ui-surface) 82%, transparent);
   backdrop-filter: blur(18px) saturate(155%);
   box-shadow: inset 0 1px 1px rgb(255 255 255 / 35%), var(--elevation-2);
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .pad, #trust > p, #hover-name { backdrop-filter: none; background: var(--ui-surface); }
+  .pad, #hover-name { backdrop-filter: none; background: var(--ui-surface); }
 }
 .pad {
   position: absolute; right: var(--space-3); bottom: var(--space-3); display: grid;
@@ -82,16 +82,51 @@ input[type='checkbox'] { accent-color: var(--ui-accent); width: 1.1rem; height: 
 .pad [data-ui-label='turn_right'] { grid-area: right; }
 .pad [data-ui-label='zoom_in'] { grid-area: in; border-inline-start: 1px solid var(--ui-border); }
 .pad [data-ui-label='zoom_out'] { grid-area: out; border-inline-start: 1px solid var(--ui-border); }
-#trust {
-  position: absolute; top: var(--space-3); left: var(--space-3); right: var(--space-3);
-  display: flex; flex-direction: column; align-items: start; gap: var(--space-1); pointer-events: none;
+/* The model never sits behind the evidence or the cut legend. */
+#trust { flex: none; font-size: var(--text-xs); line-height: 1.35; }
+#trust-lines { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+#trust-lines:not(:empty), #cut-status {
+  padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--ui-border);
 }
-#trust > p {
-  display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-md); font-size: var(--text-xs); line-height: 1.35;
+#cut-status { background: var(--ui-accent-soft); color: var(--ui-on-accent-soft); font-weight: var(--weight-medium); }
+#trust-lines p { display: flex; align-items: center; gap: var(--space-2); }
+#trust-lines .around button { min-height: var(--target-dense-min); padding: 0 var(--space-2); font: inherit; }
+#trust-lines .ai { font-weight: var(--weight-bold); }
+#scene { overflow-y: auto; }
+#scene .stage { min-height: min(16rem, 34dvh); }
+#scene-tools, #appearance, #cut-choice { flex: none; }
+#scene-tools { padding-block: var(--space-1); }
+#camera-choice { margin-inline-start: auto; }
+#layers[aria-expanded='true'] { color: var(--ui-on-accent-soft); background: var(--ui-accent-soft); }
+#layer-settings { flex: 1 1 100%; font-size: var(--text-sm); }
+.layer-row { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: center; }
+.layer-row + .layer-row { margin-top: var(--space-1); }
+.layer-row .slider, #palette, #context-opacity { flex: 1 1 auto; min-width: 0; }
+#colour-name { overflow-wrap: anywhere; }
+#part-colour { flex: none; width: var(--control); height: var(--control); cursor: pointer; padding: 2px; border: 1px solid var(--ui-border-strong); background: var(--ui-surface); border-radius: var(--radius-md); }
+#context-value { min-width: 3rem; font-variant-numeric: tabular-nums; text-align: end; }
+#context-opacity { width: 4rem; }
+#reset-colours { padding-inline: var(--space-2); }
+.layer-row:has(input:disabled) { color: var(--ui-text-muted); }
+#appearance, #cut-choice {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-3); border-top: 1px solid var(--ui-border);
 }
-#trust > .around button { pointer-events: auto; min-height: 1.75rem; padding: 0 var(--space-2); font: inherit; }
-#trust > .ai { font-weight: var(--weight-bold); box-shadow: inset 0 0 0 1px var(--ui-border-strong); }
+#appearance .tick, #cut-choice .tick { gap: var(--space-1); }
+#cut-choice { background: var(--ui-surface-sunken); font-size: var(--text-sm); }
+.cut-row { display: flex; flex: 1 1 100%; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.cut-row select { flex: 1 1 auto; max-width: 100%; }
+#cut-position { flex-wrap: nowrap; }
+#cut-at { flex: 1; min-width: 0; width: auto; margin: 0; }
+#cut-image { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#cut-reset { margin-inline-start: auto; }
+#cut-choice button { padding-inline: var(--space-2); }
+#cut-choice button[disabled], .tick:has(:disabled) { opacity: .6; cursor: default; }
+#cut-choice button:has(.icon) { padding: 0; }
+#scene-tools .cut-toggle:has(:checked) { color: var(--ui-accent); font-weight: var(--weight-medium); }
+@media (pointer: coarse) {
+  #trust-lines .around button { min-height: var(--target-min); }
+}
 #hover-name {
   position: absolute; z-index: 1; display: grid; padding: var(--space-1) var(--space-3); pointer-events: none;
   max-width: 16rem; border-radius: var(--radius-sm); font-size: var(--text-xs); line-height: 1.4;
@@ -122,6 +157,7 @@ input[type='checkbox'] { accent-color: var(--ui-accent); width: 1.1rem; height: 
 
 /* ---- Inside the application: its page has the title, the switches and the notice ---- */
 body[data-embedded='true'] :is(h1, #languages, #theme, #notice) { display: none; }
+body[data-embedded='true'] #scene:not(.layers-open) #appearance { display: none; }
 
 /* ---- Frame ---- */
 header {
@@ -313,7 +349,7 @@ th, td { text-align: start; vertical-align: top; padding: var(--space-1) var(--s
 tr[data-outcome='warn'] td:nth-child(2), tr[data-outcome='fail'] td:nth-child(2) { font-weight: var(--weight-bold); }
 
 body[data-mode='patient'] .clinician-only { display: none; }
-body.no-model #list, body.no-model #scene-tools, body.no-model #legend { display: none; }
+body.no-model #list, body.no-model #scene-tools, body.no-model #appearance, body.no-model #legend { display: none; }
 
 /* ---- Wide screens: everything side by side, nothing scrolls but the panels ---- */
 @media (min-width: 1024px) {
@@ -377,7 +413,8 @@ body.no-model #list, body.no-model #scene-tools, body.no-model #legend { display
   header fieldset { order: 2; }
   #scan:empty { display: none; }
   main { display: flex; flex-direction: column; overflow-y: auto; gap: 1px; background: var(--ui-border); }
-  #scene { flex: none; height: 52dvh; }
+  #scene { flex: none; height: auto; overflow: visible; }
+  #scene .stage { flex: 1 0 38dvh; }
   #slices { flex: none; height: 56dvh; }
   body[data-mode='clinician'] #slices { height: auto; }
   body[data-mode='clinician'] #slices > .stage { flex: none; height: 44dvh; }
@@ -400,14 +437,37 @@ body.no-model #list, body.no-model #scene-tools, body.no-model #legend { display
 @media (max-width: 719px) {
   /* The buttons stand below the model, not over it. */
   #scene .stage { overflow: visible; margin-bottom: calc(var(--control) + 1px); }
+  #scene:has(#cut:checked) .stage, #scene.layers-open .stage {
+    flex-basis: 28dvh; min-height: min(13rem, 28dvh);
+  }
   .pad {
     inset: 100% 0 auto; grid-template: 'left right up down in out' auto / 1fr 1fr 1fr 1fr 1fr 1fr;
     border-radius: 0; border-top: 1px solid var(--ui-border); background: var(--ui-surface); box-shadow: none;
   }
   .pad button { border-inline-start: 0; }
   #scan { display: none; }
-  /* The words about the AI version must not take the room of the model. */
-  #scene:has(#version:not([hidden])) { height: 78dvh; }
+  #scene-tools { flex-wrap: wrap; gap: var(--space-1); }
+  #scene:not(.layers-open) #appearance { display: none; }
+  #camera-choice { margin: 0; flex: 1 1 auto; }
+  #from { width: 100%; max-width: none; }
+  #scene-tools button:not(:has(.icon)) { padding-inline: var(--space-2); }
+  #cut-choice, #scene-tools { padding-inline: var(--space-2); }
+  #cut-choice .cut-row { gap: var(--space-1); }
+  #scene-tools #save { margin-inline-start: auto; }
+  #scene-tools #camera-choice { flex-basis: 7rem; }
+  #trust-lines .around { flex: 1 0 100%; justify-content: space-between; }
+  #trust-lines .around button { flex: 0 0 40%; }
+}
+
+@media (max-width: 383px) {
+  /* Keep the controls in two rows even with the longer Spanish labels. */
+  header h1 { flex: 1 1 40%; }
+  header #languages { order: 0; }
+  header #modes { order: 1; margin-inline-end: auto; }
+  header #theme { order: 2; }
+  #scene:has(#cut:checked) .stage, #scene.layers-open .stage {
+    flex-basis: 24dvh; min-height: min(13rem, 24dvh);
+  }
 }
 
 /* ---- In between, inside the application: the model at full height beside the images ---- */
@@ -418,7 +478,8 @@ body.no-model #list, body.no-model #scene-tools, body.no-model #legend { display
   }
   body[data-embedded='true'] :is(#scene, #slices) { height: auto; }
   body[data-embedded='true'] #slices { overflow-y: auto; }
-  body[data-embedded='true'] #scene { grid-area: scene; }
+  body[data-embedded='true'] #scene { grid-area: scene; overflow-y: auto; }
+  body[data-embedded='true'] #scene .stage { flex: 1; }
   body[data-embedded='true'] #slices { grid-area: slices; }
   body[data-embedded='true'] #detail { grid-area: detail; overflow-y: auto; }
   body[data-embedded='true'] #list { grid-area: list; }
@@ -430,4 +491,12 @@ body.no-model #list, body.no-model #scene-tools, body.no-model #legend { display
 }
 @media (min-width: 1440px) {
   body[data-mode='clinician'][data-linked='true'] main { grid-template-columns: var(--panel-tree) minmax(0, 1fr) minmax(0, 1.5fr) 260px; }
+}
+
+#cut-angles { flex: 1 1 100%; display: grid; grid-template-columns: auto 1fr 3.5rem; gap: 0 var(--space-2); }
+#cut-angles label { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
+#cut-angles output { text-align: end; font-variant-numeric: tabular-nums; }
+#cut-angles input { width: 100%; min-width: 0; margin: 0; }
+@media (max-width: 1023px) {
+  #cut-choice, #appearance, #scene-tools { scroll-margin-bottom: calc(var(--control) + 2 * var(--space-3)); }
 }

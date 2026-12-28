@@ -131,7 +131,7 @@ The tokens above show the light theme. Use the matching `--ui-*` variables from 
 - **Slate** distinguishes secondary text and borders. Fields use the stronger border.
 - **Focus** changes from deep blue to gold in dark mode.
 
-**The Anatomy Color Rule.** Body systems determine anatomy colors. Fidelity marks carry information about the reconstruction. See the [viewer specification](docs/design.md) for the marks and rendering details.
+**The Anatomy Color Rule.** Body systems determine the default anatomy colors. The [viewer](docs/guide/viewer.md) labels optional level and custom palettes. Fidelity marks carry information about the reconstruction. See the [viewer specification](docs/design.md) for the marks and rendering details.
 
 ## Typography
 

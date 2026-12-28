@@ -1,5 +1,7 @@
 // Puts the page together: one state, two linked views, one list.
 
+import { Appearance } from './appearance.js';
+import { connectCut } from './cut.js';
 import { byId, el, icon } from './dom.js';
 import { detail } from './detail.js';
 import { LabelMap } from './labelmap.js';
@@ -29,6 +31,7 @@ const state = {
   selected: null,
   hidden: new Set(),
   opacity: new Map(),
+  visibilityEdited: false,
   spineFirst: true, // in an exam of the spine: what is around it is faint
   full: new Set(), // what the person turned on in full nevertheless
   isolated: null, // what was hidden before "show only this"
@@ -43,6 +46,7 @@ const state = {
   query: '',
   warnings: new Map(),
 };
+const styles = { measured: new Appearance(), agent: new Appearance() };
 let study;
 let scene = null;
 let slices = null;
@@ -102,6 +106,7 @@ function setSpineFirst(on) {
 
 function select(key, { jump = true } = {}) {
   const s = find(key);
+  if (state.selected !== key) byId('colour-group').checked = false;
   state.selected = s?.key ?? null;
   if (s) {
     if (state.hidden.has(key)) setVisible([key], true);
@@ -160,6 +165,7 @@ function setVisible(keys, visible) {
 }
 
 function turnOn(keys, visible) {
+  state.visibilityEdited = true;
   for (const key of keys) state.full[visible ? 'add' : 'delete'](key);
   setVisible(keys, visible);
 }
@@ -189,12 +195,13 @@ function toggleIsolate() {
 
 function setMode(mode) {
   state.mode = mode;
-  state.isolated = null;
-  showOnly(shownAtFirst(mode));
-  if (state.selected) setVisible([state.selected], true);
-  setPlanes(mode === 'patient' ? acquiredPlane() : 'multi');
+  if (!state.isolated && !state.visibilityEdited) {
+    showOnly(shownAtFirst(mode));
+    if (state.selected) setVisible([state.selected], true);
+  }
+  setPlanes(mode === 'patient' ? slices?.cutPlane ?? acquiredPlane() : 'multi');
   render();
-  scene?.fit();
+  if (!state.isolated && !state.visibilityEdited) scene?.fit();
 }
 
 /** An illustration is off until someone turns it on. An inferred part is on with its version. */
@@ -243,6 +250,7 @@ function render() {
   setSheet(document.body.classList.contains('sheet-open'));
   renderScan();
   renderList();
+  renderAppearance();
   renderDetail();
   renderVersion();
   renderLevels();
@@ -321,7 +329,7 @@ function renderOverlay() {
     const hidden = (s) => state.hidden.has(s.key) || state.hidden.has(s.part_of);
     const both = versions.outlines({
       shown: (s) => !hidden(s) && (everything || [s.key, s.part_of].includes(state.selected)),
-      selected: state.selected, colourOf: (s) => s.colour ?? scene?.colourOf(s.key) ?? study.tokens.slice.text,
+      selected: state.selected, colourOf: (s) => scene?.colourOf(s.key) ?? s.colour ?? study.tokens.slice.text,
       second: { colour: study.tokens.slice.text, dash: SECOND_DASH },
     });
     slices?.setOverlay(both, null);
@@ -536,28 +544,36 @@ function describeSeries(view) {
   }
 }
 
-let cutting = 0;
-/** The 3D view cut open where the images stand, once for each picture on the screen. Only what was
- * measured has the image on its cut face: on a shape by the AI it would look like a confirmation. */
+let cutControls;
+
+function measuredFaces() {
+  // A source image on an AI surface would look like confirmation of it.
+  return study.structures.map(describe)
+    .filter((s) => s.visible && !s.faint && !s.ai?.modelled_by_ai && s.tier !== 'D')
+    .map((s) => ({ key: s.key, colour: s.colour, surface: surfaceOf(s.key) }));
+}
+
 function renderCut() {
-  cancelAnimationFrame(cutting);
-  cutting = requestAnimationFrame(() => {
-    if (!scene || !slices?.ready) return;
-    const on = byId('cut').checked;
-    byId('cut-choice').hidden = !on;
-    if (!on) {
-      if (scene.cut) scene.setCut(null);
-      return;
-    }
-    const faces = study.structures.map(describe)
-      .filter((s) => s.visible && !s.faint && !s.ai?.modelled_by_ai && s.tier !== 'D' && scene.structures.has(s.key))
-      .map((s) => ({ key: s.key, colour: s.colour, surface: surfaceOf(s.key) }));
-    scene.setCut(slices.cut(faces, study.tokens.scene.cut.around));
-    const { at, all } = slices.imageAt(slices.cutPlane);
-    Object.assign(byId('cut-at'), { max: all - 1, value: at });
-    byId('cut-image').textContent = say('cut_at', { n: at + 1, all });
-    byId('cut-at').setAttribute('aria-valuetext', say('cut_at', { n: at + 1, all }));
-  });
+  if (!scene?.structures.size || !slices?.settled) return;
+  cutControls ??= connectCut({ scene, slices, measuredFaces, setPlanes, acquiredPlane, say, revealTools });
+  cutControls.render();
+}
+
+// On phones the list handle is sticky. Keep the last row of controls above it.
+function revealTools(id) {
+  if (matchMedia('(max-width: 1023px)').matches) {
+    requestAnimationFrame(() => {
+      const main = document.querySelector('main');
+      if (main.scrollHeight <= main.clientHeight) return;
+      const panel = byId(id).getBoundingClientRect();
+      const model = byId('model').getBoundingClientRect();
+      const room = byId('list').getBoundingClientRect().top - main.getBoundingClientRect().top;
+      // Prioritise the controls that were just opened, leaving room to see the result.
+      const bottom = panel.bottom - main.getBoundingClientRect().top - room;
+      const top = model.top - main.getBoundingClientRect().top;
+      main.scrollTop += Math.max(top, Math.min(bottom, top + model.height * 0.45));
+    });
+  }
 }
 
 /**
@@ -578,22 +594,33 @@ function renderTrust() {
     measured.some((s) => s.tier === 'B') && line('tier-b', say('marks_lines')),
     measured.some((s) => s.partial) && line('partial', say('marks_cut')),
   ] : [];
-  byId('trust').replaceChildren(...[
+  const scheme = styles[state.version].scheme;
+  const total = study.structures.filter(isDrawn).length;
+  const partial = shown.length < total;
+  const visibility = [
+    say('visible_count', { n: shown.length, all: total }),
+    state.isolated && say('isolated'),
+  ].filter(Boolean).join(' · ');
+  byId('trust-lines').replaceChildren(...[
     shown.some((s) => s.ai?.modelled_by_ai && s.tier !== 'D') && line('tier-c', say('glass_modelled'), 'ai'),
     shown.some((s) => isInferred(s.ai)) && line('inferred', say('dots_inferred'), 'ai'),
     shown.some((s) => s.tier === 'D' && !isInferred(s.ai)) && line('tier-d', say('glass_illustration'), 'ai'),
-    byId('cut').checked && line('partial', say('cut_words')),
-    scene && aroundLine(),
+    scene && partial && line('eye', visibility),
+    scheme !== 'system' && line('layers', say(scheme + '_caption')),
+    scene && !state.isolated && aroundLine(partial, shown),
     ...(marks.some(Boolean) ? marks : [count]),
   ].filter(Boolean));
 }
 
 /** That something is faint is always said, with the way back beside it. */
-function aroundLine() {
+function aroundLine(partial, shown) {
   if (!study.around.size) return null;
   const on = state.spineFirst;
+  const faint = shown.some((s) => scene.structures.get(s.key)?.faded);
+  const context = partial || state.selected || state.full.size || state.opacity.size || byId('glass').checked
+    ? (faint ? 'context_faint' : 'context_full') : (on ? 'spine_first' : 'all_in_full');
   return el('p', { class: 'around' }, icon('source'),
-    el('span', {}, say(on ? 'spine_first' : 'all_in_full')),
+    el('span', {}, say(context)),
     el('button', {
       type: 'button', id: 'spine-first',
       onclick: () => {
@@ -618,9 +645,11 @@ function showName(key, x, y) {
 
 /** The 3D view as a file, with its letters, what is not measured in it, and the notice. */
 function savePicture() {
+  const caption = cutControls?.caption();
   const picture = scene?.snapshot();
   if (!picture) return;
-  const words = [...byId('trust').children].map((p) => p.textContent);
+  const words = [...byId('trust-lines').querySelectorAll('p > span')].map((span) => span.textContent);
+  if (caption) words.unshift(caption);
   const lines = [...words, study.wording.notice(state.language)];
   const size = Math.max(13, Math.round(picture.width / 70));
   const page = document.createElement('canvas');
@@ -894,6 +923,8 @@ async function useVersion(wanted) {
     const before = new Set(study.structures.map((s) => s.key));
     level = next;
     state.version = wanted;
+    byId('colour-group').checked = false;
+    styles[wanted].apply(scene);
     study.structures = structures;
     state.isolated = null;
     surfaces.clear();
@@ -982,7 +1013,6 @@ async function loadImages() {
     if (labels) slices.setLabels(labels);
     cover('slices-cover');
     slices.settled = true;
-    byId('cut').disabled = false;
     if (state.selected) goToCentre(find(state.selected));
     renderOverlay();
   } catch (error) {
@@ -1023,11 +1053,18 @@ function setUpContrast() {
   const width = byId('window');
   Object.assign(level, { min: robustLow - span / 2, max: robustHigh + span / 2, step: span / 200 });
   Object.assign(width, { min: span / 50, max: span * 2, step: span / 200 });
-  level.value = (low + high) / 2;
-  width.value = high - low;
+  const reflect = () => {
+    const { low, high } = slices.contrast;
+    level.value = (low + high) / 2;
+    width.value = high - low;
+    if (byId('cut').checked) renderCut();
+  };
+  reflect();
+  slices.nv.onIntensityChange = reflect;
   const apply = () => {
     const [centre, half] = [Number(level.value), Number(width.value) / 2];
     slices.setContrast(centre - half, centre + half);
+    if (byId('cut').checked) renderCut();
   };
   level.oninput = apply;
   width.oninput = apply;
@@ -1043,6 +1080,44 @@ function setSheet(open) {
 function setTheme(theme) {
   if (theme) document.documentElement.dataset.theme = theme;
   scene?.setTheme(css);
+}
+
+function renderAppearance() {
+  byId('layers').disabled = !scene;
+  if (!scene) return;
+  const selected = find(state.selected);
+  styles[state.version].render(scene, selected && describe(selected), say);
+}
+
+function setUpAppearance() {
+  byId('layers').addEventListener('click', (e) => {
+    const open = byId('scene').classList.toggle('layers-open');
+    byId('layer-settings').hidden = !open;
+    e.currentTarget.setAttribute('aria-expanded', String(open));
+    if (open) revealTools('appearance');
+  });
+  byId('palette').addEventListener('change', (e) => {
+    const style = styles[state.version];
+    style.scheme = e.target.value;
+    style.apply(scene);
+    render();
+  });
+  byId('part-colour').addEventListener('input', (e) => {
+    styles[state.version].paint(scene, state.selected, byId('colour-group').checked, e.target.value);
+    renderAppearance();
+    renderList();
+    renderOverlay();
+    renderTrust();
+  });
+  byId('reset-colours').addEventListener('click', () => {
+    styles[state.version].reset(scene);
+    byId('colour-group').checked = false;
+    render();
+  });
+  byId('context-opacity').addEventListener('input', (e) => {
+    scene.setContextOpacity(e.target.valueAsNumber / 100);
+    renderAppearance();
+  });
 }
 
 function setUpControls() {
@@ -1091,6 +1166,7 @@ function setUpControls() {
     renderList();
   });
   byId('show-all').addEventListener('click', () => {
+    state.visibilityEdited = true;
     setSpineFirst(false);
     setVisible(study.structures.filter((s) => !isOff(s)).map((s) => s.key), true);
     scene?.fit();
@@ -1115,11 +1191,21 @@ function setUpControls() {
     renderTrust();
     renderOverlay();
   });
-  byId('fade').addEventListener('change', (e) => scene?.setFade(e.target.checked));
-  byId('glass').addEventListener('change', (e) => scene?.setGlass(e.target.checked));
-  byId('cut').addEventListener('change', () => { renderCut(); renderTrust(); });
-  byId('cut-at').addEventListener('input', (e) => slices?.goToImage(slices.cutPlane, Number(e.target.value)));
-  byId('planes').addEventListener('change', (e) => { slices?.setPlanes(e.target.value); renderCut(); });
+  byId('fade').addEventListener('change', (e) => {
+    scene?.setFade(e.target.checked);
+    renderAppearance();
+    renderTrust();
+  });
+  byId('glass').addEventListener('change', (e) => {
+    scene?.setGlass(e.target.checked);
+    renderTrust();
+  });
+  setUpAppearance();
+  byId('cut').checked = false;
+  byId('planes').addEventListener('change', (e) => {
+    setPlanes(e.target.value);
+    renderCut();
+  });
   byId('outlines').addEventListener('change', renderOverlay);
   byId('close-up').addEventListener('change', (e) => { state.close = e.target.checked; renderOverlay(); });
   byId('bare').checked = false;

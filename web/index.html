@@ -58,10 +58,13 @@
         </fieldset>
         <div id="version-note"></div>
       </div>
+      <div id="trust">
+        <p id="cut-status" role="status" hidden></p>
+        <div id="trust-lines"></div>
+      </div>
       <div class="stage">
         <canvas id="model" role="img" data-ui-label="view3d_help"></canvas>
         <canvas id="compass" role="img" data-ui-label="gizmo"></canvas>
-        <div id="trust"></div>
         <div id="hover-name" aria-hidden="true" hidden></div>
         <div class="pad" role="group" data-ui-label="move">
           <button type="button" data-turn="0,15" data-ui-label="tilt_up" data-icon="tilt-up"></button>
@@ -74,7 +77,11 @@
         <div class="cover" id="scene-cover"></div>
       </div>
       <div class="toolbar" id="scene-tools" role="group" data-ui-label="view3d">
-        <label><span class="hidden" data-ui="from"></span>
+        <label class="tick cut-toggle"><input type="checkbox" id="cut" aria-controls="cut-choice" disabled><span data-ui="cut"></span></label>
+        <button type="button" id="layers" aria-controls="layer-settings" aria-expanded="false" data-ui="layers"></button>
+        <button type="button" id="fit" data-ui="fit"></button>
+        <button type="button" id="save" data-ui-label="save" data-icon="picture"></button>
+        <label id="camera-choice"><span class="hidden" data-ui="from"></span>
           <select id="from">
             <option value="" disabled selected data-ui="from"></option>
             <option value="front" data-ui="front"></option>
@@ -84,12 +91,66 @@
             <option value="top" data-ui="top"></option>
             <option value="bottom" data-ui="bottom"></option>
           </select></label>
-        <button type="button" id="fit" data-ui="fit"></button>
-        <button type="button" id="save" data-ui-label="save" data-icon="picture"></button>
+      </div>
+      <div id="cut-choice" role="group" data-ui-label="cut" hidden>
+        <div class="cut-row">
+          <select id="cut-axis" data-ui-label="cut_axis">
+            <option value="axial" data-ui="axial"></option>
+            <option value="sagittal" data-ui="sagittal"></option>
+            <option value="coronal" data-ui="coronal"></option>
+          </select>
+          <select id="cut-kind" data-ui-label="cut_kind">
+            <option value="both" data-ui="cut_both"></option>
+            <option value="plane" data-ui="cut_plane"></option>
+            <option value="model" data-ui="cut_model"></option>
+            <option value="oblique" data-ui="cut_oblique"></option>
+          </select>
+        </div>
+        <div id="cut-angles" hidden>
+          <label><span data-ui="cut_tilt"></span>
+            <input id="cut-tilt" type="range" min="-90" max="90" value="0">
+            <output for="cut-tilt"></output></label>
+          <label><span data-ui="cut_turn"></span>
+            <input id="cut-turn" type="range" min="-90" max="90" value="0">
+            <output for="cut-turn"></output></label>
+          <label><span data-ui="cut_offset"></span>
+            <input id="cut-offset" type="range" min="-100" max="100" value="0">
+            <output for="cut-offset"></output></label>
+        </div>
+        <div class="cut-row" id="cut-position">
+          <button type="button" id="cut-prev" data-ui-label="previous" data-icon="turn-left"></button>
+          <input type="range" id="cut-at" min="0" step="1" data-ui-label="cut_slider">
+          <span id="cut-image"></span>
+          <button type="button" id="cut-next" data-ui-label="next" data-icon="turn-right"></button>
+        </div>
+        <div class="cut-row">
+          <label class="tick"><input type="checkbox" id="cut-lock"><span data-ui="cut_lock"></span></label>
+          <button type="button" id="cut-flip" data-ui="cut_flip"></button>
+          <button type="button" id="cut-reset" class="quiet" data-ui="cut_reset"></button>
+        </div>
+      </div>
+      <div id="appearance" role="group" data-ui-label="layers">
+        <div id="layer-settings" hidden>
+          <div class="layer-row">
+            <select id="palette" data-ui-label="palette">
+              <option value="system" data-ui="by_system"></option>
+              <option value="level" data-ui="by_level"></option>
+              <option value="custom" data-ui="custom"></option>
+            </select>
+            <button type="button" id="reset-colours" data-ui="reset_colours"></button>
+          </div>
+          <div class="layer-row">
+            <label class="slider"><input type="color" id="part-colour" data-ui-label="part_colour" disabled>
+              <span id="colour-name"></span></label>
+            <label class="tick"><input type="checkbox" id="colour-group"><span data-ui="whole_group"></span></label>
+          </div>
+          <label class="layer-row"><span data-ui="context_opacity"></span>
+            <input type="range" id="context-opacity" min="1" max="100" step="1">
+            <output for="context-opacity" id="context-value"></output>
+          </label>
+        </div>
         <label class="tick"><input type="checkbox" id="fade" checked><span data-ui="fade"></span></label>
         <label class="tick"><input type="checkbox" id="glass"><span data-ui="glass"></span></label>
-        <label class="tick"><input type="checkbox" id="cut" disabled><span data-ui="cut"></span></label>
-        <label id="cut-choice" hidden><span id="cut-image"></span> <input type="range" id="cut-at" min="0" step="1" data-ui-label="cut_slider"></label>
         <label class="tick"><input type="checkbox" id="marks"><span data-ui="marks"></span></label>
         <label id="surface-choice" class="clinician-only" hidden><span class="hidden" data-ui="surface"></span>
           <select id="surface"></select></label>

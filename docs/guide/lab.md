@@ -1,5 +1,7 @@
 # Choose a preset
 
+For desktop comparison, free cuts and layer controls, see the [viewer guide](./viewer.md). Display settings stay separate from saved presets.
+
 [Task index](./index.md) · [Model](./model.md) · [Recipes](../recipes.md) · [Blender](./blender.md)
 
 All [built-ins](../../src/trasluz/app/recipes.py) use the installed engine. **Adaptive reconstruction** requests all four passes. **Original outlines** (`a927bba`) requests only `surface`. **Multi-series** (`33e3598`) requests `refine`, `fusion` and `surface`. Revision labels identify pass selections. Reproducing an old run also depends on its code, dependencies, weights and inputs.

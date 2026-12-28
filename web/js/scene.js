@@ -13,8 +13,6 @@ import { setGrid, studio, surfaceMaterial } from './surface.js';
 const FIELD_OF_VIEW = 26;
 /** The empty border around a model that was fitted to the picture, as a share of it. */
 const MARGIN = 0.04;
-/** The height of the line of words over the top of the picture. */
-const WORDS_PX = 36;
 /** The first view: from the front, a little from the patient's left and from above. */
 const OPENING = [38, 12];
 /** The body systems that stay readable beside a chosen structure of one of them. */
@@ -23,6 +21,27 @@ const SKELETON = ['bone', 'cartilage', 'nervous'];
 const SLOW_MS = 40;
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const scenePoint = (point) => new THREE.Vector3(...lpsToGltf(point));
+
+/** Rotate about the image's first edge and the perpendicular in its plane. The signed
+ * displacement ranges from the cursor to the grid boundary along the NEW normal.
+ * Only the clipping equation changes. An oblique cut never borrows a nearby image. */
+function sectionPlane({ corners, oblique }) {
+  const [a, b, c] = corners.map(scenePoint);
+  const plane = new THREE.Plane().setFromCoplanarPoints(a, b, c);
+  if (!oblique) return plane;
+  const { pivot, bounds, tilt, turn, offset } = oblique;
+  const u = b.sub(a).normalize();
+  const v = new THREE.Vector3().crossVectors(plane.normal, u).normalize();
+  const normal = plane.normal;
+  normal.applyAxisAngle(v, THREE.MathUtils.degToRad(turn));
+  normal.applyAxisAngle(u, THREE.MathUtils.degToRad(tilt));
+  plane.setFromNormalAndCoplanarPoint(normal, scenePoint(pivot));
+  const distances = bounds.map((point) => plane.distanceToPoint(scenePoint(point)));
+  const limit = offset < 0 ? Math.min(...distances) : Math.max(...distances);
+  plane.constant -= limit * Math.abs(offset) / 100;
+  return plane;
+}
 
 /**
  * Leaves a structure's points in metres with no transform on its node. The only transform
@@ -138,6 +157,7 @@ export class Scene3D {
     this.selected = null;
     this.hovered = null;
     this.fade = true;
+    this.contextOpacity = tokens.scene.context_opacity;
     this.marks = false;
     this.glass = false;
     this.pulse = 1;
@@ -225,6 +245,7 @@ export class Scene3D {
   /** Where the cut stands: the image of the scan, whole on the cut faces and dimmed around them. */
   _makeCut() {
     this.cut = null;
+    this.cutSign = 1;
     this.sheets = ['around', 'inside'].map((part, n) => {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(12), 3));
@@ -242,33 +263,57 @@ export class Scene3D {
     });
   }
 
-  /**
-   * Cuts the model where an image of the scan lies and puts the image there; null ends it. The half
-   * on the viewer's side is left out, whichever it is. No point moves. `cut` is from Slices.cut.
-   */
-  setCut(cut) {
-    const [a, b, c] = (cut?.corners ?? []).map((p) => new THREE.Vector3(...lpsToGltf(p)));
-    this.cut = cut && new THREE.Plane().setFromCoplanarPoints(a, b, c);
+  /** The image and the clipping plane are independent. Sign 0 opens towards the camera.
+   * A fixed sign is relative to the grid, so a new slice or texture keeps the same half. */
+  setCut(cut, { clip = true, sign = 0 } = {}) {
+    this.cut = cut && clip ? sectionPlane(cut) : null;
+    this.openMesh = Boolean(this.cut && !cut.inside);
+    this.fixedCut = sign !== 0;
+    if (this.cut) {
+      this.cutSign = sign || (this.cut.distanceToPoint(this.camera.position) > 0 ? -1 : 1);
+      if (this.cutSign < 0) this.cut.negate();
+    }
     for (const { part, sheet } of this.sheets) {
-      sheet.visible = Boolean(cut);
-      sheet.material.map?.dispose();
-      if (!cut) continue;
-      const map = new THREE.CanvasTexture(cut[part]);
-      map.colorSpace = THREE.SRGBColorSpace;
-      if (!sheet.material.map) sheet.material.needsUpdate = true;
-      sheet.material.map = map;
+      const canvas = cut?.[part];
+      sheet.visible = Boolean(canvas);
+      const old = sheet.material.map;
+      // Three.js textures cannot be resized after their first upload.
+      if (!canvas || old?.image !== canvas || sheet.userData.width !== canvas.width ||
+          sheet.userData.height !== canvas.height) {
+        old?.dispose();
+        sheet.material.map = null;
+        if (!canvas) continue;
+        const map = new THREE.CanvasTexture(canvas);
+        map.colorSpace = THREE.SRGBColorSpace;
+        sheet.material.map = map;
+        sheet.material.needsUpdate = true;
+        sheet.userData.width = canvas.width;
+        sheet.userData.height = canvas.height;
+      } else sheet.material.map.needsUpdate = true;
       sheet.geometry.attributes.position.array.set(cut.corners.flatMap(lpsToGltf));
       sheet.geometry.attributes.position.needsUpdate = true;
     }
     this.draw();
   }
 
-  /** Leaves out what stands between the viewer and the cut. */
+  /** Apply exactly the same half to shading, identification, halo and depth. */
   _openCut() {
-    if (this.cut?.distanceToPoint(this.camera.position) > 0) this.cut.negate();
+    if (!this.fixedCut && this.cut?.distanceToPoint(this.camera.position) > 0) {
+      this.cut.negate();
+      this.cutSign *= -1;
+    }
     const planes = this.cut && [this.cut];
-    const materials = [...this.structures.values()].flatMap((s) => [s.mesh.material, s.name.material]);
-    for (const m of [...materials, this.shape.material, this.depthShape.material]) m.clippingPlanes = planes;
+    const side = this.openMesh ? THREE.DoubleSide : THREE.FrontSide;
+    for (const s of this.structures.values()) {
+      for (const m of [s.mesh.material, s.name.material]) {
+        m.clippingPlanes = planes;
+        if (m.side !== side) {
+          m.side = side;
+          m.needsUpdate = true;
+        }
+      }
+    }
+    this.shape.material.clippingPlanes = this.depthShape.material.clippingPlanes = planes;
   }
 
   /** A ring at the point the slices cross in. It is drawn over everything: it is not anatomy. */
@@ -367,12 +412,13 @@ export class Scene3D {
     this.scene.add(mesh);
     this.names.add(name);
     const s = {
-      mesh, name, facts,
+      mesh, name, facts: { ...facts, ai: look?.ai ?? facts.ai },
       number: n,
       system: look?.system ?? 'other',
       // It encloses something: only then has a structure an opacity of its own (study.js).
       encloses: (look?.opacity ?? 1) < 1,
       colour: `#${own.getHexString()}`,
+      originalColour: `#${own.getHexString()}`,
       visible: true,
       // Of its tier and of the structure itself; the person's own choice is multiplied with it.
       base: (isInferred(facts) ? 1 : this.tokens.tier[facts.tier]?.surface.opacity ?? 1) * (look?.opacity ?? 1),
@@ -400,6 +446,21 @@ export class Scene3D {
     const s = this.structures.get(key);
     if (s) s.opacity = opacity;
     this._refresh();
+  }
+
+  setContextOpacity(value) {
+    this.contextOpacity = value;
+    this._refresh();
+  }
+
+  /** Only the display material and its halo change. Picking uses an independent ID material. */
+  setColours(colourOf) {
+    for (const [key, s] of this.structures) {
+      s.colour = colourOf(key) ?? s.originalColour;
+      s.mesh.material.color.set(s.colour);
+    }
+    this._shine();
+    this.draw();
   }
 
   select(key) {
@@ -488,7 +549,7 @@ export class Scene3D {
       // A shell has its cover from its own look. The chosen one is firmer: it is what one looks at.
       const wanted = shell ? s.opacity * (this.tokens.tier[s.facts.tier]?.surface.opacity ?? 1)
         : s.opacity * s.base;
-      const opacity = faded ? Math.min(wanted, this.tokens.scene.context_opacity) : wanted;
+      const opacity = faded ? Math.min(wanted, this.contextOpacity) : wanted;
       const { mesh } = s;
       const { uniforms } = mesh.material.userData;
       mesh.visible = s.visible;
@@ -600,10 +661,7 @@ export class Scene3D {
     const up = new THREE.Vector3().crossVectors(back, right);
     const tan = Math.tan(THREE.MathUtils.degToRad(FIELD_OF_VIEW / 2));
     const [wide, high] = [tan * this.camera.aspect * (1 - 2 * MARGIN), tan * (1 - 2 * MARGIN)];
-    // Each side of the picture: which way it lies, and how far the view opens towards it. The
-    // words at the top have a strip of their own.
-    const words = Math.min(0.35, (2 * WORDS_PX) / this.height);
-    const sides = [[right, 1, wide], [right, -1, wide], [up, 1, high - tan * words], [up, -1, high]]
+    const sides = [[right, 1, wide], [right, -1, wide], [up, 1, high], [up, -1, high]]
       .map(([axis, sign, slope]) => ({ axis, sign, slope, most: -Infinity }));
     let [near, far] = [-Infinity, Infinity];
     // What is faint is not what the picture is made for: it may reach past the edge.

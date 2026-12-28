@@ -58,3 +58,14 @@ Write a local `README.md` in the new folder documenting the actual decisions, di
 ```
 
 Early GOLD 01 review buttons added one to a slice number that was already one-based. To generate a corrected companion page without changing an earlier seal, run `"$P" "$K/browser.py" --correct "$OLD"` once. The companion is called `review-corrected.html`. Keep the two folders as siblings and the first named `gold-01` to use the convenience link in the second viewer. The seal records file checksums. Retain backups separately.
+
+## Desktop companion
+
+Use the current [desktop controls](../../../docs/guide/viewer.md) with an already sealed GOLD 02 release. From the repository root, set `OUT` to that release in ignored local lab storage and choose a **new sibling directory** for the private companion.
+
+```sh
+umask 077
+.venv/bin/python experiments/spine-lab/gold/pack02.py desktop "$OUT" "${OUT}-desktop"
+```
+
+Open the companion's `index.html` locally. The builder checks the release sidecar, edition name and the display payload against its sidecar and release entry. It refuses an existing destination. The new page embeds the private display data and links to the original downloads. Keep it under the same access restrictions. This operation leaves the frozen files untouched and does not recalculate surfaces, registration or scores.

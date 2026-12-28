@@ -148,8 +148,8 @@ export class Slices {
 
   /** NiiVue moved the planes, from voxel to voxel. It also calls when nothing moved. */
   _moved() {
-    if (this.at && [...this.nv.scene.crosshairPos].every((f, n) => Math.abs(f - this.at[n]) < 1e-6)
-      && !this.outside) return;
+    // A redraw of the previous voxel cannot bring an out-of-coverage point back into the scan.
+    if (this.at && [...this.nv.scene.crosshairPos].every((f, n) => Math.abs(f - this.at[n]) < 1e-6)) return;
     this.at = [...this.nv.scene.crosshairPos];
     this.outside = false;
     this.point = this.crosshair();
@@ -188,6 +188,7 @@ export class Slices {
   /** @param {'multi' | 'axial' | 'coronal' | 'sagittal'} planes */
   setPlanes(planes) {
     this.planes = planes;
+    if (PLANES.includes(planes)) this.cutAxis = planes;
     this.nv.setSliceType(TYPE_OF[planes]);
   }
 
@@ -432,13 +433,31 @@ export class Slices {
     return out;
   }
 
-  /** The plane whose image goes into the 3D view: the chosen one, or the one the scan was made in,
-   * where the voxels are longest. */
+  /** A mosaic changes the layout, not the last axis chosen for the cut. */
   get cutPlane() {
-    if (PLANES.includes(this.planes)) return this.planes;
+    if (this.cutAxis) return this.cutAxis;
+    if (this.acquired !== null) return PLANES.find((p) => STACK_AXIS[p] === this.acquired);
     const m = this.fractionToPatient;
     const long = [0, 1, 2].map((a) => Math.hypot(m[0][a], m[1][a], m[2][a]) / this.shape[a]);
     return PLANES.find((p) => STACK_AXIS[p] === largest(long));
+  }
+
+  get cutCoverage() {
+    if (this.outside || !this.point) return 'outside';
+    // An orthogonal reformat must not disguise a gap in the original stack.
+    const source = PLANES.find((p) => STACK_AXIS[p] === this.acquired);
+    return placeIn(this.stacks[source ?? this.cutPlane], this.point).where;
+  }
+
+  get cutOrigin() {
+    if (this.acquired === null) return 'grid';
+    return STACK_AXIS[this.cutPlane] === this.acquired ? 'acquired' : 'reformatted';
+  }
+
+  /** The eight corners of the voxel grid, including any tilt of its stack. */
+  volumeCorners() {
+    return Array.from({ length: 8 }, (_, n) =>
+      transform(this.fractionToPatient, [n & 1, (n >> 1) & 1, (n >> 2) & 1]));
   }
 
   /** Which image of a plane the crosshair stands on, from 0, and how many there are. */
@@ -459,7 +478,8 @@ export class Slices {
    * that the plane cuts through them, and in a picture of its own dimmed around them.
    * Returns both pictures and where their corners lie, LPS mm: 0,0 - 1,0 - 0,1 - 1,1.
    */
-  cut(faces, dimmed) {
+  cut(faces, dimmed, imageVisible = true) {
+    if (this.cutCoverage !== 'slice') return null;
     const plane = this.cutPlane;
     const through = STACK_AXIS[plane];
     const [across, down] = [0, 1, 2].filter((a) => a !== through);
@@ -471,17 +491,18 @@ export class Slices {
       return transform(this.fractionToPatient, f);
     };
     const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, d]) => corner(a, d));
+    if (!imageVisible) return { corners };
     const wide = Math.hypot(...minus(corners[1], corners[0]));
     const high = Math.hypot(...minus(corners[2], corners[0]));
     const image = this._image(through, across, down, this.imageAt(plane).at);
     const perMm = 1024 / Math.max(wide, high);
-    const sheet = () => {
-      const canvas = document.createElement('canvas');
-      Object.assign(canvas, { width: Math.round(wide * perMm), height: Math.round(high * perMm) });
-      return canvas;
-    };
-    const around = sheet();
-    const inside = sheet();
+    const [around, inside] = this.cutSheets ??= [document.createElement('canvas'), document.createElement('canvas')];
+    for (const canvas of [around, inside]) {
+      const w = Math.max(1, Math.round(wide * perMm));
+      const h = Math.max(1, Math.round(high * perMm));
+      if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+      else canvas.getContext('2d').clearRect(0, 0, w, h);
+    }
     const { width, height } = around;
     let g = around.getContext('2d');
     g.globalAlpha = dimmed;
@@ -506,12 +527,18 @@ export class Slices {
 
   /** One image of the scan in the present window, a pixel for each voxel. */
   _image(through, across, down, at) {
-    const canvas = document.createElement('canvas');
-    Object.assign(canvas, { width: this.shape[across], height: this.shape[down] });
-    const g = canvas.getContext('2d');
-    const out = g.createImageData(canvas.width, canvas.height);
     const [volume] = this.nv.volumes;
     const { low, high } = this.contrast;
+    const previous = this.cutImage;
+    // A new outline or colour can reuse the greyscale pixels of this exact slice.
+    if (previous?.volume === volume && previous.through === through && previous.at === at &&
+        previous.low === low && previous.high === high) return previous.canvas;
+    const canvas = previous?.canvas ?? document.createElement('canvas');
+    let out = previous?.out;
+    if (out?.width !== this.shape[across] || out?.height !== this.shape[down]) {
+      Object.assign(canvas, { width: this.shape[across], height: this.shape[down] });
+      out = new ImageData(canvas.width, canvas.height);
+    }
     const voxel = [at, at, at];
     let n = 0;
     for (voxel[down] = 0; voxel[down] < canvas.height; voxel[down]++) {
@@ -523,7 +550,8 @@ export class Slices {
         out.data[n++] = 255;
       }
     }
-    g.putImageData(out, 0, 0);
+    canvas.getContext('2d').putImageData(out, 0, 0);
+    this.cutImage = { canvas, out, volume, through, at, low, high };
     return canvas;
   }
 }

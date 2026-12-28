@@ -459,3 +459,9 @@ Five public scans (SPIDER) that had no part in the choice, on an AMD Ryzen 5 550
 **What stays refused.** Anything that departs on the slices or past the last ones, touches another structure, or loses or adds a piece; every surface in whose making a script had a part; every surface for which no slices were hidden. Nothing becomes easier to call measured. The limits for inferred parts are those of decision 34.
 
 **Rejected.** Wider limits for every surface: a lump drawn by a script between two slices would come in with them. Hidden slices alone, without a ceiling. Details in [modeller.md](modeller.md#a-surface-filled-from-a-reference-shape).
+
+## 36. Free cuts and colour edits belong to the display
+
+**2026-12-28.** Keep system colours as the application default. Allow explicit, labelled palettes for inspecting levels and reversible overrides for measured structures. Preserve the independent marks of modelling, illustration and fidelity. In GOLD 02, preserve the colours of the paired outlines and suspend material overrides while the change map is visible.
+
+A freely rotated mesh cut cannot justify displaying a nearby acquired image on it. Show the opening alone until a separately verified sampling path exists. Keep the image pane available for comparison. Desktop review of a sealed GOLD edition uses a fresh companion built from its verified display payload. Rebuilding the sealed page in place would invalidate the release. See the [viewer guide](guide/viewer.md).
