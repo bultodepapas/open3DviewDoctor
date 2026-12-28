@@ -51,12 +51,6 @@ def _shells(mesh: TriangleMesh) -> tuple[int, np.ndarray]:
 
 def crossing_triangles(mesh: TriangleMesh) -> int | None:
     """Triangles that pass through another triangle they share no corner with. None: not run."""
-    hit = crossings(mesh)
-    return None if hit is None else int(hit.sum())
-
-
-def crossings(mesh: TriangleMesh) -> np.ndarray | None:
-    """Which ones they are, one truth value per triangle."""
     t = mesh.triangles
     if len(t) > MAX_CROSSING_TRIANGLES:
         return None
@@ -74,7 +68,7 @@ def crossings(mesh: TriangleMesh) -> np.ndarray | None:
         a, b = a[apart], b[apart]
         cross = _edges_cut(corners[a], corners[b]) | _edges_cut(corners[b], corners[a])
         hit[a[cross]] = hit[b[cross]] = True
-    return hit
+    return int(hit.sum())
 
 
 def _near_pairs(centre: np.ndarray, reach: np.ndarray) -> np.ndarray:
@@ -530,26 +524,20 @@ def completion_numbers(mesh: TriangleMesh, e: Evidence) -> Numbers:
     """As ``ghost_numbers``, and how well the part meets the cut face it goes on from."""
     out = ghost_numbers(mesh, e)
     if out["cut_by_scan"]:
-        there, k = face_of(mesh, e)
+        first, last = e.scan_ends
+        low = e.mask.patient_to_index(mesh.points)[:, 2].mean() < (first + last) / 2
+        k, way = (first, -1) if low else (last, 1)
+        # Just past the outer face of the end slice, where the part begins.
+        height = k + way * (0.5 + 0.25 * e.pixel_mm / e.mask.spacing[2])
+        affine = e.mask.affine.copy()
+        affine[:3, 3] = e.mask.index_to_patient([0, 0, height])
+        there = revoxelise(mesh, Volume(np.zeros((*e.mask.shape[:2], 1), bool), affine))[:, :, 0]
         differs = there != e.mask.data[:, :, k]
         off = np.abs(e.outline[:, :, k][differs])
         out["face_off_px"] = (float(off.max()) if len(off) else 0.0) / e.pixel_mm
         # Only where the part begins: further out it may be wider than the cut.
         out.pop("outside_face_px", None)
     return out
-
-
-def face_of(mesh: TriangleMesh, e: Evidence) -> tuple[np.ndarray, int]:
-    """The pixels that a part beyond the scan holds where it begins, and the end slice it meets."""
-    first, last = e.scan_ends
-    low = e.mask.patient_to_index(mesh.points)[:, 2].mean() < (first + last) / 2
-    k, way = (first, -1) if low else (last, 1)
-    # Just past the outer face of the end slice, where the part begins.
-    height = k + way * (0.5 + 0.25 * e.pixel_mm / e.mask.spacing[2])
-    affine = e.mask.affine.copy()
-    affine[:3, 3] = e.mask.index_to_patient([0, 0, height])
-    grid = Volume(np.zeros((*e.mask.shape[:2], 1), bool), affine)
-    return revoxelise(mesh, grid)[:, :, 0], k
 
 
 # -- the image, as a second witness --------------------------------------------

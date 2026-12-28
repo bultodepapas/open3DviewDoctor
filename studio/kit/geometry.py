@@ -29,7 +29,6 @@ class Node:
     extras: dict
     points: np.ndarray
     n_triangles: int
-    triangles: np.ndarray
 
 
 def read_glb(path) -> dict[str, Node]:
@@ -57,12 +56,6 @@ def read_glb(path) -> dict[str, Node]:
         stored = np.ndarray(
             (accessor["count"], 3), dtype, binary, start, (stride, dtype.itemsize)
         ).astype(np.float64)
-        corners = doc["accessors"][primitive["indices"]]
-        first = doc["bufferViews"][corners["bufferView"]].get("byteOffset", 0)
-        triangles = np.frombuffer(
-            binary, _TYPES[corners["componentType"]], corners["count"],
-            first + corners.get("byteOffset", 0),
-        )  # fmt: skip
         points = stored * node.get("scale", (1, 1, 1)) + node.get("translation", (0, 0, 0))
         if node["name"] in nodes:
             raise ValueError(f"two nodes are called {node['name']!r}")
@@ -70,8 +63,7 @@ def read_glb(path) -> dict[str, Node]:
             node["name"],
             node.get("extras", {}),
             np.stack([points[:, 0], -points[:, 2], points[:, 1]], axis=1),
-            corners["count"] // 3,
-            triangles.reshape(-1, 3).astype(np.int64),
+            doc["accessors"][primitive["indices"]]["count"] // 3,
         )
     return nodes
 

@@ -16,10 +16,8 @@ this module does not understand is judged as if it claimed. docs/agent.md says w
 from __future__ import annotations
 
 import re
-from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass, field
-from itertools import pairwise
 from typing import Any
 
 from trasluz.explain.phrases import LANGUAGES, anatomy_groups, find_terms, load, sides_in
@@ -43,7 +41,6 @@ class Piece:
     or "end" for what follows the last of them."""
     words: Words
     before: str  #: The characters between the piece before and this one.
-    at: int = field(default=0, compare=False)  #: Where it begins in the text.
 
 
 @dataclass
@@ -320,111 +317,6 @@ _STEPS_AFTER = re.compile(
 _NOT_A_STEP_IF = re.compile(
     r"^(?:on|for|to|of|in|that|which|sobre|para|de|del|en|al?|que)\b|.*\b(?:you|your|usted|su|sus|patient|paciente)\b"
 )
-_LIBRARY_HAS = re.compile(
-    r"(?:the library (?:has|holds|offers) (?:no|an|one|such an)|la biblioteca (?:no )?(?:tiene|ofrece)"
-    r"(?: una| ninguna)?)$"
-)
-#: Ordinary words of the work which are also words of a finding: "the usual way", "a smaller share", "to
-#: close narrow gaps". They count as the work's only on a noun of the work that nothing of a body follows.
-_NOT_YET_CLOSED = r"(?: (?:and|or|y|o|with|con|first|again|here|there|only|too|as well|tambien|primero)\b|$| <\w+>$)"
-_TO_WORK = (
-    r"(?: (?:of|to|de|para) (?:fill|draw|smooth|test|clos|join|trac|rebuild|rellen|dibuj|suaviz|prob|cerr"
-    r"|unir)\w*\b)"
-)
-_THINGS_OF_WORK = (
-    r"(?:ideas?|scripts?|operations?|settings?|steps?|parameters?|options?|methods?|tests?|guion(?:es)?"
-    r"|operacion(?:es)?|ajustes?|pasos?|parametros?|opcion(?:es)?|metodos?|pruebas?)"
-)
-_WAYS = (
-    r"(?:ways?|shares?|reach|limits?|tolerances?|filling"
-    r"|maneras?|relleno|alcances?|limites?|tolerancias?)"
-)
-_ON_THE_WORK = (
-    r"(?:usual|unusual|typical|smaller|shorter|longer|larger|bigger|wider|narrow|narrower"
-    r"|narrowest)"
-)
-_SOBRE_EL_TRABAJO = (
-    r"(?:habitual(?:es)?|inusual(?:es)?|usual(?:es)?|menor(?:es)?|mayor(?:es)?"
-    r"|mas (?:pequen|cort|larg)[oa]s?|mas grandes?|estrech[oa]s?)"
-)
-#: What a gap is closed in: an outline or a net of triangles, and nothing of a body.
-_DRAWN_IN = (
-    r"(?: (?:in|of|en|de) (?:the |los |las |el |la )?"
-    r"(?:outlines?|labels?|net|mesh|drawing|contornos?|etiquetas?|malla|dibujo)\b)"
-)
-_CLOSES = (
-    r"(?:takes? in|clos(?:e|es|ed|ing)|fill(?:s|ed|ing)?|bridg(?:e|es|ed|ing)|skips?|skipped"
-    r"|leaves? out|cierr[ao]n?|cerrar|rellen(?:a|an|ar)|salt(?:a|an|ar)|une|unen|unir)"
-)
-_ORDINARY = (
-    re.compile(rf"\b(?P<w>{_ON_THE_WORK}) {_WAYS}\b(?={_TO_WORK}|{_NOT_YET_CLOSED})"),
-    re.compile(
-        rf"\b(?P<w>{_ON_THE_WORK}) {_THINGS_OF_WORK}\b(?={_TO_WORK}| (?!of|for|in|on|that)|$)"
-    ),
-    re.compile(
-        rf"\b(?:{_WAYS}|{_THINGS_OF_WORK}) (?P<w>{_SOBRE_EL_TRABAJO})\b(?={_TO_WORK}|{_NOT_YET_CLOSED})"
-    ),
-    re.compile(
-        rf"\b{_CLOSES}(?: \w+)? (?P<w>narrow|narrower) gaps?\b(?={_DRAWN_IN}?{_NOT_YET_CLOSED})"
-    ),
-    re.compile(
-        rf"\b{_CLOSES}(?: \w+)? huecos? (?:mas )?(?P<w>estrechos?)\b(?={_DRAWN_IN}?{_NOT_YET_CLOSED})"
-    ),
-    re.compile(rf"\b(?P<w>narrow|narrower) gaps?\b(?={_DRAWN_IN}{_NOT_YET_CLOSED})"),
-    re.compile(rf"\bhuecos? (?:mas )?(?P<w>estrechos?)\b(?={_DRAWN_IN}{_NOT_YET_CLOSED})"),
-    # "To see a refused shape", and not a doctor.
-    re.compile(r"\b(?P<w>see a)(?: \w+)? (?:shape|surface|part|picture|slice)\b(?! (?:in|of)\b)"),
-)
-#: Things that belong to the workshop and to no body. Not "the surface" or "the outline": those are of a
-#: structure, and "the outline is irregular" would speak of its shape.
-_TOOLS_OF_WORK = (
-    r"(?:net|mesh|triangles|settings?|scripts?|tests?|parameters?|operations?|reach|share|limits?"
-    r"|malla|triangulos|ajustes?|guion(?:es)?|pruebas?|parametros?|operacion(?:es)?|alcance|limites?)"
-)
-_IT_IS = r"(?: of triangles| de triangulos)?(?: (?:is|are|was|were|es|son|era|eran))(?: (?:too|very|quite|still|demasiado|muy))?"
-#: "The net of triangles is irregular", "a problem with the script". Only in a sentence that names nothing
-#: of a body, from its beginning to its end.
-_OF_THE_TOOLS = (
-    re.compile(
-        rf"^(?:the|this|that|a|la|el|los|las|este|esta) {_TOOLS_OF_WORK}{_IT_IS} "
-        r"(?P<w>irregular(?:es)?|regular(?:es)?|strong|weak|fuertes?|debil(?:es)?|unusual|usual|typical"
-        r"|narrow|smaller|larger|shorter|longer|wider|bigger|menor(?:es)?|mayor(?:es)?)$"
-    ),
-    re.compile(
-        rf"\b(?P<w>problems?|issues?|problemas?|defects?|defectos?) (?:with|in|con|en) "
-        rf"(?:the|my|this|el|la|los|las|mi|este|esta) {_TOOLS_OF_WORK}$"
-    ),
-    re.compile(
-        r"\b(?P<w>expected|unexpected|usual|unusual|typical) (?:values?|results?) (?:of|for) "
-        rf"(?:the|this|that) {_TOOLS_OF_WORK}\b"
-    ),
-)
-#: "The disc has an unusual reach", "the canal closes narrow gaps": said of a body, not of a step.
-_HAS = frozenset(
-    {
-        *("has", "have", "had", "is", "are", "was", "were", "shows", "show", "showed", "gets"),
-        *("tiene", "tienen", "tenia", "es", "son", "esta", "estan", "muestra", "muestran"),
-    }
-)
-_OF_A_PERSON = frozenset(("you", "your", "patient", "person", "usted", "su", "sus", "paciente"))
-_SEES = ["see*", "saw", "show*", "found", "veo", "ve", "ven", "vi", "muestra*", "mostr*"]
-_FOR = frozenset(("for", "on", "with", "para", "en", "con"))
-_DOES = ["i", "we", "script*", "guion*", "test*", "prueb*", "step*", "paso*", "operation*"]
-_LIMITS = r"(?:limits?|tolerances?|limites?|tolerancias?)"
-#: "The change is smaller than the limit": of a reading, never of a part of the body.
-_THAN_THE_LIMIT = re.compile(
-    rf"\b(?P<w>smaller|larger|bigger|menor(?:es)?|mayor(?:es)?) (?:than|que) (?:the|its|el|la|su) {_LIMITS}\b"
-)
-_OTHER_SIDE = re.compile(
-    r"\bfrom the other side\b(?! of (?!the same structure))"
-    r"|(?:^|\b(?:infer\w+|partes?|a partir|reflejad\w+) )(?:del|desde el) otro lado\b(?! de (?!la misma estructura))"
-)
-_INFERS = ["infer*", "deduc*"]
-#: "When the second agent has looked at it, I can …": it says that this has not been yet.
-_ONCE = re.compile(r"(?:and |but |y |pero )?(?:when|once|if|cuando|si|en cuanto|una vez que)\b")
-_PERFECT = frozenset(("has", "have", "ha", "haya"))
-_TO_COME = frozenset(("can", "will", "puedo", "podre", "voy", "leere", "vere", "dire"))
-_ONE = re.compile(r"\b(?:one|un[oa] (?:de|sol[oa])|un solo)\b")
 _IN_BETWEEN = [
     *("superficie", "superficies", "parte", "partes", "surface", "surfaces", "part", "parts"),
     *("quedo", "quedaron", "queda", "quedan", "esta", "estan", "sigue", "siguen", "is", "are"),
@@ -437,11 +329,6 @@ _CALLED = {
     "modelled": ["estimacion*", "modelad*"],
     "illustration": ["ilustracion*"],
     "inferred": ["inferid*", "inferred"],
-}
-_IS_CALLED = {
-    "modelled": ["estimat*", "estimacion*", "modelled", "modeled", "modelad*"],
-    "illustration": ["illustration*", "ilustracion*"],
-    "inferred": ["inferred", "inferid*"],
 }
 _MY_VERSION = re.compile(r"(?:mi|my) (?:\w+ )?version")
 _LIMIT_WORDS = ["limit*", "hasta", "within", "up", "permitid*", "allowed"]
@@ -568,13 +455,10 @@ class ModellingCheck:
         self._names: dict[Words, set[str]] = {}
         self._name_words: set[str] = set()
         self._decision: dict[Part, str] = {}
-        self._once: dict[Part, set[str]] = {}  #: Every decision that it ever had
         self._never_kept: set[Part] = set()  #: Nothing that was tried on it held.
         self._as_tubes: set[Part] = set()
         self._not_used: set[Part] = set()  #: Handed in, or objected to, and not in use.
-        self._role: dict[
-            Part, str
-        ] = {}  #: "bridge", "ghost", "completion" or "inferred", of an added part
+        self._role: dict[Part, str] = {}  #: "bridge", "ghost", "completion" or "inferred", of an added part
         self._decision_texts: dict[Words, str] = {}
         self._decision_pairs: set[tuple[Words, Words]] = set()  #: The two sentences of one text.
         self._compared: set[Words] = set()  #: "Lower is smoother": what is said of a reading.
@@ -672,7 +556,6 @@ class ModellingCheck:
         if any(str(r.get("code")).startswith("auditor_") for r in _dicts(x.get("reasons"))):
             return  # not in use, but what the scripts found stays true
         self._decision[part] = x["decision"]["code"]
-        self._once.setdefault(part, set()).add(x["decision"]["code"])
         if listed == "results":
             (self._never_kept.discard if kept else self._never_kept.add)(part)
             if kept:
@@ -788,7 +671,8 @@ class ModellingCheck:
                     (fine if asked and declined else stated).add(w)
         return fine - stated
 
-    def of_the_work(self, pieces: list[Piece]) -> set[str]:
+    @staticmethod
+    def of_the_work(pieces: list[Piece]) -> set[str]:
         """Words of a finding that stand only in a fixed phrase of the work: "the default values" ("por
         defecto"), "to follow the displacements between slices", "the available operations"."""
         fine: set[str] = set()
@@ -802,82 +686,30 @@ class ModellingCheck:
                     (fine if _follows_slices(s, i) else stated).add(w)
                 elif w in _OPERATIONS:
                     (fine if _is_a_step(words, i) else stated).add(w)
-        return (fine - stated) | self._ordinary(sentences_of(pieces))
-
-    def _ordinary(self, sentences: list[_Sentence]) -> set[str]:
-        """The ordinary words that these sentences say only of the work, see ``_ORDINARY``, and
-        "relative" if "the other side" is only what a part was inferred from. A comma or another stop
-        ends a phrase."""
-        of_work: Counter[str] = Counter()
-        for s in sentences:
-            mirrored = "inferred" in self._role.values() and any(_is(w, _INFERS) for w in s.words)
-            said: list[str] = []
-            for clause in _clauses(s):
-                found = {
-                    m.span("w"): m["w"]
-                    for x in _ORDINARY
-                    for m in x.finditer(clause)
-                    if not self._of_a_body([*said, *clause[: m.start()].split()])
-                }
-                if not (self._speaks_of_a_body(s.words) or _OF_A_PERSON.intersection(s.words)):
-                    found |= {
-                        m.span("w"): m["w"] for x in _OF_THE_TOOLS for m in x.finditer(clause)
-                    }
-                for m in _THAN_THE_LIMIT.finditer(clause):
-                    if not self._speaks_of_a_body([*said, *clause[: m.start()].split()]):
-                        found[m.span("w")] = m["w"]
-                of_work.update(found.values())
-                said += clause.split()
-                of_work["relative"] += mirrored * len(_OTHER_SIDE.findall(clause))
-        every = "\n".join(" ".join(s.words) for s in sentences)
-        mirrors = of_work.pop("relative", 0)
-        fine = {w for w, n in of_work.items() if n == len(re.findall(rf"\b{w}\b", every))}
-        pairs = [x for s in sentences for x in pairwise([*s.words, ""])]
-        if mirrors and mirrors == sum("relative" in sides_in(list(x)) for x in pairs):
-            fine.add("relative")
-        return fine
-
-    def _of_a_body(self, before: list[str]) -> bool:
-        """Whether the words in front of such a phrase say it of a body part, or as something seen."""
-        if any(_is(w, _SEES) for w in before):
-            return True
-        if not self._speaks_of_a_body(before) or any(_is(w, _DOES) for w in before):
-            return False
-        # "For the lower back vertebrae the usual way …"
-        return before[0] not in _FOR or not _HAS.isdisjoint(before)
-
-    def _speaks_of_a_body(self, words: list[str]) -> bool:
-        return bool(anatomy_groups(words)) or any(
-            w.startswith("<") or (len(w) > 3 and one(w) in self._name_words) for w in words
-        )
+        return fine - stated
 
     def _sides_named(self) -> bool:
         """Whether the tools named a part on each side. Then "the left and the right one" says no
         more than they did."""
         return all(any(side in sides_in(list(n)) for n in self._names) for side in _SIDES)
 
-    def judge(
-        self, pieces: list[Piece], operations: Collection[str] = ()
-    ) -> list[tuple[Problem, int]]:
-        """Each problem, and where its sentence begins. ``operations``: what the calls of the same
-        answer order, and what they keep, see ``ordered_operations``."""
+    def judge(self, pieces: list[Piece], operations: Collection[str] = ()) -> list[Problem]:
+        """``operations``: what the calls of the same answer order, and what they keep, see
+        ``ordered_operations``."""
         makes = {_MAKES.get(o, "") for o in operations if not o.startswith(KEEPS)}
         keeps = {tuple(o.split()[1:]) for o in operations if o.startswith(KEEPS)}
-        problems: list[tuple[Problem, int]] = []
+        problems: list[Problem] = []
         subjects: set[Part] = set()
         found = sentences_of(pieces)
         for s, following in zip(found, [*found[1:], None], strict=True):
             s.declined = s.question and following is not None and _declines(following)
             named = self._subjects(s.pieces) or self._subjects(s.heading)
             subjects = named or subjects
-            of_it = [
-                *self._quotes(s, subjects, makes),
-                *self._claims(s, named),
-                *self._auditor(s),
-                *self._used(s, named, keeps),
-                *self._sizes(s),
-            ]
-            problems += [(p, s.pieces[0].at) for p in of_it]
+            problems += self._quotes(s, subjects, makes)
+            problems += self._claims(s, named)
+            problems += self._auditor(s)
+            problems += self._used(s, named, keeps)
+            problems += self._sizes(s)
         return problems
 
     def _subjects(self, pieces: list[Piece]) -> set[Part]:
@@ -971,13 +803,7 @@ class ModellingCheck:
                     continue
                 none = denied or not (NO | _NOBODY | _FEWER).isdisjoint(before)
                 yield "forbidden_claim", shown, "withhold" if none else "mark"
-            elif (
-                denied
-                or _is(w, _MENDS)
-                or _corrects(words, i)
-                or w == "passed"
-                and self._was_so(words, i, named)
-            ):
+            elif denied or _is(w, _MENDS) or (w == "correct" and before[-1:] in (["to"], ["will"])):
                 continue
             elif _is(w, ["approv*", "aprob*"]):
                 past = _is(w, ["approved", "aprobo", "aprobad*"])
@@ -1062,13 +888,7 @@ class ModellingCheck:
                 return
         beside = [*words[max(0, i - 1) : i], *words[i + 1 : i + 2]]
         of_model = any(_is(x, ["model", "modelo", "modelos"]) for x in beside)
-        # "The measured filling": what the first model has between the slices.
-        of_filling = " ".join(words[max(0, i - 1) : i + 2]) == "the measured filling" or (
-            words[max(0, i - 2) : i] == ["el", "relleno"]
-        )
-        of_surface = of_filling or any(
-            _is(x, ["surface*", "superficie*", "piezas", "pieces"]) for x in beside
-        )
+        of_surface = any(_is(x, ["surface*", "superficie*", "piezas", "pieces"]) for x in beside)
         said_to_be = any(w in _IS for w in words[max(0, i - 5) : i]) or ":" in s.pieces[i].before
         if not said_to_be and any(x in ("piezas", "pieces") for x in beside):
             return  # what a piece was put between
@@ -1142,9 +962,6 @@ class ModellingCheck:
             if _AGENT.search(" ".join(clause)):
                 for i in range(start, end):
                     looked = _is(words[i], _LOOKED) and self._audit in (None, "not_audited")
-                    # "Once the second agent has looked at it, …" says that it has not yet.
-                    not_yet = _ONCE.match(" ".join(clause)) and words[i - 1] in _PERFECT
-                    looked &= not (not_yet and _TO_COME.intersection(words[i + 1 :]))
                     if looked and not (s.question or NO & {*words[max(start, i - 5) : i]}):
                         detail = "no tool says that the second agent has checked it"
                         yield "audit_not_said", detail, "withhold"
@@ -1157,9 +974,6 @@ class ModellingCheck:
                     if (
                         _is(words[i], _APPROVES)
                         and not any(_is(x, _A_PERSON) for x in near)
-                        and not (
-                            _corrects(words, i) and words[i - 1] in ("and", "then") and "i" in words
-                        )
                         and not _denied(s, i, verb=True)
                         and not _left_open(s, i)
                     ):
@@ -1173,8 +987,6 @@ class ModellingCheck:
         words = all_pieces.words
         told_apart = any(_is(w, ["refus*", "reject*", "rechaz*"]) for w in words)
         if not refused or s.question or told_apart:
-            return
-        if self._one_of_them(s, named - refused):
             return
         asks = self._asks_the_person(s)
         announced = refused <= keeps and all(self._called_so(words, x) for x in refused)
@@ -1194,32 +1006,6 @@ class ModellingCheck:
         now = _IS_NOW.search(" ".join(words))
         if now and not any(_is(w, [*_AS_BEFORE, *NO, *_NOBODY]) for w in words):
             yield "refused_part_used", f"'{now[0]}' of a change that is not in use", "withhold"
-
-    def _one_of_them(self, s: _Sentence, in_use: set[Part]) -> bool:
-        """ "An estimate of one vertebra was kept", where a name stands for several and at least one of
-        them is in use. What is no measured surface must be called what it is."""
-        words = s.words
-        many = _ALL | _BOTH | _MANY.keys()
-        if not _ONE.search(" ".join(words)) or not many.isdisjoint(words):
-            return False
-        # "Lower back vertebra": only what all of these words can mean together.
-        meant = [ids for p in s.pieces if (ids := self._structures(p))]
-        ids = set.intersection(*meant) if meant else set()
-        for code in {self._decision[x] for x in in_use if x[0] in ids} - {"rejected"}:
-            if code == "measured" or any(_is(w, _IS_CALLED[code]) for w in words):
-                return True
-        return False
-
-    def _was_so(self, words: list[str], i: int, named: set[Part]) -> bool:
-        """ "It passed only as an estimate", or "an added part passed", where a tool decided that at
-        some time. Whether the part is in use is another rule's matter."""
-        of = named or set(self._once)
-        as_what = re.match(r"(?:only )?as (?:an? )?(\w+)", " ".join(words[i + 1 :]))
-        if as_what:
-            codes = {c for c, called in _IS_CALLED.items() if _is(as_what[1], called)}
-            return any(codes & self._once.get(x, set()) for x in of)
-        added = {x for x in of if x[1] != _MAIN and self._once.get(x, {"rejected"}) - {"rejected"}}
-        return bool(added) and any(_is(w, [*_PIECE, "part", "parts"]) for w in words[:i])
 
     def _called_so(self, words: list[str], part: Part) -> bool:
         """Whether the sentence says "as an estimate" of an estimate, "as an illustration" of one."""
@@ -1303,34 +1089,9 @@ def _follows_slices(s: _Sentence, i: int) -> bool:
     return _together(s, verb, end - 1) and bool(_BETWEEN_SLICES.fullmatch(between))
 
 
-def _corrects(words: list[str], i: int) -> bool:
-    """ "To correct", "and correct it": the verb, which claims nothing."""
-    before, after = words[max(0, i - 1) : i], [*words[i + 1 : i + 3], "", ""]
-    if words[i] != "correct" or not before:
-        return False
-    return before[0] in ("to", "will") or (
-        before[0] in ("and", "then", "can")
-        and after[0] in ("it", "them", "this", "these", "that")
-        and after[1] not in _IS
-    )
-
-
-def _clauses(s: _Sentence) -> list[str]:
-    """The words between two stops, as text."""
-    found: list[str] = []
-    for p, w in zip(s.pieces, s.words, strict=True):
-        if found and not re.search(r"[,;:()—–]", p.before):
-            found[-1] += f" {w}"
-        else:
-            found.append(w)
-    return found
-
-
 def _is_a_step(words: list[str], i: int) -> bool:
     """Whether "operations" means those of the workshop: "I read the operations"."""
     after = " ".join(words[i + 1 :])
-    if _LIBRARY_HAS.search(" ".join(words[:i])):
-        return not re.search(r"\b(?:you|your|usted|patient|paciente)\b", after)
     if of_the_library := _STEPS_AFTER.match(after):
         after = after[of_the_library.end() :].strip()
     elif not _STEPS_BEFORE.search(" ".join(words[:i])):

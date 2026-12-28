@@ -55,8 +55,6 @@ export async function openStudy() {
   });
   return {
     manifest, tokens, report, wording, structures, has,
-    // In an exam of the spine: what is not the spine. The server says which (serve/focus.py).
-    around: new Set(manifest.around_the_spine ?? []),
     measured: structures, // what `structures` goes back to after the agent's version
     agent,
     levels: levelsOf(levels, manifest),
@@ -162,10 +160,10 @@ export function lookOf(key, group, tokens) {
  * series, such as the vertebrae: half a pair, or one bone of a spine, looks like something is
  * missing. A rule of size only. It says nothing about importance.
  */
-export function firstFew(structures, around = new Set()) {
+export function firstFew(structures) {
   const families = new Map();
   for (const s of structures) {
-    if (s.state === 'not_reliable' || s.part_of || around.has(s.key)) continue;
+    if (s.state === 'not_reliable' || s.part_of) continue;
     const name = familyOf(s.key);
     const family = families.get(name) ?? { system: s.system, size: 0, keys: [] };
     family.size += s.volume_mm3 ?? 0;

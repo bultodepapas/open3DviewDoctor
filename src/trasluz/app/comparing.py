@@ -96,7 +96,7 @@ class Comparisons:
         folder = self._store.folder(study_id) / FOLDER
         path = folder / f"{a}-{b}.json"
         with self._one:
-            key = key_of(outs, (a, b))
+            key = _key(outs, (a, b))
             kept = read_json(path)
             if kept is None or kept.get("key") != key:
                 found = self._measure(private_folder(folder), outs, (a, b))
@@ -119,7 +119,7 @@ class Comparisons:
                 outs = [self._out(study_id, pick) for pick in pair]
             except (NoResult, UnknownStudy):
                 return None
-            if kept.get("key") == key_of(outs, pair):
+            if kept.get("key") == _key(outs, pair):
                 return {"a": _side(pair[0]), "b": _side(pair[1]), **kept["found"]}
         return None
 
@@ -193,7 +193,7 @@ def _side(pick: Pick) -> dict[str, int | None]:
     return {"run": pick.run, "version": pick.version}
 
 
-def key_of(outs: list[Path], picks: tuple[Pick, Pick]) -> str:
+def _key(outs: list[Path], picks: tuple[Pick, Pick]) -> str:
     """Changes when a side does, or the program that compares."""
     said: list[Any] = [__version__]
     for out, pick in zip(outs, picks, strict=True):

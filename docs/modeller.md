@@ -291,35 +291,12 @@ A new operation needs no change to the checks: they look at the result, never at
 
 ## What the agents can look at in 3D
 
-`model_look` and `audit_look` give a picture of a slice, and since 2026-12-27 also six of the [looks](design.md#looks) of the candidate they work on: `atlas`, `lantern`, `crystal`, `clay`, `apart` and `cutaway`, framed on the structures they name, or the whole model. Which one answers which question is in the skill `blender-modeller`.
+`model_look` and `audit_look` give a picture of a slice, and since 2026-12-27 also five of the [looks](design.md#looks) of the candidate they work on: `lantern`, `crystal`, `clay`, `apart` and `cutaway`, framed on the structures they name. Which one answers which question is in the skill `blender-modeller`.
 
 - The agent picks from lists. The picture is made by the reviewed template, outside the sandbox and in the program's own turn at the graphics card. No script of an agent takes part.
 - What is drawn is what a person would get if the candidate were handed in now: `merge` puts it together, so modelled, inferred and illustrated parts carry the marks that the scripts gave them, and a part that is not accepted is not drawn. The answer names it.
 - The pictures hold no pixel of the scan. The one that does, `cutaway`, exists only if the person agreed to send pictures of the study to the provider.
 - Nothing can be decided from such a picture. The answer says so, as it does for the others.
-- An added part is drawn with the structure it belongs to, and the frame holds both. In an exam of the spine, what is around the spine is faint or left out, as in the viewer; the answer says so in `around_the_spine`.
-
-### Where it went wrong
-
-`worst` answers the question that a refusal leaves open: which spot? `modeler/places.py` asks each check for the point where it read its largest value; a test holds that value against the number of the verdict. The check that refuses the part comes first, then the one closest to its limit; `check` chooses another. One picture then shows
-
-1. the contours at that place, cut at its exact height: this shape, the measured one, and the outline that was found. Between two slices these are the outlines of both, because the rule is about the room between them;
-2. the surface around the place, from the standard side that sees it best, orange where it lies outside what the slices show by more than a pixel and blue where it lies inside. If no side sees the place, what stands before it is cut away and the answer says so;
-3. the measured surface from the same place.
-
-It needs no Blender. Pixels of the scan are in the first panel only with the consent, and only if the place lies on a slice.
-
-The last result of a part that was not kept stays in the workspace, under `not-kept/`, until another one is kept or the part is taken back. It is in no candidate and in no version. `slice`, `montage` and `surface` show it with `version` `not_kept`, and the answer and the picture say that it was not accepted.
-
-Checks of a whole shape have no place: a volume, a shift, how much other bases disagree. The answer names those that are over their limit.
-
-### What changed since
-
-`changed` is the studio's template `compare`: the version before, the one now, from the same camera, and the one now coloured by its distance from the one before. For the modeller "before" is what was handed in last; for the auditor it is the version that an auditor opened last (`submitted-before/`), and in the first round the measured model. Added parts beyond the scan and inferred parts are drawn and not compared.
-
-### How many pictures
-
-Every answer says `pictures_left`, `model_open` too, and the first look also `picture_budget`. The budget is `max_pictures` in the [policy](../src/trasluz/tools/policy.py). A look that has numbers still gives them when the pictures are used up.
 
 ## Not built
 

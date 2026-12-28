@@ -7,7 +7,6 @@ import { el } from '../../js/dom.js';
 import { get, post, put, remove } from './api.js';
 import { fieldName, valueWords } from './compare.js';
 import { professional } from './mode.js';
-import { pairPictures } from './pairs.js';
 import { LONGEST, announce, confirmed, report } from './parts.js';
 import { addressOf, countWords, isBusy, madeWords, runName, runState, workerWords } from './runs.js';
 import { has, number, said, t, when } from './strings.js';
@@ -23,10 +22,6 @@ export function historyPage(id) {
   let found = null;
   let closed = false;
   let timer = null;
-  const pictures = pairPictures(id, (key) => {
-    const [run, version] = key.split('.').map(Number);
-    return nameOf({ run, version });
-  });
   /** What is being written: 'new 2.1' or the id of a remark, to {text, label}. It stays when the
    * page is drawn again. */
   const drafts = new Map();
@@ -38,7 +33,7 @@ export function historyPage(id) {
       if (closed) return;
       const changed = JSON.stringify(now) !== JSON.stringify(found);
       found = now;
-      if (changed) { draw(); pictures.look(); }
+      if (changed) draw();
       message.textContent = '';
     } catch (error) {
       if (closed) return;
@@ -60,7 +55,6 @@ export function historyPage(id) {
       study.note && el('p', { class: 'own' }, `${t('note')}: ${study.note}`),
       unlisted.length > 0 && el('p', { class: 'whose' }, t('history_unlisted', { runs: unlisted.join(', ') })),
       message,
-      pictures.node(entries.filter(seen).map(keyOf)),
       el('ol', { class: 'timeline', id: 'timeline' }, entries.map((e) => el('li', {}, entry(e)))),
     ].filter(Boolean));
     if (at) document.getElementById(at)?.focus();
@@ -224,6 +218,5 @@ export function historyPage(id) {
   }
 
   look();
-  pictures.start(() => { if (found && !closed) draw(); });
-  return { node, redraw: () => { if (found) draw(); }, close: () => { closed = true; clearTimeout(timer); pictures.close(); } };
+  return { node, redraw: () => { if (found) draw(); }, close: () => { closed = true; clearTimeout(timer); } };
 }

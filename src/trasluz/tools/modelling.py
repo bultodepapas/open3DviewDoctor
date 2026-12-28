@@ -15,7 +15,6 @@ from __future__ import annotations
 import fcntl
 import json
 import secrets
-import shutil
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -287,9 +286,6 @@ class ModelOpenOut(_Model):
     note: Text
     structures: list[OpenStructure]
     steps_left: int
-    pictures_left: int | None = Field(
-        default=None, description="For model_look, in this session. Absent: you get no pictures."
-    )
 
 
 class ParameterSaid(_Model):
@@ -656,8 +652,6 @@ def model_open(ctx: Context, args: ModelOpenIn) -> ModelOpenOut:
         return ModelOpenOut(
             workspace_id=token, note=phrases.say("note", "agent_version"),
             structures=found, steps_left=_left(m),
-            pictures_left=max(ctx.policy.max_pictures - ctx.session.spent("pictures"), 0)
-            if ctx.session.sees_pictures else None,
         )  # fmt: skip
 
 
@@ -823,7 +817,6 @@ def model_undo(ctx: Context, args: ModelUndoIn) -> ModelUndoOut:
 
 AUDIT = "audit.json"
 SUBMITTED = "submitted"
-SUBMITTED_BEFORE = "submitted-before"
 
 
 def _audit(folder: Path) -> dict[str, Any]:
@@ -914,7 +907,6 @@ def _auditor(m: Modelling, record: dict[str, Any]) -> int | None:
 def model_submit(ctx: Context, args: ModelSubmitIn) -> ModelSubmitOut:
     with _open(ctx, args.workspace_id) as m:
         m.sign()
-        _keep_the_last(m)
         m.candidate(SUBMITTED, submission=m.state.submissions + 1)
         m.state.submissions += 1
         with _locked(m.folder.parent):  # it may have to keep the current version first
@@ -935,15 +927,6 @@ def model_submit(ctx: Context, args: ModelSubmitIn) -> ModelSubmitOut:
             counts=dict(made.counts), not_used=not_used, corrected=_corrected(m, record),
             audit=_coded("audit", made.audit),
         )  # fmt: skip
-
-
-def _keep_the_last(m: Modelling) -> None:
-    """Before another version takes its place: the one that an auditor opened last, or the first
-    there was. The looks compare the next one with it."""
-    last, before = m.folder / SUBMITTED, m.folder / SUBMITTED_BEFORE
-    if last.is_dir() and (_opened(m, _audit(m.folder)) or not before.is_dir()):
-        shutil.rmtree(before, ignore_errors=True)
-        shutil.copytree(last, before)
 
 
 def _as_verdict(key: str, p: Any) -> PartVerdict:

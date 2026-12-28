@@ -36,9 +36,6 @@ MESSAGES: dict[str, str] = {
         "This model holds a structure of accuracy tier C or D. The template has no reviewed look "
         "for it, so it makes no picture. render_view can make plain stills."
     ),
-    "no_ai_version": (
-        "No AI agent has handed in a version of this model that changed anything. Use 'measured'."
-    ),
     "job_refused": (
         "The renderer's own check refused this order, so nothing was written. It was logged for "
         "the operator."

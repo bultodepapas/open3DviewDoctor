@@ -55,7 +55,6 @@ from .pictures import (
     JobRefused,
     makes_pictures,
     render_context,
-    render_look,
     render_status,
     render_turntable,
     render_view,
@@ -1004,21 +1003,6 @@ TOOLS: tuple[ToolSpec, ...] = (
         input=s.RenderContextIn,
         output=s.RenderOut,
         handler=render_context,
-        needs_approval=makes_pictures,
-        available=studio_present,
-        read_only=False,
-    ),
-    ToolSpec(
-        name="render_look",
-        description=(
-            "Order pictures in a named look: light, material and what is seen through, as in an "
-            "atlas. One picture per view. A look changes no shape and says nothing about the "
-            "person; every picture says what its surfaces rest on. Say 'drawing_text' with the "
-            "pictures." + _ORDERED
-        ),
-        input=s.RenderLookIn,
-        output=s.RenderOut,
-        handler=render_look,
         needs_approval=makes_pictures,
         available=studio_present,
         read_only=False,

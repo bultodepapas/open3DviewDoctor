@@ -42,14 +42,6 @@ JOBS = {
         "language": "es",
     },
     "turntable": {"tool": "render_turntable", "start": "left", "hide": ["s1"]},
-    "look": {
-        "tool": "render_look",
-        "look": "lantern",
-        "views": ["anterior_left", "left"],
-        "focus": ["s2"],
-        "close": ["s2"],
-        "hide": ["s1"],
-    },
 }
 
 
@@ -92,15 +84,6 @@ def test_presets_and_lists_of_views(built):
         ("render_turntable", {"start": "superior"}),
         ("render_turntable", {"frames": 360}),
         ("render_turntable", {"preset": "long"}),
-        ("render_look", {}),
-        ("render_look", {"look": "x-ray"}),
-        ("render_look", {"look": "lantern"}),
-        ("render_look", {"look": "atlas", "focus": ["s2"]}),
-        ("render_look", {"look": "lantern", "focus": ["s2"], "hide": ["s2"]}),
-        ("render_look", {"look": "layers", "close": ["s2"]}),
-        ("render_look", {"look": "atlas", "views": ["inside"]}),
-        ("render_look", {"look": "atlas", "image": "/etc/passwd"}),
-        ("render_look", {"look": "atlas", "model": "version 2"}),
     ],
 )
 def test_orders_that_make_no_sense_are_refused(built, tool, args):
@@ -126,7 +109,6 @@ ORDERS = {
     "render_view": {"views": ["left"]},
     "render_context": {"views": ["left"], "focus": ["s2"]},
     "render_turntable": {},
-    "render_look": {"look": "atlas"},
 }
 
 
@@ -315,83 +297,6 @@ def test_a_structure_outside_the_model_cannot_be_in_focus(one_study):
     assert json.loads(job.read_text())["hide"] == ["block"]
 
 
-# -- looks -------------------------------------------------------------------
-
-
-def test_a_look_says_what_it_does_not_mean(built):
-    registry, (complete, _) = built
-    crystal = order(registry, complete["report_id"], "render_look", look="crystal")
-    assert crystal["look"] == "crystal" and "glass" in crystal["drawing_text"]["en"]
-    assert [p["view"] for p in crystal["pictures"]] == ["left"]
-    job = job_of(registry, complete["report_id"], crystal)
-    assert (job["look"], job["views"], job["width"], job["height"]) == ("crystal", ["left"], 1200, 1600)
-    assert "image" not in job and "more" not in job
-    row = order(registry, complete["report_id"], "render_look", look="layers")
-    job = job_of(registry, complete["report_id"], row)
-    assert job["width"] > job["height"]
-    through = order(registry, complete["report_id"], "render_look", look="through")
-    assert "not an X-ray image" in through["drawing_text"]["en"]
-
-
-def test_only_a_cut_gets_the_images_of_the_study(built, monkeypatch, tmp_path):
-    registry, (complete, _) = built
-    cut = order(registry, complete["report_id"], "render_look", look="cutaway")
-    job = job_of(registry, complete["report_id"], cut)
-    assert job["image"].endswith(".nii.gz") and "own image" in cut["drawing_text"]["en"]
-    monkeypatch.setattr(pictures, "source_image", lambda out: None)
-    plain = order(registry, complete["report_id"], "render_look", look="cutaway")
-    assert "image" not in job_of(registry, complete["report_id"], plain)
-    assert "flat faces are the cut" in plain["drawing_text"]["en"]
-
-
-def test_in_an_exam_of_the_spine_the_rest_is_faint_and_that_is_said(built, monkeypatch):
-    from trasluz.serve import study
-
-    registry, (complete, _) = built
-    report = complete["report_id"]
-    plain = order(registry, report, "render_look", look="atlas")
-    assert job_of(registry, report, plain)["around"] == []
-    monkeypatch.setattr(study, "is_spine_exam", lambda *_: True)
-    monkeypatch.setattr(study, "around_the_spine", lambda _: ["block", "marker_right"])
-    out = order(registry, report, "render_look", look="atlas")
-    assert job_of(registry, report, out)["around"] == ["block", "marker_right"]
-    assert "the other structures faintly" in out["drawing_text"]["en"]
-    cut = order(registry, report, "render_look", look="cutaway")
-    assert "Only the spine is drawn" in cut["drawing_text"]["en"]
-    everything = order(registry, report, "render_look", look="atlas", spine_first=False)
-    assert job_of(registry, report, everything)["around"] == []
-    assert "faintly" not in everything["drawing_text"]["en"]
-    ids = {x["name"]["en"].lower(): x["id"] for x in registry.call("get_report", {"report_id": report})["result"]["structures"]}
-    chosen = order(registry, report, "render_look", look="lantern", focus=[ids["block"]])
-    assert job_of(registry, report, chosen)["around"] == ["marker_right"]
-
-
-def test_an_ai_version_that_is_not_there_is_not_drawn(built):
-    registry, (complete, _) = built
-    args = {"report_id": complete["report_id"], "look": "atlas", "model": "ai_version"}
-    before = set(registry.workspace.private.glob("runs/*/jobs/*"))
-    assert code(registry.call("render_look", args)) == "no_ai_version"
-    assert set(registry.workspace.private.glob("runs/*/jobs/*")) == before
-
-
-def test_the_parts_of_an_ai_version_belong_to_their_structure(built):
-    """An agent's part is called after the structure it was added to: 'marker_right__stub'."""
-    registry, (complete, _) = built
-    out = order(registry, complete["report_id"], "render_look", look="atlas")
-    folder = folder_of(registry, complete["report_id"], out["job_id"])
-    job = json.loads((folder / "job.json").read_text())
-    (folder / "renders").mkdir()
-    (folder / "renders/left.png").touch()
-
-    def shown(*names):
-        record = record_of(job, structures=[{"key": k, "role": "context"} for k in names])
-        (folder / "renders" / RENDER_RECORD).write_text(json.dumps(record))
-        return ok(registry.call("render_status", {"job_id": out["job_id"]}))
-
-    assert shown("marker_right", "marker_right__stub")["structures_shown"] == ["s2"]
-    assert shown("marker_right", "nobody__stub")["status"] == "render_failed"
-
-
 # -- what the renderer recorded ----------------------------------------------
 
 
@@ -414,7 +319,6 @@ def record_of(job, **changes):
         files = [f"{v}.png" for v in job.get("views", ())]
         files = files or [f"frame-{n:04d}.png" for n in range(job["frames"])]
         record |= {
-            **({"look": job["look"]} if "look" in job else {}),
             "model_sha256": job["model_sha256"],
             "structures": [
                 {"key": k, "role": "focus" if k in focus else "context"} for k in sorted(keys)
@@ -476,9 +380,6 @@ def test_status_after_a_render(built, template):
         ("context", {"changes": {"model_sha256": "0" * 64}}),
         ("context", {"changes": {"geometry": {"unchanged": False}}}),
         ("context", {"changes": {"structures": [{"key": "marker_right", "role": "context"}]}}),
-        ("look", {"changes": {"look": "clay"}}),
-        ("look", {"leave_out": "anterior_left.png"}),
-        ("look", {"changes": {"structures": [{"key": "marker_right", "role": "context"}]}}),
         ("turntable", {"leave_out": "turntable.mp4"}),
         ("turntable", {"changes": {"pictures": "all"}}),
     ],

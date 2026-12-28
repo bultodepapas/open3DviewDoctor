@@ -17,13 +17,11 @@ from trasluz.core.volume import load_nifti
 from trasluz.mesh import TriangleMesh
 from trasluz.simulate import looks, project
 from trasluz.simulate.edges import edges_near, shift_of
-from trasluz.simulate.picture import BEFORE, Picture
+from trasluz.simulate.picture import Picture
 from trasluz.simulate.section import rim
-from trasluz.simulate.spot import spot_look
 from trasluz.simulate.study import Series, series_of
 
 from .classes import INFERRED, classify
-from .places import Place
 from .rundir import RunFolder
 
 Kind = Literal["slice", "montage", "simulated", "surface", "shadow"]
@@ -52,10 +50,8 @@ Given = dict[str, tuple[TriangleMesh, str, str]]
 class Eyes:
     """Looks at the parts of one workspace, or of one candidate."""
 
-    def __init__(self, run: RunFolder, parents: dict[str, TriangleMesh] | None = None):
-        """``parents``: for the id of a separate part, the structure it belongs to as it is now. It
-        is drawn with the part, and no number is about it."""
-        self.run, self.parents = run, parents or {}
+    def __init__(self, run: RunFolder):
+        self.run = run
         self._series: list[Series] | None = None
 
     @property
@@ -83,7 +79,7 @@ class Eyes:
         return [
             looks.Part(i, mesh, COLOURS[n % len(COLOURS)], _other(self._before(key, role), mesh))
             for n, (i, (mesh, key, role)) in enumerate(given.items())
-        ] + [looks.Part(f"{i} main", self.parents[i], BEFORE) for i in given if i in self.parents]
+        ]
 
     def _mask(self, series: Series, number: int, key: str) -> np.ndarray | None:
         """The structure's pixels on the slice; None for a series that has no label map."""
@@ -177,43 +173,13 @@ class Eyes:
             of = classify(mesh.points, [e]).of
         picture = looks.surface_look(
             mesh, side, before=before, classes=of if classes else None,
-            colour=self.run.structure(key).colour, beside=self.parents.get(i),
+            colour=self.run.structure(key).colour,
         )  # fmt: skip
         share = np.bincount(of, minlength=3) / len(of)
         names = ("points_seen_pct", "points_between_pct", "points_inferred_pct")
         return picture, [
             {"id": i, **{n: round(100 * float(s), 1) for n, s in zip(names, share, strict=True)}}
         ]
-
-    # -- the place where a check found the most --------------------------------------
-
-    def spot(
-        self, given: Given, place: Place, *, scan: bool, refused: bool
-    ) -> tuple[Picture, list[dict]]:
-        """The contours on the slice through the place, and the surface around it."""
-        if len(given) != 1:
-            raise NotShown("one_structure")
-        ((i, (mesh, key, role)),) = given.items()
-        v, e = self.one(None), self.run.evidence(key)
-        whole = role in ("surface", "estimate")
-        off = None
-        if whole:
-            outside, inside = e.distance_to_evidence(mesh.points)
-            off = (outside > e.pixel_mm).astype(int) - (inside > e.pixel_mm)
-        near = int(np.clip(np.rint(v.heights(place.point[None])[0]), 1, v.count))
-        numbers = range(max(near - 1, 1), min(near + 1, v.count) + 1)
-        picture = spot_look(
-            v, place.point, mesh, scan=scan, refused=refused, off=off,
-            masks={n: self._mask(v, n, key) for n in numbers},
-            before=self._before(key, role), beside=None if whole else self.parents.get(i),
-            colour=self.run.structure(key).colour,
-        )  # fmt: skip
-        picture.facts.update(
-            check=place.check, value=round(place.value, 3), over_its_limit=place.over,
-            limit=None if place.limit is None else round(place.limit, 3),
-            also_over_but_about_the_whole_shape=list(place.without_a_place) or None,
-        )
-        return picture, self._numbers(given, v, [near])
 
     # -- shadows ---------------------------------------------------------------------
 

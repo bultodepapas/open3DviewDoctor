@@ -111,14 +111,15 @@ def test_patterns_named_by_a_treatment_exist():
 
 def test_tier_d_is_marked_and_kept_apart():
     d = TOKENS["tier"]["D"]
-    assert d["surface"]["shading"] == "unlit" and d["surface"]["pattern"] == "cross_hatch"
-    assert d["separate_file_from_patient_structures"]
-    marks = {TOKENS["tier"][t.value]["surface"]["pattern"] for t in Tier}
-    assert len(marks | {TOKENS["inferred"]["surface"]["pattern"]}) == len(Tier) + 1
+    assert d["watermark"] and d["surface"]["shading"] == "unlit"
+    assert [t.value for t in Tier if TOKENS["tier"][t.value]["watermark"]] == ["D"]
+    assert TOKENS["watermark"]["separate_file_from_patient_structures"]
 
 
-def test_nothing_is_written_across_a_picture():
-    assert "watermark" not in json.dumps(TOKENS)
+def test_watermark_phrase_exists():
+    phrases = json.loads((ROOT / "src/trasluz/explain/resources/phrases.json").read_text("utf-8"))
+    part, key = TOKENS["watermark"]["text"]["phrase"].split(".")
+    assert set(phrases[part][key]) == {"en", "es"}
 
 
 def test_generated_files_are_in_step_with_the_source():
@@ -160,7 +161,7 @@ def test_every_look_gives_every_part_a_finish_that_exists():
 def test_no_look_changes_how_trust_is_shown():
     """The marks of a tier belong to the tier. A look that could name them could soften them."""
     for name, preset in PRESETS.items():
-        assert not {"tier", "state", "partial", "pattern", "inferred"} & set(preset), name
+        assert not {"tier", "state", "partial", "pattern", "watermark"} & set(preset), name
     for name, finish in LOOK["finish"].items():
         if name[0] != "$":
             assert finish["kind"] in ("solid", "shell") and "pattern" not in finish, name

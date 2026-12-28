@@ -254,8 +254,6 @@ th, td { padding: var(--space-2) var(--space-3); text-align: start; vertical-ali
 
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: var(--space-4); }
 .gallery :is(img, video) { display: block; width: 100%; border: 1px solid var(--ui-border); border-radius: var(--radius-sm); }
-/* The form with which a picture is ordered. */
-.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: var(--space-3) var(--space-5); width: 100%; }
 figcaption { padding-top: var(--space-1); font-size: var(--text-sm); }
 .files { list-style: none; padding: 0; }
 .files li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); padding: var(--space-2) 0; border-top: 1px solid var(--ui-border); }
@@ -295,9 +293,6 @@ figcaption { padding-top: var(--space-1); font-size: var(--text-sm); }
 /* ---- The history of an exam ---- */
 .history { display: grid; gap: var(--space-4); align-content: start; }
 .history h1 { overflow-wrap: anywhere; }
-/* Two entries in one picture; it is wide, so it has the whole width. */
-.pairs { display: grid; gap: var(--space-4); width: 100%; }
-.pairs img { display: block; width: 100%; max-width: 100%; border: 1px solid var(--ui-border); border-radius: var(--radius-sm); }
 .timeline { display: grid; gap: var(--space-4); padding: 0; list-style: none; }
 .timeline > li { max-width: none; min-width: 0; }
 .timeline .card { grid-template-columns: minmax(0, 1fr); }

@@ -7,7 +7,6 @@ import { get, post, remove } from './api.js';
 import { chatPanel } from './chat.js';
 import { editStudy } from './edit.js';
 import { audience, professional } from './mode.js';
-import { pictureForm } from './ordering.js';
 import { announce, confirmed, report, sentences } from './parts.js';
 import { getPatients } from './patients.js';
 import { reportPanel } from './report.js';
@@ -40,8 +39,6 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
   let frame = null;
   let chat = null;
   let orders = null;
-  let canDraw = false; // whether the server has a program that makes pictures
-  let form = null; // to order a picture of this run
   let timer = null;
   let clock = null;
   let closed = false;
@@ -93,12 +90,9 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
   }
 
   async function lookAtPictures() {
-    const { orders: now, can_draw: can, around_the_spine: around } = await get(`${path()}/pictures`);
-    form ??= pictureForm(path(), { onOrdered: look });
-    if (can) await form.load({ around });
+    const now = (await get(`${path()}/pictures`)).orders;
     if (closed) return;
-    const changed = JSON.stringify(now) !== JSON.stringify(orders) || can !== canDraw;
-    canDraw = can;
+    const changed = JSON.stringify(now) !== JSON.stringify(orders);
     orders = now;
     if (changed && tab === 'pictures') drawPanel();
   }
@@ -246,11 +240,7 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
       if (!panel.querySelector(':scope > .runs')) panel.replaceChildren(el('div', { class: 'panel runs' }));
       theRuns(panel.firstChild);
     } else if (tab === 'pictures') {
-      // The form stays where it is, so that a list in it stays open while pictures arrive.
-      const order = canDraw && form.node(study.modelling.version?.changed);
-      if (!order || panel.firstChild !== order) panel.replaceChildren(...(order ? [order] : []));
-      while (panel.lastChild && panel.lastChild !== order) panel.lastChild.remove();
-      panel.append(...picturesPanel());
+      panel.replaceChildren(...picturesPanel());
       if (orders === null) { orders = []; lookAtPictures().catch(() => {}); }
     } else panel.replaceChildren(...filesPanel());
   }
@@ -451,9 +441,8 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
   function picturesPanel() {
     const { state, reason } = study.pictures ?? {};
     const about = state === 'running' ? 'pictures_running' : reason && `pictures_${reason}`;
-    // The newest is next to the form with which it was ordered.
-    const ready = [...(orders ?? [])].reverse().map((order) => el('section', { class: 'order' },
-      el('h2', {}, t(order.look ? `look_${order.look}` : `drawing_${order.drawing}`)),
+    const ready = (orders ?? []).map((order) => el('section', { class: 'order' },
+      el('h2', {}, t(`drawing_${order.drawing}`)),
       order.drawing_text && el('p', {}, said(order.drawing_text)),
       order.status === 'queued' ? el('p', { class: 'note' }, t('picture_waiting'))
         : order.status !== 'rendered' && el('p', {}, said(order.status_text), order.reason && ` ${said(order.reason.text)}`),

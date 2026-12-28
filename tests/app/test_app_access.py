@@ -32,9 +32,8 @@ def test_nothing_but_the_login_answers_without_a_session(start):
         path = path.replace(r"(?P<number>\d{1,6})", "0").replace(
             r"(?P<job>jb_[0-9a-f]{16})", "jb_" + "0" * 16
         )
-        path = path.replace(r"(?P<name>[a-z_]+\.(png|mp4))", "anterior.png")
+        path = path.replace(r"(?P<name>[a-z]+\.(png|mp4))", "anterior.png")
         path = path.replace(r"(?P<name>[a-z-]+\.[a-z]+)", "model.glb")
-        path = path.replace(r"\.", ".")
         assert "(" not in path
         assert stranger.raw(method, path, b"" if method != "GET" else None)[0] == 401, name
     assert stranger.raw("GET", f"/view/{study}/study/manifest.json")[0] == 401

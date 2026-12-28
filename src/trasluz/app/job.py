@@ -27,7 +27,6 @@ from pathlib import Path
 from typing import Any
 
 from trasluz.ingest import IngestError, describe_study, ingest_study
-from trasluz.serve.study import study_files
 from trasluz.tools import Policy, Registry, Workspace, pictures
 
 from . import blender
@@ -39,21 +38,15 @@ OUTCOME = "outcome.json"
 ABOUT = "about.json"
 #: Under which session of the tool layer the service's own orders are kept.
 SESSION = "service"
-#: Folder of a study with the pictures of two of its results side by side, see pairs.py.
-PAIRS = "pairs"
 _MANY = 1_000_000
 
 
-def standard_orders(
-    report_id: str, *, with_image: bool, spine: bool = False
-) -> list[tuple[str, dict[str, Any]]]:
-    """The pictures every model gets: the model as in an atlas and, if the images it was made from
-    can be put on the cut, cut open. Others, and the plain ones, are ordered on the page. ``spine``:
-    an exam of the spine, which is also shown from behind."""
-    wanted = [("atlas", ["left", "posterior"] if spine else ["left"])]
-    if with_image:
-        wanted.append(("cutaway", ["left"]))
-    return [("render_look", {"report_id": report_id, "look": k, "views": v}) for k, v in wanted]
+def standard_orders(report_id: str) -> list[tuple[str, dict[str, Any]]]:
+    """The pictures every model gets."""
+    return [
+        ("render_view", {"report_id": report_id, "preset": "standard"}),
+        ("render_turntable", {"report_id": report_id, "preset": "short"}),
+    ]
 
 
 def service_registry(workspace: Workspace, **options: Any) -> Registry:
@@ -63,7 +56,7 @@ def service_registry(workspace: Workspace, **options: Any) -> Registry:
     policy = Policy(
         data_level="L1",
         data_classes=kinds,
-        preapproved=("build_model", "render_view", "render_context", "render_look", "render_turntable"),
+        preapproved=("build_model", "render_view", "render_context", "render_turntable"),
         max_calls=_MANY,
         max_frames=_MANY,
     )
@@ -100,15 +93,10 @@ def describe(study: Path) -> None:
     write_private(study / JOB_FOLDER / ABOUT, json.dumps(about) + "\n")
 
 
-def _top(study: Path) -> Path:
-    """The folder of the study that this run is of, as in store.py."""
-    return study.parent.parent if study.parent.name == "runs" else study
-
-
 def earlier_outputs(study: Path) -> tuple[Path, ...]:
     """What the other runs of the same study left, the newest run first. A run that was deleted has
     moved out of these places."""
-    top = _top(study)
+    top = study.parent.parent if study.parent.name == "runs" else study  # as in store.py
     numbered = [p for p in top.glob("runs/[0-9]*") if p.name.isdecimal()]
     runs = sorted(numbered, key=lambda p: int(p.name), reverse=True)
     return tuple(
@@ -185,14 +173,11 @@ def _make_pictures(said: _Said, registry: Registry, report_id: str) -> None:
     said.add(pictures={"state": "running"})
     said.step("pictures")
     failed = 0
-    run = registry.session.resolve("rp", report_id)
-    out = registry.workspace.run_dir(run) / "out"
-    image, spine = pictures.source_image(out), bool(study_files(out).around)
-    orders = standard_orders(report_id, with_image=image is not None, spine=spine)
+    orders = standard_orders(report_id)
     for tool, arguments in orders:
         started = time.perf_counter()
         answer = registry.call(tool, arguments)
-        said.timed(f"{tool} {arguments['look']}", started)
+        said.timed(tool, started)
         if not answer["ok"] or answer["result"]["status"] != "rendered":
             failed += 1
     if not failed:
@@ -202,17 +187,13 @@ def _make_pictures(said: _Said, registry: Registry, report_id: str) -> None:
 
 
 def open_orders(study: Path) -> list[Path]:
-    """Jobs written by the tool layer, and pictures of two results (pairs.py), that no renderer has
-    finished or given up."""
-    jobs = [
-        *(j for j in study.glob("private/runs/*/jobs/*/job.json") if (j.parent / pictures.ORDER_FILE).is_file()),
-        *_top(study).glob(f"{PAIRS}/*/job.json"),
-    ]  # fmt: skip
-    jobs.sort(key=lambda p: p.stat().st_mtime)
+    """Jobs written by the tool layer that no renderer has finished or given up."""
+    jobs = sorted(study.glob("private/runs/*/jobs/*/job.json"), key=lambda p: p.stat().st_mtime)
     return [
         job
         for job in jobs
-        if not (job.parent / "renders" / pictures.RENDER_RECORD).is_file()
+        if (job.parent / pictures.ORDER_FILE).is_file()
+        and not (job.parent / "renders" / pictures.RENDER_RECORD).is_file()
         and not (job.parent / pictures.FAILED_FILE).exists()
     ]
 

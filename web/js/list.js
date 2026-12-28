@@ -36,15 +36,14 @@ export class StructureList {
 
   _group({ name, system, items }, view) {
     const shown = items.filter((s) => s.drawn);
-    const on = shown.filter((s) => s.visible && !s.faint).length;
-    const some = shown.some((s) => s.visible);
+    const on = shown.filter((s) => s.visible).length;
     const heading = el(
       'div',
       { role: 'row', class: 'group-row', tabindex: '-1', 'data-id': `group:${system}` },
       el('span', { role: 'rowheader', class: 'group-name' }, name),
       shown.length
         ? this._check(ui('show_group', view.language, { name }),
-            on === shown.length ? 'true' : some ? 'mixed' : 'false',
+            on === shown.length ? 'true' : on ? 'mixed' : 'false',
             () => this.onToggleGroup(shown.map((s) => s.key), on !== shown.length))
         : el('span', { role: 'gridcell' }),
     );
@@ -72,12 +71,11 @@ export class StructureList {
         s.ai && el('span', { class: s.ai.modelled_by_ai ? 'mark ai' : 'mark' },
           s.ai.modelled_by_ai && icon(aiIcon(s)), ui(aiMark(s), language)),
         state && el('span', { class: 'mark', 'data-state': s.state }, icon(`state-${s.state.replaceAll('_', '-')}`), state),
-        s.faint && s.visible && el('span', { class: 'mark' }, ui('faint', language)),
         s.partial && el('span', { class: 'mark' }, icon('partial'), ui('partial', language)),
         clinician && el('span', { class: 'mark tier', title: s.ai?.modelled_by_ai ? null : wording.tier(s.tier, language) },
           icon(`tier-${s.tier.toLowerCase()}`), ui('tier', language, { t: s.tier }))),
       s.drawn
-        ? this._check(ui('show', language, { name: s.name }), !s.visible ? 'false' : s.faint ? 'mixed' : 'true', () => this.onToggle(s.key))
+        ? this._check(ui('show', language, { name: s.name }), String(s.visible), () => this.onToggle(s.key))
         : el('span', { role: 'gridcell', class: 'not-drawn' }),
     );
     return row;

@@ -26,7 +26,7 @@ from .settings import Settings
 from .store import MODEL_TOOLS, Store, Study
 
 AUDIT_FILE = "chat-audit.jsonl"
-_ORDERS = ("render_view", "render_context", "render_look", "render_turntable")
+_ORDERS = ("render_view", "render_context", "render_turntable")
 _MAX_CHATS = 20
 #: A sentence of this length or more, repeated word for word, is taken as a quotation.
 _QUOTED = 30

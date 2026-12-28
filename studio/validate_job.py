@@ -29,13 +29,10 @@ LOOKS = ("atlas", "crystal", "lantern", "through", "cutaway", "apart", "levels",
 FOCUS_LOOK, CUT_LOOK = "lantern", "cutaway"
 #: words: tier and state are said in the picture. drawn: also lines, dashes and hatching.
 MARKS = ("words", "drawn")
-#: Draws the model several times side by side, so it cannot come close to one structure.
-WIDE_LOOK = "layers"
 LANGUAGES = ("en", "es")
 THEMES = ("light", "dark")
 MAX_JOB_BYTES = 64 * 1024
 MAX_FOCUS = 24
-MAX_AROUND = 400
 
 _KEY = re.compile(r"[A-Za-z0-9_]{1,80}")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -124,12 +121,6 @@ _COMMON_2 = {
     "language": (_choice(*LANGUAGES), "en"),
     "theme": (_choice(*THEMES), "light"),
 }
-_MODEL = ("model", "model_sha256", "labels")
-#: What the images do not confirm, in a file of its own (tier D): drawn with the model, in its marks.
-_MORE = {
-    "more": (_path(".glb"), None),
-    "more_sha256": (_pattern(_SHA256, "64 lower-case hexadecimal digits"), None),
-}
 SPECS = {
     ("still", 1): _STILL_1,
     ("turntable", 2): {
@@ -151,21 +142,6 @@ SPECS = {
         "marks": (_choice(*MARKS), "words"),
         "image": (_path(".nii.gz"), None),
         "theme": (_choice(*THEMES), None),
-        **_MORE,
-        "close": (_list(_keys, 0, MAX_FOCUS), []),
-        "around": (_list(_keys, 0, MAX_AROUND), []),
-    },
-    ("compare", 2): {
-        **_COMMON_2,
-        "width": (_integer(256, 2048, even=True), 1800),
-        "samples": (_integer(1, 512), 32),
-        **_MORE,
-        **{f"other_{k}": v for k, v in {**_MORE, **{n: _COMMON_2[n] for n in _MODEL}}.items()},
-        **{k: (_integer(1, 999_999), None) for k in ("run", "agent_version")},
-        **{k: (_integer(1, 999_999), None) for k in ("other_run", "other_agent_version")},
-        "titled": (_choice("by_run", "before_and_now"), "by_run"),
-        "views": (_list(_choice(*VIEWS, *OBLIQUE_VIEWS), 1, 6), ["left"]),
-        "close": (_list(_keys, 0, MAX_FOCUS), []),
     },
 }
 
@@ -196,23 +172,15 @@ def check(job) -> dict:
         if problem:
             problems.append(f"{name}: {problem}")
         full[name] = job[name]
-    for field in ("focus", "close") if not problems else ():
-        both = sorted(set(full.get(field, [])) & set(full["hide"]))
+    if not problems:
+        both = sorted(set(full.get("focus", [])) & set(full["hide"]))
         if both:
-            problems.append(f"{field} and hide both name: {', '.join(both)}")
-    for field in ("focus", "close", "hide") if not problems and "around" in full else ():
-        if both := sorted(set(full["around"]) & set(full[field])):
-            problems.append(f"around and {field} both name: {', '.join(both)}")
-    for field in ("more", "other_more"):
-        if (full.get(field) is None) != (full.get(f"{field}_sha256") is None):
-            problems.append(f"{field}: needs {field}_sha256, and the other way round")
+            problems.append(f"focus and hide both name: {', '.join(both)}")
     if not problems and template == "look":
         if (full["look"] == FOCUS_LOOK) != bool(full["focus"]):
             problems.append(f"focus: the look '{FOCUS_LOOK}' needs it and no other takes it")
         if full["image"] and full["look"] != CUT_LOOK:
             problems.append(f"image: only the look '{CUT_LOOK}' shows one")
-        if full["close"] and full["look"] == WIDE_LOOK:
-            problems.append(f"close: the look '{WIDE_LOOK}' does not take it")
     if problems:
         raise JobError(problems)
     return full
@@ -221,14 +189,12 @@ def check(job) -> dict:
 def check_files(job: dict) -> None:
     """The files of a checked job: they exist, the model is the one the job was written for."""
     problems = []
-    for field in ("model", "more", "other_model", "other_more"):
-        if not job.get(field):
-            continue
-        if not Path(job[field]).is_file():
-            problems.append(f"{field}: there is no such file")
-        elif f"{field}_sha256" in job and sha256(job[field]) != job[f"{field}_sha256"]:
-            problems.append(f"{field}: the file is not the one the job names (SHA-256 differs)")
-    for field in ("labels", "other_labels", "image"):
+    model = Path(job["model"])
+    if not model.is_file():
+        problems.append("model: there is no such file")
+    elif "model_sha256" in job and sha256(model) != job["model_sha256"]:
+        problems.append("model: the file is not the one the job names (SHA-256 differs)")
+    for field in ("labels", "image"):
         if job.get(field) and not Path(job[field]).is_file():
             problems.append(f"{field}: there is no such file")
     out = Path(job["out_dir"])

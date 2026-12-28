@@ -17,7 +17,6 @@ ToolName = Literal[
     "describe_structure",
     "render_view",
     "render_context",
-    "render_look",
     "render_turntable",
     "render_status",
     "explain_request",

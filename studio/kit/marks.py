@@ -224,8 +224,8 @@ def side_letters(lateral: float, near_left: float, reach: float, gap: float):
 
 
 def bar_length_mm(width_mm: float) -> int:
-    """The longest of 1, 2, 5, 10, 20, 50, 100 or 200 mm that fits in a quarter of the picture."""
-    fits = [n for n in (1, 2, 5, 10, 20, 50, 100, 200) if n <= width_mm / 4]
+    """The longest of 5, 10, 20, 50, 100 or 200 mm that fits in a quarter of the picture."""
+    fits = [n for n in (5, 10, 20, 50, 100, 200) if n <= width_mm / 4]
     if not fits:
         raise ValueError("the model is too small for a scale bar")
     return fits[-1]

@@ -57,14 +57,14 @@ They are the parts that look worst and can be helped least. With thick slices a 
 
 ### Adding what the images do not show
 
-Only if the person asked to see whole vertebrae. Each addition is a part of its own, with `keep_modelled` and a `part` name of its own. It counts as `inferred`, is drawn apart from the model and never counts as measured. Work from the strongest basis to the weakest, and take each missing place from the first one that is accepted:
+Only if the person asked to see whole vertebrae. Each addition is a part of its own, with `keep_modelled` and a `part` name of its own. It counts as `inferred`, is drawn apart from the model and never counts as measured. Work from the strongest basis to the weakest, and stop at the first one that is accepted:
 
 1. `infer_reference`. For the lower back only.
 2. `infer_symmetry`. For a process that is there on one side and not on the other. It cannot help with what lies on the middle, such as the spinous process.
 3. `infer_neighbour`, from the vertebra above and then from the one below. Not where one kind of vertebra ends and another begins.
 4. A script of your own that saves a part as `inferred`, last, and only if the person asked for free work. It has the smallest limits, and its sentence says that it was drawn without a reference.
 
-`which` 1 is the largest missing piece. **Ask for all of them**, `which` 1 to 6, each under a `part` name of its own, until the answer says that there are no more. The pieces that are right are often the small ones, and the checks sort them out. A place that is filled already is refused as `inferred_already`. Expect many refusals: on a vertebra that is nearly complete most pieces are wrong, and the checks say so with `other_bases_disagree` or `looks_like_surroundings`. Do not try to get such a piece through with other numbers. If `steps_left` runs short, finish the first basis for every vertebra before the second.
+`which` 1 is the largest missing piece. The second and third are often only the difference between two people, so take them only where you can say which process they are. Expect refusals: on a vertebra that is nearly complete most pieces are wrong, and the checks say so with `other_bases_disagree` or `looks_like_surroundings`. Do not try to get such a piece through with other numbers. Three tries for one vertebra are enough.
 
 Look at the result on another series if there is one. Treat neighbours alike: if one vertebra gets its spinous process, ask the same for the others, and say for which ones it was refused.
 

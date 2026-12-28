@@ -101,14 +101,14 @@ def test_from_the_front_the_patients_left_is_on_the_right():
     assert dict(marks.side_letters(1.0, 0.0, 0.45, 0.05)) == {"L": 0.45, "R": -0.45}
 
 
-@pytest.mark.parametrize(("width_mm", "bar"), [(9, 2), (20, 5), (91, 20), (400, 100), (2000, 200)])
+@pytest.mark.parametrize(("width_mm", "bar"), [(20, 5), (91, 20), (400, 100), (2000, 200)])
 def test_scale_bar_length(width_mm, bar):
     assert marks.bar_length_mm(width_mm) == bar
 
 
 def test_no_scale_bar_for_a_speck():
     with pytest.raises(ValueError):
-        marks.bar_length_mm(3)
+        marks.bar_length_mm(10)
 
 
 # -- marks ------------------------------------------------------------------------------------

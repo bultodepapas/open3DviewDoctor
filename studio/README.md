@@ -14,7 +14,6 @@ A template is a fixed script that reads a job description and refuses anything i
 | `templates/turntable.py` | One turn around the head-foot axis: PNG frames and, on request, an MP4 | First version, 2026-12-27. Not reviewed by a person |
 | `templates/context.py` | Chosen structures at full strength, the rest as a faint ghost around them | First version, 2026-12-27. Not reviewed by a person |
 | `templates/look.py` | Stills in a named look: `atlas`, `crystal`, `lantern`, `through`, `cutaway`, `apart`, `levels`, `layers`, `clay` | First version, 2026-12-27. Not reviewed by a person |
-| `templates/compare.py` | Two models of one person side by side, and the second once more coloured by its distance from the first in millimetres | First version, 2026-12-27. Not reviewed by a person |
 
 The review list is section 11 of the report.
 
@@ -26,8 +25,6 @@ python studio/validate_job.py job.json --files      # no Blender needed
 blender -b --offline-mode --factory-startup --disable-autoexec --python-exit-code 1 \
   -P studio/templates/context.py -- job.json
 ```
-
-**The graphics card.** `look` and `compare` take their turn at the card themselves: they start the command in `TRASLUZ_GPU_RUN` for the seconds in which they render, and give the card back before they join and write the picture. Do not start these two behind that command: they would wait for themselves. `still`, `context` and `turntable` are started behind it, as before.
 
 Tested with Blender 5.2.6 LTS. Success is exit code 0 **and** a `render.json` in `out_dir`. After a failure, pictures may be left in `out_dir`; without `render.json` they must not be used.
 
@@ -71,9 +68,6 @@ Tested with Blender 5.2.6 LTS. Success is exit code 0 **and** a `render.json` in
 ```
 
 - `look`: a preset under `look.preset` in `design/tokens.json`. What each is for: [docs/design.md, "Looks"](../docs/design.md#looks).
-- `close`: 1 to 24 structures that fill the picture. Without it the whole model does. Refused for `layers`.
-- `around`: in an exam of the spine, the structures around it. They are drawn as organs are, faintly, and left out of `apart` and `cutaway`; the words under the picture say so. None of them may be in `focus`, `close` or `hide`.
-- `more` and `more_sha256`: a second GLB drawn with the first, for the illustrations that an AI version keeps in a file of their own.
 - `views`: the six sides, and `anterior_left`, `anterior_right`, `posterior_left`, `posterior_right` (38° around, 12° from above). Default: `anterior_left`.
 - `focus`: 1 to 24 structures. Required for `lantern`, refused in every other look.
 - `image`: only for `cutaway`: the prepared image (`.nii.gz`) the model was made from. Without it the cut faces are plain.
@@ -81,41 +75,9 @@ Tested with Blender 5.2.6 LTS. Success is exit code 0 **and** a `render.json` in
 - `theme`: default is the one the look was made for.
 - `layers` draws columns side by side, so it wants a picture wider than high.
 
-`look` and `compare` are the only templates that take tiers C and D and inferred parts, because they have a look for them. Each illustration and each inferred part has its word beside the model at the end of a thin line, and the caption counts them; with more than four such parts the first of each kind has the word. Nothing is written across the picture.
+`look` is the only template that takes tiers C and D and inferred parts, because it has a look for them.
 
 Measured on 2026-12-27, one run each on a shared RTX 3060 Ti with Blender 5.2.6: a public lumbar study with 27 structures, three views of 1200 × 1600 (`layers` 1600 × 1200), 32 samples. Rendering took 12 to 28 seconds per picture, and the whole job 24 to 43 seconds per picture. `clay` was the fastest and `lantern` the slowest. The rest of the job is loading, checking the geometry, preparing the marks and joining the layers.
-
-The layers of a picture wait in memory (`/dev/shm`) if at least 12 GiB are free, otherwise in `out_dir`. They are deleted either way.
-
-Measured later the same day, same card, Blender and study, one run each on a busy server: one view of 1200 × 1600 with 32 samples held the card for 3 to 11 seconds, and the whole job took 26 to 68 seconds; a close view of 1000 × 1000 with 16 samples held it for 6 to 11 seconds.
-
-## Job description for `compare` (version 2)
-
-```json
-{
-  "template": "compare",
-  "version": 2,
-  "model": "/path/to/first.glb",
-  "model_sha256": "<64 hexadecimal digits>",
-  "labels": "/path/to/labels.nii.gz",
-  "run": 1,
-  "other_model": "/path/to/second.glb",
-  "other_model_sha256": "<64 hexadecimal digits>",
-  "other_labels": "/path/to/other-labels.nii.gz",
-  "other_run": 1,
-  "other_agent_version": 2,
-  "out_dir": "/path/to/new-folder",
-  "views": ["left"]
-}
-```
-
-- Every field about a model exists twice, the second time with `other_` in front: `model`, `model_sha256`, `labels`, `more`, `more_sha256`, `run`, `agent_version`. The last two are only for the titles. With `"titled": "before_and_now"` the titles are "Before" and "Now" instead. `close` frames on some structures, as in `look`.
-- The distance of each point of the second model to the surface of the same structure in the first is worked out in the template from the two files. `render.json` has the 95th percentile and the largest distance of every structure, in both directions.
-- A structure that the first model names differently is compared with the parts of its kind that have no namesake, and the picture says for how many this was done. One with nothing to compare it with has a colour of its own.
-- The colours run from pale to deep in one hue. The scale ends at the first of a fixed list of steps that 99 % of the surface stay within. More is farther, not worse: the picture says that neither one is the truth.
-- Illustrations are not compared.
-
-Measured on 2026-12-27, same card, 1800 × 1100 with 32 samples: the card was held for 2 to 5 seconds, and the whole job took 46 to 103 seconds.
 
 ## What the pictures promise
 
