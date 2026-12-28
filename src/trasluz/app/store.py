@@ -24,12 +24,14 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from trasluz.core.recipe import Recipe
 from trasluz.tools import Policy, StudyEntry, Workspace, WorkspaceConfig
 from trasluz.tools.admin import save_config
 from trasluz.tools.workspace import CONFIG
 
 from .files import now, private_folder, read_json, write_private
 from .job import JOB_FOLDER, OUTCOME
+from .recipes import RECOMMENDED
 
 State = Literal[
     "uploading", "queued", "running", "complete", "stopped", "refused", "failed", "cancelled"
@@ -116,6 +118,7 @@ class _OfRun(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
+    recipe: Recipe | None = None  # unknown for runs made before selectable recipes
     run_number: int = Field(default=1, description="From 1. A number is never used again.")
     state: State = "uploading"
     queued: str | None = None
@@ -268,7 +271,14 @@ class Store:
     def shown(self, study_id: str) -> int:
         return self._record(study_id).shown_number
 
-    def create(self, kind: Kind, scan: Scan | None = None, **own: str | list[str] | None) -> Study:
+    def create(
+        self,
+        kind: Kind,
+        scan: Scan | None = None,
+        *,
+        recipe: Recipe = RECOMMENDED,
+        **own: str | list[str] | None,
+    ) -> Study:
         """``own``: ``name``, ``note``, ``tags`` and ``patient``, as the person gave them."""
         with self.lock:
             number = 1 + max((s.number for s in self._studies.values()), default=0)
@@ -278,7 +288,7 @@ class Store:
                 kind=kind,
                 scan=scan,
                 created=now(),
-                runs=[_OfRun()],
+                runs=[_OfRun(recipe=recipe)],
                 **own,
             )
             private_folder(self.root / record.id / "upload")
@@ -313,7 +323,7 @@ class Store:
 
     # -- runs -----------------------------------------------------------------------------
 
-    def add_run(self, study_id: str) -> Study:
+    def add_run(self, study_id: str, *, recipe: Recipe = RECOMMENDED) -> Study:
         """Queues the study once more. What the runs before it made stays as it is, and the new
         run is shown as soon as it is complete."""
         with self.lock:
@@ -332,7 +342,7 @@ class Store:
             paths = {k: getattr(entry, k) for k in ("source", "labels", "table")}
             up = {k: f"../../{path}" for k, path in paths.items() if path}
             self._write_workspace(folder, record.kind, entry.model_copy(update=up))
-            run = _OfRun(run_number=number, state="queued", queued=now())
+            run = _OfRun(recipe=recipe, run_number=number, state="queued", queued=now())
             more = {"runs": [*record.runs, run], "last_run": number, "shown": None}
             self._save(record.model_copy(update=more))
             return self.get(study_id, number)

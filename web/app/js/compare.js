@@ -5,6 +5,7 @@ import { el, icon } from '../../js/dom.js';
 import { get } from './api.js';
 import { audience } from './mode.js';
 import { announce, report } from './parts.js';
+import { recipeName } from './recipes.js';
 import { addressOf, countWords, machineWords, runName, timeWords, workerWords } from './runs.js';
 import { has, number, said, t, when } from './strings.js';
 import { titleOf } from './studies.js';
@@ -86,7 +87,7 @@ export function comparePage(id, wanted, beside = false) {
 
   const pickOf = (value) => picks.find((p) => p.value === value);
   const pickName = (p) => (p.version ? t('pick_version', { run: runName(p.run.run), n: p.version.version }) : runName(p.run.run));
-  const pickWords = (p) => [pickName(p), p.version ? p.version.modellers.length > 0 && workerWords(p.version.modellers)
+  const pickWords = (p) => [pickName(p), recipeName(p.run.recipe), p.version ? p.version.modellers.length > 0 && workerWords(p.version.modellers)
     : p.run.finished && when(p.run.finished)].filter(Boolean).join(' · ');
 
   function draw() {
@@ -218,7 +219,7 @@ export function comparePage(id, wanted, beside = false) {
     return el('section', {}, el('p', { class: 'side-choice' }, button, ' ', images),
       (a.version || b.version) && el('p', { class: 'note' }, t('side_version_help')),
       el('div', { class: 'side-by-side' }, [a, b].map((p, n) => el('figure', {},
-        el('figcaption', {}, el('strong', {}, `${'AB'[n]}: `), pickName(p), ' · ',
+        el('figcaption', {}, el('strong', {}, `${'AB'[n]}: `), pickName(p), ' · ', recipeName(p.run.recipe), ' · ',
           el('a', { href: addressOf(id, p.run.run, p.version?.version) }, t('open_alone'))),
         el('iframe', { src: `view/${id}/${p.value}/?audience=${audience()}`, title: `${'AB'[n]}: ${pickName(p)}` })))));
   }

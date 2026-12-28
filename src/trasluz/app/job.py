@@ -23,12 +23,15 @@ import signal
 import sys
 import threading
 import time
+from functools import partial
 from pathlib import Path
 from typing import Any
 
+from trasluz.core.recipe import DEFAULT_STUDIO, STANDARD, Reconstruction, Studio
 from trasluz.core.run_folder import not_the_spine
 from trasluz.ingest import IngestError, describe_study, ingest_study
 from trasluz.tools import Policy, Registry, Workspace, pictures
+from trasluz.tools.context import pipeline_runner
 
 from . import blender
 from .files import read_json, take, write_private
@@ -116,7 +119,12 @@ def earlier_outputs(study: Path) -> tuple[Path, ...]:
     )
 
 
-def build(study: Path, task: str | None) -> None:
+def build(
+    study: Path,
+    task: str | None,
+    reconstruction: Reconstruction = STANDARD,
+    studio: Studio = DEFAULT_STUDIO,
+) -> None:
     said = _Said(study)
     said.step("build")
     describe(study)
@@ -125,6 +133,7 @@ def build(study: Path, task: str | None) -> None:
         workspace,
         session=workspace.session(SESSION),
         renderer=blender.render,
+        runner=partial(pipeline_runner, reconstruction=reconstruction),
         earlier_runs=earlier_outputs(study),
     )
     listed = registry.call("list_studies")
@@ -149,7 +158,7 @@ def build(study: Path, task: str | None) -> None:
     if result["status"] == "refused" and run is None:
         _keep_images(workspace, study)
     if result["status"] == "complete" and result["has_3d_model"]:
-        _make_pictures(said, registry, report_id)
+        _make_pictures(said, registry, report_id, studio)
     return None
 
 
@@ -179,7 +188,9 @@ def _keep_images(workspace: Workspace, study: Path) -> None:
         workspace.log_error("images", error)
 
 
-def _make_pictures(said: _Said, registry: Registry, report_id: str) -> None:
+def _make_pictures(
+    said: _Said, registry: Registry, report_id: str, studio: Studio = DEFAULT_STUDIO
+) -> None:
     if not pictures.studio_present() or blender.find_blender() is None:
         return said.add(pictures={"state": "skipped", "reason": "no_blender"})
     said.add(pictures={"state": "running"})
@@ -189,6 +200,11 @@ def _make_pictures(said: _Said, registry: Registry, report_id: str) -> None:
     out = registry.workspace.run_dir(run) / "out"
     image, spine = pictures.source_image(out), bool(not_the_spine(out))
     orders = standard_orders(report_id, with_image=image is not None, spine=spine)
+    if studio.looks:
+        orders = [
+            ("render_look", {"report_id": report_id, "look": look, "views": list(studio.views)})
+            for look in studio.looks
+        ]
     for tool, arguments in orders:
         started = time.perf_counter()
         answer = registry.call(tool, arguments)
@@ -248,13 +264,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("what", choices=("build", "orders", "describe"))
     parser.add_argument("study", type=Path)
     parser.add_argument("--task", choices=("total", "total_mr"))
+    parser.add_argument(
+        "--reconstruction", type=Reconstruction.model_validate_json, default=STANDARD
+    )
+    parser.add_argument("--studio", type=Studio.model_validate_json, default=DEFAULT_STUDIO)
     args = parser.parse_args(argv)
     os.umask(0o077)
     if os.getpgrp() == os.getpid():  # started by the service, in a group of its own
         _end_with(os.getppid())
     with take(args.study / JOB_FOLDER / ".lock"):
         if args.what == "build":
-            build(args.study, args.task)
+            build(args.study, args.task, args.reconstruction, args.studio)
         elif args.what == "orders":
             orders(args.study)
         else:

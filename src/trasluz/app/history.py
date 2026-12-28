@@ -20,6 +20,7 @@ from trasluz.run import REPORT_NAME
 from .comparing import Comparisons, Pick
 from .files import now
 from .made import version_folders
+from .recipes import describe
 from .remarks import Remark, Remarks
 from .results import NoResult, Results
 from .store import Store, Study
@@ -79,6 +80,7 @@ class History:
             "has_3d_model": bool((run.result or {}).get("has_3d_model")),
             "counts": (run.result or {}).get("counts", []),
             "bytes": self._store.run_bytes(*run.key),
+            "recipe": describe(run.recipe, full=whole),
             "making": making,
             "settings": self._settings(run, earlier),
             "beside": self._beside_run(run, out, earlier, whole),

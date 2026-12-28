@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 from trasluz.core.gates import Outcome
+from trasluz.core.recipe import STANDARD, Reconstruction
 from trasluz.core.report import FidelityReport
 from trasluz.explain import Facts, build_facts
 from trasluz.run import GLB_NAME, RunResult, run_study
@@ -40,7 +41,7 @@ Renderer = Callable[[Path], None]
 RenderedBy = Literal["person", "service"]
 
 
-def pipeline_runner(r: RunRequest) -> RunResult:
+def pipeline_runner(r: RunRequest, *, reconstruction: Reconstruction = STANDARD) -> RunResult:
     return run_study(
         r.source,
         r.out_dir,
@@ -49,6 +50,7 @@ def pipeline_runner(r: RunRequest) -> RunResult:
         table_path=r.table,
         stack_id=r.stack_id,
         earlier_runs=r.earlier_runs,
+        reconstruction=reconstruction,
     )
 
 

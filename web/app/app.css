@@ -84,7 +84,7 @@ main:focus-visible { outline: 0; box-shadow: none; }
 
 .field { display: grid; gap: var(--space-1); }
 .field label, .choice legend { font-size: var(--text-sm); font-weight: 600; }
-.field :is(input, select) { width: 100%; max-width: 28rem; }
+.field :is(input:not([type='checkbox'], [type='radio']), select) { width: 100%; max-width: 28rem; }
 .tick { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control); }
 .choice { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); }
 .choice legend { padding: 0; }
@@ -248,7 +248,7 @@ a.name:hover { color: var(--ui-accent); text-decoration: underline; }
 .study { display: grid; gap: var(--space-3); align-content: start; }
 .study.with-viewer { height: 100%; gap: var(--space-2); grid-template-rows: auto auto minmax(24rem, 1fr); }
 .study-head {
-  display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-5);
+  min-width: 0; display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-5);
   border-bottom: 1px solid var(--ui-border);
 }
 .study-head > div:first-child { min-width: 0; max-width: 100%; padding-bottom: var(--space-1); }
@@ -319,20 +319,20 @@ figcaption { padding-top: var(--space-1); font-size: var(--text-sm); }
 /* ---- Runs, and two of them compared ---- */
 .states { display: grid; gap: var(--space-1); justify-items: start; }
 .run-select { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); font-size: var(--text-sm); color: var(--ui-text-muted); max-width: 100%; }
-.run-select select { min-height: var(--target-dense-min); padding: 0 var(--space-2); max-width: 100%; }
+.run-select select { text-overflow: ellipsis; min-height: var(--target-dense-min); padding: 0 var(--space-2); max-width: 100%; }
 .runs-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-5); }
 .runs > * { max-width: 100%; }
 .run { gap: var(--space-3); padding: var(--space-4) var(--space-5); justify-items: stretch; font-size: var(--text-sm); }
 .run[aria-current] { border-color: var(--ui-accent); }
 .run-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); }
 .run h4 { margin: 0 0 var(--space-1); font-size: var(--text-sm); }
-.run :is(p, li) { max-width: 60rem; }
+.run :is(p, li) { overflow-wrap: anywhere; max-width: 60rem; }
 .versions { display: grid; gap: var(--space-2); }
 .compare { display: grid; gap: var(--space-5); align-content: start; }
 .compared, .compared > section { display: grid; gap: var(--space-3); min-width: 0; }
 .compared { gap: var(--space-6); }
 .picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: var(--space-3) var(--space-5); }
-.picks select { max-width: none; }
+.picks select { text-overflow: ellipsis; max-width: none; }
 .comparing { display: grid; gap: var(--space-2); max-width: 28rem; }
 .differs { width: 100%; font-size: var(--text-sm); }
 .differs thead th { border-top: 0; color: var(--ui-text-muted); font-weight: var(--weight-medium); }
@@ -603,3 +603,24 @@ button.tag { min-height: var(--target-dense-min); border-color: transparent; }
   dialog::backdrop { backdrop-filter: none; }
   button, .button { border-color: var(--ui-border-strong); }
 }
+
+/* Modelling recipes */
+.recipes-box, .recipe-picker, .recipe-card, .recipe-card > div { min-width: 0; }
+.recipes-box { border-top: 1px solid var(--ui-border); padding-top: var(--space-2); }
+.recipe-picker { width: 100%; font-size: var(--text-sm); grid-template-columns: minmax(0, 1fr); }
+.recipe-picker select { max-width: none; min-width: 0; text-overflow: ellipsis; }
+.recipe-picker .patient-label { flex-wrap: wrap; gap: var(--space-1); align-items: center; }
+.recipe-picker button { font-size: var(--text-sm); }
+.recipe-picker :is(div, p):empty { display: none; }
+.recipe-details summary { color: var(--ui-accent); padding-block: var(--space-2); }
+.recipe-plan, .recipe-copy, .recipe-draft { display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
+.recipe-plan { min-width: 0; grid-template-columns: minmax(0, 1fr); padding: var(--space-3); background: var(--ui-surface-sunken); border-radius: var(--radius-md); margin-block: var(--space-2); }
+.recipe-plan ol { padding-inline-start: var(--space-5); margin-block: var(--space-1); }
+.recipe-plan button, .recipe-draft button { justify-self: start; }
+.recipe-card .recipe-copy { margin-block: var(--space-4); border-top: 1px solid var(--ui-border); padding-block-start: var(--space-4); }
+.recipe-ticks { display: grid; min-width: 0; }
+.recipe-ticks legend { font-weight: 600; }
+.recipe-copy .tick, .recipe-plan .tick { font-weight: 400; }
+.recipe-plan .tick { margin-top: var(--space-2); }
+.recipe-copy .choice { gap: 0 var(--space-4); }
+.recipe-copy textarea { min-width: 0; width: 100%; resize: vertical; }

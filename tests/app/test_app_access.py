@@ -26,6 +26,7 @@ def test_nothing_but_the_login_answers_without_a_session(start):
         path = path.replace(r"(?:/runs/(?P<run>\d{1,6}))?", "/runs/1")
         path = path.replace(r"(?P<run>\d{1,6})", "1")
         path = path.replace("(?P<provider_id>[0-9a-f]{12})", "0" * 12)
+        path = path.replace("(?P<recipe_id>[0-9a-f]{64})", "0" * 64)
         path = path.replace("(?P<patient_id>[0-9a-f]{16})", "0" * 16)
         path = path.replace("(?P<approval_id>[0-9a-f]{12})", "0" * 12)
         path = path.replace("(?P<remark_id>[0-9a-f]{12})", "0" * 12)

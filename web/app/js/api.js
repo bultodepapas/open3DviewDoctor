@@ -14,7 +14,7 @@ let onLoggedOut = () => {};
 export const setToken = (csrf) => { token = csrf ?? 'none'; };
 export const whenLoggedOut = (f) => { onLoggedOut = f; };
 
-async function ask(method, path, data) {
+async function ask(method, path, data, binary = false) {
   const options = { method, headers: {}, cache: 'no-store' };
   if (method !== 'GET') {
     options.headers['X-CSRF-Token'] = token;
@@ -24,6 +24,7 @@ async function ask(method, path, data) {
   let answer, body;
   try {
     answer = await fetch(`/api/${path}`, options);
+    if (binary && answer.ok) return await answer.blob();
     body = await answer.json();
   } catch {
     throw new Problem('no_connection');
@@ -33,6 +34,7 @@ async function ask(method, path, data) {
   throw new Problem(body.error, body);
 }
 
+export const scene = (path, images, id) => ask('POST', `${path}/scene`, { include_images: images, recipe_id: id }, true);
 export const get = (path) => ask('GET', path);
 export const post = (path, data) => ask('POST', path, data);
 export const put = (path, data) => ask('PUT', path, data);

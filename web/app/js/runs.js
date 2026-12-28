@@ -4,6 +4,7 @@
 import { el } from '../../js/dom.js';
 import { get, post, put, remove } from './api.js';
 import { confirmed, report } from './parts.js';
+import { recipeName, recipePicker, recipeDetails } from './recipes.js';
 import { has, number, size, t, when } from './strings.js';
 
 export const runName = (n) => t('run_n', { n });
@@ -20,7 +21,7 @@ export function runSelect(study) {
   if (study.runs.length < 2) return null;
   const select = el('select', { id: 'run', onchange: () => lookAt(study, Number(select.value)) },
     study.runs.map((r) => el('option', { value: r.run, selected: r.run === study.run },
-      [runName(r.run), dated(r), runState(r)].filter(Boolean).join(' · '))));
+      [runName(r.run), recipeName(r.recipe), dated(r), runState(r)].filter(Boolean).join(' · '))));
   return el('label', { class: 'run-select' }, el('span', {}, t('run_label')), ' ', select);
 }
 
@@ -56,6 +57,7 @@ export function madeWords(run) {
   const { program, series, segmentation, filled, seconds, machine } = run.making;
   const mm = (n) => numeral(n);
   const lines = [
+    recipeName(run.recipe),
     program && t('made_with', { version: program.version })
       + (program.revision ? t('made_revision', { revision: program.revision }) : '')
       + (program.uncommitted_changes ? t('made_uncommitted') : ''),
@@ -85,16 +87,18 @@ export function madeWords(run) {
 
 /** The whole record, asked for when somebody opens it. */
 function wholeRecord(study, run) {
+  const recipe = el('div', {});
   const text = el('pre', { tabindex: '0', class: 'code', 'aria-label': t('whole_record') });
   return el('details', {
     ontoggle: async () => {
       if (text.textContent) return;
       try {
-        const { making } = await get(`studies/${study}/runs/${run}/making`);
+        const { making, recipe: item } = await get(`studies/${study}/runs/${run}/making`);
+        if (item) recipe.replaceChildren(recipeDetails(item));
         text.textContent = JSON.stringify(making.record, null, 1);
       } catch (error) { report(text, error); }
     },
-  }, el('summary', {}, t('whole_record')), text);
+  }, el('summary', {}, t('whole_record')), recipe, text);
 }
 
 // -- the versions of agents ---------------------------------------------------------------------
@@ -181,7 +185,18 @@ export async function runsPanel(box, study, { at, again, onChange, wanted }) {
 export async function processAgain(study, message) {
   const last = study.runs[0].state;
   const stopped = ['stopped', 'refused'].includes(last);
-  if (!await confirmed(t(stopped ? 'after_stop_ask' : 'again_ask'), t('after_stop_yes'), { harmless: true })) return null;
-  try { return (await post(`studies/${study.id}/again`, { after_stop: stopped })).run; }
+  try {
+    const { recipes } = await get('recipes');
+    const picker = recipePicker(recipes, study.recipe?.id, {
+      active: study.recipe,
+      onBusy: (busy) => {
+        const yes = picker.node.closest('dialog[open]')?.querySelector('button[value=yes]');
+        if (yes) yes.disabled = busy;
+      },
+    });
+    if (!await confirmed(t(stopped ? 'after_stop_ask' : 'again_ask'), t('after_stop_yes'),
+      { harmless: true, extra: picker.node })) return null;
+    return (await post(`studies/${study.id}/again`, { after_stop: stopped, recipe_id: picker.value() })).run;
+  }
   catch (error) { report(message, error); return null; }
 }

@@ -7,7 +7,7 @@ import { audience } from './mode.js';
 import { announce, confirmed, report, usageLink } from './parts.js';
 import { has, languageName, said, t } from './strings.js';
 
-export function chatPanel(node, run, { onOrder, onHandIn, onClose, mayScript, auditing }) {
+export function chatPanel(node, run, { onOrder, onHandIn, onClose, mayScript, auditing, instructions }) {
   const path = `${run}/chat`;
   const log = el('div', { class: 'log', role: 'log', tabindex: '0' });
   const message = el('p', { class: 'problem', role: 'alert' });
@@ -110,6 +110,15 @@ export function chatPanel(node, run, { onOrder, onHandIn, onClose, mayScript, au
     return [
       el('p', { class: 'note' }, t('chat_is_ai'), !events.length && ` ${t('chat_not_kept')}`),
       log, texts, message,
+      instructions?.()?.length > 0 && el('div', { class: 'recipe-draft' },
+        el('p', { class: 'note' }, t('recipe_review')),
+        el('button', { type: 'button', disabled: busy, onclick: () => {
+          const draft = instructions().map((step, i) => `${i + 1}. ${said(step)}`).join('\n');
+          if (input.value.trim()) { message.textContent = t('recipe_clear'); input.focus(); return; }
+          input.value = draft;
+          input.rows = 7;
+          input.focus();
+        } }, t('recipe_draft'))),
       el('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); send(input.value); } },
         el('label', { for: 'question' }, t('chat_message')), input,
         el('p', { class: 'note', id: 'question-note' }, t('chat_goes_to', { who: state.provider.recipient })),

@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterable
@@ -29,6 +30,7 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from trasluz import __version__
+from trasluz.core.recipe import Recipe
 from trasluz.core.report import NOTICE_EN, NOTICE_ES
 from trasluz.ingest.discover import DEFAULT_LIMITS, Limits
 from trasluz.modeler import sandbox
@@ -41,6 +43,7 @@ from trasluz.tools import ToolError
 from trasluz.tools.admin import add_phantom
 from trasluz.tools.wording import draft_note
 
+from . import scenes
 from .auditor import EXCHANGE_FOLDER, Auditors
 from .auth import Auth, LoginSession, PasswordRefused, TooManyTries, cookie
 from .blender import find_blender
@@ -52,6 +55,7 @@ from .inbox import FOLDER as INBOX_FOLDER
 from .inbox import Inbox
 from .pairs import Pairs
 from .patients import Patient, Patients, UnknownPatient
+from .recipes import RECOMMENDED, Catalog, describe
 from .remarks import Remark, Remarks, UnknownRemark
 from .results import STAGES, NoResult, Results
 from .settings import MODES, USAGE_PAGE, Settings, SettingsRefused
@@ -101,6 +105,9 @@ _ROUTES: tuple[Route, ...] = (
     _route("POST", "/api/patients", "add_patient"),
     _route("PUT", "/api/patients/<patient>", "rename_patient"),
     _route("DELETE", "/api/patients/<patient>", "delete_patient"),
+    _route("GET", "/api/recipes", "list_recipes"),
+    _route("POST", "/api/recipes", "import_recipe"),
+    _route("DELETE", "/api/recipes/(?P<recipe_id>[0-9a-f]{64})", "remove_recipe"),
     _route("GET", "/api/settings", "read_settings"),
     _route("PUT", "/api/settings", "change_settings"),
     _route("DELETE", "/api/settings", "forget_settings"),
@@ -143,6 +150,7 @@ _ROUTES: tuple[Route, ...] = (
         r"/api/studies/<any run>/pictures/(?P<job>jb_[0-9a-f]{16})/(?P<name>[a-z_]+\.(png|mp4))",
         "send_picture",
     ),
+    _route("POST", "/api/studies/<any run>/scene", "export_scene"),
     _route("GET", r"/api/studies/<any run>/download/(?P<name>[a-z-]+\.[a-z]+)", "download"),
     _route("POST", "/api/studies/<any run>/modelling", "switch_modelling"),
     _route("POST", "/api/studies/<any run>/audit", "audit_again"),
@@ -198,6 +206,8 @@ class AppServer(ThreadingHTTPServer):
             self.auth = Auth(self.data / "password.json")
             self.settings = Settings(self.data / "settings.json")
             self.audit = AuditLog(self.data / "audit.jsonl")
+            self.scene_lock = threading.Lock()
+            self.recipes = Catalog(self.data / "recipes.json")
             self.store = Store(self.data / "studies")
             self.patients = Patients(self.data / "patients.json")
             self.uploads = Uploads(self.store, limits)
@@ -735,6 +745,39 @@ class _Handler(viewer.Answering):
 
     # -- studies ------------------------------------------------------------------------------------
 
+    def list_recipes(self) -> None:
+        self._send({"recipes": [describe(r, full=True) for r in self.server.recipes.all()]})
+
+    def import_recipe(self) -> None:
+        try:
+            recipe = Recipe.model_validate(self._json_body())
+        except ValueError:
+            raise Refused(HTTPStatus.UNPROCESSABLE_ENTITY, "recipe_invalid") from None
+        if error := self.server.recipes.add(recipe):
+            raise Refused(HTTPStatus.CONFLICT, error)
+        self.server.audit("recipe_imported")
+        self._send(describe(recipe, full=True))
+
+    def remove_recipe(self, recipe_id: str) -> None:
+        if not self.server.recipes.remove(recipe_id):
+            raise Refused(HTTPStatus.NOT_FOUND, "recipe_unknown")
+        self.server.audit("recipe_removed")
+        self._send({"ok": True})
+
+    def _recipe(self, data: dict[str, Any], study_id: str | None = None) -> Recipe:
+        if "recipe_id" not in data:
+            return RECOMMENDED
+        key = self._text(data, "recipe_id")
+        for recipe in self.server.recipes.all():
+            if recipe.id == key:
+                return recipe
+        # A previous run may be repeated after its recipe leaves the catalogue.
+        if study_id:
+            for run in self.server.store.runs(study_id):
+                if run.recipe and run.recipe.id == key:
+                    return run.recipe
+        raise Refused(HTTPStatus.UNPROCESSABLE_ENTITY, "recipe_unknown")
+
     def _study(self, study: Study) -> dict[str, Any]:
         """A study as the page gets it."""
         results = self.server.results
@@ -744,6 +787,7 @@ class _Handler(viewer.Answering):
         runs = self.server.store.runs(study.id)
         return said | {
             "run": study.run_number,
+            "recipe": describe(study.recipe),
             "shown": self.server.store.shown(study.id),
             "runs": [self._run(r) for r in runs],
             "result": study.result,
@@ -761,6 +805,7 @@ class _Handler(viewer.Answering):
         """One of the runs of a study, in the few words a list needs."""
         return {
             "run": run.run_number,
+            "recipe": describe(run.recipe),
             "state": run.state,
             "queued": run.queued,
             "finished": run.finished,
@@ -799,7 +844,9 @@ class _Handler(viewer.Answering):
         scan = self._text(data, "scan", among=("CT", "MR")) if data.get("scan") else None
         if data.get("allowed") is not True:  # the person's own statement about these images
             raise Refused(HTTPStatus.UNPROCESSABLE_ENTITY, "statement_missing")
-        study = self.server.store.create(kind, scan, **self._described(data))
+        study = self.server.store.create(
+            kind, scan, recipe=self._recipe(data), **self._described(data)
+        )
         self.server.audit("upload_started", study=study.id, kind=kind)
         self._send(self._study(study))
 
@@ -827,8 +874,8 @@ class _Handler(viewer.Answering):
         """A test object with known shapes, whose labels stand in for a segmentation model. It
         goes through everything else like any study."""
         store = self.server.store
-        own = self._described(self._json_body()) if self._length() else {}
-        study = store.create("synthetic", **own)
+        data = self._json_body() if self._length() else {}
+        study = store.create("synthetic", recipe=self._recipe(data), **self._described(data))
         entry = add_phantom(store.folder(study.id), "example", chiral_block())
         store.set_up_workspace(study.id, entry)
         study = store.update(study.id, state="queued", queued=now(), files=1)
@@ -839,6 +886,8 @@ class _Handler(viewer.Answering):
     def read_study(self, study_id: str, run: int | None = None) -> None:
         study = self.server.store.get(study_id, run)
         more = {
+            "recipe": describe(study.recipe, full=True),
+            "scene_available": scenes.command() is not None,
             "seconds": self.server.results.seconds(study),
             "downloads": self.server.results.downloads(study) if study.result else {},
         }
@@ -874,14 +923,15 @@ class _Handler(viewer.Answering):
     def run_again(self, study_id: str) -> None:
         """A new run from the uploaded files, with every check, beside the ones there are. After a
         stop it looks past that stop, so the person has to say so."""
-        confirmed = self._json_body().get("after_stop") is True
+        data = self._json_body()
+        confirmed = data.get("after_stop") is True
         with self.server.store.lock:
             before = self.server.store.runs(study_id)[0].state
             if before in ("stopped", "refused") and not confirmed:
                 raise Refused(HTTPStatus.CONFLICT, "stopped_by_a_check")
             if not self.server.uploads.has_room():
                 raise UploadRefused("disk_full")
-            study = self.server.store.add_run(study_id)
+            study = self.server.store.add_run(study_id, recipe=self._recipe(data, study_id))
         self.server.audit("job_again", study=study_id, run=study.run_number, after=before)
         self.server.worker.wake()
         self._send(self._study(study))
@@ -901,7 +951,13 @@ class _Handler(viewer.Answering):
 
     def read_making(self, study_id: str, run: int | None = None) -> None:
         study = self.server.store.get(study_id, run)
-        self._send(self._run(study) | {"making": self.server.results.how_made(study)})
+        self._send(
+            self._run(study)
+            | {
+                "recipe": describe(study.recipe, full=True),
+                "making": self.server.results.how_made(study),
+            }
+        )
 
     def delete_run(self, study_id: str, run: int) -> None:
         """With everything made in it. If somebody wrote remarks about it the request has to say
@@ -1114,6 +1170,56 @@ class _Handler(viewer.Answering):
             self.server.audit("download", study=study_id, what="picture")
             self._attachment(name)
         self._file(path, self._with_body)
+
+    def export_scene(self, study_id: str, run: int | None = None) -> None:
+        data = self._json_body()
+        images = data.get("include_images") is True
+        store = self.server.store
+        study = store.get(study_id, run)
+        if study.state not in ENDED:
+            raise Refused(HTTPStatus.CONFLICT, "scene_model")
+        # A different studio can be used on an existing model without rerunning reconstruction.
+        recipe = (
+            self._recipe(data, study_id) if "recipe_id" in data else study.recipe or RECOMMENDED
+        )
+        out, source = None, None
+        slice_only = (
+            study.state == "failed"
+            and (study.error or {}).get("kind") == "segmentation_unavailable"
+        )
+        if slice_only or (study.state == "complete" and (study.result or {}).get("has_3d_model")):
+            out = self.server.results.out(study)
+        elif (study.about or {}).get("kinds") == ["XR"] and study.state in ("refused", "failed"):
+            workspace = store.workspace(*study.key)
+            source = workspace.path(workspace.config.studies[0].source)
+        else:
+            raise Refused(HTTPStatus.CONFLICT, "scene_model")
+        if not self.server.uploads.has_room():
+            raise UploadRefused("disk_full")
+        with tempfile.TemporaryDirectory(dir=self.server.data, prefix=".scene-") as folder:
+            if not self.server.scene_lock.acquire(blocking=False):
+                raise Refused(HTTPStatus.CONFLICT, "scene_busy")
+            try:
+                path = scenes.build(
+                    Path(folder),
+                    recipe.blender,
+                    out=out,
+                    source=source,
+                    images=images,
+                    slice_only=slice_only,
+                    limits=self.server.uploads.limits,
+                )
+            except scenes.SceneError as error:
+                raise Refused(HTTPStatus.UNPROCESSABLE_ENTITY, str(error)) from None
+            except Exception as error:  # noqa: BLE001 - never quote file names or header content
+                self.server.audit("scene_failed", kind=type(error).__name__)
+                raise Refused(HTTPStatus.UNPROCESSABLE_ENTITY, "scene_failed") from None
+            finally:
+                self.server.scene_lock.release()
+            store.get(*study.key)  # the run may have been deleted during export
+            self.server.audit("download", study=study_id, run=study.run_number, what="scene.blend")
+            self._attachment("scene.blend")
+            self._file(path, self._with_body)
 
     def download(self, study_id: str, name: str, run: int | None = None) -> None:
         study = self.server.store.get(study_id, run)

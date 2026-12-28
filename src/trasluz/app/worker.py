@@ -97,6 +97,11 @@ class Worker(threading.Thread):
         for name in ("private", "images", JOB_FOLDER):
             shutil.rmtree(folder / name, ignore_errors=True)
         task = ["--task", TASKS[study.scan]] if study.scan else []
+        if study.recipe:
+            # Only bounded settings cross into the job, never an imported name or instructions.
+            task.extend(["--reconstruction", study.recipe.reconstruction.model_dump_json()])
+            if study.recipe.blender.looks:
+                task.extend(["--studio", study.recipe.blender.model_dump_json()])
         code = self._run(study.key, "build", task, self._take_over)
         said = read_json(folder / JOB_FOLDER / OUTCOME) or {}
         self._store.update(

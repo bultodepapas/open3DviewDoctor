@@ -3,6 +3,7 @@
 import { el } from '../../js/dom.js';
 import { get, post, put, remove, setToken } from './api.js';
 import { field, report, told, usageLink } from './parts.js';
+import { recipeCard } from './recipes.js';
 import { signInPart } from './signin.js';
 import { day, said, size, t } from './strings.js';
 import { modeCard } from './welcome.js';
@@ -13,7 +14,7 @@ const KINDS = ['anthropic', 'openai', PLAN, 'deepseek', 'openai_compatible', 'st
 export function settingsPage({ onMode }) {
   const here = el('section', { class: 'card' }, el('h2', {}, t('here_title')), el('p', { class: 'note' }, t('loading')));
   const provider = el('section', { class: 'card' });
-  const node = el('div', { class: 'settings' }, el('h1', {}, t('settings')), modeCard(onMode), provider, passwordCard(), here);
+  const node = el('div', { class: 'settings' }, el('h1', {}, t('settings')), modeCard(onMode), recipeCard(), provider, passwordCard(), here);
 
   get('installation').then((can) => {
     here.replaceChildren(el('h2', {}, t('here_title')), el('ul', {},

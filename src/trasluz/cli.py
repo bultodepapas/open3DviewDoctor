@@ -11,16 +11,27 @@ from pathlib import Path
 
 
 def _run(args: argparse.Namespace) -> int:
+    from .core.recipe import STANDARD, Recipe
     from .run import run_study
 
     # A stop request ends the run the way Ctrl+C does: the stages then end their child
     # processes and remove their temporary copies of the images.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
 
+    reconstruction = STANDARD
+    if args.recipe:
+        try:
+            reconstruction = Recipe.model_validate_json(
+                Path(args.recipe).read_bytes()
+            ).reconstruction
+        except (OSError, ValueError):
+            print("Cannot read a valid trasluz.recipe/1 file.", file=sys.stderr)
+            return 1
     result = run_study(
         args.source,
         args.out,
         task=args.task,
+        reconstruction=reconstruction,
         labels_path=args.labels,
         table_path=args.table,
         stack_id=args.stack,
@@ -175,6 +186,7 @@ def main(argv: list[str] | None = None) -> int:
     run = sub.add_parser("run", help="study to verified model and fidelity report")
     run.add_argument("source", help="folder, ZIP or NIfTI file")
     run.add_argument("out", help="output folder")
+    run.add_argument("--recipe", help="portable JSON modelling recipe, reconstruction passes only")
     run.add_argument("--task", help="segmentation task (default: by modality)")
     run.add_argument("--labels", help="a label map made elsewhere, on the grid of the chosen stack")
     run.add_argument("--table", help="the structure table of --labels")

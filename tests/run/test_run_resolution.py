@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "fuse"))
 from series_phantom import coarse, image, inside, labels
 
 from trasluz.core.gates import Outcome
+from trasluz.core.recipe import STANDARD, Reconstruction
 from trasluz.core.report import FidelityReport, ToolRecord
 from trasluz.core.structures import Structure, StructureTable
 from trasluz.core.volume import load_nifti, save_nifti
@@ -52,7 +53,10 @@ def write(folder, plane, number, study, frame, seed, sign=1, times=(100, 4000)):
 
 @pytest.fixture(scope="module")
 def result(tmp_path_factory):
-    tmp = tmp_path_factory.mktemp("resolution")
+    return run_scene(tmp_path_factory.mktemp("resolution"), STANDARD)
+
+
+def run_scene(tmp, reconstruction):
     study, frame = generate_uid(), generate_uid()
     write(tmp / "study", "sag", 1, study, frame, 1)
     write(tmp / "study", "sag", 2, study, frame, 2, sign=-1, times=(10, 500))
@@ -81,7 +85,9 @@ def result(tmp_path_factory):
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("trasluz.segment.segment", fake)
-        done = run_study(tmp / "study", tmp / "out", stack_id=None, task="total_mr")
+        done = run_study(
+            tmp / "study", tmp / "out", task="total_mr", reconstruction=reconstruction
+        )
     return done, asked
 
 
@@ -150,3 +156,20 @@ def test_the_modeller_can_ask_the_other_series_again(result):
     points = run.measured("solid").points @ other.matrix[:3, :3].T + other.matrix[:3, 3]
     middle = other.labels.patient_to_index(points.mean(axis=0))
     assert other.labels.data[tuple(np.rint(middle).astype(int))] == 1
+
+
+@pytest.mark.parametrize("passes", [("surface",), ("refine", "surface"), ("refine", "fusion", "surface")])
+def test_selected_passes_use_only_the_requested_views(tmp_path, passes, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("prediction was not selected")
+
+    monkeypatch.setattr("trasluz.run.model_between", unexpected)
+    reconstruction = Reconstruction(passes=passes, iterations=100, outline_iterations=40)
+    done, asked = run_scene(tmp_path, reconstruction)
+    stages = {s.name: s.settings for s in done.making.stages}
+    assert done.status == "complete"
+    assert ("refine" in stages) == ("refine" in passes)
+    assert ("fuse" in stages) == ("fusion" in passes)
+    assert len(asked) == (2 if "fusion" in passes else 1)
+    assert stages["mesh"]["outline_iterations"] == 40
+    assert stages["gate_5"]["model_resolution_mm"] == (None if "refine" in passes else MODEL)

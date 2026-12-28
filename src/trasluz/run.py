@@ -26,6 +26,7 @@ from .core import origin
 from .core.gates import GATE_NAMES, GateResult, Outcome
 from .core.hashing import HashMismatch, sha256_file, sidecar_path, write_sidecar
 from .core.making import MAKING_KEY, RUN_NAME, GateMade, Images, Making, Setting, StageMade
+from .core.recipe import STANDARD, Reconstruction
 from .core.report import (
     Acquisition,
     FidelityReport,
@@ -128,6 +129,7 @@ def run_study(
     second_reader: bool = True,
     allow_preview: bool = True,
     earlier_runs: Sequence[str | Path] = (),
+    reconstruction: Reconstruction = STANDARD,
 ) -> RunResult:
     """Run every stage on ``source`` (a folder, a ZIP or a NIfTI file).
 
@@ -164,6 +166,7 @@ def run_study(
                 second_reader=second_reader,
                 allow_preview=allow_preview,
                 earlier_runs=[Path(p) for p in earlier_runs],
+                reconstruction=reconstruction,
             )
         except BaseException as error:
             # The reason is the kind of error only: its text may quote a path or a header value.
@@ -284,11 +287,12 @@ def _run_study(
     second_reader: bool,
     allow_preview: bool,
     earlier_runs: Sequence[Path],
+    reconstruction: Reconstruction,
 ) -> RunResult:
     clock = notes.clock
 
     # 1 and 2: read the study, check its geometry, choose what to build from.
-    notes.stage("ingest", second_reader=second_reader)
+    notes.stage("ingest", second_reader=second_reader, planned_passes=list(reconstruction.passes))
     notes.limits[1] = tolerances.limits()
     try:
         study = ingest_study(source, out / "ingest", second_reader=second_reader)
@@ -402,7 +406,7 @@ def _run_study(
     edges: list[GateResult] = []
     agreement: list[GateResult] = []
     outline_path, judge = None, None
-    if can_refine(image, model_mm):
+    if "refine" in reconstruction.passes and can_refine(image, model_mm):
         step_mm, given_map = model_mm, label_map
         kept = out / "segment" / "labels-model.nii.gz"
         shutil.copyfile(labels_path, kept)
@@ -456,7 +460,7 @@ def _run_study(
     not_accepted: set[int] = set()
     shutil.rmtree(out / "prepare", ignore_errors=True)  # an earlier run may have left one
     views, own_view, own_labels = [], None, []
-    if fill_needed and outline_path is not None:
+    if fill_needed and outline_path is not None and "fusion" in reconstruction.passes:
         views, fused = fuse_study(
             study,
             choice,
@@ -479,6 +483,7 @@ def _run_study(
                 used=[s.stack_id for s in fused.series if s.used],
                 **fuse_limits(),
             )
+    if fill_needed and outline_path is not None and "prediction" in reconstruction.passes:
         own_view, own_labels = model_between(out / "segment", said, label_map, table, FILL_TO_MM)
     for _ in range(2):
         record = None
@@ -509,7 +514,11 @@ def _run_study(
         meshes = build_meshes(
             label_map,
             table,
-            DisplayParameters(model_resolution_mm=model_mm),
+            DisplayParameters(
+                model_resolution_mm=model_mm,
+                iterations=reconstruction.iterations,
+                outline_iterations=reconstruction.outline_iterations,
+            ),
             filled=shape_map if shape_map is not label_map else None,
             outline=None
             if outline_path is None

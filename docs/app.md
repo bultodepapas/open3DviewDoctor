@@ -86,6 +86,10 @@ The segmentation's temporary copies of the images are kept in `work/` and remove
 
 A job that was running when the service ended is `failed` with `interrupted`. It is not started again by itself, because a job that brought the machine down would do so again.
 
+## Modelling recipes and Blender scenes
+
+The [bilingual recipe guide](recipes.md) covers selection, historical passes, portable Spine Lab adaptations, an importable JSON example and Blender requirements. Each run keeps its own plan. Rebuilding can change the surfaces. Exporting a scene can change their presentation without rebuilding them.
+
 ## The runs of a study
 
 Every study can be processed again once its last run has ended, however it ended ([decision 31](decisions.md)). A new run is made from the same uploaded files with the program as it is now. It has a folder of its own, so the model, the report, the pictures, the AI versions and the approvals of the earlier ones stay as they were. After a run that a check stopped or refused the page asks first; the new run makes every check again. That question takes the place of the tool layer's own approval for a run after a stop, which does not come up because each run has its own workspace.
@@ -178,10 +182,12 @@ All under `/api/`, JSON in and out, and all but the first three need a session.
 | `POST settings/<id>/use`, `DELETE settings/<id>` | Put another one in use; remove one |
 | `PUT mode` | `{"mode": "patient"}` or `"professional"`; `GET session` answers it |
 | `GET`, `POST patients`; `PUT`, `DELETE patients/<id>` | List, create, rename, delete. A patient with studies needs `?studies=keep` or `?studies=delete`; without it the answer is 409 with their number |
-| `GET`, `POST studies`; `POST studies/example` | List, start an upload, add a test object. Both `POST` requests accept `name`, `tags`, `note` and `patient` |
+| `GET`, `POST recipes`, `DELETE recipes/<id>` | List the library, import a validated JSON recipe, remove a custom recipe |
+| `POST studies/<id>/runs/<n>/scene` | Download a checked Blender scene. Optional `recipe_id` selects presentation settings. Packing pixels requires `include_images: true` |
+| `GET`, `POST studies`; `POST studies/example` | List, start an upload, add a test object. Both `POST` requests accept `name`, `tags`, `note`, `patient` and `recipe_id` |
 | `GET`, `PUT`, `DELETE studies/<id>` | `PUT` changes any of `name`, `tags`, `note` and `patient`. Use `[]` to clear tags and `null` to clear the other fields. Omitted fields stay unchanged. `shown` is the number of the run to show, `null` for the newest complete one |
 | `PUT studies/<id>/files/<n>`, `POST studies/<id>/finish` | One file as the raw body; then the number of files |
-| `POST studies/<id>/cancel`, `POST studies/<id>/again` | `again` adds a run and answers with it. After a stop it needs `{"after_stop": true}` |
+| `POST studies/<id>/cancel`, `POST studies/<id>/again` | `again` accepts `recipe_id` and returns the new run. Omitting it selects the recommended recipe. After a stop it needs `{"after_stop": true}` |
 | `GET studies/<id>/runs`, `DELETE studies/<id>/runs/<n>` | Every run with how it was made, its AI versions and what it takes on the disk; delete one. A run with remarks needs `?remarks=delete`; without it the answer is 409 with their number |
 | `GET studies/<id>/history` | Every run and AI version on one line of time, the newest first, with the remarks. `?save=1`: as a file, with the whole records |
 | `GET studies/<id>/remarks`; `POST studies/<id>/runs/<n>/remarks` | List, oldest first; add one: `{"text": …}` and maybe `"version"` (number of an AI version of that run), `"by"` (`person`, or `developer`) and `"label"`. Answers with the remark and its `id` |

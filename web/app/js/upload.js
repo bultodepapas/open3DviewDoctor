@@ -6,6 +6,7 @@ import { el, icon } from '../../js/dom.js';
 import { Problem, get, post, remove, upload } from './api.js';
 import { professional } from './mode.js';
 import { LONGEST, choice, field, report } from './parts.js';
+import { recipePicker } from './recipes.js';
 import { patientSelect } from './patients.js';
 import { number, size, t } from './strings.js';
 
@@ -68,12 +69,21 @@ export function uploadCard({ patient = null, draft = {} } = {}) {
     chosen.kind, (v) => { chosen.kind = v; });
   const owner = professional() ? patientSelect(Object.hasOwn(draft, 'patient') ? draft.patient : patient, { canAdd: true }) : null;
 
+  const recipesBox = el('div', { class: 'recipes-box note' }, t('loading'));
+  let pickerPlan = null;
+  get('recipes').then(({ recipes }) => {
+    pickerPlan = recipePicker(recipes, draft.recipe_id, {
+      onBusy: (busy) => { example.disabled = busy; check(); },
+    });
+    recipesBox.classList.remove('note');
+    recipesBox.replaceChildren(pickerPlan.node);
+  }).catch((e) => report(recipesBox, e));
   const tags = tagEditor(draft.tags, draft.pending);
   const example = el('button', { type: 'button', class: 'quiet', onclick: addExample }, icon('cube'), t('example_add'));
   const form = el('div', { class: 'upload-grid' },
     el('div', { class: 'source-files' }, drop, message, scan,
       professional() ? whose : el('details', { open: chosen.kind !== 'personal' }, el('summary', {}, t('whose_other')), whose),
-      el('div', { class: 'example' }, el('p', { class: 'note' }, t('example_help')), example)),
+      recipesBox, el('div', { class: 'example' }, el('p', { class: 'note' }, t('example_help')), example)),
     el('div', { class: 'form metadata' },
       el('h2', {}, t('file_details')), owner?.node, name.node, tags.node,
       el('p', { class: 'privacy note' }, icon('lock'), t('upload_whose')),
@@ -121,7 +131,7 @@ export function uploadCard({ patient = null, draft = {} } = {}) {
   }
 
   /** What the person said about the exam in their own words, and whose it is. */
-  const own = () => ({ name: name.input.value, ...(owner && { patient: owner.value() }) });
+  const own = () => ({ recipe_id: pickerPlan?.value() ?? draft.recipe_id, name: name.input.value, ...(owner && { patient: owner.value() }) });
 
   async function send() {
     if (sending || example.disabled) return;

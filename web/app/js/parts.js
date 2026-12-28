@@ -52,11 +52,11 @@ export function told(title, ...children) {
 export const usageLink = (href, options = {}) => el('a', { href, target: '_blank', rel: 'noopener noreferrer', ...options }, t('plan_usage'));
 
 /** Asks before something that cannot be undone, or (harmless) that takes a while. */
-export function confirmed(question, yes, { harmless = false } = {}) {
+export function confirmed(question, yes, { harmless = false, extra = null } = {}) {
   const dialog = byId('dialog');
   return new Promise((done) => {
     dialog.replaceChildren(
-      el('p', { id: 'dialog-title' }, question),
+      el('p', { id: 'dialog-title' }, question), ...(extra ? [extra] : []),
       el('form', { method: 'dialog', class: 'actions' },
         el('button', { value: 'no', autofocus: true }, t('cancel')),
         el('button', { value: 'yes', class: harmless ? 'main' : 'danger' }, yes)));

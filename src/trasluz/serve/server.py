@@ -40,6 +40,7 @@ TYPES = {
     ".json": "application/json; charset=utf-8",
     ".svg": "image/svg+xml",
     ".glb": "model/gltf-binary",
+    ".blend": "application/octet-stream",
     ".gz": "application/gzip",
     ".png": "image/png",
     ".mp4": "video/mp4",

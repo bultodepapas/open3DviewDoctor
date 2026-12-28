@@ -11,6 +11,7 @@ import { audience, professional } from './mode.js';
 import { pictureForm } from './ordering.js';
 import { announce, confirmed, report, sentences } from './parts.js';
 import { getPatients } from './patients.js';
+import { recipeName, sceneButton } from './recipes.js';
 import { reportPanel } from './report.js';
 import { addressOf, isBusy, processAgain, runName, runSelect, runState, runsPanel } from './runs.js';
 import { has, noticeFull, said, size, t, when } from './strings.js';
@@ -125,12 +126,13 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
       el('p', { class: 'note' }, back()),
       el('h1', {}, el('span', {}, titleOf(study)), ' ',
         el('span', { class: `state ${withoutModel(study) ? 'stopped' : study.state}` }, stateWords({ ...study, stage: null }))),
-      el('p', { class: 'note' }, [describe(study), !study.about?.date && t('added', { when: when(study.created) })].filter(Boolean).join(' · ')),
+      el('p', { class: 'note' }, [describe(study), study.runs.length === 1 && recipeName(study.recipe), !study.about?.date && t('added', { when: when(study.created) })].filter(Boolean).join(' · ')),
       ...[tagList(study), runSelect(study)].filter(Boolean));
     actions.replaceChildren(...[
       el('button', { type: 'button', class: 'quiet', id: 'edit', onclick: edit }, t(study.name ? 'edit_title' : 'name_it')),
       el('a', { class: 'button quiet', id: 'history', href: `#/history/${id}` }, t('history')),
       // With the files if there are any, so that the head stays short.
+      sceneButton(study),
       !files && !study.runs.some(isBusy) && deleteButton(),
       hasReport && chatSide.hidden
         && el('button', { type: 'button', class: 'main', id: 'ask', onclick: toggleChat }, t('ask')),
@@ -359,6 +361,7 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
     return el('section', { class: 'card outcome' },
       el('h2', {}, t(`state_${state}`)),
       el('p', {}, words),
+      study.about?.kinds?.join() === 'XR' && el('p', { class: 'note' }, t('scene_xr')),
       reasons && el('h3', {}, t('why')), reasons,
       result?.next_step && el('h3', {}, t('next_step')),
       result?.next_step && el('p', {}, said(result.next_step)),
@@ -507,6 +510,7 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
     if (!chatSide.hidden && !chat) {
       chat = chatPanel(chatSide, path(), {
         onOrder: () => { orders ??= []; look(); }, onHandIn: look, onClose: toggleChat,
+        instructions: () => study.modelling.on ? study.recipe?.recipe?.instructions : null,
         mayScript: () => study.modelling.scripts !== false,
         auditing: () => study.modelling.audit?.state === 'running',
       });
