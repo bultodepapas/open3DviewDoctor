@@ -1,10 +1,16 @@
-// Only the fixed public bundle format. Coordinates are in a common, recentered LPS frame.
+// Surface previews in LPS coordinates. Only the public sample has registered image cards.
 import * as THREE from '../../vendor/three/three.module.js';
 import { OrbitControls } from '../../vendor/three/addons/controls/OrbitControls.js';
 import { el } from '../../js/dom.js';
 import { t } from './strings.js';
 
-const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+function bytes(s) {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s);
+  const raw = atob(s);
+  const result = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; ++i) result[i] = raw.charCodeAt(i);
+  return result;
+}
 const vector = (...xyz) => new THREE.Vector3(...xyz);
 const button = (label, onclick) => el('button', { type: 'button', onclick }, t(label));
 const option = (value, text) => el('option', { value }, text);
@@ -12,7 +18,8 @@ const option = (value, text) => el('option', { value }, text);
 function label(key) {
   if (key.startsWith('intervertebral_disc_')) return t('demo_disc') + ' ' + key.split('_').slice(-2).join('–');
   if (key.startsWith('vertebrae_')) return key.split('_')[1];
-  return t(({ spinal_cord: 'demo_cord', spinal_canal: 'demo_canal', sacrum: 'demo_sacrum' })[key]);
+  const name = ({ spinal_cord: 'demo_cord', spinal_canal: 'demo_canal', sacrum: 'demo_sacrum' })[key];
+  return name ? t(name) : key.replaceAll('_', ' ');
 }
 
 function toggle(key, target, onChange) {
@@ -28,6 +35,7 @@ function toggle(key, target, onChange) {
 
 export function display(data, stage, tools) {
   if (data.version !== 1) throw new Error('Unknown demo format');
+  const lab = !data.cards;
   const canvas = el('canvas', { id: 'gold-model', tabindex: 0, 'aria-label': t('demo_camera') });
   const view = el('div', { class: 'gold-canvas' }, canvas);
   const photo = el('canvas', { role: 'img', 'aria-label': t('demo_mri') });
@@ -56,17 +64,18 @@ export function display(data, stage, tools) {
     geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bytes(part.xyz).buffer), 3));
     geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(bytes(part.faces).buffer), 1));
     geometry.computeVertexNormals();
-    const color = key.startsWith('intervertebral') ? 0x80c5d0
+    const color = part.guide ? 0xf4af47 : part.context ? 0xac7773
+      : key.startsWith('intervertebral') || key.startsWith('disc_') ? 0x80c5d0
       : key === 'spinal_canal' ? 0x6299c8 : key === 'spinal_cord' ? 0xf2bd68 : 0xeadcbd;
-    const opacity = key === 'spinal_canal' ? 0.18 : 1;
+    const opacity = part.context ? 0.15 : key === 'spinal_canal' ? 0.18 : 1;
     const material = new THREE.MeshStandardMaterial({
       color, opacity, roughness: 0.68, side: THREE.DoubleSide, transparent: opacity < 1, depthWrite: opacity === 1,
     });
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.userData = { color, opacity };
+    mesh.userData = { color, opacity, context: part.context };
     meshes.set(key, mesh);
     scene.add(mesh);
-    bounds.expandByObject(mesh);
+    if (!part.context) bounds.expandByObject(mesh);
   }
   const center = bounds.getCenter(vector());
   const size = bounds.getSize(vector());
@@ -98,6 +107,19 @@ export function display(data, stage, tools) {
   };
   const select = el('select', { 'aria-label': t('demo_layer') },
     ...[...meshes.keys()].map((key) => option(key, label(key))));
+  const context = el('input', { type: 'checkbox' });
+  function showContext() {
+    for (const opt of select.options) {
+      const mesh = meshes.get(opt.value);
+      opt.disabled = mesh.userData.context && !context.checked;
+      mesh.visible = !opt.disabled && mesh.material.opacity > 0;
+    }
+    if (select.selectedOptions[0]?.disabled) select.value = select.querySelector('option:enabled').value;
+    reflect();
+    draw();
+  }
+  context.onchange = showContext;
+  if (data.parts.some((p) => p.context)) layers.append(el('label', {}, context, t('lab_context')));
   const color = el('input', { type: 'color', 'aria-label': t('demo_colour') });
   const opacity = el('input', { type: 'range', min: 0, max: 100, 'aria-label': t('demo_opacity') });
   const chosen = () => meshes.get(select.value);
@@ -117,17 +139,19 @@ export function display(data, stage, tools) {
     draw();
   };
   layers.append(select, color, el('label', {}, t('demo_opacity'), opacity));
-  const axis = el('select', { 'aria-label': t('demo_axis') },
+  const axis = el('select', { 'aria-label': t(lab ? 'lab_cut' : 'demo_axis') },
     option('sag', t('demo_sag')), option('cor', t('demo_cor')),
-    ...[1, 2, 3].map((i) => option('ax' + i, 'Axial ' + i)));
+    ...(lab ? [option('ax', 'Axial')] : [1, 2, 3].map((i) => option('ax' + i, 'Axial ' + i))));
   const slider = el('input', { type: 'range', min: 0, step: 1, 'aria-label': t('demo_slice') });
   const counter = el('output', {});
   const plane = el('input', { type: 'checkbox' });
   const clip = el('input', { type: 'checkbox' });
   let flip = false;
   const reverse = button('demo_flip', () => { flip = !flip; update(); });
-  scan.append(axis, el('div', { class: 'gold-image' }, photo), el('div', { class: 'actions' }, slider, counter),
-    el('div', { class: 'actions' }, el('label', {}, plane, t('demo_plane')),
+  const tilt = el('input', { type: 'range', min: -90, max: 90, value: 0 });
+  const angle = el('output', {});
+  scan.append(axis, lab ? el('label', {}, t('lab_angle'), tilt, angle) : el('div', { class: 'gold-image' }, photo), el('div', { class: 'actions' }, slider, counter),
+    el('div', { class: 'actions' }, !lab && el('label', {}, plane, t('demo_plane')),
       el('label', {}, clip, t('demo_clip')), reverse));
   const texture = new THREE.CanvasTexture(photo);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -147,6 +171,18 @@ export function display(data, stage, tools) {
     draw();
   }
   function showSlice() {
+    if (lab) {
+      const normals = { sag: vector(1, 0, 0), cor: vector(0, 1, 0), ax: vector(0, 0, 1) };
+      const normal = normals[axis.value];
+      normal.applyAxisAngle(axis.value === 'ax' ? normals.sag : normals.ax, THREE.MathUtils.degToRad(tilt.valueAsNumber));
+      section.setFromNormalAndCoplanarPoint(normal, center);
+      const span = Math.abs(normal.x) * size.x + Math.abs(normal.y) * size.y + Math.abs(normal.z) * size.z;
+      section.constant -= span * (slider.valueAsNumber / 100 - 0.5);
+      counter.textContent = slider.value + '%';
+      angle.textContent = tilt.value + '°';
+      update();
+      return;
+    }
     const card = cards[slider.valueAsNumber];
     const { w, h } = card;
     counter.textContent = (slider.valueAsNumber + 1) + ' / ' + cards.length;
@@ -177,13 +213,14 @@ export function display(data, stage, tools) {
     update();
   }
   function changeAxis() {
-    cards = data.cards.filter((c) => c.plane === axis.value);
-    slider.max = cards.length - 1;
-    slider.value = Math.floor(cards.length / 2);
+    cards = data.cards?.filter((c) => c.plane === axis.value);
+    slider.max = lab ? 100 : cards.length - 1;
+    slider.value = lab ? 50 : Math.floor(cards.length / 2);
+    tilt.value = 0;
     showSlice();
   }
   axis.onchange = changeAxis;
-  slider.oninput = showSlice;
+  slider.oninput = tilt.oninput = showSlice;
   plane.onchange = clip.onchange = update;
   function reset() {
     orbit.target.copy(center);
@@ -191,14 +228,16 @@ export function display(data, stage, tools) {
     camera.zoom = 1;
     orbit.update();
     for (const mesh of meshes.values()) paint(mesh, mesh.userData.color, mesh.userData.opacity);
-    reflect();
+    context.checked = false;
+    showContext();
     flip = false;
-    plane.checked = clip.checked = false;
+    plane.checked = false;
+    clip.checked = lab;
     axis.value = 'sag';
     changeAxis();
     resize();
   }
-  tools.append(toggle('demo_layers', layers, resize), toggle('demo_mri', scan, () => { resize(); update(); }), button('demo_fit', reset));
+  tools.append(toggle('demo_layers', layers, resize), toggle(lab ? 'lab_cut' : 'demo_mri', scan, () => { resize(); update(); }), button('demo_fit', reset));
   reset();
   const observer = new ResizeObserver(resize);
   observer.observe(view);

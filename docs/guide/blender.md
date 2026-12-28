@@ -4,6 +4,12 @@
 
 [Studio](../../studio/) runs separately from reconstruction. Keep all study derivatives private. Packed images can contain identifying text in the pixels.
 
+## Browse saved scenes
+
+In **Model and images**, open **Model** beside the exam title. Gold Standard and Experimental groups appear for exams with installed pairs. Each pair has a surface preview and a **Download .blend** button for its original scene. Preview colours, opacity and free cuts are temporary. The Blender file retains the original materials, cameras and any packed images. Neural paths are illustrations. Use the back arrow to return to the source run.
+
+An operator can prepare a gallery offline with [gallery.py](../../experiments/spine-lab/gallery.py). Supply a sealed GOLD 03 reference, a private JSON mapping of edition labels to checked folders and a new private output directory. Keep both the mapping and output outside git. Verify the provenance of every pair. Only send an authorized gallery to the owner's private application host. The [installer](../../experiments/spine-lab/install_gallery.py) accepts a trusted tar stream on standard input and the app data directory as its argument. It requires exactly one exam with a matching source volume, validates file hashes and refuses to overwrite an existing gallery. Removing the exam removes its gallery. The [public demo](../../experiments/spine-lab/demo/README.md) has an independent release process.
+
 ## Export an editable scene
 
 Use **Blender** on an existing run. The [scene builder](../../src/trasluz/app/scenes.py) accepts a trusted absolute `TRASLUZ_BPY_PYTHON` with bpy 5.2, a Blender executable (`TRASLUZ_BLENDER` or PATH), or the trusted checkout fallback `data/spine-lab/blender/bin/python` when neither variable is set.

@@ -2,6 +2,9 @@
 import { el, icon } from '../../js/dom.js';
 import { get, post, remove } from './api.js';
 import { confirmed, report } from './parts.js';
+import { representationPicker } from './representations.js';
+import { addressOf } from './runs.js';
+import { titleOf } from './studies.js';
 import { noticeFull, t } from './strings.js';
 
 export function demoCard() {
@@ -27,23 +30,48 @@ export function demoCard() {
   return card;
 }
 
-export function demoPage() {
+export const demoPage = () => displayPage();
+export const scenePage = (id, run, key) => displayPage({ id, run, key });
+
+function displayPage(scene) {
   const node = el('section', { class: 'gold-view studio' });
   const stage = el('div', { class: 'gold-stage' });
   const tools = el('div', { class: 'actions' });
   const edition = el('strong', {});
   const status = el('p', { role: 'status' });
   const title = el('h1', {}, edition, ' · ', t('demo_title'));
-  node.append(el('header', {}, el('a', { href: '#/', 'aria-label': t('my_exams') }, icon('turn-left')),
-    title, tools), stage, el('p', { class: 'note' }, t('demo_info')));
+  const back = scene ? addressOf(scene.id, scene.run) + '/model' : '#/';
+  const header = el('header', {}, el('a', { href: back, 'aria-label': t(scene ? 'tab_model' : 'my_exams') },
+    icon('turn-left')), title, tools);
+  const note = el('p', { class: 'note' }, t(scene ? 'lab_info' : 'demo_info'));
+  node.append(header, stage, note);
+  async function privateScene({ id, run, key }) {
+    const study = await get(`studies/${id}/runs/${run}`);
+    if (closed) return;
+    title.textContent = titleOf(study);
+    header.querySelector('.model-picker')?.remove();
+    title.after(representationPicker(study, { scene: key }));
+    const path = `studies/${id}/representations/${key}`;
+    const item = study.representations.find((r) => r.key === key);
+    if (!item) throw { code: 'not_found' };
+    const preview = await get(path + '/preview');
+    if (closed) return;
+    if (preview.edition !== item.label || preview.cards) throw { code: 'not_found' };
+    if (preview.parts.some((p) => p.guide)) note.textContent = t('lab_guides');
+    tools.append(el('button', { type: 'button', onclick: async () => {
+      if (!await confirmed(t('scene_private'), t('scene_get'), { harmless: true }) || closed) return;
+      el('a', { href: '/api/' + path + '/blender', download: key + '.blend' }).click();
+    } }, t('scene_get')));
+    return preview;
+  }
   let dispose;
   let closed = false;
   async function load() {
-    status.textContent = t('demo_pending');
+    status.textContent = t(scene ? 'lab_pending' : 'demo_pending');
     stage.replaceChildren(status);
     let data;
     try {
-      data = await post('demo/open');
+      data = scene ? await privateScene(scene) : await post('demo/open');
       if (closed) return;
       const { display } = await import('./gold.js');
       if (closed) return;
@@ -59,7 +87,8 @@ export function demoPage() {
     }
   }
   document.getElementById('main').className = 'wide';
-  edition.textContent = t('demo_tag');
+  if (scene) title.textContent = t('scene_title');
+  else edition.textContent = t('demo_tag');
   if (localStorage.getItem('app.notice') === 'read') load();
   else stage.append(el('section', { class: 'card first-notice' },
     el('h2', {}, t('notice_title')), el('p', {}, noticeFull()),

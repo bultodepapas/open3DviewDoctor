@@ -475,3 +475,7 @@ A freely rotated mesh cut cannot justify displaying a nearby acquired image on i
 **2026-12-28.** Offer the latest approved display in both home views. The installation stores only a verified release asset, its descriptor and, after deletion, an opt-out marker. Opening the demo can check the project's release descriptor. It never scans local study folders for candidates. This keeps private exams, local edits and experimental work outside the publication path.
 
 Release selection follows explicit review, publication permission and the checks in the [demo procedure](../experiments/spine-lab/demo/README.md). A newer experimental reconstruction can score worse in individual views. Date alone cannot establish greater accuracy.
+
+## 39. Select saved 3D representations within an exam
+
+**2026-12-28.** Show completed runs and checked AI versions in the workspace. Offer private Blender pairs only through an exam-bound catalog with a verified source volume. A browser preview uses the corresponding surfaces. Downloading a saved scene returns the checked original, which can include private images. Changing a recipe in the Blender export dialog still styles measured surfaces. A different reconstruction requires its own run. Keep experimental variants and illustrative guides distinct from the measured run and the public demo.

@@ -19,7 +19,7 @@ A free plane cuts geometry only. It hides the image plane and signal marks in 3D
 
 On desktop, open a completed exam and choose **Model and images**. **Simple view** opens on the model. **Full view** also opens the source images. Toggle **Structures**, **Source images** or **Details** to arrange the workspace. Select a structure in the list or model to see its details. **Escape** dismisses the last panel. A narrow window makes room by closing the opposite side.
 
-Open the exam title for the run selector, history and editing. **Review** holds warnings and AI controls. Its label changes while a check is running, if it fails or if corrections are requested. The version selector appears when another model is available. The notice remains visible below the viewer.
+Use **Model** beside the exam title to switch between completed 3D runs, [installed Blender scenes](./blender.md#browse-saved-scenes) and available AI versions. A run shows its number and recorded recipe when available. **Process again** opens a separate confirmation. To find unfinished runs, history and editing, open the exam title. **Review** holds warnings and AI controls. Its label changes while a check is running, if it fails or if corrections are requested. The version selector appears when another model is available. The notice remains visible below the viewer.
 
 See the [desktop audit and synthetic screen comparison](../research/18-visor-escritorio.md).
 

@@ -30,8 +30,10 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from trasluz import __version__
+from trasluz.core.hashing import sha256_file
 from trasluz.core.recipe import Recipe
 from trasluz.core.report import NOTICE_EN, NOTICE_ES
+from trasluz.core.run_folder import volume_of_the_model
 from trasluz.ingest.discover import DEFAULT_LIMITS, Limits
 from trasluz.modeler import sandbox
 from trasluz.phantoms import chiral_block
@@ -43,7 +45,7 @@ from trasluz.tools import ToolError
 from trasluz.tools.admin import add_phantom
 from trasluz.tools.wording import draft_note
 
-from . import scenes
+from . import representations, scenes
 from .auditor import EXCHANGE_FOLDER, Auditors
 from .auth import Auth, LoginSession, PasswordRefused, TooManyTries, cookie
 from .blender import find_blender
@@ -128,6 +130,16 @@ _ROUTES: tuple[Route, ...] = (
     _route("POST", "/api/studies", "create_study"),
     _route("POST", "/api/studies/example", "add_example"),
     _route("GET", "/api/studies/<any run>", "read_study"),
+    _route(
+        "GET",
+        rf"/api/studies/<study>/representations/(?P<representation>{representations.KEY})/preview",
+        "representation_preview",
+    ),
+    _route(
+        "GET",
+        rf"/api/studies/<study>/representations/(?P<representation>{representations.KEY})/blender",
+        "representation_blender",
+    ),
     _route("PUT", "/api/studies/<study>", "describe_study"),
     _route("DELETE", "/api/studies/<study>", "delete_study"),
     _route("PUT", r"/api/studies/<study>/files/(?P<number>\d{1,6})", "receive_file"),
@@ -907,11 +919,46 @@ class _Handler(viewer.Answering):
         self.server.worker.wake()
         self._send(self._study(study))
 
+    def _representation(self, study_id: str, key: str, name: str) -> Path:
+        store = self.server.store
+        folder = store.folder(study_id)
+        source = representations.catalog(folder).get("source")
+        if source:
+            for run in store.runs(study_id):
+                if not run.run or run.state != "complete":
+                    continue
+                try:
+                    volume = volume_of_the_model(self.server.results.out(run))
+                except OSError:
+                    continue
+                if volume and sha256_file(volume) == source:
+                    file = representations.checked(folder, key, name, source)
+                    if file:
+                        return file
+                    break
+        raise Refused(HTTPStatus.NOT_FOUND, "not_found")
+
+    def representation_preview(self, study_id: str, representation: str) -> None:
+        path = self._representation(study_id, representation, "preview.json.gz")
+        self._bytes(path.read_bytes(), ".json", self._with_body, store=False, gzipped=True)
+
+    def representation_blender(self, study_id: str, representation: str) -> None:
+        path = self._representation(study_id, representation, "scene.blend")
+        self.server.audit("download", study=study_id, what="scene.blend")
+        self._attachment(f"{representation}.blend")
+        self._file(path, self._with_body)
+
     def read_study(self, study_id: str, run: int | None = None) -> None:
         study = self.server.store.get(study_id, run)
         more = {
             "recipe": describe(study.recipe, full=True),
             "scene_available": scenes.command() is not None,
+            "representations": representations.options(self.server.store.folder(study_id)),
+            "model_versions": {
+                item.run_number: self.server.results.model_versions(item)
+                for item in self.server.store.runs(study_id)
+                if item.state == "complete" and item.run and (item.result or {}).get("has_3d_model")
+            },
             "seconds": self.server.results.seconds(study),
             "downloads": self.server.results.downloads(study) if study.result else {},
         }

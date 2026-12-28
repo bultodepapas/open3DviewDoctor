@@ -973,6 +973,10 @@ async function lookForAgent() {
 
 /** The choice, and with the agent's version always what it is and what its audit said. */
 function renderVersion() {
+  if (!switching && document.body.dataset.displayVersion !== state.version) {
+    document.body.dataset.displayVersion = state.version;
+    window.frameElement?.dispatchEvent(new Event('display-version'));
+  }
   byId('version').hidden = !study.agent || !scene;
   const three = Boolean(study.agent?.record.structures.some((s) => s.parts.some(isInferred)));
   for (const input of document.querySelectorAll('input[name=version]')) {

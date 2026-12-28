@@ -3,7 +3,7 @@
 import { byId, el, icon } from '../../js/dom.js';
 import { get, post, setToken, whenLoggedOut } from './api.js';
 import { comparePage } from './compare.js';
-import { demoPage } from './demo.js';
+import { demoPage, scenePage } from './demo.js';
 import { historyPage } from './history.js';
 import { homePage, patientPage } from './home.js';
 import { loginPage } from './login.js';
@@ -69,7 +69,9 @@ function show(draft) {
     else if (name === 'demo') page = demoPage();
     else if (name === 'study' && ID.test(id)) {
       const [, run, version, handedIn] = PICK.exec(one) ?? [];
-      page = studyPage(id, run && Number(run), version && Number(version), Boolean(handedIn));
+      page = run && !version && two === 'scene' && /^[a-z0-9-]{1,48}$/.test(more ?? '')
+        ? scenePage(id, Number(run), more)
+        : studyPage(id, run && Number(run), version && Number(version), Boolean(handedIn), two === 'model');
     } else if (name === 'compare' && ID.test(id)) page = comparePage(id, [one, two].map((p) => (PICK.test(p) ? p : null)), more === 'beside');
     else if (name === 'history' && ID.test(id)) page = historyPage(id);
     else if (name === 'add') page = addPage(ID.test(id) ? id : null, draft);

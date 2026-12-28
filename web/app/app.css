@@ -751,3 +751,27 @@ body:has(.studio) #notice > span { display: none; }
   .gold-canvas { min-height: 48dvh; }
   #gold-images { width: 100%; min-height: 60dvh; }
 }
+
+/* The current model remains visible when navigating between runs and Blender previews. */
+.models { max-width: 100%; }
+.model-picker {
+  display: flex; align-items: center; gap: var(--space-1); min-width: 0; max-width: 100%;
+  padding-inline-start: var(--space-2); border: 1px solid var(--ui-border); border-radius: var(--radius-md);
+  font-size: var(--text-sm); color: var(--ui-on-accent-soft); background: var(--ui-accent-soft);
+}
+.model-picker select {
+  width: clamp(9rem, 14vw, 16rem); min-width: 0; min-height: var(--target-min);
+  color: inherit; font-weight: var(--weight-medium); font-size: inherit;
+  background-color: transparent; border: 0; cursor: pointer; text-overflow: ellipsis;
+}
+.model-picker :is(option, optgroup) { color: var(--ui-text); background: var(--ui-surface); }
+.gold-view header:has(.model-picker) h1 {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 10rem;
+}
+.gold-view .model-picker { margin-inline-end: auto; }
+#gold-images:not(:has(.gold-image)) { min-height: auto; width: min(100%, 19rem); }
+#gold-layers select { max-width: min(24rem, 100%); }
+@media (max-width: 719px) {
+  .models, .model-picker { width: 100%; }
+  .model-picker select { flex: 1; }
+}

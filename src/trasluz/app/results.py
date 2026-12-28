@@ -140,6 +140,24 @@ class Results:
     def version_numbers(self, study: Study) -> list[int]:
         return list(made.version_folders(self.out(study)))
 
+    def model_versions(self, study: Study) -> list[dict[str, int | bool]]:
+        """Reuse the viewer's checked files and its cache, including the measured-model binding."""
+
+        def changed(number: int, original: bool) -> bool:
+            try:
+                agent = self.viewer_files(study, number, original).agent
+                return bool(agent and agent.changed)
+            except (NoResult, OSError):
+                return False
+
+        choices = []
+        for number, folder in reversed(made.version_folders(self.out(study)).items()):
+            revised = changed(number, False)
+            original = made.as_handed_in(folder) is not None and changed(number, True)
+            if revised or original:
+                choices.append({"version": number, "changed": revised, "original": original})
+        return choices
+
     # -- the viewer --------------------------------------------------------------------
 
     def _run(self, study: Study) -> Path:

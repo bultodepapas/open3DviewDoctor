@@ -12,6 +12,7 @@ import { pictureForm } from './ordering.js';
 import { announce, confirmed, report, sentences } from './parts.js';
 import { getPatients } from './patients.js';
 import { recipeName, sceneButton } from './recipes.js';
+import { representationPicker } from './representations.js';
 import { reportPanel } from './report.js';
 import { addressOf, isBusy, processAgain, runName, runSelect, runState, runsPanel } from './runs.js';
 import { has, noticeFull, said, size, t, when } from './strings.js';
@@ -25,8 +26,9 @@ let left = { id: null, tab: null };
 /** Without a run: the one that is shown, and the page stays with it when a newer one is ready.
  * version: a version of an agent's in the viewer, other than the newest. handedIn: as it was before
  * the second agent took parts away. */
-export function studyPage(id, run = null, version = null, handedIn = false) {
+export function studyPage(id, run = null, version = null, handedIn = false, forceModel = false) {
   const title = el('div', {});
+  const models = el('div', { class: 'models' });
   const actions = el('div', { class: 'actions' });
   const status = el('div', { class: 'status' });
   const tabs = el('div', { class: 'tabs', role: 'tablist' });
@@ -35,10 +37,10 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
   const panel = el('div', { class: 'panel', role: 'tabpanel', id: 'panel', hidden: true });
   const chatSide = el('aside', { class: 'chat', hidden: true });
   const node = el('div', { class: 'study' },
-    el('div', { class: 'study-head' }, title, tabs, actions), status,
+    el('div', { class: 'study-head' }, title, models, tabs, actions), status,
     el('div', { class: 'result' }, viewer, panel, chatSide));
   let study = null;
-  let tab = version ? 'model' : left.id === id ? left.tab : null;
+  let tab = version || forceModel ? 'model' : left.id === id ? left.tab : null;
   let frame = null;
   let chat = null;
   let orders = null;
@@ -123,6 +125,19 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
     if (changed && tab === 'pictures') drawPanel();
   }
 
+  // The embedded viewer also lets a person switch between measured and AI layers.
+  function syncPicker() {
+    const displayed = frame?.contentDocument?.body?.dataset.displayVersion;
+    if (displayed) models.querySelector('select')?.dispatchEvent(new CustomEvent('display-version', { detail: displayed }));
+  }
+
+  function current() {
+    const doc = frame?.contentDocument;
+    const inferred = doc?.querySelector('input[value=inferred]')?.closest('label');
+    const layer = !version ? 'measured' : inferred && !inferred.hidden ? 'inferred' : 'agent';
+    doc?.querySelector(`input[name=version][value=${layer}]`)?.click();
+  }
+
   function draw() {
     clearInterval(clock);
     // Once there is a model it is what the page shows, and the pictures still to come are a line.
@@ -152,9 +167,11 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
       el('button', { type: 'button', class: 'quiet', id: 'edit', onclick: edit }, t(study.name ? 'edit_title' : 'name_it')),
       el('a', { class: 'button quiet', id: 'history', href: `#/history/${id}` }, t('history')),
     ];
+    models.hidden = !studio;
     if (studio) {
-      const trigger = [heading, study.runs.length > 1 && el('span', { class: 'run-number' }, runName(run))];
-      title.replaceChildren(studyMenu('exam', trigger,
+      models.replaceChildren(representationPicker(study, { version, handedIn, again: processItAgain, current }));
+      syncPicker();
+      title.replaceChildren(studyMenu('exam', [heading],
         el('strong', {}, titleOf(study)), state, ...metadata, ownNote(), el('div', { class: 'actions' }, back(), ...manage)));
     } else {
       heading.append(' ', state);
@@ -280,6 +297,7 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
     if (tab === 'model' && read && !frame) {
       viewer.replaceChildren();
       frame = el('iframe', { src: `${view()}?audience=${audience()}&workspace=1` });
+      frame.addEventListener('display-version', syncPicker);
       viewer.append(frame);
     }
     if (frame) frame.title = t('viewer_frame');
