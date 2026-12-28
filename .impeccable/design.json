@@ -1,0 +1,364 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-28T13:35:02Z",
+  "title": "Design System: open3DviewDoctor",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Action blue",
+        "tonalRamp": [
+          "oklch(15% 0.046 261)",
+          "oklch(26% 0.097 261)",
+          "oklch(38% 0.152 261)",
+          "oklch(49% 0.19 261)",
+          "oklch(61% 0.156 261)",
+          "oklch(72% 0.118 261)",
+          "oklch(84% 0.066 261)",
+          "oklch(95% 0.023 261)"
+        ]
+      },
+      "on-accent": {
+        "role": "primary",
+        "displayName": "White on blue",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(49% 0 0)",
+          "oklch(61% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "accent-soft": {
+        "role": "primary",
+        "displayName": "Pale blue",
+        "tonalRamp": [
+          "oklch(15% 0.007 259)",
+          "oklch(26% 0.015 259)",
+          "oklch(38% 0.024 259)",
+          "oklch(49% 0.03 259)",
+          "oklch(61% 0.025 259)",
+          "oklch(72% 0.019 259)",
+          "oklch(84% 0.01 259)",
+          "oklch(95% 0.004 259)"
+        ]
+      },
+      "on-accent-soft": {
+        "role": "primary",
+        "displayName": "Deep blue on pale blue",
+        "tonalRamp": [
+          "oklch(15% 0.036 262)",
+          "oklch(26% 0.076 262)",
+          "oklch(38% 0.12 262)",
+          "oklch(49% 0.15 262)",
+          "oklch(61% 0.123 262)",
+          "oklch(72% 0.093 262)",
+          "oklch(84% 0.052 262)",
+          "oklch(95% 0.018 262)"
+        ]
+      },
+      "bg": {
+        "role": "neutral",
+        "displayName": "Cool paper",
+        "tonalRamp": [
+          "oklch(15% 0.003 261)",
+          "oklch(26% 0.006 261)",
+          "oklch(38% 0.01 261)",
+          "oklch(49% 0.012 261)",
+          "oklch(61% 0.01 261)",
+          "oklch(72% 0.007 261)",
+          "oklch(84% 0.004 261)",
+          "oklch(95% 0.001 261)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "White panel",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(49% 0 0)",
+          "oklch(61% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "surface-sunken": {
+        "role": "neutral",
+        "displayName": "Recessed blue gray",
+        "tonalRamp": [
+          "oklch(15% 0.004 258)",
+          "oklch(26% 0.008 258)",
+          "oklch(38% 0.012 258)",
+          "oklch(49% 0.015 258)",
+          "oklch(61% 0.012 258)",
+          "oklch(72% 0.009 258)",
+          "oklch(84% 0.005 258)",
+          "oklch(95% 0.002 258)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Deep ink",
+        "tonalRamp": [
+          "oklch(15% 0.014 261)",
+          "oklch(26% 0.031 261)",
+          "oklch(38% 0.048 261)",
+          "oklch(49% 0.06 261)",
+          "oklch(61% 0.049 261)",
+          "oklch(72% 0.037 261)",
+          "oklch(84% 0.021 261)",
+          "oklch(95% 0.007 261)"
+        ]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Slate",
+        "tonalRamp": [
+          "oklch(15% 0.01 259)",
+          "oklch(26% 0.02 259)",
+          "oklch(38% 0.032 259)",
+          "oklch(49% 0.04 259)",
+          "oklch(61% 0.033 259)",
+          "oklch(72% 0.025 259)",
+          "oklch(84% 0.014 259)",
+          "oklch(95% 0.005 259)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Light divider",
+        "tonalRamp": [
+          "oklch(15% 0.005 257)",
+          "oklch(26% 0.011 257)",
+          "oklch(38% 0.018 257)",
+          "oklch(49% 0.022 257)",
+          "oklch(61% 0.018 257)",
+          "oklch(72% 0.014 257)",
+          "oklch(84% 0.008 257)",
+          "oklch(95% 0.003 257)"
+        ]
+      },
+      "border-strong": {
+        "role": "neutral",
+        "displayName": "Field outline",
+        "tonalRamp": [
+          "oklch(15% 0.01 257)",
+          "oklch(26% 0.02 257)",
+          "oklch(38% 0.032 257)",
+          "oklch(49% 0.04 257)",
+          "oklch(61% 0.033 257)",
+          "oklch(72% 0.025 257)",
+          "oklch(84% 0.014 257)",
+          "oklch(95% 0.005 257)"
+        ]
+      },
+      "focus": {
+        "role": "primary",
+        "displayName": "Focus blue",
+        "tonalRamp": [
+          "oklch(15% 0.048 261)",
+          "oklch(26% 0.102 261)",
+          "oklch(38% 0.16 261)",
+          "oklch(49% 0.2 261)",
+          "oklch(61% 0.164 261)",
+          "oklch(72% 0.124 261)",
+          "oklch(84% 0.07 261)",
+          "oklch(95% 0.024 261)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Library, upload and settings headings."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Form values and descriptions."
+      },
+      "action": {
+        "displayName": "Action",
+        "purpose": "Library actions."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels."
+      },
+      "tag": {
+        "displayName": "Tag",
+        "purpose": "Tags and exam status."
+      }
+    },
+    "shadows": [
+      {
+        "name": "panel",
+        "value": "0 8px 30px rgb(14 43 95 / 7%), 0 2px 5px rgb(14 43 95 / 4%)",
+        "purpose": "Exam lists, cards and uploads."
+      },
+      {
+        "name": "edge",
+        "value": "inset 0 1px 1px rgb(255 255 255 / 35%)",
+        "purpose": "Upper edge of glass."
+      },
+      {
+        "name": "elevation-1",
+        "value": "0 1px 2px rgba(16,19,23,0.12)",
+        "purpose": "Language selection and study tabs."
+      },
+      {
+        "name": "elevation-2",
+        "value": "0 4px 12px rgba(16,19,23,0.16)",
+        "purpose": "Floating viewer controls."
+      },
+      {
+        "name": "elevation-3",
+        "value": "0 12px 32px rgba(16,19,23,0.22)",
+        "purpose": "Dialogs and the bottom sheet."
+      }
+    ],
+    "motion": [
+      {
+        "name": "motion-fast",
+        "value": "120ms",
+        "purpose": "Button color and press feedback."
+      },
+      {
+        "name": "motion-base",
+        "value": "200ms",
+        "purpose": "File hover and tag entry."
+      },
+      {
+        "name": "motion-easing",
+        "value": "cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "Button presses, tag entry and image planes."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "Compact language labels (max)",
+        "value": "56rem"
+      },
+      {
+        "name": "Single-column upload (max)",
+        "value": "45rem"
+      },
+      {
+        "name": "Text-only navigation (max)",
+        "value": "24rem"
+      },
+      {
+        "name": "Embedded side-by-side images (min)",
+        "value": "720px"
+      },
+      {
+        "name": "Structure sidebar (min)",
+        "value": "1024px"
+      },
+      {
+        "name": "Clinician detail column (min)",
+        "value": "1440px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Add an exam",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Start an upload from either library view.",
+      "html": "<button type=\"button\" class=\"ds-button-primary\"><svg aria-hidden=\"true\" width=\"1.15em\" height=\"1.15em\" viewBox=\"0 0 24 24\"><path d=\"M12 5v14M5 12h14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>Add an exam</button>",
+      "css": ".ds-button-primary{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2, 0.5rem);min-height:var(--target-min, 44px);padding:var(--space-2, 0.5rem) var(--space-4, 1rem);border-radius:var(--radius-pill, 999px);cursor:pointer;font:500 var(--text-md, 1rem)/var(--line-height-body, 1.5) var(--font-sans, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Noto Sans\", \"Helvetica Neue\", Arial, sans-serif);background:var(--ui-accent, #1656c7);color:var(--ui-on-accent, #ffffff);box-shadow:inset 0 1px 1px rgb(255 255 255 / 35%),0 3px 8px rgb(20 78 176 / 15%);border:1px solid var(--ui-accent, #1656c7);}.ds-button-primary:hover:enabled{filter:brightness(1.1);}.ds-button-primary:focus-visible{outline:var(--focus-ring-width, 3px) solid var(--ui-focus, #0049bc);outline-offset:var(--focus-ring-offset, 2px);box-shadow:0 0 0 var(--focus-ring-casing, 2px) var(--ui-focus-casing, #ffffff);}.ds-button-primary:active:enabled{transform:scale(.98);}@media(prefers-reduced-motion:no-preference){.ds-button-primary{transition:background-color var(--motion-base, 200ms),color var(--motion-fast, 120ms),transform var(--motion-fast, 120ms) var(--motion-easing, cubic-bezier(0.2, 0, 0, 1));}}.ds-button-primary:disabled{background:var(--ui-surface-sunken, #e8eef7);color:var(--ui-text-muted, #51627b);box-shadow:none;cursor:default;}"
+    },
+    {
+      "name": "New patient",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Create a patient in the professional library.",
+      "html": "<button type=\"button\" class=\"ds-button-secondary\"><svg aria-hidden=\"true\" width=\"1.15em\" height=\"1.15em\" viewBox=\"0 0 24 24\"><path d=\"M9 4a4 4 0 1 0 0 8 4 4 0 1 0 0-8M2 21a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6M19 7v6m-3-3h6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>New patient</button>",
+      "css": ".ds-button-secondary{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2, 0.5rem);min-height:var(--target-min, 44px);padding:var(--space-2, 0.5rem) var(--space-4, 1rem);border-radius:var(--radius-pill, 999px);cursor:pointer;font:500 var(--text-md, 1rem)/var(--line-height-body, 1.5) var(--font-sans, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Noto Sans\", \"Helvetica Neue\", Arial, sans-serif);background:var(--ui-surface, #ffffff);color:var(--ui-text, #132442);border:1px solid var(--ui-border, #d4deec);}.ds-button-secondary:hover:enabled{background:var(--ui-accent-soft, #e0ecff);color:var(--ui-on-accent-soft, #103f96);}.ds-button-secondary:focus-visible{outline:var(--focus-ring-width, 3px) solid var(--ui-focus, #0049bc);outline-offset:var(--focus-ring-offset, 2px);box-shadow:0 0 0 var(--focus-ring-casing, 2px) var(--ui-focus-casing, #ffffff);}.ds-button-secondary:active:enabled{transform:scale(.98);}@media(prefers-reduced-motion:no-preference){.ds-button-secondary{transition:background-color var(--motion-base, 200ms),color var(--motion-fast, 120ms),transform var(--motion-fast, 120ms) var(--motion-easing, cubic-bezier(0.2, 0, 0, 1));}}.ds-button-secondary:disabled{background:var(--ui-surface-sunken, #e8eef7);color:var(--ui-text-muted, #51627b);box-shadow:none;cursor:default;}"
+    },
+    {
+      "name": "Choose files",
+      "kind": "button",
+      "refersTo": "button-tonal",
+      "description": "Open the file picker in the drop target.",
+      "html": "<button type=\"button\" class=\"ds-button-tonal\"><svg aria-hidden=\"true\" width=\"1.15em\" height=\"1.15em\" viewBox=\"0 0 24 24\"><path d=\"M12 15V3m-5 5 5-5 5 5M3 15v4q0 2 2 2h14q2 0 2-2v-4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>Choose files</button>",
+      "css": ".ds-button-tonal{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2, 0.5rem);min-height:var(--target-min, 44px);padding:var(--space-2, 0.5rem) var(--space-4, 1rem);border-radius:var(--radius-pill, 999px);cursor:pointer;font:500 var(--text-sm, 0.875rem)/var(--line-height-body, 1.5) var(--font-sans, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Noto Sans\", \"Helvetica Neue\", Arial, sans-serif);background:var(--ui-accent-soft, #e0ecff);color:var(--ui-on-accent-soft, #103f96);border:1px solid transparent;}.ds-button-tonal:hover:enabled{background:var(--ui-accent, #1656c7);color:var(--ui-on-accent, #ffffff);}.ds-button-tonal:focus-visible{outline:var(--focus-ring-width, 3px) solid var(--ui-focus, #0049bc);outline-offset:var(--focus-ring-offset, 2px);box-shadow:0 0 0 var(--focus-ring-casing, 2px) var(--ui-focus-casing, #ffffff);}.ds-button-tonal:active:enabled{transform:scale(.98);}@media(prefers-reduced-motion:no-preference){.ds-button-tonal{transition:background-color var(--motion-base, 200ms),color var(--motion-fast, 120ms),transform var(--motion-fast, 120ms) var(--motion-easing, cubic-bezier(0.2, 0, 0, 1));}}.ds-button-tonal:disabled{background:var(--ui-surface-sunken, #e8eef7);color:var(--ui-text-muted, #51627b);box-shadow:none;cursor:default;}"
+    },
+    {
+      "name": "Suggested tag",
+      "kind": "chip",
+      "refersTo": "tag-suggestion",
+      "description": "Add a suggested tag.",
+      "html": "<button type=\"button\" class=\"ds-tag-suggestion\"><svg aria-hidden=\"true\" width=\"1.15em\" height=\"1.15em\" viewBox=\"0 0 24 24\"><path d=\"M12 5v14M5 12h14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>Follow-up</button>",
+      "css": ".ds-tag-suggestion{display:inline-flex;align-items:center;gap:.3rem;min-height:var(--target-dense-min, 32px);max-width:100%;overflow-wrap:anywhere;cursor:pointer;font:500 var(--text-xs, 0.8125rem)/var(--line-height-body, 1.5) var(--font-sans, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Noto Sans\", \"Helvetica Neue\", Arial, sans-serif);padding:.16rem .55rem;border-radius:var(--radius-md, 8px);background:var(--ui-surface, #ffffff);color:var(--ui-text-muted, #51627b);border:1px solid var(--ui-border, #d4deec);}.ds-tag-suggestion:hover:enabled{background:var(--ui-accent, #1656c7);color:var(--ui-on-accent, #ffffff);}.ds-tag-suggestion:focus-visible{outline:var(--focus-ring-width, 3px) solid var(--ui-focus, #0049bc);outline-offset:var(--focus-ring-offset, 2px);box-shadow:0 0 0 var(--focus-ring-casing, 2px) var(--ui-focus-casing, #ffffff);}.ds-tag-suggestion:active:enabled{transform:scale(.98);}@media(prefers-reduced-motion:no-preference){.ds-tag-suggestion{transition:background-color var(--motion-base, 200ms),color var(--motion-fast, 120ms),transform var(--motion-fast, 120ms) var(--motion-easing, cubic-bezier(0.2, 0, 0, 1));}}@media(pointer:coarse){.ds-tag-suggestion{min-height:var(--target-min, 44px);}}"
+    },
+    {
+      "name": "Selected tag",
+      "kind": "chip",
+      "refersTo": "tag-selected",
+      "description": "Remove this tag in the editor.",
+      "html": "<button type=\"button\" class=\"ds-tag-selected\" aria-label=\"Remove Follow-up\">Follow-up<svg aria-hidden=\"true\" width=\"1.15em\" height=\"1.15em\" viewBox=\"0 0 24 24\" style=\"transform:rotate(45deg)\"><path d=\"M12 5v14M5 12h14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></button>",
+      "css": ".ds-tag-selected{display:inline-flex;align-items:center;gap:.3rem;min-height:var(--target-dense-min, 32px);max-width:100%;overflow-wrap:anywhere;cursor:pointer;font:500 var(--text-xs, 0.8125rem)/var(--line-height-body, 1.5) var(--font-sans, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Noto Sans\", \"Helvetica Neue\", Arial, sans-serif);padding:.16rem .55rem;border-radius:var(--radius-md, 8px);background:var(--ui-accent-soft, #e0ecff);color:var(--ui-on-accent-soft, #103f96);border:1px solid transparent;}.ds-tag-selected:hover:enabled{background:var(--ui-accent, #1656c7);color:var(--ui-on-accent, #ffffff);}.ds-tag-selected:focus-visible{outline:var(--focus-ring-width, 3px) solid var(--ui-focus, #0049bc);outline-offset:var(--focus-ring-offset, 2px);box-shadow:0 0 0 var(--focus-ring-casing, 2px) var(--ui-focus-casing, #ffffff);}.ds-tag-selected:active:enabled{transform:scale(.98);}@media(prefers-reduced-motion:no-preference){.ds-tag-selected{transition:background-color var(--motion-base, 200ms),color var(--motion-fast, 120ms),transform var(--motion-fast, 120ms) var(--motion-easing, cubic-bezier(0.2, 0, 0, 1));}}@media(pointer:coarse){.ds-tag-selected{min-height:var(--target-min, 44px);}}"
+    },
+    {
+      "name": "Tag field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Enter a custom exam tag.",
+      "html": "<label class=\"ds-field\">Tags<input placeholder=\"Type a tag and press Enter\"></label>",
+      "css": ".ds-field{display:grid;gap:var(--space-1, 0.25rem);color:var(--ui-text, #132442);font:600 var(--text-sm, 0.875rem)/var(--line-height-body, 1.5) var(--font-sans, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Noto Sans\", \"Helvetica Neue\", Arial, sans-serif);}.ds-field input{min-width:0;min-height:var(--target-min, 44px);box-sizing:border-box;background:var(--ui-surface, #ffffff);color:var(--ui-text, #132442);font:400 var(--text-md, 1rem)/var(--line-height-body, 1.5) var(--font-sans, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Noto Sans\", \"Helvetica Neue\", Arial, sans-serif);border:1px solid var(--ui-border-strong, #7989a0);border-radius:var(--radius-md, 8px);padding:var(--space-2, 0.5rem) var(--space-4, 1rem);caret-color:var(--ui-accent, #1656c7);}.ds-field input::placeholder{color:var(--ui-text-muted, #51627b);opacity:1;}.ds-field input:focus-visible{outline:var(--focus-ring-width, 3px) solid var(--ui-focus, #0049bc);outline-offset:var(--focus-ring-offset, 2px);box-shadow:0 0 0 var(--focus-ring-casing, 2px) var(--ui-focus-casing, #ffffff);}"
+    },
+    {
+      "name": "Library navigation",
+      "kind": "nav",
+      "refersTo": "nav-current",
+      "description": "Highlight the current page on the translucent navigation bar.",
+      "html": "<nav class=\"ds-nav\"><a href=\"#/\" aria-current=\"page\"><svg aria-hidden=\"true\" width=\"1.15em\" height=\"1.15em\" viewBox=\"0 0 24 24\"><path d=\"M9 4a4 4 0 1 0 0 8 4 4 0 1 0 0-8M2 21v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M16 4a4 4 0 0 1 0 8M18 15a5 5 0 0 1 4 5v1\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>Patients</a><a href=\"#/settings\"><svg aria-hidden=\"true\" width=\"1.15em\" height=\"1.15em\" viewBox=\"0 0 24 24\"><path d=\"M3 6h5m4 0h9M3 18h9m4 0h5M3 12h12m4 0h2M8 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0m7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0m-3 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>Settings</a></nav>",
+      "css": ".ds-nav{display:flex;gap:var(--space-2, 0.5rem);padding:var(--space-2, 0.5rem);background:color-mix(in srgb,var(--ui-surface, #ffffff) 78%,transparent);backdrop-filter:blur(22px) saturate(155%);box-shadow:inset 0 1px 1px rgb(255 255 255 / 35%);}.ds-nav a{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2, 0.5rem);min-height:var(--target-min, 44px);padding:var(--space-2, 0.5rem) var(--space-4, 1rem);border-radius:var(--radius-pill, 999px);cursor:pointer;font:400 var(--text-sm, 0.875rem)/var(--line-height-body, 1.5) var(--font-sans, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Noto Sans\", \"Helvetica Neue\", Arial, sans-serif);padding:0 var(--space-3, 0.75rem);text-decoration:none;color:var(--ui-text-muted, #51627b);}.ds-nav a:hover{background:var(--ui-surface-sunken, #e8eef7);color:var(--ui-text, #132442);}.ds-nav a[aria-current]{background:var(--ui-accent-soft, #e0ecff);color:var(--ui-on-accent-soft, #103f96);font-weight:500;}.ds-nav a:focus-visible{outline:var(--focus-ring-width, 3px) solid var(--ui-focus, #0049bc);outline-offset:var(--focus-ring-offset, 2px);box-shadow:0 0 0 var(--focus-ring-casing, 2px) var(--ui-focus-casing, #ffffff);}@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){.ds-nav{background:var(--ui-surface, #ffffff);backdrop-filter:none;}}"
+    },
+    {
+      "name": "Exam details",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Section heading and note on the standard panel.",
+      "html": "<section class=\"ds-card\"><h2>Exam details</h2><p>Files stay on this server.</p></section>",
+      "css": ".ds-card{display:grid;gap:var(--space-4, 1rem);padding:var(--space-6, 2rem);border-radius:var(--radius-lg, 16px);box-shadow:0 8px 30px rgb(14 43 95 / 7%), 0 2px 5px rgb(14 43 95 / 4%);background:var(--ui-surface, #ffffff);color:var(--ui-text, #132442);}.ds-card h2{margin:0;font:var(--weight-bold, 650) var(--text-lg, 1.125rem)/var(--line-height-tight, 1.2) var(--font-sans, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Noto Sans\", \"Helvetica Neue\", Arial, sans-serif);letter-spacing:-.025em;}.ds-card p{margin:0;color:var(--ui-text-muted, #51627b);font:400 var(--text-sm, 0.875rem)/var(--line-height-body, 1.5) var(--font-sans, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Noto Sans\", \"Helvetica Neue\", Arial, sans-serif);}@media(max-width:45rem){.ds-card{padding:var(--space-4, 1rem);}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Translucent image planes",
+    "overview": "The stack of blue image planes on the sign-in and upload screens echoes the layers of a scan. Apple Liquid Glass informs the translucent navigation and viewer overlays. Material tonal fills distinguish selected items and actions on solid panels.\n\nPersonal mode gives each exam a full row. Professional mode groups exams under patient names, with aligned dates and counts. Both use the same tag editor and filters.",
+    "keyCharacteristics": [
+      "Deep blue text on cool paper in light mode, with pale text on navy in dark mode.",
+      "A shared panel for related rows, with thin dividers between them.",
+      "English and Spanish labels that wrap with the controls."
+    ],
+    "rules": [
+      {
+        "name": "The Anatomy Color Rule",
+        "body": "Body systems determine anatomy colors. Fidelity marks carry information about the reconstruction.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do keep the short research notice and its link visible on phones.",
+      "Do keep the upload restriction beside the confirmation checkbox.",
+      "Do preserve the shape and label of each fidelity mark."
+    ],
+    "donts": [
+      "Don't use an anatomy color to indicate exam status.",
+      "Don't translate custom tags when the language changes."
+    ]
+  }
+}

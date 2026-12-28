@@ -7,11 +7,13 @@ import { LONGEST, field, report } from './parts.js';
 import { patientSelect } from './patients.js';
 import { t } from './strings.js';
 import { what } from './studies.js';
+import { tagEditor } from './tags.js';
 
 /** Asks for the person's own words about an exam. True once something was stored. */
 export function editStudy(study) {
   const dialog = byId('dialog');
   const name = field(t('name'), { maxlength: LONGEST.name, value: study.name ?? '', autocomplete: 'off', placeholder: what(study) });
+  const tags = tagEditor(study.tags);
   const note = el('textarea', { id: 'study-note', rows: 4, maxlength: LONGEST.note });
   note.value = study.note ?? '';
   const owner = professional() ? patientSelect(study.patient) : null;
@@ -25,14 +27,16 @@ export function editStudy(study) {
         onsubmit: async (e) => {
           e.preventDefault();
           message.textContent = '';
+          const values = tags.value();
+          if (!values) return;
           try {
-            await put(`studies/${study.id}`, { name: name.input.value, note: note.value, ...(owner && { patient: owner.value() }) });
+            await put(`studies/${study.id}`, { name: name.input.value, tags: values, note: note.value, ...(owner && { patient: owner.value() }) });
             stored = true;
             dialog.close();
           } catch (error) { report(message, error); }
         },
       },
-      name.node, owner?.node,
+      owner?.node, name.node, tags.node,
       el('div', { class: 'field' }, el('label', { for: 'study-note' }, t('note')), note),
       el('p', { class: 'note' }, t('own_words_stay')), message,
       el('div', { class: 'actions' },

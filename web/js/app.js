@@ -699,6 +699,11 @@ function layoutTiles(tiles) {
     node.dataset.plane = tile.plane;
     node.classList.toggle('small', tile.w < 240 || tile.h < 160);
     node.classList.toggle('narrow', tile.w < 130);
+    // Use the black margin above the first row when the renderer leaves one.
+    // A second row must never put its labels on the images in the row above it.
+    node.classList.toggle('first-row', !tiles.some((other) => other.y + other.h <= tile.y
+      && other.x < tile.x + tile.w && tile.x < other.x + other.w));
+    node.style.setProperty('--above', `${tile.y}px`);
     for (const side of ['left', 'right', 'top', 'bottom']) {
       node.querySelector(`.letter.${side}`).textContent = unsure(tile.letters[side]);
     }

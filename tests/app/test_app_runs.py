@@ -427,7 +427,7 @@ def test_processing_again_on_the_page(start, window, monkeypatch):
     assert w.locator("#run").input_value() == "1"  # it does not jump
     other.get_by_role("link", name="Go to Run 2").click()
     # The page is drawn again after the click: wait for the new choice, not for any.
-    w.wait_for_function("document.querySelector('#run')?.value === '2'")
+    w.locator("#run option[value='2']:checked").wait_for(state="attached")
     assert w.locator("#run").input_value() == "2"
     w.locator("#run-2").wait_for()
     until(lambda: not page.app.worker.busy_with(study))
@@ -464,7 +464,7 @@ def test_the_comparison_on_the_page(start, window):
     assert both.locator("#compare").is_checked()
     legend = both.locator("#two-legend").inner_text()
     assert "Run 1" in legend and "Run 2" in legend
-    both.locator("[data-id=ball_left]").click()
+    both.locator("[data-id=marker_right]").click()
     both.locator("#change-largest").click()
     both.get_by_text("the surface is the same in both versions").wait_for(timeout=60_000)
     assert both.trouble == []

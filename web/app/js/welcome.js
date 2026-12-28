@@ -1,6 +1,6 @@
 // One question after the first password, and again in the settings: who is using this?
 
-import { el } from '../../js/dom.js';
+import { el, icon } from '../../js/dom.js';
 import { put } from './api.js';
 import { currentMode, setMode } from './mode.js';
 import { report } from './parts.js';
@@ -24,14 +24,15 @@ function answers(onDone) {
     el('div', { class: 'modes' }, MODES.map((mode) => el('button', {
       type: 'button', class: 'mode', id: `mode-${mode}`, 'aria-pressed': currentMode() && String(mode === currentMode()),
       onclick: choose(mode),
-    }, el('strong', {}, t(`mode_${mode}`)), el('span', {}, t(`mode_${mode}_help`))))),
+    }, el('span', { class: 'role-icons' }, icon(mode === 'patient' ? 'person' : 'people'), icon('turn-right')),
+    el('strong', {}, t(`mode_${mode}`)), el('span', {}, t(`mode_${mode}_help`))))),
     message,
   ];
 }
 
 export function welcomePage(onDone) {
   return {
-    node: el('section', { class: 'card welcome' }, el('h1', {}, t('mode_title')), ...answers(onDone),
+    node: el('section', { class: 'welcome' }, el('h1', {}, t('mode_title')), ...answers(onDone),
       el('p', { class: 'note' }, t('mode_later'))),
   };
 }

@@ -107,6 +107,7 @@ class _OfStudy(BaseModel):
     # log, not into the workspace of the tool layer, not to a provider.
     name: str | None = None
     note: str | None = None
+    tags: list[str] = Field(default_factory=list)
     patient: str | None = Field(default=None, description="Id of a patient. None: not sorted yet.")
 
 
@@ -267,8 +268,8 @@ class Store:
     def shown(self, study_id: str) -> int:
         return self._record(study_id).shown_number
 
-    def create(self, kind: Kind, scan: Scan | None = None, **own: str | None) -> Study:
-        """``own``: ``name``, ``note`` and ``patient``, as the person gave them."""
+    def create(self, kind: Kind, scan: Scan | None = None, **own: str | list[str] | None) -> Study:
+        """``own``: ``name``, ``note``, ``tags`` and ``patient``, as the person gave them."""
         with self.lock:
             number = 1 + max((s.number for s in self._studies.values()), default=0)
             record = _Record(

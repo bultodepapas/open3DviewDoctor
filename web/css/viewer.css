@@ -31,7 +31,7 @@ h3 { font-size: var(--text-sm); font-weight: var(--weight-bold); }
 button, select, input[type='search'] {
   min-height: var(--control); min-width: var(--control);
   font: inherit; color: var(--ui-text); background: var(--ui-surface);
-  border: 1px solid var(--ui-border-strong); border-radius: var(--radius-sm);
+  border: 1px solid var(--ui-border-strong); border-radius: var(--radius-md);
   padding: 0 var(--space-3);
 }
 body { --control: var(--target-min); }
@@ -62,12 +62,16 @@ input[type='checkbox'] { accent-color: var(--ui-accent); width: 1.1rem; height: 
 /* ---- What lies over the 3D view ---- */
 .pad, #trust > p, #hover-name {
   background: color-mix(in srgb, var(--ui-surface) 82%, transparent);
-  backdrop-filter: blur(8px); box-shadow: var(--elevation-1);
+  backdrop-filter: blur(18px) saturate(155%);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 35%), var(--elevation-2);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .pad, #trust > p, #hover-name { backdrop-filter: none; background: var(--ui-surface); }
 }
 .pad {
   position: absolute; right: var(--space-3); bottom: var(--space-3); display: grid;
   grid-template: '. up . in' '. . . .' 'left down right out'; grid-template-rows: auto 0 auto;
-  border-radius: var(--radius-md); overflow: hidden;
+  border-radius: var(--radius-lg); overflow: hidden;
 }
 .pad button { border: 0; border-radius: 0; background: none; }
 .pad button:hover { background: var(--ui-accent-soft); }
@@ -96,18 +100,18 @@ input[type='checkbox'] { accent-color: var(--ui-accent); width: 1.1rem; height: 
 #hover-name span { color: var(--ui-text-muted); }
 
 .segmented {
-  display: flex; padding: 2px; gap: 2px; border-radius: var(--radius-md);
+  display: flex; padding: 2px; gap: 2px; border-radius: var(--radius-pill);
   background: var(--ui-surface-sunken); box-shadow: inset 0 0 0 1px var(--ui-border);
 }
 .segmented label { position: relative; display: flex; }
 .segmented input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .segmented span {
   display: flex; align-items: center; min-height: calc(var(--control) - 4px); padding: 0 var(--space-3);
-  border-radius: calc(var(--radius-md) - 2px); color: var(--ui-text-muted);
+  border-radius: var(--radius-pill); color: var(--ui-text-muted);
 }
 .segmented input:checked + span {
-  background: var(--ui-surface); color: var(--ui-text); font-weight: var(--weight-medium);
-  box-shadow: 0 0 0 1px var(--ui-border-strong);
+  background: var(--ui-surface); color: var(--ui-accent); font-weight: var(--weight-medium);
+  box-shadow: var(--elevation-1);
 }
 .segmented input:focus-visible + span {
   outline: var(--focus-ring-width) solid var(--ui-focus); outline-offset: var(--focus-ring-offset);
@@ -188,6 +192,12 @@ progress { width: min(16rem, 80%); accent-color: var(--ui-accent); }
 .tile.narrow .plane { white-space: normal; right: 0; }
 .tile.narrow .letter.top { top: 2.4rem; }
 .tile.narrow .tile-tools { flex-direction: column-reverse; }
+/* Keep plane and orientation labels off the image whenever there is space above it.
+   A full-height tile retains its labels inside the visible canvas. */
+.tile.first-row { --caption: 2.75rem; --shift: min(var(--caption), max(0px, var(--above))); }
+.tile.first-row.narrow { --caption: 3.75rem; }
+.tile.first-row .plane { top: calc(6px - var(--shift)); font-variant-numeric: tabular-nums; }
+.tile.first-row .letter.top { top: calc(var(--caption) - 1.3rem - var(--shift)); }
 .tile-tools {
   position: absolute; right: 4px; bottom: 4px; display: flex; gap: var(--space-1);
 }

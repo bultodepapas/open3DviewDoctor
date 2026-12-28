@@ -118,7 +118,9 @@ def test_the_two_views(open_page, chiral_url):
     full = text(page, "#detail")
     assert "cm³" in full and PHRASES["gate"]["5"]["en"] in full
     assert page.evaluate("viewer.slices.tiles().map((t) => t.plane).sort()") == [
-        "axial", "coronal", "sagittal",
+        "axial",
+        "coronal",
+        "sagittal",
     ]
     assert selected(page) == "block", "the choice survives the change"
 
@@ -239,6 +241,21 @@ def test_a_stopped_run_shows_the_reason_and_the_images_only(open_page, stopped_u
     assert "3D model was built" not in text(page, "#detail")
 
 
+def test_plane_labels_use_the_space_above_a_row_of_slices(open_page, chiral_url):
+    page = open_page(chiral_url, width=1408, height=634)
+    choose(page, "mode", "clinician")
+    page.wait_for_timeout(200)
+    # The three short tiles have a black margin above them for the plane and orientation.
+    first_row = page.locator(".tile.first-row")
+    assert first_row.count() == 3
+    for tile in first_row.all():
+        image = tile.bounding_box()
+        caption = tile.locator(".plane").bounding_box()
+        orientation = tile.locator(".letter.top").bounding_box()
+        assert caption["y"] + caption["height"] <= orientation["y"]
+        assert orientation["y"] + orientation["height"] <= image["y"]
+
+
 def test_buttons_on_narrow_images_do_not_overlap(open_page, chiral_url):
     page = open_page(chiral_url, width=390, height=844, has_touch=True, is_mobile=True)
     choose(page, "mode", "clinician")
@@ -249,8 +266,10 @@ def test_buttons_on_narrow_images_do_not_overlap(open_page, chiral_url):
     for n, a in enumerate(boxes):
         for b in boxes[n + 1 :]:
             apart = (
-                a["x"] + a["width"] <= b["x"] or b["x"] + b["width"] <= a["x"]
-                or a["y"] + a["height"] <= b["y"] or b["y"] + b["height"] <= a["y"]
+                a["x"] + a["width"] <= b["x"]
+                or b["x"] + b["width"] <= a["x"]
+                or a["y"] + a["height"] <= b["y"]
+                or b["y"] + b["height"] <= a["y"]
             )
             assert apart
 
@@ -258,9 +277,7 @@ def test_buttons_on_narrow_images_do_not_overlap(open_page, chiral_url):
 def test_many_triangles_raise_a_warning(open_page, chiral_url):
     page = open_page(chiral_url)
     assert text(page, "#messages") == ""
-    page.evaluate(
-        "Object.defineProperty(viewer.scene, 'visibleTriangles', { get: () => 400001 })"
-    )
+    page.evaluate("Object.defineProperty(viewer.scene, 'visibleTriangles', { get: () => 400001 })")
     choose(page, "language", "es")
     assert "400.001" in text(page, "#messages") or "400 001" in text(page, "#messages")
 
@@ -405,7 +422,9 @@ def test_a_saved_picture_carries_the_notice(open_page, chiral_url):
 
 
 def shown(page) -> set[str]:
-    return set(page.evaluate("[...viewer.scene.structures].filter(([, s]) => s.visible).map(([k]) => k)"))
+    return set(
+        page.evaluate("[...viewer.scene.structures].filter(([, s]) => s.visible).map(([k]) => k)")
+    )
 
 
 def test_the_address_opens_the_version_of_the_agent(open_page, agent_url):

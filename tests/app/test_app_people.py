@@ -75,6 +75,10 @@ def test_a_name_is_given_at_creation_and_changed_later(start):
         ({"name": "x" * 81}, 422),
         ({"note": "x" * 2001}, 422),
         ({"name": 5}, 400),
+        ({"tags": "test"}, 400),
+        ({"tags": [None]}, 400),
+        ({"tags": ["x" * 33]}, 422),
+        ({"tags": list("123456789")}, 422),
         ({"patient": "0" * 16}, 404),
         ({"state": "complete"}, 400),
         ({}, 400),
@@ -87,10 +91,36 @@ def test_what_cannot_be_said_of_a_study(start, body, status):
     assert page.study(study)["name"] == "Knee" and page.study(study)["state"] == "uploading"
 
 
+def test_tags_belong_to_an_exam_and_can_be_cleared(start):
+    page = start(worker=False)
+    tags = ["  Pelvis\n 1 ", "pelvis 1", " ", "Café\u202e"]
+    study = page.ok("POST", "studies", UPLOAD | {"tags": tags})
+    assert study["tags"] == ["Pelvis 1", "Café"]
+    path = f"studies/{study['id']}"
+    assert page.ok("PUT", path, {"name": "Test"})["tags"] == study["tags"]
+    assert page.ok("GET", "studies")["studies"][0]["tags"] == study["tags"]
+    assert page.ok("PUT", path, {"tags": []})["tags"] == []
+    assert page.ok("POST", "studies/example")["tags"] == []
+
+
+def test_tags_survive_a_restart_and_a_legacy_record_opens_without_them(start):
+    page = start(worker=False)
+    tagged = page.ok("POST", "studies/example", {"tags": ["Consultation", "Visita 2"]})
+    legacy = page.ok("POST", "studies/example")
+    path = page.app.store.folder(legacy["id"]) / "study.json"
+    stop(page.app)
+    record = json.loads(path.read_text())
+    del record["tags"]
+    path.write_text(json.dumps(record))
+    page = start(worker=False)
+    assert page.study(tagged["id"])["tags"] == tagged["tags"]
+    assert page.study(legacy["id"])["tags"] == []
+
+
 def test_own_words_are_in_the_record_only_and_never_reach_a_provider(start):
     page = start()
     patient = page.ok("POST", "patients", {"label": "Label-canary"})["id"]
-    own = {"name": "Name-canary", "note": "Note-canary", "patient": patient}
+    own = {"name": "Name-canary", "note": "Note-canary", "patient": patient, "tags": ["Tag-canary"]}
     study = page.ok("POST", "studies/example", own)["id"]
     page.wait(study, "complete")
     page.app.store.update(study, about={"kinds": ["MR"], "parts": [], "date": "2021-03-05"})
@@ -110,6 +140,7 @@ def test_own_words_are_in_the_record_only_and_never_reach_a_provider(start):
     assert (
         files_with(page.app, "Name-canary") == files_with(page.app, "Note-canary") == ["study.json"]
     )
+    assert files_with(page.app, "Tag-canary") == ["study.json"]
     assert files_with(page.app, "Label-canary") == ["patients.json"]
 
 
@@ -324,7 +355,9 @@ def test_nothing_is_wider_than_a_phone(start, browse, mode):
     api.ok("PUT", "mode", {"mode": mode})
     patient = api.ok("POST", "patients", {"label": "W" * 60})["id"]
     about = {"kinds": ["MR"], "parts": ["spine_chest"], "date": "2021-03-05", "series": 3}
-    study = give(api.app, about, name="W" * 80, note="W" * 300, patient=patient)
+    study = give(
+        api.app, about, name="W" * 80, note="W" * 300, patient=patient, tags=["W" * 32, "Café"]
+    )
     page = browse(api.app, locale="es-ES", viewport={"width": 320, "height": 700})
     page.locator("a.name").first.wait_for()
     for address in ("#/", "#/add", f"#/patient/{patient}", f"#/study/{study}", "#/settings"):
@@ -335,3 +368,93 @@ def test_nothing_is_wider_than_a_phone(start, browse, mode):
             ".map((e) => e.scrollWidth - e.clientWidth)"
         )
         assert max(wide) <= 0, (address, wide)
+
+
+def test_upload_tags_survive_a_language_change_and_filter_both_lists(start, browse):
+    api = start(worker=False)
+    api.ok("PUT", "mode", {"mode": "patient"})
+    page = browse(api.app, viewport={"width": 390, "height": 844}, has_touch=True)
+    page.set_default_timeout(6000)
+    page.locator("input[type=file]").first.set_input_files(
+        {"name": "demo.nii", "mimeType": "", "buffer": b"synthetic"}
+    )
+    page.get_by_label("MRI").check()
+    page.get_by_label("I may use these images").check()
+    page.get_by_label("Name for this exam").fill("Demo")
+    page.get_by_role("button", name="Follow-up").tap()
+    page.get_by_label("Tags", exact=True).fill("Café")
+    page.locator("label[lang=es]").tap()
+    page.get_by_role("button", name="Quitar Seguimiento").wait_for()
+    assert page.locator("#allowed").is_checked()
+    assert page.locator("input[value=MR]").is_checked()
+    assert page.locator(".metadata button.main").is_enabled()
+    assert page.get_by_label("Etiquetas", exact=True).input_value() == "Café"
+    page.locator(".metadata button.main").tap()
+    page.locator(".study-head h1").wait_for()
+    study = api.ok("GET", "studies")["studies"][0]
+    assert study["name"] == "Demo" and study["tags"] == ["Follow-up", "Café"]
+    assert study["scan"] == "MR" and study["files"] == 1
+    give(api.app, name="Second")
+    page.locator("nav a").first.tap()
+    page.locator("#studies").wait_for()
+    for query in ("cafe", "Follow-up", "seguimiento"):
+        page.locator("#search").fill(query)
+        assert page.locator("#studies a.name").all_text_contents() == ["Demo"]
+    page.locator("#search").fill("")
+    page.locator("#filter-tag").select_option(label="Seguimiento")
+    assert page.locator("#studies a.name").all_text_contents() == ["Demo"]
+    page.locator("#filter-tag").select_option("")
+    page.locator("#studies li", has_text="Demo").locator("button").tap()
+    page.get_by_role("button", name="Quitar Seguimiento").tap()
+    custom = page.locator("dialog").get_by_label("Etiquetas", exact=True)
+    custom.fill("<b>tag</b>")
+    custom.press("Enter")
+    page.get_by_role("button", name="Guardar").tap()
+    page.locator("#studies .tag", has_text="<b>").wait_for()
+    assert page.locator("#studies b").count() == 0
+    api.ok("PUT", "mode", {"mode": "professional"})
+    page.reload()
+    page.locator("#search").fill("cafe")
+    assert page.locator(".exams .tag").all_text_contents() == ["Café", "<b>tag</b>"]
+    page.locator("#search").fill("seguimiento")
+    assert page.locator(".exams").count() == 0
+
+
+def test_professional_assigns_a_patient_during_upload(start, browse):
+    api = start(worker=False)
+    api.ok("PUT", "mode", {"mode": "professional"})
+    page = browse(api.app)
+    page.set_default_timeout(6000)
+    page.get_by_role("link", name="Add an exam").click()
+    page.get_by_role("button", name="New patient").click()
+    page.get_by_label("Label", exact=True).fill("Case 7")
+    page.get_by_role("button", name="Save").click()
+    page.locator("#patient-of option:checked", has_text="Case 7").wait_for(state="attached")
+    page.get_by_role("button", name="Baseline").click()
+    page.get_by_role("button", name="Add a test object").click()
+    page.locator(".study-head h1").wait_for()
+    patient = api.ok("GET", "patients")["patients"][0]
+    assert patient["studies"] == 1
+    study = api.ok("GET", "studies")["studies"][0]
+    assert study["patient"] == patient["id"] and study["tags"] == ["Baseline"]
+
+
+def test_replacing_files_resets_consent_and_modality_but_keeps_tags(start, browse):
+    api = start(worker=False)
+    api.ok("PUT", "mode", {"mode": "patient"})
+    page = browse(api.app)
+    page.set_default_timeout(6000)
+    picker = page.locator("input[type=file]").first
+    picker.set_input_files({"name": "a.nii", "mimeType": "", "buffer": b"synthetic"})
+    page.get_by_label("MRI").check()
+    page.locator("#allowed").check()
+    page.get_by_role("button", name="Consultation").click()
+    assert page.locator(".metadata button.main").is_enabled()
+    picker.set_input_files({"name": "b.nii.gz", "mimeType": "", "buffer": b"synthetic"})
+    assert not page.get_by_label("MRI").is_checked()
+    assert not page.locator("#allowed").is_checked()
+    assert page.locator(".metadata button.main").is_disabled()
+    page.get_by_role("button", name="Remove selection").click()
+    page.get_by_role("button", name="Remove Consultation").wait_for()
+    assert page.locator(".chosen").inner_text() == ""
+    assert api.ok("GET", "studies")["studies"] == []

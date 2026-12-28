@@ -47,15 +47,38 @@ const STRINGS = {
   save_password: ['Save the password', 'Guardar la contraseña'],
   password_saved: ['The new password is in use.', 'La contraseña nueva ya está en uso.'],
 
-  // -- upload
+  // -- library and upload
+  tags: ['Tags', 'Etiquetas'],
+  filter_tag: ['Filter by tag', 'Filtrar por etiqueta'],
+  all_tags: ['All tags', 'Todas las etiquetas'],
+  tag_add: ['Add tag', 'Añadir etiqueta'],
+  tag_remove: ['Remove {tag}', 'Quitar {tag}'],
+  tag_placeholder: ['Type a tag and press Enter', 'Escriba una etiqueta y pulse Intro'],
+  tag_baseline: ['Baseline', 'Inicial'],
+  tag_follow_up: ['Follow-up', 'Seguimiento'],
+  tag_consultation: ['Consultation', 'Consulta'],
+  tag_compare: ['To compare', 'Para comparar'],
+  error_too_many_tags: ['Use up to {most} tags per exam.', 'Use hasta {most} etiquetas por examen.'],
+  search_mine: ['Search my exams', 'Buscar en mis exámenes'],
+  search_hint: ['Exam, body part, note or tag', 'Examen, parte del cuerpo, nota o etiqueta'],
+  search_pro_hint: ['Patient, exam, note or tag', 'Paciente, examen, nota o etiqueta'],
+  clear_files: ['Remove selection', 'Quitar selección'],
+  file_details: ['Exam details', 'Datos del examen'],
+  drop_error: ['Could not open this folder. Choose the files again.', 'No se pudo abrir la carpeta. Vuelva a elegir los archivos.'],
+  files_ready: ['Files selected', 'Archivos seleccionados'],
+  local_files: ['Files stay on this server.', 'Los archivos se quedan en este servidor.'],
+  intro: ['Explore your images in 3D', 'Explore sus imágenes en 3D'],
+  intro_help: ['Organize exams and compare each reconstruction with the original images.', 'Organice sus exámenes y compare cada reconstrucción con las imágenes originales.'],
+  show_password: ['Show password', 'Mostrar contraseña'],
+  hide_password: ['Hide password', 'Ocultar contraseña'],
   upload_title: ['Add an exam', 'Añadir un examen'],
   upload_whose: [
-    'Only your own studies, public data sets and test objects. Do not upload the study of another person: removing what identifies a person is not built yet.',
-    'Solo estudios propios, conjuntos de datos públicos y objetos de prueba. No suba el estudio de otra persona: todavía no existe la función que elimina los datos que identifican.',
+    'Only upload your own images, public data or test objects. This version cannot remove personal identifiers from other people’s studies.',
+    'Suba solo imágenes propias, datos públicos u objetos de prueba. Esta versión aún no puede anonimizar estudios de otras personas.',
   ],
   upload_what: [
-    'A ZIP, a folder with DICOM files, or one NIfTI file. The files stay on this server.',
-    'Un ZIP, una carpeta con archivos DICOM o un archivo NIfTI. Los archivos se quedan en este servidor.',
+    'DICOM files or folder, one ZIP or one NIfTI file',
+    'Archivos o carpeta DICOM, un ZIP o un NIfTI',
   ],
   upload_limits: ['At most {files} files and {size}.', 'Como máximo {files} archivos y {size}.'],
   drop_here: ['Drop a file or a folder here', 'Suelte aquí un archivo o una carpeta'],
@@ -84,13 +107,13 @@ const STRINGS = {
   upload_failed: ['The upload did not finish. Nothing was kept.', 'La subida no terminó. No se guardó nada.'],
   example_title: ['No images at hand?', '¿No tiene imágenes a mano?'],
   example_help: [
-    'A test object made by software goes through the same steps, except that no segmentation model runs.',
-    'Un objeto de prueba creado por software pasa por los mismos pasos, salvo que no se ejecuta ningún modelo de segmentación.',
+    'Try the viewer with a simulated object.',
+    'Pruebe el visor con un objeto simulado.',
   ],
   example_add: ['Add a test object', 'Añadir un objeto de prueba'],
 
   // -- who is using this
-  mode_title: ['Who is using this?', '¿Quién usa esto?'],
+  mode_title: ['How will you use the viewer?', '¿Cómo usará el visor?'],
   mode_patient: ['I am looking at my own exams', 'Quiero ver mis propios exámenes'],
   mode_patient_help: [
     'Your exams in one list, each with its 3D model and an explanation in plain words. The technical details are one step away.',
@@ -122,21 +145,21 @@ const STRINGS = {
   short_public: ['Public example', 'Ejemplo público'],
   short_synthetic: ['Test object', 'Objeto de prueba'],
   edit: ['Edit', 'Editar'],
-  edit_title: ['Name and note', 'Nombre y nota'],
+  edit_title: ['Edit exam', 'Editar examen'],
   name: ['Name', 'Nombre'],
   name_optional: ['Name for this exam (optional)', 'Nombre para este examen (opcional)'],
   name_help: [
-    'Your own words, to find it again. Without a name the list says what kind of scan it is and when it was made.',
-    'Con sus propias palabras, para encontrarlo después. Sin nombre, la lista dice qué tipo de estudio es y cuándo se hizo.',
+    'Leave blank to use the scan details.',
+    'Si lo deja vacío, se usarán los datos del estudio.',
   ],
   name_help_professional: [
-    'Your own words, to find it again. Better without the name of a person.',
-    'Con sus propias palabras, para encontrarlo después. Mejor sin el nombre de una persona.',
+    'Avoid using the patient’s name.',
+    'Evite escribir el nombre del paciente.',
   ],
   note: ['Note', 'Nota'],
   own_words_stay: [
-    'The name and the note stay on this server. They are not sent to a language model.',
-    'El nombre y la nota se quedan en este servidor. No se envían a ningún modelo de lenguaje.',
+    'The name, tags and note stay on this server. They are not sent to a language model.',
+    'El nombre, las etiquetas y la nota se quedan en este servidor. No se envían a ningún modelo de lenguaje.',
   ],
   whose_other: ['These are not images of me', 'Estas imágenes no son mías'],
 
@@ -173,7 +196,7 @@ const STRINGS = {
   patient_empty: ['This patient has no exams yet.', 'Este paciente todavía no tiene exámenes.'],
   exams_n: ['{n} exams', '{n} exámenes'],
   exams_1: ['1 exam', '1 examen'],
-  search: ['Search patients, names and notes', 'Buscar pacientes, nombres y notas'],
+  search: ['Search patients and exams', 'Buscar pacientes y exámenes'],
   search_none: ['Nothing here fits this search.', 'Nada coincide con esta búsqueda.'],
   every_kind: ['All', 'Todos'],
   keys_help: [
@@ -1067,6 +1090,7 @@ let language = 0;
 export const setLanguage = (name) => { language = name === 'es' ? 1 : 0; };
 export const languageName = () => ['en', 'es'][language];
 
+export const translations = (key) => STRINGS[key];
 export const has = (key) => Object.hasOwn(STRINGS, key);
 
 export function t(key, values = {}) {

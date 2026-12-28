@@ -1,6 +1,6 @@
 // The frame of the application: who is logged in, which page is open, language, theme, notice.
 
-import { byId, el } from '../../js/dom.js';
+import { byId, el, icon } from '../../js/dom.js';
 import { get, post, setToken, whenLoggedOut } from './api.js';
 import { comparePage } from './compare.js';
 import { historyPage } from './history.js';
@@ -31,7 +31,7 @@ async function start() {
   const theme = kept('theme', ['light', 'dark']);
   if (theme) document.documentElement.dataset.theme = theme;
   whenLoggedOut(refresh);
-  window.addEventListener('hashchange', show);
+  window.addEventListener('hashchange', () => show());
   // The link must not change the address, which says which page is open.
   byId('skip').addEventListener('click', (e) => { e.preventDefault(); byId('main').focus(); });
   await refresh();
@@ -51,12 +51,13 @@ async function refresh() {
   show();
 }
 
-function show() {
+function show(draft) {
   page?.close?.();
   page = null;
   frame();
   const main = byId('main');
   main.className = '';
+  main.scrollTop = 0;
   if (session.state !== 'open') {
     page = loginPage(session.state, refresh);
   } else if (!currentMode()) {
@@ -69,9 +70,9 @@ function show() {
       page = studyPage(id, run && Number(run), version && Number(version), Boolean(handedIn));
     } else if (name === 'compare' && ID.test(id)) page = comparePage(id, [one, two].map((p) => (PICK.test(p) ? p : null)), more === 'beside');
     else if (name === 'history' && ID.test(id)) page = historyPage(id);
-    else if (name === 'add') page = addPage(ID.test(id) ? id : null);
+    else if (name === 'add') page = addPage(ID.test(id) ? id : null, draft);
     else if (name === 'patient' && professional() && (id === 'none' || ID.test(id))) page = patientPage(id);
-    else page = homePage();
+    else page = homePage(draft);
   }
   main.replaceChildren(page.node);
 }
@@ -82,9 +83,9 @@ function frame() {
   const open = session?.state === 'open';
   const here = location.hash.startsWith('#/settings') ? 'settings' : 'studies';
   const link = (name, address, words) =>
-    el('a', { href: address, 'aria-current': name === here && 'page' }, t(words));
+    el('a', { href: address, 'aria-current': name === here && 'page' }, icon(name === 'settings' ? 'settings' : professional() ? 'people' : 'layers'), t(words));
   byId('top').replaceChildren(...[
-    el('p', { class: 'brand' }, t('product')),
+    el('p', { class: 'brand' }, icon('layers'), t('product')),
     open && currentMode() && el('nav', { 'aria-label': t('nav') },
       link('studies', '#/', professional() ? 'patients' : 'my_exams'), link('settings', '#/settings', 'settings')),
     el('div', { class: 'switches' },
@@ -92,11 +93,11 @@ function frame() {
         el('legend', { class: 'hidden' }, t('language')),
         [['en', 'English'], ['es', 'Español']].map(([value, name]) => el('label', { lang: value },
           el('input', {
-            type: 'radio', name: 'language', value, checked: value === languageName(),
+            type: 'radio', name: 'language', 'aria-label': name, value, checked: value === languageName(),
             onchange: () => changeLanguage(value),
-          }), el('span', {}, name)))),
-      el('button', { type: 'button', class: 'quiet theme', onclick: changeTheme }, t('theme')),
-      open && el('button', { type: 'button', class: 'quiet', onclick: logOut }, t('log_out'))),
+          }), el('span', { 'data-short': value.toUpperCase() }, name)))),
+      el('button', { type: 'button', class: 'quiet theme', title: t('theme'), 'aria-label': t('theme'), onclick: changeTheme }, icon('theme')),
+      open && el('button', { type: 'button', class: 'quiet exit', title: t('log_out'), 'aria-label': t('log_out'), onclick: logOut }, icon('logout'))),
   ].filter(Boolean));
   byId('notice').replaceChildren(
     el('strong', {}, t('notice_short')), ' ', el('span', {}, said(session?.notice), ' '),
@@ -105,9 +106,15 @@ function frame() {
 }
 
 function changeLanguage(value) {
+  if (page?.busy?.()) {
+    frame();
+    announce(t('upload_keep_open'));
+    return;
+  }
+  const draft = page?.draft?.();
   localStorage.setItem('viewer.language', value);
   setLanguage(value);
-  if (page?.redraw) { frame(); page.redraw(); } else show();
+  if (page?.redraw) { frame(); page.redraw(); } else show(draft);
   document.querySelector(`input[name='language'][value='${value}']`)?.focus();
 }
 

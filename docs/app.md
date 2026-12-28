@@ -46,11 +46,15 @@ After the first password the page asks one question: "I am looking at my own exa
 
 **The description of a study** is made by code from coded header fields only: the kind of scan, the part of the body, the date and the number of series. Free text such as the study description is never read for it, because it can name a disease. A body part that is not in the table of `src/trasluz/ingest/about.py` is left out. The description is kept in the application's own record and not in the run folder, so an assistant does not get it. Studies from before this existed are described when the service has nothing else to do.
 
-**A name and a note** are the person's own words, up to 80 and 2,000 characters. They can be given with the upload and changed later in the list or on the study's page. They are shown as text, never as HTML. They are not in the audit log and are not sent to a provider. The same holds for the label of a patient (60 characters), for which the page suggests a code or initials.
+**Names, tags and notes** belong to the exam. A person can give it a name (80 characters) and tags during upload, then edit these and a note (2,000 characters) from either the list or the study. A professional can create a patient during upload and assign the study immediately. The patient label can be a code or initials (60 characters). The application displays all these fields as plain text and keeps them out of provider requests and the audit log.
+
+**Tags** are an ordered list of up to eight strings, each up to 32 characters. The server removes empty values and case-insensitive duplicates. The four suggestions use stable English values (`Baseline`, `Follow-up`, `Consultation`, `To compare`). The interface recognizes these words in either language, displays them in the current language and preserves other text as supplied. Older records open with an empty list. Tags describe how the user organizes exams. They never affect image processing, model quality or the report.
+
+**Language changes before upload** keep the selected files and form values in memory. Changing the file selection clears the permission checkbox and the NIfTI modality. During a transfer the page keeps its current language until the transfer ends.
 
 **Deleting a patient** who has studies needs a choice: keep the studies without a patient, or delete them too. If one of them is being worked on, nothing is deleted.
 
-"My exams" can be sorted by the date of the exam, the day it was added or the state. The table of patients can be searched and filtered by the kind of scan, and the arrow keys move between its rows.
+Both libraries support text search and an exact tag filter. Search ignores case and accents and includes both translations of the suggested tags. "My exams" can be sorted by the date of the exam, the day it was added or the state. The table of patients can be searched and filtered by the kind of scan, and the arrow keys move between its rows.
 
 ## What happens to a study
 
@@ -89,7 +93,7 @@ Every study can be processed again once its last run has ended, however it ended
 - **Which run is shown.** The newest complete one, unless a person chose another. The choice holds until the study is processed again. The page of a study stays with the run it was opened on and says when another one is ready.
 - **Deleting.** One run can be deleted, but not the last one and not one that is being worked on. The uploaded files stay. A number is not used again. A run that has remarks is asked about twice, and the question says that the remarks go too.
 - **Disk.** Each run says what it takes. Nothing is deleted to make room; a new run is refused when less than 5 GiB are free.
-- **Consent, name, note and patient** belong to the study. The switch for the agent's work, the conversation and the audit belong to one run.
+- **Consent, name, tags, note and patient** belong to the study. The switch for the agent's work, the conversation and the audit belong to one run.
 
 **How this was made** stands with each run: on a tab of its own beside the report for a professional, under "Details and files" for a person with their own exams. It gives the date, the version and commit of the program, the series the model was built from (coded fields only), the segmentation model and its task, whether slices were filled in, the time and the kind of machine; then for each AI version who modelled and who checked it, the steps, and what the scripts counted as measured, modelled, illustration or rejected. The whole record is one click behind it. It comes from what the run wrote about itself ([runs.md](runs.md)). For a run from before runs did that, the page says so and shows what its report holds.
 
@@ -142,7 +146,7 @@ DIR/
   standin/           requests to a stand-in provider, for tests only
   standin-auditor/   the same for the second agent
   studies/<id>/
-    study.json       the record: name, note, patient, description, and the list of runs; together
+    study.json       the record: name, tags, note, patient, description, and the list of runs; together
                      these are the queue
     upload/          the files as they arrived, numbered
     workspace.json   the first run: a workspace of the tool layer with this one study
@@ -156,7 +160,7 @@ DIR/
 
 A data directory from before there were several runs is read as it is: each of its studies has one run, which stays where it lies. The record is written in the new form when it next changes. An older version of the program cannot read that form.
 
-Folders have mode 0700 and files 0600. Deleting a study removes its folder. The audit log keeps the lines about it, which hold its random id and nothing from the study. Of a changed name or note it says only which of the two was changed, and of a remark its random id, its run and who wrote it.
+Folders have mode 0700 and files 0600. Deleting a study removes its folder. The audit log keeps the lines about it, which hold its random id and nothing from the study. For an edit it records which fields changed, and of a remark its random id, its run and who wrote it.
 
 ## Addresses
 
@@ -174,8 +178,8 @@ All under `/api/`, JSON in and out, and all but the first three need a session.
 | `POST settings/<id>/use`, `DELETE settings/<id>` | Put another one in use; remove one |
 | `PUT mode` | `{"mode": "patient"}` or `"professional"`; `GET session` answers it |
 | `GET`, `POST patients`; `PUT`, `DELETE patients/<id>` | List, create, rename, delete. A patient with studies needs `?studies=keep` or `?studies=delete`; without it the answer is 409 with their number |
-| `GET`, `POST studies`; `POST studies/example` | List, start an upload, add a test object. Both `POST` accept `name`, `note` and `patient` |
-| `GET`, `PUT`, `DELETE studies/<id>` | `PUT` changes any of `name`, `note` and `patient`; `null` removes one. `shown` is the number of the run to show, `null` for the newest complete one |
+| `GET`, `POST studies`; `POST studies/example` | List, start an upload, add a test object. Both `POST` requests accept `name`, `tags`, `note` and `patient` |
+| `GET`, `PUT`, `DELETE studies/<id>` | `PUT` changes any of `name`, `tags`, `note` and `patient`. Use `[]` to clear tags and `null` to clear the other fields. Omitted fields stay unchanged. `shown` is the number of the run to show, `null` for the newest complete one |
 | `PUT studies/<id>/files/<n>`, `POST studies/<id>/finish` | One file as the raw body; then the number of files |
 | `POST studies/<id>/cancel`, `POST studies/<id>/again` | `again` adds a run and answers with it. After a stop it needs `{"after_stop": true}` |
 | `GET studies/<id>/runs`, `DELETE studies/<id>/runs/<n>` | Every run with how it was made, its AI versions and what it takes on the disk; delete one. A run with remarks needs `?remarks=delete`; without it the answer is 409 with their number |

@@ -9,21 +9,39 @@ import { titleOf } from './studies.js';
 export const getPatients = async () => (await get('patients')).patients;
 
 /** A choice of patient: {node, value()}. It fills itself, and can make a new one. */
-export function patientSelect(chosen) {
+export function patientSelect(chosen, { canAdd = false } = {}) {
   const id = 'patient-of';
-  const select = el('select', { id });
+  const select = el('select', { id, disabled: true });
+  const message = el('p', { class: 'problem', role: 'alert' });
   let value = chosen ?? '';
   const fill = async () => {
     const patients = await getPatients();
     select.replaceChildren(
       el('option', { value: '' }, t('patient_none')),
       ...patients.map((p) => el('option', { value: p.id }, p.label)));
-    select.value = patients.some((p) => p.id === value) ? value : '';
+    if (value && !patients.some((p) => p.id === value)) {
+      message.textContent = t('error_not_found');
+    }
+    select.value = value;
+    select.disabled = false;
   };
-  select.addEventListener('change', () => { value = select.value; });
-  fill().catch(() => {}); // the choice that was there is kept
+  select.addEventListener('change', () => { value = select.value; message.textContent = ''; });
+  fill().catch((error) => report(message, error));
+  const add = canAdd && el('button', {
+    class: 'link', type: 'button', onclick: async () => {
+      const created = await editPatient();
+      if (!created) return;
+      value = created.id;
+      message.textContent = '';
+      select.append(el('option', { value }, created.label));
+      select.value = value;
+      select.disabled = false;
+      select.focus();
+    },
+  }, t('patient_new'));
   return {
-    node: el('div', { class: 'field' }, el('label', { for: id }, t('patient')), select),
+    node: el('div', { class: 'field' },
+      el('div', { class: 'patient-label' }, el('label', { for: id }, t('patient')), add), select, message),
     value: () => value || null,
   };
 }

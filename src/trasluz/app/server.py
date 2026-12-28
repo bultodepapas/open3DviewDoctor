@@ -65,7 +65,8 @@ APP_DIR = viewer.WEB_DIR / viewer.APP_FOLDER
 VIEWER_CSP = viewer.CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
 MAX_JSON_BYTES = 64 * 1024
 #: Letters in a person's own words: the name of a study, the label of a patient, a note.
-LONGEST = {"name": 80, "label": 60, "note": 2000, "text": 4000}
+LONGEST = {"name": 80, "label": 60, "note": 2000, "text": 4000, "tag": 32}
+MAX_TAGS = 8
 #: The picture tools that a person may use from the page.
 _ORDERS = ("render_look", "render_view", "render_turntable")
 #: Those that may have several lines.
@@ -438,9 +439,23 @@ class _Handler(viewer.Answering):
             raise Refused(HTTPStatus.UNPROCESSABLE_ENTITY, "text_too_long", most=LONGEST[name])
         return text or None
 
-    def _described(self, data: dict[str, Any]) -> dict[str, str | None]:
+    def _described(self, data: dict[str, Any]) -> dict[str, Any]:
         """What a request says of a study in the person's words, and whose study it is."""
-        said = {name: self._own_words(data, name) for name in ("name", "note") if name in data}
+        said: dict[str, Any] = {
+            name: self._own_words(data, name) for name in ("name", "note") if name in data
+        }
+        if "tags" in data:
+            tags = data["tags"]
+            if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
+                raise Refused(HTTPStatus.BAD_REQUEST, "malformed", field="tags")
+            if len(tags) > MAX_TAGS:
+                raise Refused(HTTPStatus.UNPROCESSABLE_ENTITY, "too_many_tags", most=MAX_TAGS)
+            unique = {}
+            for raw in tags:
+                tag = self._own_words({"tag": raw}, "tag")
+                if tag:
+                    unique.setdefault(tag.casefold(), tag)
+            said["tags"] = list(unique.values())
         if "patient" in data:
             known = data["patient"] is None or self.server.patients.get(self._text(data, "patient"))
             said["patient"] = known.id if isinstance(known, Patient) else None
@@ -725,7 +740,7 @@ class _Handler(viewer.Answering):
         results = self.server.results
         fields = ("id", "number", "kind", "scan", "state", "created", "queued", "started")
         said = study.model_dump(include={*fields, "finished", "files", "bytes", "error"})
-        said |= study.model_dump(include={"name", "note", "patient", "about"})
+        said |= study.model_dump(include={"name", "note", "tags", "patient", "about"})
         runs = self.server.store.runs(study.id)
         return said | {
             "run": study.run_number,

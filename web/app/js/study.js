@@ -2,6 +2,7 @@
 // pictures, the files and the chat. Another run is another page, so nothing of one can be taken for
 // the other.
 
+import { tagList } from './tags.js';
 import { el } from '../../js/dom.js';
 import { get, post, remove } from './api.js';
 import { chatPanel } from './chat.js';
@@ -125,7 +126,7 @@ export function studyPage(id, run = null, version = null, handedIn = false) {
       el('h1', {}, el('span', {}, titleOf(study)), ' ',
         el('span', { class: `state ${withoutModel(study) ? 'stopped' : study.state}` }, stateWords({ ...study, stage: null }))),
       el('p', { class: 'note' }, [describe(study), !study.about?.date && t('added', { when: when(study.created) })].filter(Boolean).join(' · ')),
-      ...[runSelect(study)].filter(Boolean));
+      ...[tagList(study), runSelect(study)].filter(Boolean));
     actions.replaceChildren(...[
       el('button', { type: 'button', class: 'quiet', id: 'edit', onclick: edit }, t(study.name ? 'edit_title' : 'name_it')),
       el('a', { class: 'button quiet', id: 'history', href: `#/history/${id}` }, t('history')),
