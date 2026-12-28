@@ -3,10 +3,14 @@
 from trasluz.core.recipe import STANDARD, Recipe, Studio, Words
 
 
-def _trial(code: str, en: str, es: str, studio: Studio, *steps: tuple[str, str]) -> Recipe:
+def _trial(
+    code: str, en: str, es: str, studio: Studio, *steps: tuple[str, str], edition: str = "15"
+) -> Recipe:
     return Recipe(
         format="trasluz.recipe/1",
-        name=Words(en=f"Spine Lab V15{code} · {en}", es=f"Spine Lab V15{code} · {es}"),
+        name=Words(
+            en=f"Spine Lab V{edition}{code} · {en}", es=f"Spine Lab V{edition}{code} · {es}"
+        ),
         version="1",
         reconstruction=STANDARD,
         blender=studio,
@@ -118,5 +122,83 @@ TRIALS = (
             "Return a separate illustrative Blender design and a short evidence ledger, distinguishing agreement, conflicts and missing observations. Do not promote an inferred surface or edit the source.",
             "Entrega un diseño ilustrativo separado para Blender y un registro breve de acuerdos, conflictos y observaciones ausentes. Conserva el nivel de incertidumbre de las superficies inferidas y el original.",
         ),
+    ),
+)
+
+# Append new definitions. A saved V15 identifier must keep its original meaning.
+HYBRIDS = (
+    _trial(
+        "F",
+        "Visual draft and probes",
+        "Dibujo y sonda",
+        Studio(
+            layout="parts",
+            material="clay",
+            slices=3,
+            views=("left", "superior"),
+            looks=("clay", "cutaway"),
+        ),
+        (
+            "Start from the visible MR sections and draw the disc stack and intervening bodies freehand. Freeze your first design before using any image probe. Keep the source model untouched.",
+            "Dibuja los discos y cuerpos intermedios a partir de los cortes visibles de RM. Guarda el primer diseño antes de usar una sonda de imagen. Conserva intacto el modelo de origen.",
+        ),
+        (
+            "Challenge uncertain bands with signed intensity profiles at several columns and on a neighbour. Cross-check axial extent. A strong rim can belong to an adjacent surface. Keep the full outer outline where supported.",
+            "Examina las bandas dudosas mediante perfiles de intensidad en varias columnas y en un corte vecino. Verifica la extensión axial. Un borde fuerte puede ser de otra superficie. Incluye el contorno externo cuando tenga respaldo.",
+        ),
+        (
+            "Project the corrected copy and compare it to the draft. Revert individual edits that lose support in another view. Describe both changes and reversions. Keep the result illustrative.",
+            "Proyecta la copia corregida y compárala con el borrador. Revierte los cambios que pierdan respaldo en otra vista. Describe correcciones y reversiones. Mantén el resultado como ilustración.",
+        ),
+        edition="16",
+    ),
+    _trial(
+        "G",
+        "Profile and footprint",
+        "Perfil y profundidad",
+        Studio(
+            layout="parts",
+            material="atlas",
+            slices=3,
+            views=("left", "anterior", "superior"),
+            looks=("apart", "levels"),
+        ),
+        (
+            "On compatible, registered copies, separate the sagittal end faces of each disc from the axial footprint and the intervening body walls. Establish a common order and coordinate frame before combining any controls.",
+            "En copias compatibles y registradas, separa las caras sagitales de cada disco de la huella axial y las paredes del cuerpo intermedio. Establece el orden y el marco común antes de combinar controles.",
+        ),
+        (
+            "Work as a Blender surface artist. First freeze the profiles. Then vary width, depth offset, skew and lateral curvature against the axial sections. Inspect the oblique cage and both flanks for pinching.",
+            "Como artista de Blender, fija primero los perfiles. Varía anchura, desplazamiento, sesgo y curvatura lateral con los cortes axiales. Revisa la jaula oblicua y ambos flancos para detectar pliegues.",
+        ),
+        (
+            "Use the MR reading guide to challenge a continuous dark edge. Inspect both adjacent walls after each change. Keep shared caps as a drawing convention and never claim anatomical contact.",
+            "Usa la guía de RM para contrastar los bordes oscuros continuos. Revisa ambas paredes vecinas tras cada cambio. Las caras compartidas son una convención de dibujo. Evita afirmar contacto anatómico.",
+        ),
+        edition="16",
+    ),
+    _trial(
+        "H",
+        "Blind consensus",
+        "Consenso a ciegas",
+        Studio(
+            layout="state",
+            slices=3,
+            views=("left", "posterior", "superior"),
+            looks=("atlas", "cutaway"),
+        ),
+        (
+            "Compare anonymous candidate contours on matching MR sections. Begin with the median control shape. Evaluate the rim, posterior border and attachment zones separately. Do not use previous rankings or labels.",
+            "Compara contornos anónimos sobre cortes equivalentes de RM. Parte de la forma mediana de los controles. Revisa el anillo, borde posterior y uniones por separado. Evita clasificaciones y etiquetas anteriores.",
+        ),
+        (
+            "Choose a candidate independently per level. Check whether its support survives a slice-depth perturbation. When views conflict or coverage is thin, pull the selection toward the median or retain the median unchanged.",
+            "Elige por nivel y comprueba si la evidencia resiste un cambio en la profundidad de corte. Ante contradicciones o poca cobertura, acerca la propuesta a la mediana o conserva la mediana intacta.",
+        ),
+        (
+            "Review the assembled stack against both planes and report local reversions. Preserve all source versions. This is a separate illustration without measurement authority.",
+            "Contrasta el conjunto con ambos planos y registra las reversiones locales. Conserva todas las versiones anteriores. La ilustración resultante carece de validez para mediciones.",
+        ),
+        edition="16",
     ),
 )

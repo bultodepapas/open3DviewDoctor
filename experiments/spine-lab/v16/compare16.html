@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Spine Lab V16 · Comparar modelos</title>
+<style>
+:root{color-scheme:dark;--bg:#0e1418;--card:#141d22;--stroke:#2b383e;--low:#a0b2b9;--mint:#62e0c4;--orange:#ffac72}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#ecf3f5;font:15px/1.5 system-ui,sans-serif}
+main,header{width:min(1430px,94%);margin:auto}
+header,nav,.toolbar,.row,.switches,.links,.flex{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.toolbar,.row,.links{justify-content:space-between}
+header{height:68px;border-bottom:1px solid var(--stroke)}
+strong{font-weight:630}
+.brand{font:600 13px ui-monospace,monospace;letter-spacing:.11em;display:flex;align-items:center;gap:10px}
+.mark{width:20px;height:6px;display:inline-block;border-radius:60% 30%;background:var(--mint);transform:skewY(-13deg);box-shadow:0 -7px 0 #65dfc58a,0 7px 0 #65dfc58a}
+a{color:#bfe3dc;text-decoration:none}
+a:hover{text-decoration:underline}
+nav{gap:24px;font-size:14px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(28px,3vw,47px);font-weight:580;letter-spacing:-.045em;line-height:1.08}
+h2{font-weight:550;font-size:27px;letter-spacing:-.03em}
+p,small{color:var(--low)}
+p{max-width:85ch}
+.toolbar{margin:28px 0 18px;gap:18px;align-items:flex-end}
+.toolbar p{margin-top:9px;font-size:14px}
+button,select{font:inherit;border:1px solid #3b4a51;border-radius:7px;background:#1a242a;color:inherit;cursor:pointer;padding:7px 12px}
+button:hover,select:hover{border-color:#62767e}
+button[aria-pressed=true]{border-color:#6ce3c48a;color:var(--mint);background:#15332e}
+:focus-visible{outline:2px solid #fafcd1;outline-offset:2px}
+.switches{font-size:13px;gap:6px}
+.stage{border:1px solid var(--stroke);border-radius:16px;display:grid;grid-template-columns:1fr 1fr 1.26fr;overflow:hidden;background:#131b20}
+.panel{min-width:0;display:flex;flex-direction:column;--accent:var(--mint)}
+.panel:nth-child(2){--accent:var(--orange)}
+.panel+.panel{border-left:1px solid var(--stroke)}
+.panel .row{padding:13px 15px;min-height:59px}
+.dot{width:10px;height:10px;border-radius:100%;display:inline-block;background:var(--accent);margin-right:6px}
+.choice{display:flex;align-items:center;gap:4px;padding:11px 16px;min-height:60px}
+.choice select{min-width:0;width:100%;font-size:16px;letter-spacing:-.02em;padding:4px 0;background:transparent;border-color:transparent;font-weight:580}
+option{background:#1b252b}
+.view{display:block;width:100%;height:clamp(360px,51vh,610px);touch-action:none;background:radial-gradient(ellipse at 50% 45%,#223039,transparent 74%)}
+.panel .links{padding:12px 16px;font-size:13px;gap:4px;margin-top:auto}
+.links a{color:var(--accent)}
+.links a:last-child{color:#aebdc2}
+#mr{background:#070a0c}
+#mr select{max-width:61%;font-size:13px}
+#image{background:#080c0f;touch-action:pan-y}
+#mr .row{font-size:13px;gap:4px}
+#step{width:62%;accent-color:var(--mint);cursor:pointer}
+#phase{color:#b9c7cc;font-size:12px}
+#cut{font:13px ui-monospace,monospace}
+.under{padding:13px 0;color:var(--low);font-size:13px}
+#progress{position:absolute;z-index:1;left:5%;background:var(--bg);padding:10px}
+.records{margin-top:28px;border-top:1px solid var(--stroke);padding:26px 0 40px}
+.records p{font-size:14px;margin:6px 0 20px}
+table{border-collapse:collapse;width:100%;text-align:right;font-variant-numeric:tabular-nums}
+td,th{padding:12px 14px;border-bottom:1px solid var(--stroke)}
+th{font-weight:480;color:var(--low);font-size:13px}
+td:first-child,th:first-child{text-align:left}
+td:first-child{min-width:180px;font-weight:600}
+td small{display:block;font-size:13px;font-weight:400;margin-top:3px}
+tbody tr:hover{background:#162126}
+td.best{color:var(--mint);font-weight:630}
+td button{font-size:13px;padding:4px 9px;margin-left:6px}
+td button:nth-child(2)[aria-pressed=true]{color:var(--orange);border-color:#faac7299;background:#40271c}
+td a{font-size:13px}
+.wrap{overflow:auto}
+.turns{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.turns button{padding:15px 14px;text-align:left}
+.turns span{display:block;font-size:13px;color:#acbec4;margin:12px 0 0}
+.bar{height:5px;border-radius:12px;background:var(--mint);margin:6px 0 8px}
+.bar.alt{background:#d3adff}
+details{margin-top:20px;border-top:1px solid var(--stroke);padding:20px 0}
+summary{cursor:pointer;color:#cde4df}
+footer{padding:24px 0 40px;border-top:1px solid var(--stroke);color:var(--low);font-size:13px}
+@media(max-width:980px){.stage{grid-template-columns:1fr 1fr}#mr{grid-column:span 2;border:0;border-top:1px solid var(--stroke)}#mr .row{justify-content:center;gap:20px}.turns{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:590px){body{font-size:14px}header{height:58px}nav{font-size:12px;gap:12px}.brand{font-size:11px}.choice{padding:6px;gap:1px;min-height:46px}.choice select{font-size:12px}.dot{width:7px;height:7px}.view{height:310px}#image{height:390px}.panel .links{padding:9px;font-size:12px}#mr .row{gap:10px;min-height:45px;padding:6px}button{padding:6px 9px}.toolbar{margin:22px 0 12px}.turns{grid-template-columns:repeat(2,1fr)}td,th{padding:10px 8px}h2{font-size:23px}.records{padding:20px 0;margin-top:15px}}
+#levels{padding:18px 0}
+#levels button{padding:11px 12px;background:var(--card)}
+#levels button[aria-pressed=true]{border-color:var(--mint)}
+.turns .bar{margin:3px 0 5px}
+.turns .bar.alt{background:var(--orange)}
+.turns small{display:flex;justify-content:space-between;margin-top:6px;color:var(--low)}
+#levels b{color:var(--mint);font-weight:540}
+#levels small:last-of-type b{color:var(--orange)}
+#turns{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+#turns section{padding:18px 20px;background:var(--card);border-radius:12px;border:1px solid var(--stroke)}
+#turns h3{margin:0 0 6px;font-weight:560;font-size:18px}
+#turns button{display:flex;align-items:center;justify-content:space-between;margin-top:6px;width:100%;padding:8px 9px;font-size:14px;font-variant-numeric:tabular-nums}
+#turns button em{font-style:normal;color:#cfe0dd}
+#turns p{font-size:13px}
+#readout{margin:8px 0;font-size:15px;color:#cbdadd}
+td.highlight{color:#e3edea;background:#18272a}
+#basis{padding-top:10px}
+@media(max-width:820px){#turns{grid-template-columns:1fr}#turns section{padding:14px}}
+@media(max-width:590px){.brand{font-size:10px}nav{gap:9px}.switches{font-size:12px}#focus{padding:6px 8px}.choice select{font-size:12px}.toolbar p{font-size:13px}}
+</style>
+<header><div class="brand"><i class="mark"></i>SPINE LAB <span style="color:#8fabb1">/ V16</span></div><nav><a href="#score">Resultados</a><a href="../v15/index.html">V15 ↗</a><a href="../canonical/index.html">V14 ↗</a></nav></header>
+<main>
+<div class="toolbar"><div><h1>Tres mezclas y cinco originales</h1><p>Gira ambas mallas a la vez. El trazo continuo muestra la primera y el discontinuo, la segunda.</p></div>
+<div class="switches"><button id="front">Frontal</button><button id="side">Lateral</button><button id="orbit">Oblicua</button><button id="plane" title="Usar los dos ejes de la imagen en las vistas 3D">Alinear con RM</button><button id="isolate" aria-pressed="false">Solo discos</button></div></div>
+<div id="progress">Cargando las mallas locales…</div>
+<section class="stage">
+<div class="panel"><div class="choice"><span class="dot"></span><select id="left" aria-label="Primer modelo"></select></div><canvas class="view" id="c0"></canvas><div class="links"><a id="b0" download>↓ Blender</a><a id="g0" download>↓ GLB</a></div></div>
+<div class="panel"><div class="choice"><span class="dot"></span><select id="right" aria-label="Segundo modelo"></select></div><canvas class="view" id="c1"></canvas><div class="links"><a id="b1" download>↓ Blender</a><a id="g1" download>↓ GLB</a></div></div>
+<div class="panel" id="mr"><div class="row"><select id="series" aria-label="Serie"></select><span id="phase"></span></div>
+<canvas class="view" id="image"></canvas><div class="row"><button id="prev" aria-label="Corte anterior">‹</button><input type="range" id="step" min="1" value="1" aria-label="Corte"><button id="next" aria-label="Corte siguiente">›</button><span id="cut"></span></div></div>
+</section>
+<div class="row under"><div>Ilustraciones experimentales · Uso privado</div><div class="switches"><select id="focus" aria-label="Ampliar disco en 3D y RM"><option value="0">Campo completo</option></select><button id="walls" aria-pressed="false">Ver cuerpos en RM</button><button id="lines" aria-pressed="true">Contornos</button></div></div>
+<div class="row"><p id="readout"></p><div class="switches" id="examples" aria-label="Contrastes por etapa"></div></div>
+<p id="cell" aria-live="polite" style="font-size:13px"></p>
+<div class="turns" id="levels"></div>
+<section class="records" id="steps"><h2>Qué cambió en cada revisión</h2>
+<p>Elige una etapa para contrastarla con el resultado de su agente. La primera cifra resume las tres series nuevas. La segunda corresponde a la prueba T1 axial de V15.</p>
+<div id="turns"></div></section>
+<section id="score" class="records">
+<h2>Ocho recetas, los mismos cortes</h2>
+<p>La media reúne las tres series nuevas. Las dos pruebas de V15 se recalculan aquí sobre los cortes comunes. Más puntos indican más coincidencia de los contornos con cambios de intensidad.</p>
+<div class="wrap"><table><thead><tr><th>Modelo final</th><th>Media<br>nueva</th><th>T1<br>sagital</th><th>STIR<br>sagital</th><th>T2<br>coronal</th><th>V15 · T2<br>sagital</th><th>V15 · T1<br>axial</th><th>Dice<br>discos</th><th>Panel</th><th>Receta</th></tr></thead><tbody id="scores"></tbody></table></div>
+<details><summary>Cómo se calcularon las cifras</summary><p id="basis"></p>
+<p>La media da el mismo peso a cada disco y a cada una de las tres series. Al elegir un nivel, las vistas 3D aíslan el disco y dibujan en amarillo su intersección con el corte, incluso en la cara oculta. «Alinear con RM» adopta la orientación del plano actual. Las líneas sobre la RM son intersecciones de las mallas con el plano de cada corte. El valor en puntos porcentuales descuenta la respuesta de contornos desplazados. El índice Dice compara los discos con las etiquetas de la aplicación en cortes sagitales reservados.</p>
+<p>Las vistas del agente se usaron para dibujar. «Contexto» incluye cortes complementarios de V15 y axiales T2 fuera de la prueba. En los cortes que quedan fuera de la media falta respaldo común. Un corte incluido puede contribuir solo a algunos niveles.</p>
+<p>Una sesión por receta en un único estudio. Los cortes cercanos se parecen y el registro previo utilizó las series. Un borde próximo puede corresponder a otra estructura. Una cara compartida es una convención de dibujo. Estas cifras no validan la anatomía ni permiten hacer mediciones clínicas.</p></details></section>
+<footer class="row"><span>Spine Lab · V16 · Comparación local</span><div class="flex"><a href="scores.json">Resultados JSON ↗</a><a href="README.md" id="report">Informe ↗</a></div></footer>
+</main>
+<!-- %%LICENSE%% -->
+<script>
+const modules=%%MODULES%%,payload="%%DATA%%";
+%%LOADER%%
+  const {models,images,metrics}=JSON.parse(text.decode(await unpack(payload)));
+  const names={F:'Dibujo y sonda',G:'Perfil y profundidad',H:'Consenso a ciegas',A:'Solo imágenes',B:'Sonda de sección',C:'Jaula de Blender',D:'Cinco revisiones',E:'Lectura multiserie'};
+  const desc={F:'Borrador, sondas y revisión',G:'Caras, huellas y paredes de distintas fuentes',H:'Votos anónimos por nivel y mediana',A:'Lectura visual sin herramientas',B:'Tres consultas de intensidad',C:'Dos vistas previas de la jaula',D:'Borrador y cinco proyecciones',E:'Guías, otros contrastes y planos'};
+  const stages={F:'Compara la forma dibujada a mano con la que se obtiene al consultar los perfiles de intensidad.',G:'Revisa qué cambia al mantener las caras y variar la profundidad de los discos.',H:'Compara los votos por nivel con su mezcla parcial con la mediana de los cinco originales.'};
+  const levels=['T12–L1','L1–L2','L2–L3','L3–L4','L4–L5','L5–S1'];
+  const palette=['#62e0c4','#ffac72'], sels=[$('#left'),$('#right')], num=(x,d=1)=>x==null?'—':x.toFixed(d).replace('.',',');
+  const panels=[], draw3=()=>panels.forEach(p=>p.draw());
+  if(!%%REPORT%%)$('#report').remove();
+  const all=Object.keys(names),tags=all.concat(Object.keys(stages).flatMap(c=>[c+'1',c+'2']));
+  const label=k=>k+' · '+(names[k]||(k[1]=='1'?'Borrador':'Revisión'));
+  const path=k=>(stages[k[0]]?'':'../v15/')+k[0]+'/'+(k[1]=='1'?'first/':k[1]=='2'?'second/':'');
+  for(const el of sels)for(const k of tags)el.add(new Option(label(k),k));
+  sels[0].value='F1';sels[1].value='F';
+  const on=id=>$(id).getAttribute('aria-pressed')==='true';
+  const toggle=(id,fn)=>$(id).onclick=()=>{$(id).setAttribute('aria-pressed',String(!on(id)));fn()};
+  const cache=new Map();
+  async function meshSet(k){
+    if(!cache.has(k))cache.set(k,(async()=>{
+      const parts=[];
+      for(const [id,[n,b]] of Object.entries(models[k])){
+        const raw=await unpack(b),g=new THREE.BufferGeometry();
+        g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(raw,0,n*3),3));
+        g.setIndex(new THREE.BufferAttribute(new Uint32Array(raw,n*12),1));
+        g.computeVertexNormals();g.computeBoundingBox();parts.push({id,g});
+      }return parts;
+    })());
+    return cache.get(k);
+  }
+  const v=(...n)=>new THREE.Vector3(...n),target=new THREE.Box3();
+  const centreOf=new Map();
+  for(const {id,g} of await meshSet('A')){
+    target.union(g.boundingBox);centreOf.set(id,g.boundingBox.getCenter(v()));
+  }
+  const mid=target.getCenter(v()),height=target.getSize(v()).z*1.14;
+  const focus=$('#focus');
+  let syncing=false,selected=0;
+  const centre=()=>selected?centreOf.get('disc_'+selected):mid;
+  const zoomAt=camera=>selected?Math.min(height,camera.right-camera.left)/85:1;
+  for(let i=0;i<2;i++){
+    const canvas=$('#c'+i),scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-1,1,1,-1,1,3000);
+    const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
+    renderer.setPixelRatio(Math.min(2,devicePixelRatio));camera.up.set(0,0,1);camera.position.copy(mid).add(v(550,-530,60));
+    const ctrl=new OrbitControls(camera,canvas);ctrl.target.copy(mid);ctrl.minZoom=.5;ctrl.maxZoom=12;ctrl.update();
+    const group=new THREE.Group(),light=new THREE.Group();
+    scene.add(group,light,new THREE.HemisphereLight(0xedfaff,0xa2acbf,1.12));
+    for(const [x,y,z,intensity] of [[3,4,4,2.35],[-4,3,-2,.5],[-2,1,-4,1.55]]){
+      const l=new THREE.DirectionalLight(0xfff7eb,intensity);l.position.set(x,y,z);light.add(l);
+    }
+    const mats=[0xe7d7be,palette[i]].map(color=>new THREE.MeshStandardMaterial({color,roughness:.68}));
+    const trace=new THREE.Group();
+    const ink=new THREE.LineBasicMaterial({color:0xfff8ca,depthTest:false,transparent:true,opacity:.97});
+    scene.add(trace);
+    const overlay=()=>{
+      for(const item of trace.children)item.geometry.dispose();
+      trace.clear();
+      if(!selected||!on('#lines')||!current)return;
+      const paths=current.lines[sels[i].value]['disc_'+selected]||[];
+      const m=current.frame;
+      for(const path of paths){
+        const pts=[];
+        for(let j=0;j<path.length;j+=2){
+          pts.push(v(...m.map(r=>r[0]*path[j]+r[1]*path[j+1]+r[3])));
+        }
+        trace.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),ink));
+      }
+    };
+    const draw=()=>{light.quaternion.copy(camera.quaternion);renderer.render(scene,camera)};
+    const size=()=>{
+      const w=canvas.clientWidth,h=canvas.clientHeight,dy=height*.5,dx=dy*w/h;
+      Object.assign(camera,{left:-dx,right:dx,top:dy,bottom:-dy});camera.updateProjectionMatrix();renderer.setSize(w,h,false);draw();
+    };
+    const apply=async()=>{
+      const k=sels[i].value,parts=await meshSet(k);
+      if(sels[i].value!==k)return;
+      group.clear();
+      for(const {id,g} of parts){
+        const disc=id.startsWith('disc');
+        if(selected?id==='disc_'+selected:(disc||!on('#isolate')))group.add(new THREE.Mesh(g,mats[disc?1:0]));
+      }
+      for(const [id,ext,f] of [['b','blend','scene.blend'],['g','glb','model.glb']]){
+        const a=$('#'+id+i);a.href=path(k)+f;a.download=(stages[k[0]]?'V16':'V15')+k+'.'+ext;
+      }
+      canvas.setAttribute('aria-label',label(k));overlay();draw();
+    };
+    panels.push({camera,ctrl,draw,apply,overlay});new ResizeObserver(size).observe(canvas);size();
+    ctrl.addEventListener('change',()=>{
+      if(syncing||panels.length!==2)return;
+      syncing=true;
+      const dst=panels[1-i];dst.camera.position.copy(camera.position);dst.camera.zoom=camera.zoom;dst.camera.updateProjectionMatrix();dst.ctrl.target.copy(ctrl.target);dst.ctrl.update();draw3();syncing=false;
+    });
+  }
+  function look(dir,up=v(0,0,1)){
+    syncing=true;
+    for(const {ctrl,camera} of panels){
+      const vector=dir||camera.position.clone().sub(ctrl.target);
+      ctrl.target.copy(centre());camera.position.copy(centre()).addScaledVector(vector.normalize(),765);
+      if(dir)camera.up.copy(up);
+      camera.zoom=zoomAt(camera);camera.updateProjectionMatrix();ctrl.update();
+    }
+    syncing=false;draw3();
+  }
+  function focusModels(){
+    const next=Number(focus.value);
+    if(selected===next)return;
+    selected=next;
+    $('#isolate').textContent=selected?'Ver conjunto':'Solo discos';
+    if(selected)$('#isolate').setAttribute('aria-pressed','false');
+    look();choose();
+  }
+  function updateTrace(){for(const item of panels){item.overlay();item.draw()}}
+  for(const [id,dir] of [['front',[0,-1,0]],['side',[1,0,0]],['orbit',[1,-.95,.13]]])$('#'+id).onclick=()=>look(v(...dir));
+  $('#plane').onclick=()=>{
+    const column=i=>v(...current.frame.map(r=>r[i])).normalize();
+    const up=column(1).negate(),right=column(0);
+    look(right.cross(up),up);
+  };
+  if(tags.includes(location.hash.slice(1)))sels[0].value=location.hash.slice(1);
+  const context=$('#image').getContext('2d'),slider=$('#step'),series=$('#series');
+  let list=[],current=null,photo=null;
+  for(let i=0;i<levels.length;i++)focus.add(new Option(levels[i],i+1));
+  const seriesNames={t1:'T1 sagital',stir:'STIR sagital',cross:'T2 coronal',source:'T2 sagital'};
+  for(const [prefix,t] of [['fit','T1'],['ax','T2']])for(let i=3;i<=5;i++)seriesNames[prefix+i]=t+' axial · '+levels[i];
+  for(const [k,title] of Object.entries(seriesNames))if(images.some(c=>c.name===k))series.add(new Option(title,k));
+  function drawImage(){
+    if(!photo||!current)return;
+    const el=context.canvas,w=el.width=el.clientWidth*2,h=el.height=el.clientHeight*2;
+    const [x,y,dx,dy]=current.view[+focus.value],aspect=current.aspect,s=Math.min(w/dx,h/(dy*aspect));
+    context.save();context.translate((w-s*dx)/2,(h-s*dy*aspect)/2);context.scale(s,s*aspect);context.translate(-x,-y);
+    context.drawImage(photo,0,0);
+    if(on('#lines'))sels.forEach((el,i)=>{
+      context.strokeStyle=palette[i];context.lineWidth=(i?2.7:3.7)/s;context.setLineDash(i?[11/s,6/s]:[]);
+      for(const [key,segments] of Object.entries(current.lines[el.value])){
+        const disc=key.startsWith('disc');
+        if(!disc&&!on('#walls'))continue;
+        context.globalAlpha=disc?1:.45;
+        for(const line of segments){
+          context.beginPath();for(let j=0;j<line.length;j+=2)context.lineTo(line[j]+.5,line[j+1]+.5);
+          context.closePath();context.stroke();
+        }
+      }
+    });
+    context.restore();
+    const info=$('#cell'),n=+focus.value;
+    const group=current.name==='source'?'sag':current.name.startsWith('fit')?'ax':current.name;
+    const part='disc_'+n,id=part+'/'+current.name+'/'+current.i;
+    info.textContent='';
+    if(n){
+      const include=metrics[group]?.common.includes(id);
+      const rows=sels.map(s=>s.value+' · '+(include?num(metrics[group].scores[s.value][id])+' pp':
+        current.lines[s.value][part]?'con contorno':'sin contorno'));
+      info.textContent=levels[n-1]+' en este corte  ·  '+rows.join('     /     ')+(include?'':'   ·   Sin puntuación común');
+    }
+  }
+  function go(){
+    const frame=list[slider.value-1],im=new Image();
+    current=frame;photo=null;focusModels();updateTrace();
+    im.onload=()=>{if(current===frame){photo=im;drawImage()}};
+    im.src='data:image/png;base64,'+frame.image;
+    $('#cut').textContent=slider.value+' / '+list.length;
+    $('#phase').textContent=frame.phase;
+    $('#prev').disabled=+slider.value<=1;$('#next').disabled=+slider.value>=list.length;
+  }
+  const axialIndex=()=>/^(fit|ax)/.test(series.value)?Number(series.value.slice(-1))+1:0;
+  function selectSeries(){
+    list=images.filter(c=>c.name===series.value).sort((a,b)=>a.i-b.i);slider.max=list.length;
+    const center=Math.floor(list.length/2), eligible=c=>c.phase.startsWith('Prueba')||c.phase.startsWith('Vista');
+    const best=list.filter(eligible).sort((a,b)=>Math.abs(a.i-1-center)-Math.abs(b.i-1-center))[0];
+    slider.value=best?list.indexOf(best)+1:center+1;
+    if(+focus.value && axialIndex())focus.value=axialIndex();
+    go();highlight();
+  }
+  function highlight(){
+    [...$('#levels').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(+focus.value===i+1)));
+  }
+  focus.onchange=()=>{
+    if(+focus.value&&axialIndex()&&+focus.value!==axialIndex()){
+      series.value=+focus.value<=3?'t1':series.value.slice(0,-1)+(+focus.value-1);
+      selectSeries();
+    }
+    focusModels();highlight();drawImage();
+  };
+  series.onchange=selectSeries;slider.oninput=go;
+  $('#prev').onclick=()=>{slider.stepDown();go()};$('#next').onclick=()=>{slider.stepUp();go()};
+  toggle('#walls',drawImage);toggle('#lines',()=>{drawImage();updateTrace()});new ResizeObserver(drawImage).observe(context.canvas);
+  const buttons=[];
+  const choose=async()=>{
+    for(const [b,i,c] of buttons)b.setAttribute('aria-pressed',String(sels[i].value===c));
+    updateLevels();drawImage();await Promise.all(panels.map(p=>p.apply()));
+  };
+  for(const el of sels)el.onchange=choose;
+  toggle('#isolate',()=>{
+    if(selected){
+      $('#isolate').setAttribute('aria-pressed','false');focus.value=0;focus.onchange();
+    }else choose();
+  });
+  function updateLevels(){
+    const [a,b]=sels.map(el=>el.value);
+    $('#readout').textContent='Media nueva por disco. Elige uno para ampliarlo.';
+    $('#levels').replaceChildren();
+    levels.forEach((title,j)=>{
+      const btn=document.createElement('button');btn.textContent=title;
+      for(const [i,k] of [a,b].entries()){
+        const value=metrics.summary.levels[k]['disc_'+(j+1)];
+        btn.innerHTML+='<small>'+k+'<b>'+num(value)+'</b></small><div class="bar '+(i?'alt':'')+'" style="width:'+Math.min(100,Math.max(0,2*value))+'%"></div>';
+      }
+      btn.onclick=()=>{focus.value=+focus.value===j+1?0:j+1;focus.onchange();$('#mr').scrollIntoView({block:'center'})};
+      $('#levels').appendChild(btn);
+    });
+    highlight();
+  }
+  for(const k of all){
+    const row=$('#scores').insertRow();
+    row.insertCell().innerHTML=label(k)+'<small>'+desc[k]+'</small>';
+    for(const col of ['summary','t1','stir','cross','sag','ax','dice']){
+      const d=metrics[col].means,td=row.insertCell();
+      td.textContent=num(d[k],col==='dice'?3:col==='summary'?2:1);
+      if(col==='summary')td.className='highlight';
+    }
+    const options=row.insertCell();options.style.whiteSpace='nowrap';
+    for(let i=0;i<2;i++){
+      const b=document.createElement('button');b.textContent=i?'2':'1';
+      b.setAttribute('aria-label',label(k)+' en panel '+(i+1));
+      b.onclick=()=>{sels[i].value=k;choose();scrollTo(0,0)};options.appendChild(b);buttons.push([b,i,k]);
+    }
+    row.insertCell().innerHTML='<a download="'+(stages[k]?'V16':'V15')+k+'.json" href="'+path(k)+'recipe.json">JSON ↓</a>';
+  }
+  $('#basis').textContent='Se compararon '+['t1','stir','cross','sag','ax'].map(k=>metrics[k].common.length+' pares de disco y corte en '+(seriesNames[k]||({sag:'T2 sagital',ax:'T1 axial'})[k])).join(', ')+'.';
+  for(const [k,info] of Object.entries(stages)){
+    const identical=Object.keys(models[k]).every(id=>models[k][id][1]===models[k+'2'][id][1]);
+    const card=document.createElement('section');card.innerHTML='<h3>'+label(k)+'</h3><p>'+info+(identical?' Se conservó la geometría de la revisión.':'')+'</p>';
+    for(const [v,title] of [[k+'1','Borrador'],[k+'2','Revisión'],[k,'Final']]){
+      const btn=document.createElement('button');
+      btn.innerHTML=title+'<em>'+num(metrics.summary.means[v],2)+' &nbsp; / &nbsp; '+num(metrics.ax.means[v])+'</em>';
+      btn.onclick=()=>{sels[0].value=v===k?k+'1':v;sels[1].value=k;choose();scrollTo(0,0)};
+      card.appendChild(btn);
+    }
+    $('#turns').appendChild(card);
+  }
+  // Navigate to the centre of a paired set. No selection by effect size.
+  const axialChange=(a,b,order)=>{
+    const n=order.find(i=>models[a]['disc_'+i][1]!==models[b]['disc_'+i][1]);
+    return n?[a,b,'fit'+(n-1),n]:null;
+  };
+  const examples=[['F1','F','stir',1],axialChange('F1','F',[6,5,4]),axialChange('G2','G',[4,5,6]),axialChange('H1','H',[6,5,4])];
+  for(const [a,b,k,n] of examples.filter(Boolean)){
+    const group=k.startsWith('fit')?'ax':k;
+    const shared=metrics[group].common.filter(v=>v.startsWith('disc_'+n+'/'+k+'/'))
+      .map(v=>Number(v.split('/').pop())).sort((u,v)=>u-v);
+    if(!shared.length)continue;
+    const btn=document.createElement('button');btn.textContent=a+' ↔ '+b+' · '+(group==='ax'?'axial':'STIR');
+    btn.onclick=()=>{
+      sels[0].value=a;sels[1].value=b;series.value=k;focus.value=n;
+      $('#lines').setAttribute('aria-pressed','true');
+      $('#walls').setAttribute('aria-pressed','false');
+      selectSeries();slider.value=shared[Math.floor(shared.length/2)];go();choose();$('#plane').click();
+      $('#mr').scrollIntoView({block:'center'});
+    };
+    $('#examples').appendChild(btn);
+  }
+  selectSeries();await choose();status.hidden=true;
+}
+start().catch(e=>{status.textContent='No se pudo cargar la comparación local. Comprueba que el navegador admita WebGL 2.';console.error(e)});
+</script>
+</html>

@@ -1,5 +1,7 @@
 # Spine surface experiment
 
+To test combinations against the five original designs, see the [V16 hybrid trials](v16/README.md).
+
 For a controlled comparison of independent modelling instructions, start with the [V15 stand-in trials](v15/README.md).
 
 For the combined pipeline and lab display, start with the [V14 canonical package](v14/README.md). The [V13 guide](v13/README.md) explains how to prepare its experimental alternatives.

@@ -304,7 +304,7 @@ def run(base, out, code, provider_class=StandIn):
         provider.close()
 
 
-def replay(base, out, code):
+def replay(base, out, code, *, runner=run):
     """Re-create every request and its pictures locally before accepting a saved design."""
     saved = out / "standin"
     if not (saved / "SESSION-FINISHED").is_file():
@@ -327,7 +327,7 @@ def replay(base, out, code):
 
     with TemporaryDirectory(dir=out) as scratch:
         copy = Path(scratch) / "trial"
-        run(base, copy, code, Playback)
+        runner(base, copy, code, Playback)
         for pattern in (
             "standin/request-*.json",
             "standin/picture-*.png",

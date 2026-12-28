@@ -1,17 +1,18 @@
 """The portable briefs must coexist with existing recipe snapshots."""
 
 from trasluz.app.recipes import BUILTINS, GUIDES, HISTORICAL, describe
-from trasluz.app.spine_trials import TRIALS
+from trasluz.app.spine_trials import HYBRIDS, TRIALS
 from trasluz.core.recipe import STANDARD, Recipe
 
 
 def test_experimental_guides_keep_legacy_choices_and_round_trip():
     assert len(TRIALS) == 5
-    assert GUIDES[-5:] == TRIALS
+    assert len(HYBRIDS) == 3
+    assert GUIDES[-8:] == TRIALS + HYBRIDS
     assert BUILTINS[1:3] == HISTORICAL
     assert len({r.id for r in BUILTINS}) == len(BUILTINS)
-    assert len({r.instructions[0].en for r in TRIALS}) == 5
-    for plan in TRIALS:
+    assert len({r.instructions[0].en for r in TRIALS + HYBRIDS}) == 8
+    for plan in TRIALS + HYBRIDS:
         item = describe(plan, full=True)
         assert item["group"] == "guide"
         assert plan.reconstruction == STANDARD
@@ -23,8 +24,8 @@ def test_guide_snapshots_remain_separate_on_repeat(start):
     page = start(worker=False)
     catalog = page.ok("GET", "recipes")["recipes"]
     ids = {item["id"] for item in catalog if item["group"] == "guide"}
-    assert {r.id for r in TRIALS} <= ids
-    for recipe in TRIALS:
+    assert {r.id for r in TRIALS + HYBRIDS} <= ids
+    for recipe in TRIALS + HYBRIDS:
         assert page.ask("DELETE", "recipes/" + recipe.id)[0] == 404
     page.app.start_worker()
     old = HISTORICAL[0]
@@ -32,10 +33,10 @@ def test_guide_snapshots_remain_separate_on_repeat(start):
     assert page.wait(study, "complete", "failed")["state"] == "complete"
     from test_app_runs import again
 
-    for recipe in TRIALS:
+    for recipe in TRIALS + HYBRIDS:
         run = again(page, study, recipe_id=recipe.id)
         assert run["state"] == "complete"
         assert run["recipe"]["id"] == recipe.id
-    for n, recipe in enumerate((old, *TRIALS), 1):
+    for n, recipe in enumerate((old, *TRIALS, *HYBRIDS), 1):
         making = page.ok("GET", f"studies/{study}/runs/{n}/making")
         assert making["recipe"] == describe(recipe, full=True)
