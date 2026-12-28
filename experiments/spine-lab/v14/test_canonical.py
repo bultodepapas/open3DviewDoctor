@@ -132,6 +132,40 @@ def test_no_overwriting_baseline_and_no_automatic_contact_waiver(tmp_path, monke
         build14.assemble(None, None, out, None)
 
 
+def test_replay_binds_original_before_voxel_check_and_stops_on_drift(tmp_path, monkeypatch):
+    import build14
+    import web14
+    from canonical import put, sealed
+
+    raw, out = tmp_path / "baseline", tmp_path / "repaired"
+
+    def stage(run, review, dest):
+        dest.mkdir()
+        put(dest / "assembly.npz", {"original": True})
+        put(dest / "contacts.json", {"states": [{"failures": ["a self-crossings"]}]})
+
+    def fix(src, dest):
+        dest.mkdir()
+        origin = sealed(src / "assembly.npz")
+        put(dest / "lineage.json", {"original_assembly": origin, "display_repairs": {"a": {}}})
+
+    def changed(dest, _, lineage):
+        assert sealed(dest / "reference-display.npz") == lineage["original_assembly"]
+        return {"a": {"centres_changed": 1}}
+
+    monkeypatch.setattr(build14, "folder", lambda _: raw)
+    monkeypatch.setattr(build14, "build", stage)
+    monkeypatch.setattr(build14, "make", lambda path: path == out)
+    monkeypatch.setattr(build14, "repair", fix)
+    monkeypatch.setattr(build14, "surfaces", lambda _: {})
+    monkeypatch.setattr(build14, "voxel_changes", changed)
+    monkeypatch.setattr(web14, "cuts", lambda *args: None)
+    monkeypatch.setattr(web14, "pack", lambda _: None)
+    monkeypatch.setattr(web14, "bindings", lambda _: {})
+    with pytest.raises(ValueError, match="voxel centre membership"):
+        build14.assemble(None, None, out, None)
+
+
 def test_minimal_report_binds_level_and_escapes_labels(tmp_path):
     from canonical import put, sealed
     from overview14 import overview

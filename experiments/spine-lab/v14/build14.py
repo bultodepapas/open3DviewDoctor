@@ -34,12 +34,13 @@ def assemble(run, review, output, volumes):
     else:
         raw.rename(output)
         original = None
+    # Preparation binds the pre-repair display used by both the overlays and voxel audit.
+    prepare(output, original)
     audit = voxel_changes(
         output, surfaces(output / "assembly.npz"), document(output / "lineage.json")
     )
     if any(x["centres_changed"] for x in audit.values()):
         raise ValueError("Display repair changed voxel centre membership")
-    prepare(output, original)
     for mode in ("build", "render", "old", "fit", "close", "side"):
         subprocess.run(
             ["bash", str(HERE / "lab.sh"), output.name, mode], cwd=HERE.parents[2], check=True
