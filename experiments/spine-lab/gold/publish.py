@@ -24,7 +24,8 @@ def export(out):
     scene = document(out / "gold-reopened.json")
     if (
         scene["hash"] != sealed(out / "gold.blend")
-        or (edition == "GOLD 02" and not scene["neural"]["passed"])
+        or (edition in ("GOLD 02", "GOLD 03") and not scene["neural"]["passed"])
+        or (edition == "GOLD 03" and not scene["sections"]["passed"])
         or not scene["visibility"]["passed"]
         or any(sealed(out / k) != v for k, v in scene["inputs"].items())
     ):

@@ -83,6 +83,13 @@ def build(out, save, pulses):
     code = Path(__file__).resolve().parent
     payload = json.dumps(data, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
     html = (code / "review.html").read_text().replace("/*JS*/", (code / "review.js").read_text())
+    if plan.get("edition") == "GOLD 03":
+        html = html.replace("GOLD 02", "GOLD 03")
+    if "control" in results:
+        html = html.replace("<h1>Resonancia virtual</h1>", "<h1>Centro conservado</h1>").replace(
+            "El brillo es relativo.",
+            "GOLD 03 conserva la contribución central y la calibración de GOLD 02 donde caben. El peso adicional se asigna a la periferia. El brillo es relativo.",
+        )
     with save.open("x", encoding="utf-8") as f:
         f.write(html.replace("/*DATA*/", payload))
     write_sidecar(save)

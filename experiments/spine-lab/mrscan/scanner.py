@@ -112,7 +112,7 @@ def nifti(folder, name, vol):
     return write_sidecar(path)
 
 
-def scan(out, volumes, key, row, guide, geom):
+def scan(out, volumes, key, row, guide, geom, control=None):
     original = volumes / (key + ".nii.gz")
     if sealed(original) != row["hash"]:
         raise ValueError("Unexpected image")
@@ -124,7 +124,10 @@ def scan(out, volumes, key, row, guide, geom):
     if not 0 < window < np.inf:
         raise ValueError("Invalid calibration scale")
     signal = vol.data[idx] / window
-    coeff = np.stack((generic, *calibrate(x, signal, valid & train, generic, len(LEVELS))))
+    if control is None:
+        coeff = np.stack((generic, *calibrate(x, signal, valid & train, generic, len(LEVELS))))
+    else:
+        x, coeff = control(key, vol.shape, idx, x, window)
     values = x @ coeff.T
     pred = np.abs(values)
     if not np.all(np.isfinite(pred)):
@@ -183,13 +186,13 @@ def scan(out, volumes, key, row, guide, geom):
     }
 
 
-def run(out, volumes):
+def run(out, volumes, control=None):
     plan, guide, geom = inputs(out)
     for folder in ("grids", "images"):
         (out / folder).mkdir(mode=0o700)
     result = {}
     for key, row in plan["stacks"].items():
-        result[key] = scan(out, volumes, key, row, guide, geom)
+        result[key] = scan(out, volumes, key, row, guide, geom, control)
         print(key, result[key]["scores"]["discs"], flush=True)
     put(
         out / "results.json",
@@ -200,6 +203,7 @@ def run(out, volumes):
             "phantom": PHANTOM,
             "support": SUPPORT,
             "series": result,
+            **({"control": control.provenance} if control else {}),
         },
     )
 

@@ -57,7 +57,12 @@ def build(out, destination):
         raise ValueError("Changed model")
     meshes = surfaces(out / "world.npz")
     cards = {(v["series"], v["slice"]): (i, v) for i, v in enumerate(guide["cards"], 1)}
-    data = {"levels": LEVELS, "series": {}, "geometry": results["geometry"]}
+    data = {
+        "edition": plan.get("edition", "GOLD 02"),
+        "levels": LEVELS,
+        "series": {},
+        "geometry": results["geometry"],
+    }
     for key, row in plan["stacks"].items():
         series = results["series"][key]
         by_frame = []
@@ -112,6 +117,8 @@ def build(out, destination):
 def render(source, destination):
     data = document(source)
     page = Path(__file__).with_name("rim.html").read_text()
+    if data.get("edition") == "GOLD 03":
+        page = page.replace("GOLD 02", "GOLD 03")
     payload = json.dumps(data, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
     with destination.open("x", encoding="utf-8") as f:
         f.write(page.replace("/*DATA*/", payload))

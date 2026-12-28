@@ -177,7 +177,7 @@ SECOND_BASIS = (
 def frozen(out):
     guide = check(out)
     info = document(out / "gold.json")
-    second = info.get("edition") == "GOLD 02"
+    second = info.get("edition") in ("GOLD 02", "GOLD 03")
     if second:
         prev = document(out / "prior.json")
         release = document(out / "previous-release.json")
@@ -191,7 +191,20 @@ def frozen(out):
             or info["marks"] != sealed(out / "marks.json")
             or document(out / "marks.json")["inputs"]["gold.npz"] != info["assembly"]
         ):
-            raise ValueError("Stale second edition")
+            raise ValueError("Stale comparison")
+        if info["edition"] == "GOLD 03":
+            c = document(out / "choice.json")
+            if (
+                prev.get("edition") != "GOLD 02"
+                or release["files"]["gold.npz"] != info["prior"]
+                or c["prior"] != info["prior"]
+                or not c["retrospective"]
+                or c["check"] != sealed(out / "gold-audit.json")
+                or set(c["records"]) != set(DISCS)
+                or set(info["changed"]) != {k for k, v in c["variants"].items() if v != "prior"}
+                or any(c["records"][k] != sealed(out / ("band-" + k + ".json")) for k in DISCS)
+            ):
+                raise ValueError("Stale peripheral review")
     if (
         info["source"] != sealed(out / "parent.json")
         or info["assembly"] != sealed(out / "gold.npz")

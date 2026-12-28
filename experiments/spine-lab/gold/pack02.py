@@ -144,6 +144,11 @@ def pack(out):
 
 def page(out, *, companion=False):
     template = (HERE / "compare02.html").read_text()
+    third = not companion and document(out / "gold.json").get("edition") == "GOLD 03"
+    if third:
+        from edition3 import template03
+
+        template = template03(template)
     if companion:
         # The isolated copy lives in a new sibling directory. Keep downloads linked
         # to the originals without copying them or changing in-page navigation.
@@ -154,7 +159,10 @@ def page(out, *, companion=False):
             template,
         )
     subs = {
-        "HEAD": (HERE / "gold.html").read_text().split("</style>")[0].replace("GOLD 01", "GOLD 02"),
+        "HEAD": (HERE / "gold.html")
+        .read_text()
+        .split("</style>")[0]
+        .replace("GOLD 01", "GOLD 03" if third else "GOLD 02"),
         "DATA": (out / "browser-data.json").read_text(),
         "LICENSE": (THREE / "LICENSE").read_text(),
         "MODULES": serial(

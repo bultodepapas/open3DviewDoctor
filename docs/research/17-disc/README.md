@@ -16,6 +16,12 @@ The atlas contains original human specimen, histology and surgical images. The s
 
 **Upper and lower faces.** The dark line indicated in B combines structures that are easier to distinguish in the different contrast of C and the physical section D. Enlarging a mesh until it contains the entire band can absorb bone. [Theodorou et al., Part 1, figure 9, CC BY](https://pmc.ncbi.nlm.nih.gov/articles/PMC9249043/#FIG9).
 
+## Compare the outer margin and the internal transition
+
+[Martins et al., figure 1](index.html#f16) shows a dissected functional unit with a physical sagittal cut and imaging examples. Check the envelope against the axial section above. A dark outer band can extend beyond a brighter central region. At the upper and lower interfaces, keep a separate uncertainty region. [Polarised microscopy in figure 4](index.html#f17) distinguishes samples from three regions. Its colours depend on preparation and optics. They cannot calibrate an MR intensity or locate an internal surface in a different subject.
+
+The [GOLD 03 experiment](../../../experiments/spine-lab/gold03/README.md) uses those distinctions to test a local peripheral adjustment, to compare a fixed exterior strip and to display an illustrative continuous transition on actual mesh sections.
+
 ## How to read the rest of the evidence
 
 | Question | Evidence and modelling consequence |
@@ -41,8 +47,9 @@ The atlas contains original human specimen, histology and surgical images. The s
 
 ## Figure rights and provenance
 
-These 15 unmodified JPEGs come from the public PMC records. The file prefix is the PMCID without its letters, followed by the figure number. [SOURCES.tsv](SOURCES.tsv) records each original URL, figure anchor, licence and SHA-256. Third-party images retain their own licences. The Spanish notes are separate from the figures.
+These 15 unmodified JPEGs from public PMC records and two unmodified PNGs from PLOS ONE retain the authors' licences. The file prefix is the PMCID without its letters, followed by the figure number. [SOURCES.tsv](SOURCES.tsv) records each original URL, figure anchor, licence and SHA-256. Third-party images retain their own licences. The Spanish notes are separate from the figures.
 
 - **9249043**, figures 2, 3, 4, 7, 8 and 9, and **9262421**, figures 3, 4, 6, 9 and 11. © 2022 Daphne J. Theodorou, Stavroula J. Theodorou, Ioannis D. Gelalis and Yousuke Kakitsubata. [Part 1](https://doi.org/10.7759/cureus.25558) and [Part 2](https://doi.org/10.7759/cureus.25733), Cureus. CC BY as specified in each article, version unspecified. [Publisher policy](https://health_public.cureus.com/author_guide/policies-and-procedures/copyright-and-licensing).
 - **5720932**, figures 1, 2 and 7. © 2017 Britta Berg-Johansen, Aaron J. Fields, Ellen C. Liebenberg, Alfred Li and Jeffrey C. Lotz. [Journal of Orthopaedic Research](https://doi.org/10.1002/jor.23627), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **9852759**, figure 3. © 2023 Ran Li, Hongyou Zhou, Hao Han, Dongming Fu, Zihao Zhan and Bin Meng. [Frontiers in Surgery](https://doi.org/10.3389/fsurg.2022.1072444), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- **6144914**, figures 1 and 4. © 2018 Delio Eulalio Martins, Valquiria Pereira de Medeiros, Marcelo Wajchenberg, Edgar Julian Paredes-Gamero, Marcelo Lima, Rejane Daniele Reginato, Helena Bonciani Nader, Eduardo Barros Puertas, Flavio Faloppa, Lachlan J. Smith. [PLOS ONE](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0203932), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

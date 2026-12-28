@@ -34,6 +34,7 @@ from studio13 import (
 
 # isort: split
 # studio13 adds the shared studio12 helpers to the search path.
+import studio_disc as disc
 import studio_neural as neural
 
 SCENE = "gold.blend"
@@ -79,7 +80,7 @@ def control(scene, name, maximum, description):
 
 
 def second(gold):
-    return gold.get("edition") == "GOLD 02"
+    return gold.get("edition") in ("GOLD 02", "GOLD 03")
 
 
 def visibility(scene, ob, mode, context, isolated):
@@ -94,7 +95,7 @@ def visibility(scene, ob, mode, context, isolated):
 def surfaces(scene, guide, gold, models, hashes):
     versions = neural.VERSIONS if second(gold) else VERSIONS
     if second(gold):
-        control(scene, "Model_view", 1, "0 GOLD 02 review | 1 GOLD 01 baseline")
+        control(scene, "Model_view", 1, f"0 {versions[0]} review | 1 {versions[1]} baseline")
         control(scene, "Neural_view", 2, "0 Assembly | 1 Cord and canal | 2 Cord and review marks")
     else:
         control(scene, "Model_view", 1, "0 GOLD review | 1 Unchanged V14 baseline")
@@ -149,7 +150,11 @@ def references(scene, guide, cards, volumes, gold, marks):
         marks_layer = group(scene.collection, "05 · Axial review marks · ambiguous signal")
         neural.outlines(scene, marks_layer, marks, gold["marks"])
         index = ", ".join(f"{i:03}" for i in sorted(marks)) or "none"
-        notes = [neural.START, f"Cards with review outlines   {index}", "\nRegistered planes\n"]
+        notes = [
+            disc.notes(neural.START, gold),
+            f"Cards with review outlines   {index}",
+            "\nRegistered planes\n",
+        ]
     else:
         notes = [START]
     for i, row in enumerate(guide["cards"], 1):
@@ -166,7 +171,9 @@ def references(scene, guide, cards, volumes, gold, marks):
     for i, (key, info) in enumerate(volumes.items(), 1):
         volume_object(scene, layer, i, key, info)
         notes.append(f"{i}   {key}")
-    notes.append("\nGOLD 02 review notes" if second(gold) else "\nGOLD review notes")
+    notes.append(
+        "\n" + gold["edition"] + " review notes" if second(gold) else "\nGOLD review notes"
+    )
     notes.extend(f"{key}   {note}" for key, note in gold["review"].items())
     text = bpy.data.texts.new("START HERE")
     text.write("\n".join(notes))
@@ -301,6 +308,9 @@ def inputs():
         if Path(name).name != name or Path(name).suffix.lower() != ".png":
             raise ValueError("Expected a staged PNG")
         hashes[name] = checked(name)
+    if gold.get("edition") == "GOLD 03":
+        neural.VERSIONS = ("GOLD 03", "GOLD 02")
+        hashes["sections.npz"] = checked("sections.npz")
     marks = neural.load(gold, hashes, guide["cards"], TOLERANCE_MM) if second(gold) else {}
     models = arrays("gold.npz"), arrays("prior.npz" if second(gold) else "assembly.npz")
     keys = guide["parts"].keys()
@@ -327,6 +337,7 @@ def open_default(path):
     if (
         any(scene[k] != 0 for k in ("Model_view", "Show_context", "MR_card", "MR_volume"))
         or scene.get("Neural_view", 0) != 0
+        or scene.get("Disc_view", 0) != 0
         or scene.unit_settings.system != "METRIC"
         or scene.unit_settings.scale_length != 1
     ):
@@ -338,11 +349,16 @@ def build():
     hashes, guide, cards, volumes, gold, models, marks = inputs()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    title = "GOLD 02" if second(gold) else "GOLD"
+    title = gold["edition"] if second(gold) else "GOLD"
     scene.name = f"{title} · Experimental spine review"
     scene.unit_settings.system = "METRIC"
     scene.unit_settings.length_unit = "MILLIMETERS"
     surfaces(scene, guide, gold, models, hashes)
+    if title == "GOLD 03":
+        control(
+            scene, "Disc_view", 1, "1 Isolate GOLD 03 sagittal illustrations in Material Preview"
+        )
+        disc.create(scene, group(scene.collection, "06 · Illustrative disc sections"), gold, hashes)
     notes = references(scene, guide, cards, volumes, gold, marks)
     frame(scene, models, gold["core"])
     scene.update_tag()
@@ -361,6 +377,8 @@ def build():
             report["neural"] = neural.check(
                 scene, guide["cards"], marks, gold["marks"], TOLERANCE_MM
             )
+        if title == "GOLD 03":
+            report["sections"] = disc.check(scene, hashes)
         report.update(check_images(scene, guide, cards, volumes, hashes))
         if any(checked(k) != v for k, v in hashes.items()):
             raise ValueError("Changed input")
@@ -381,7 +399,10 @@ def render(isolated=False):
         raise ValueError("Unverified scene")
     scene = open_default(Path(SCENE))
     preview = PREVIEW
-    if isolated:
+    if isolated == "discs":
+        disc.portrait(scene, report)
+        preview = "discs.png"
+    elif isolated:
         neural.portrait(scene, report)
         preview = "neural.png"
     with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as tmp:
@@ -395,4 +416,9 @@ def render(isolated=False):
 
 
 if __name__ == "__main__":
-    {"build": build, "render": render, "neural": lambda: render(True)}[sys.argv[1]]()
+    {
+        "build": build,
+        "render": render,
+        "neural": lambda: render(True),
+        "discs": lambda: render("discs"),
+    }[sys.argv[1]]()

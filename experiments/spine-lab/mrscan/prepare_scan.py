@@ -1,4 +1,4 @@
-"""Bind a sealed GOLD 02 file to the separate V4 enhanced-frame audit."""
+"""Bind a sealed GOLD comparison to the separate V4 enhanced-frame audit."""
 
 import json
 import sys
@@ -36,8 +36,9 @@ def timing(row, view):
 
 def stage(gold, volumes, audit, base, axial, out):
     check(gold)
-    if document(gold / "gold.json")["edition"] != "GOLD 02":
-        raise ValueError("Expected GOLD 02")
+    edition = document(gold / "gold.json")["edition"]
+    if edition not in ("GOLD 02", "GOLD 03"):
+        raise ValueError("Expected GOLD 02 or 03")
     acquisition = document(audit)
     bound = {}
     for k, (view, _) in load_views(gold, volumes, FIT + TEST).items():
@@ -57,6 +58,7 @@ def stage(gold, volumes, audit, base, axial, out):
     put(
         out / "scan.json",
         {
+            "edition": edition,
             "release": sealed(gold / "release.json"),
             "audit": sealed(audit),
             "files": files,

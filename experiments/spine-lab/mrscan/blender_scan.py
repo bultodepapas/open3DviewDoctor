@@ -15,19 +15,30 @@ def read(name):
     return json.loads(Path(name).read_bytes())
 
 
+def edition():
+    name = read("scan.json").get("edition", "GOLD 02")
+    if name not in ("GOLD 02", "GOLD 03"):
+        raise ValueError("Unexpected scene edition")
+    return name
+
+
 def read_scene():
     plan = read("scan.json")
     for name in ("gold.blend", "guide.json"):
         if studio.checked(name) != plan["files"][name]:
             raise ValueError("Unbound scene")
-    return studio.open_default(Path("gold.blend"))
+    scene = studio.open_default(Path("gold.blend"))
+    if not scene.name.startswith(edition() + " ·"):
+        raise ValueError("Scene edition mismatch")
+    return scene
 
 
 def coordinates(scene):
     deps = studio.set_control(scene, "Show_context", 1)
+    version = edition()
     arrays = {}
     for ob in scene.objects:
-        if ob.get("Version") != "GOLD 02" or "Part" not in ob:
+        if ob.get("Version") != version or "Part" not in ob:
             continue
         key = ob["Part"]
         if not ob.visible_get() or key + "__v" in arrays:
@@ -83,9 +94,10 @@ def signal(scene, results):
         1,
         "1 = relative central signal by disc in sagittal T2. Illustrative only.",
     )
+    version = edition()
     values = dict(zip(results["columns"], results["series"]["source"]["weights"][2], strict=True))
     for ob in scene.objects:
-        if ob.get("Version") != "GOLD 02" or ob.get("kind") != "disc":
+        if ob.get("Version") != version or ob.get("kind") != "disc":
             continue
         value = abs(values[ob["Part"].removeprefix("intervertebral_disc_")])
         ob["Central_signal_T2"] = value
@@ -93,6 +105,10 @@ def signal(scene, results):
             description="Relative fitted display amplitude. No water or tissue measurement."
         )
         mat = ob.data.materials[0]
+        if version == "GOLD 03" and mat.users == 2:
+            # The illustrative half-disc shares the original display material.
+            ob.data.materials[0] = mat.copy()
+            mat = ob.data.materials[0]
         if mat.users != 1:
             raise ValueError("Expected a dedicated material")
         gray = ((value + 0.055) / 1.055) ** 2.4 if value > 0.04045 else value / 12.92
@@ -196,7 +212,7 @@ def pack():
         ob["Sim_index"] = i
         del ob["MR_index"]
         studio.neural.add_gate(scene, ob, "Sim_view", "sim", " or sim == 0")
-    scene.name = "GOLD 02 · Synthetic MRI"
+    scene.name = edition() + " · Synthetic MRI"
     notes = studio.bpy.data.texts["START HERE"]
     notes.from_string(
         """VIRTUAL MRI   /   Private experiment. Keep scripts disabled.
@@ -213,9 +229,21 @@ The internal model has a graded core and rim. No water content, quantitative T2,
 tissue identity or clinical finding is implied. The maps are static snapshots.
 Restore Disc_signal 0 for the previous materials.
 
-"""
+""".replace("GOLD 02", edition())
         + notes.as_string()
     )
+    if "control" in results:
+        scene.name = edition() + " · Fixed central signal"
+        notes.from_string(
+            """CONTROL   /   Parent central contributions and signal amplitudes
+Sim_view 1 preserves GOLD 02 central contributions where they still fit.
+Additional disc weight is assigned to the rim. Disc_view is a separate
+geometry illustration and keeps the default gradient. Use MR_card with
+Disc_view 0 for the control. Disc_signal uses the parent amplitude.
+
+"""
+            + notes.as_string()
+        )
     studio.set_control(scene, "MR_card", 0)
     with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as tmp:
         path = Path(tmp) / "scanner.blend"

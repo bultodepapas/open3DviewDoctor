@@ -48,12 +48,6 @@ def seal(old, pilot, out):
     first = check(old)
     info = frozen(out)
     choice = document(out / "choice.json")
-    scene = document(out / "gold-reopened.json")
-    export = document(out / "gold-export.json")
-    metrics = document(out / "comparison.json")
-    marks = document(out / "marks.json")
-    guide = document(out / "guide.json")
-    db = document(out / "browser-data.json")
     if (
         info["edition"] != "GOLD 02"
         or info["source"] != first["source"]
@@ -74,6 +68,26 @@ def seal(old, pilot, out):
         or document(out / "interfaces.json")["assembly"] != info["assembly"]
     ):
         raise ValueError("Input or decision record changed")
+    verify_display(old, out, info, choice)
+    return put(
+        out / "release.json",
+        {
+            "edition": info["edition"],
+            "source": info["volume"],
+            "parent": info["source"],
+            "previous": sealed(old / "release.json"),
+            "files": files(out),
+        },
+    )
+
+
+def verify_display(old, out, info, choice):
+    scene = document(out / "gold-reopened.json")
+    export = document(out / "gold-export.json")
+    metrics = document(out / "comparison.json")
+    marks = document(out / "marks.json")
+    guide = document(out / "guide.json")
+    db = document(out / "browser-data.json")
     if (
         scene["hash"] != sealed(out / "gold.blend")
         or scene["hash"] != export["scene"]
@@ -116,16 +130,6 @@ def seal(old, pilot, out):
             or len(record["loops"]) != sum(item["card"] == i for item in marks["items"])
         ):
             raise ValueError("Mismatched plane")
-    return put(
-        out / "release.json",
-        {
-            "edition": info["edition"],
-            "source": info["volume"],
-            "parent": info["source"],
-            "previous": sealed(old / "release.json"),
-            "files": files(out),
-        },
-    )
 
 
 if __name__ == "__main__":

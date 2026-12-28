@@ -1,4 +1,4 @@
-# Virtual MRI for GOLD 02
+# Virtual MRI for GOLD 02 and GOLD 03
 
 Replay a sealed [Blender reference](../gold/GOLD02.md) on the native MR planes. Keep all inputs and outputs in private local storage. The HTML contains original images. The Blender derivative includes the prior private scene. This experiment leaves the reference, default recipe and application unchanged.
 
@@ -6,7 +6,7 @@ Read [signal formation, research and limitations](PHYSICS.md) before interpretin
 
 ## Reproduce a comparison
 
-Use the [local lab environment](../README.md#runtime-and-inputs) from the repository root. This protocol expects the GOLD 02 scene and its registered stack schema. Set `GOLD` to its sealed folder, `VOLUMES` to the original sidecar-checked NIfTI folder, `ACQUISITION` to the audited V4 acquisition JSON and `BASE` and `AXIAL` to the V4 registration directories. Use only a trusted local reference. Choose an unused alphanumeric `TAG` for each run.
+Use the [local lab environment](../README.md#runtime-and-inputs) from the repository root. This protocol accepts a sealed GOLD 02 or [GOLD 03](../gold03/README.md) scene and its registered stack schema. Use the latter guide for the optional fixed-centre control. Set `GOLD` to its sealed folder, `VOLUMES` to the original sidecar-checked NIfTI folder, `ACQUISITION` to the audited V4 acquisition JSON and `BASE` and `AXIAL` to the V4 registration directories. Use only a trusted local reference. Choose an unused alphanumeric `TAG` for each run.
 
 ```sh
 umask 077
