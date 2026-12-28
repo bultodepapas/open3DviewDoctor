@@ -71,6 +71,7 @@ def test_desktop_picker(start, window, bundle):  # noqa: F811
     picker = w.locator("#representation")
     picker.wait_for()
     assert picker.input_value() == "run:2"
+    assert picker.locator("option:checked").text_content().startswith("#2 · ")
     assert not wide(w)
     picker.select_option("scene:gold-03")
     w.locator("#gold-model").wait_for()

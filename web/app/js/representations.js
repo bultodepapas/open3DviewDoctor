@@ -13,12 +13,12 @@ export function representationPicker(study, { version, handedIn, scene, again, c
   const runs = [], agents = [];
   for (const r of study.runs) {
     if (r.state !== 'complete' || !r.has_3d_model) continue;
-    const name = runName(r.run);
-    runs.push(option('run:' + r.run, r.recipe ? name + ' · ' + recipeName(r.recipe) : name + ' · 3D'));
+    const name = '#' + r.run;
+    runs.push(option('run:' + r.run, r.recipe ? name + ' · ' + recipeName(r.recipe) : runName(r.run) + ' · 3D'));
     for (const v of study.model_versions?.[r.run] ?? []) {
-      const label = name + ' · ' + t('ai_version_n', { n: v.version });
+      const label = t('ai_version_n', { n: v.version }) + ' · ' + name;
       if (v.changed) agents.push(option('ai:' + r.run + ':' + v.version, label));
-      if (v.original) agents.push(option('ai:' + r.run + ':' + v.version + 'h', label + ' · ' + t('as_submitted')));
+      if (v.original) agents.push(option('ai:' + r.run + ':' + v.version + 'h', t('as_submitted') + ' · ' + label));
     }
   }
   group(t('run_models'), runs);
@@ -40,7 +40,7 @@ export function representationPicker(study, { version, handedIn, scene, again, c
   let shown = active;
   function reflect(value) {
     select.value = shown = value;
-    select.title = select.selectedOptions[0]?.label ?? t('representations');
+    select.title = [t('representations'), select.selectedOptions[0]?.label].filter(Boolean).join(' · ');
   }
   reflect(active);
   select.addEventListener('display-version', ({ detail }) => {

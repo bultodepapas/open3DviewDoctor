@@ -760,7 +760,7 @@ body:has(.studio) #notice > span { display: none; }
   font-size: var(--text-sm); color: var(--ui-on-accent-soft); background: var(--ui-accent-soft);
 }
 .model-picker select {
-  width: clamp(9rem, 14vw, 16rem); min-width: 0; min-height: var(--target-min);
+  width: clamp(10rem, 50vw - 27rem, 18rem); min-width: 0; min-height: var(--target-min);
   color: inherit; font-weight: var(--weight-medium); font-size: inherit;
   background-color: transparent; border: 0; cursor: pointer; text-overflow: ellipsis;
 }
