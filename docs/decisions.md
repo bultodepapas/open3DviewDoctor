@@ -479,3 +479,9 @@ Release selection follows explicit review, publication permission and the checks
 ## 39. Select saved 3D representations within an exam
 
 **2026-12-28.** Show completed runs and checked AI versions in the workspace. Offer private Blender pairs only through an exam-bound catalog with a verified source volume. A browser preview uses the corresponding surfaces. Downloading a saved scene returns the checked original, which can include private images. Changing a recipe in the Blender export dialog still styles measured surfaces. A different reconstruction requires its own run. Keep experimental variants and illustrative guides distinct from the measured run and the public demo.
+
+## 40. Version modelling recipes and the GOLD Standard separately
+
+**2026-12-28.** A [model](guide/model.md#models-and-gold-editions) is a reusable recipe. A run produces a reconstruction for one exam. The [GOLD Standard](../experiments/spine-lab/gold/README.md#continue-the-reference) is the best reference we can build for that exam through manual Blender work, AI assistance and repeated review. Each numbered edition continues the last accepted one and preserves its parent.
+
+Keep the reference edition fixed while comparing recipe outputs with it and the source images. If the comparison reveals a possible error in GOLD, review the correction separately. This preserves the meaning of earlier comparisons while allowing the reference to improve.

@@ -1,4 +1,21 @@
-# GOLD · Frozen Blender comparison reference
+# GOLD Standard · Evolving Blender reference
+
+The goal is the most faithful reconstruction we can make for **one exam**. GOLD is cumulative. Each numbered edition preserves a state of the same reference so comparisons can be repeated. A [model](../../../docs/guide/model.md#models-and-gold-editions) is a reusable recipe whose output we can compare with that reference.
+
+## Continue the reference
+
+1. **Start with the latest accepted edition.** Verify the source exam and the parent release. Work on a copy in a fresh private directory. Keep the parent, its source links and its review history intact. A new directory preserves history. It does not imply starting the geometry over.
+2. **Refine by hand and with agents.** Inspect the Blender scene against the acquired images, structure by structure. Use the strongest available AI assistance, permitted tools and as many review and correction passes as the work needs. Keep supported detail, add what was missing and revisit earlier mistakes. Keep alternative builds as candidates until their changes have been reviewed.
+3. **Check the changes.** Compare parent and candidate on the same registered planes. Recheck affected neighbours, interfaces and the full assembly. Seek an independent review and record its scope or absence. Keep inferred geometry and unresolved areas identifiable. Only deterministic checks can raise trust.
+4. **Preserve the edition.** Record the parent, accepted and rejected edits, evidence, regressions and open questions. Reopen the Blender file, verify the saved result and seal it separately. A previous audit applies to the edition it reviewed.
+
+When comparing recipes, hold the GOLD edition fixed across candidates. Check each result against the source images as well. If a candidate exposes a possible error in GOLD, review that evidence separately for the next edition. Record a new comparison if the reference changes.
+
+Clinical accuracy has not been established. GOLD can inherit errors from segmentation, registration, smoothing and prior review of the same images. Keep it separate from the canonical label map, measured surfaces and selectable recipe history.
+
+## Edition guides
+
+Use the [initial build](#build-the-first-edition) only to establish the first reference. For subsequent work, follow the relevant edition guide and its parent checks.
 
 To refine a sealed reference and compare its vertebrae, discs and neural context across complementary native planes, follow [GOLD 02](GOLD02.md).
 
@@ -14,11 +31,9 @@ For per-face coverage, missing-region checks, alignment sensitivity and paired M
 
 To simulate MR signal from its Blender meshes and compare registered planes, see [Virtual MRI](../mrscan/README.md).
 
-Use this lab protocol to build a **private, versioned geometric reference** and score other illustrations in the same patient frame. GOLD is the experiment name. Clinical accuracy has not been established. The reference inherits biases from the starting segmentation, registration, smoothing and prior study of the images. Its mesh files are separate from the application, label map, measured surfaces, default reconstruction and selectable recipe history.
+## Build the first edition
 
-The intended comparison unit is the **whole disc** at a corresponding level. Schematic body illustrations do not have the same scope as complete vertebrae. Surrounding anatomy provides context, including inferred sheets and partial surfaces. No automatic label, diagnosis, tissue classification or measurement follows from a contour or its colour.
-
-## Build one edition
+The initial protocol compares the **whole disc** at a corresponding level. Schematic body illustrations do not have the same scope as complete vertebrae. Surrounding anatomy provides context, including inferred sheets and partial surfaces. No automatic label, diagnosis, tissue classification or measurement follows from a contour or its colour.
 
 Run at the repository root on the [lab workstation](../README.md#runtime-and-inputs). Use the existing project environment and the local Blender Python environment. Set `BASE` to a verified [V14](../v14/README.md) folder and `VOLUMES` to the original derived stacks with sidecars matching its registration. Set `V15` and `V16` to the corresponding completed [original](../v15/README.md) and [hybrid](../v16/README.md) experiments. Choose an unused private `TAG` using letters, digits, underscores and hyphens. Keep everything under ignored local storage.
 
@@ -71,6 +86,8 @@ bash "$K/blender.sh" "$TAG" render
 ```
 
 ## Score another run
+
+The commands below use the `release.json` and `gold.glb` format of GOLD 01–03. For later editions, use their [edition guides](#edition-guides) to verify the reference and inspect the saved Blender comparisons. Always record which edition supplied the comparison geometry.
 
 Use a new output JSON path outside the sealed file set. The checked candidate folder must contain a reopened Blender scene and the project GLB. The V15-style `checked.json` binds both files to the source volume. For staged V16-style exports, `edition.json` also binds the stage and parent. The wrapper reads these digests from the run. It rejects conflicting frames, changed files and different source hashes. Local manifests require a trusted producer.
 

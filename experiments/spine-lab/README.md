@@ -1,6 +1,6 @@
 # Spine surface experiment
 
-For a frozen Blender reference, per-disc image review and repeatable 3D comparisons, see the [GOLD protocol](gold/README.md).
+To improve the manually curated Blender reference for one exam, [continue the GOLD Standard](gold/README.md#continue-the-reference). To test [modelling recipes](../../docs/guide/model.md#models-and-gold-editions), compare their outputs against the same preserved GOLD edition and the source images.
 
 To test combinations against the five original designs, see the [V16 hybrid trials](v16/README.md).
 

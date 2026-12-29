@@ -26,6 +26,8 @@ All [built-ins](../../src/trasluz/app/recipes.py) use the installed engine. **Ad
 
 [V16 F–H](../../experiments/spine-lab/v16/README.md) compare a probed freehand draft, independent choices for profiles and depth, and anonymous votes per level. They reuse the V15 control vocabulary. In the lab, keep two proposals and a final decision for each recipe. Compare each stage with the five originals on paired sections. The app stores each brief separately and never imports a lab mesh into a clinical run.
 
-The [GOLD lab protocol](../../experiments/spine-lab/gold/README.md) freezes a separate experimental Blender reference. It records anonymous contour choices, checks reserved sequences and compares corresponding disc surfaces in the original frame. It runs outside the application and leaves selectable recipes intact.
-
 For lab work, use fresh private output folders. Preserve the original labels and report. V14 switches entire assemblies. Its GLB exports only the default display. Local repairs remain illustrative. Never mix parts across assemblies or substitute a lab export for an app result.
+
+## Compare against GOLD
+
+The [GOLD Standard](../../experiments/spine-lab/gold/README.md) is a manually curated Blender reference for one exam. Each numbered edition builds on earlier work. For a recipe trial, hold the edition fixed and compare the resulting reconstructions on matching structures and source images. Keep any proposed correction to GOLD for a separate [reference review](../../experiments/spine-lab/gold/README.md#continue-the-reference).

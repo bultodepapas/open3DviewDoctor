@@ -4,6 +4,8 @@
 
 Use Model Context Protocol (MCP) when an external client drives the tools. Use a provider when the app drives the chat. The pipeline works without either.
 
+State the task in the agent brief. For a [model trial](./model.md#models-and-gold-editions), specify the recipe, skills and allowed tools. For a [GOLD review](../../experiments/spine-lab/gold/README.md#continue-the-reference), identify the parent edition and the scope of the proposed refinement. Keep private exam details out of prompts.
+
 ## Give a client typed tools
 
 After [setup](../../README.md#try-it-locally), use the repository root to create a disposable workspace with two synthetic studies. `--ask` removes the demo's standing approvals.
@@ -22,7 +24,7 @@ Configure the client's [MCP server over stdio](../../src/trasluz/tools/mcp.py) w
 "$PWD/.venv/bin/python" -m trasluz.tools.mcp --workspace "$ws" --caller my-agent
 ```
 
-Give the model only the tools. Keep the shell, files and admin commands with the operator. For direct function calling, use the [Python adapters](../../src/trasluz/tools/README.md#connecting-an-agent) and [Registry.dispatch](../../src/trasluz/tools/registry.py).
+Give the language model only the tools. Keep the shell, files and admin commands with the operator. For direct function calling, use the [Python adapters](../../src/trasluz/tools/README.md#connecting-an-agent) and [Registry.dispatch](../../src/trasluz/tools/registry.py).
 
 1. Follow the [tool instructions](../../src/trasluz/tools/handlers.py). Call `get_skills` without arguments if offered, then `list_studies` and `list_series`. [Fetch skills for the study](./skills.md) before building or describing it. IDs belong to one MCP process or shell `--session`.
 2. On `approval_required`, give the ID to the operator. They [review and approve](../../src/trasluz/tools/README.md#approval) one call outside chat. Repeat the identical call in the same session. A client permission prompt grants nothing in the workspace.
