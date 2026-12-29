@@ -1,0 +1,55 @@
+{
+  "format": "trasluz.recipe/1",
+  "name": {
+    "en": "Spine Lab V21T · One piece per step",
+    "es": "Spine Lab V21T · Una pieza por paso"
+  },
+  "version": "1",
+  "reconstruction": {
+    "passes": ["refine", "fusion", "prediction", "surface"],
+    "iterations": 150,
+    "outline_iterations": 60
+  },
+  "blender": {
+    "layout": "groups",
+    "material": "atlas",
+    "views": ["anterior", "posterior", "superior"],
+    "frame_percent": 122,
+    "slices": 3,
+    "looks": ["apart", "cutaway"]
+  },
+  "instructions": [
+    {
+      "en": "Work on a separate copy of the illustration. Keep the source intact. This brief grants no tools and does not run the lab. Check registration and coverage. Skip every unsupported piece and record gaps. Never invent a missing part.",
+      "es": "Work on a separate copy of the illustration. Keep the source intact. This brief grants no tools and does not run the lab. Check registration and coverage. Skip every unsupported piece and record gaps. Never invent a missing part."
+    },
+    {
+      "en": "1. Start with one supported bone. Compare its profiles on consecutive sections and check any crossing view. Preserve the observed contours. Save and lock this piece before starting the next one.",
+      "es": "1. Start with one supported bone. Compare its profiles on consecutive sections and check any crossing view. Preserve the observed contours. Save and lock this piece before starting the next one."
+    },
+    {
+      "en": "2. Add the cartilage cap facing the next disc. Check its contact with the locked bone on the source sections. Preserve the interface and lock the cap.",
+      "es": "2. Add the cartilage cap facing the next disc. Check its contact with the locked bone on the source sections. Preserve the interface and lock the cap."
+    },
+    {
+      "en": "3. Build one disc. Keep every disc separate. Compare both edges across views and leave uncertain gaps open. Lock the disc, then build and lock the paired cartilage cap separately.",
+      "es": "3. Build one disc. Keep every disc separate. Compare both edges across views and leave uncertain gaps open. Lock the disc, then build and lock the paired cartilage cap separately."
+    },
+    {
+      "en": "4. Fit the next bone to its own sections. Check its boundary against the saved cap and lock the bone. Repeat the cap, disc, cap and bone sequence level by level. Never reshape a locked piece to make another fit.",
+      "es": "4. Fit the next bone to its own sections. Check its boundary against the saved cap and lock the bone. Repeat the cap, disc, cap and bone sequence level by level. Never reshape a locked piece to make another fit."
+    },
+    {
+      "en": "5. Trace every supported nerve path individually. Check the narrowest sections and turns. Keep distinct paths separate. Save and lock each path before tracing the next.",
+      "es": "5. Trace every supported nerve path individually. Check the narrowest sections and turns. Keep distinct paths separate. Save and lock each path before tracing the next."
+    },
+    {
+      "en": "6. Add each supported tendon, then each muscle, then each organ, one object at a time. Compare adjacent sections and lock each object. Leave cropped regions incomplete.",
+      "es": "6. Add each supported tendon, then each muscle, then each organ, one object at a time. Compare adjacent sections and lock each object. Leave cropped regions incomplete."
+    },
+    {
+      "en": "7. Review the assembly and each saved object against the source. Record uncertain interfaces and omissions. Revisit disputed pieces on a fresh copy. Use the result for illustration only.",
+      "es": "7. Review the assembly and each saved object against the source. Record uncertain interfaces and omissions. Revisit disputed pieces on a fresh copy. Use the result for illustration only."
+    }
+  ]
+}

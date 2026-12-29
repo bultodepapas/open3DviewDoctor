@@ -1,0 +1,1329 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Ajuste de superficies · Spine Lab</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d141e;
+  --panel: #15202d;
+  --control: #1c2a3b;
+  --edge: #344456;
+  --field: #52657b;
+  --dim: #b5c4d5;
+  --fg: #edf3fa;
+  --blue: #a8ccff;
+  --amber: #ffbf5b;
+  --mint: #4af5d1;
+  font: 14px/1.45 system-ui, sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+  accent-color: var(--blue);
+  font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box }
+body { margin: auto; padding: 0 clamp(12px, 2vw, 40px) 18px; max-width: 2200px }
+h1, h2, p { margin: 0 }
+h1, h2 { font-weight: 600; line-height: 1.2; letter-spacing: -.025em }
+h1 { font-size: 23px }
+h2 { font-size: 17px }
+header, .row, .group, label, button, a { display: flex; align-items: center; gap: 8px }
+header, .row, .group { flex-wrap: wrap }
+header, .row { justify-content: space-between }
+header { gap: 12px 24px; padding: 16px 0 }
+header p { color: var(--dim); margin-top: 4px; font-size: 13px }
+header .group { gap: 12px 20px; max-width: 100% }
+label { min-width: 0; cursor: pointer }
+button, select, a {
+  justify-content: center;
+  font: 540 13px/1.25 system-ui, sans-serif;
+  color: inherit;
+  border: 1px solid var(--field);
+  background: var(--control);
+  border-radius: 6px;
+  min-height: 34px;
+  padding: 6px 10px;
+  cursor: pointer;
+  text-decoration: none;
+}
+select { max-width: 100%; text-overflow: ellipsis }
+#part { max-width: min(32ch, 60vw) }
+#series { flex: 1; min-width: 100px }
+a { color: var(--blue) }
+button[aria-pressed=true] { border-color: #80b1f0; background: #233e60; color: #d8eaff }
+button[aria-pressed=true].trace { background: var(--control); border-color: currentColor }
+#base[aria-pressed=true] { color: var(--amber) }
+#candidate[aria-pressed=true] { color: var(--mint) }
+.trace[aria-pressed=false] { color: var(--dim); background: transparent }
+.trace::before { content: ""; width: 21px; border-top: 2px solid currentColor }
+#base::before { border-top-style: dashed }
+button:enabled:hover, select:hover, a:hover { background: #30455d; border-color: var(--blue) }
+button:enabled:active, a:active { background: #3e5b7d }
+button:disabled, input:disabled { opacity: .45; cursor: default }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px }
+::selection { color: var(--bg); background: var(--blue) }
+svg { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+input { cursor: pointer; margin: 0; min-width: 0 }
+input[type=checkbox] { width: 16px; height: 16px }
+input[type=range] { height: 30px }
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 47fr) minmax(0, 53fr);
+  border: 1px solid var(--edge);
+  background: var(--panel);
+  border-radius: 12px;
+  overflow: hidden;
+}
+article { display: grid; grid-template-rows: subgrid; grid-row: span 4; min-width: 0 }
+article + article { border-left: 1px solid var(--edge) }
+.row { padding: 9px 14px; gap: 6px 12px; min-width: 0 }
+.row + .row { border-top: 1px solid var(--edge) }
+.row:first-child { padding-block: 11px }
+.group { gap: 6px; min-width: 0 }
+.compact { gap: 4px }
+.icon { min-width: 34px; padding: 6px }
+.stage { position: relative; min-height: clamp(350px, 100svh - 308px, 1350px); background: #080e16 }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab }
+.stage canvas:active { cursor: grabbing }
+canvas:focus-visible { outline-offset: -3px }
+#scene { background: #101a25 }
+.message { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--dim); text-align: center; pointer-events: none }
+.meta, footer { font-size: 13px; color: var(--dim) }
+#role { color: var(--blue); font-weight: 550 }
+.legend { gap: 14px }
+.legend span { display: flex; align-items: center; gap: 6px }
+.legend span::before { content: ""; width: 11px; height: 11px; background: var(--swatch); border-radius: 2px }
+#slider { flex: 1; min-width: 76px }
+#width { width: 72px }
+#count { min-width: 11ch; text-align: center }
+#reader, #profile { margin-top: 12px; background: var(--panel); border: 1px solid var(--edge); border-radius: 12px }
+#nativePlot, #plot { display: block; width: 100%; height: 154px }
+#reader p, #profile p { padding: 0 14px 12px }
+#reading { color: var(--blue) }
+#image.probing { cursor: crosshair }
+#image.probing:active { cursor: grabbing }
+@media (min-width: 801px) {
+  main:has(.probing, .reading) .stage { min-height: clamp(320px, 100svh - 550px, 1100px) }
+}
+footer { display: grid; grid-template-columns: 47fr 53fr; margin-top: 12px }
+footer p { padding-inline: 14px; max-width: 75ch }
+kbd { font: inherit; color: var(--fg); font-weight: 600 }
+[hidden] { display: none }
+@media (max-width: 1040px) {
+  .row { padding-inline: 10px; gap: 6px 8px }
+  button, select { padding-inline: 8px }
+  .stage { min-height: clamp(340px, 100svh - 354px, 950px) }
+}
+@media (max-width: 800px) {
+  main, footer { grid-template-columns: minmax(0, 1fr) }
+  article + article { border-left: none; border-top: 1px solid var(--field) }
+  .stage { min-height: clamp(320px, 66svh, 610px) }
+  footer { gap: 8px }
+  footer p { padding: 0 }
+  header .group { width: 100%; justify-content: space-between }
+  button, a, select { min-height: 40px }
+  .icon { min-width: 40px }
+  h1 { font-size: 21px }
+}
+@media (max-width: 540px) {
+  #series { order: 3; flex-basis: 100% }
+  article + article .stage { min-height: clamp(300px, 100vw, 480px) }
+}
+#linked { margin-top:12px; border:1px solid var(--edge); background:var(--panel); border-radius:12px }
+#linked p { padding:0 14px 12px }
+#linkedLabel { color:#ffb8dd }
+#panels { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr)); gap:10px; padding:0 14px 10px }
+#panels button { display:grid; text-align:left; gap:6px; min-width:0; padding:8px; background:#101a25; font-size:13px; color:var(--dim) }
+#panels strong { color:var(--fg); overflow-wrap:anywhere }
+#panels canvas { display:block; background:#070c13; width:100%; height:clamp(142px,16vw,240px) }
+#panels button:hover, #panels button[aria-current="true"] { border-color:#ff9ed4 }
+#image.linking { cursor:crosshair }
+#image.linking:active { cursor:grabbing }
+@media (max-width:540px) {
+ #panels { padding-inline:8px; gap:6px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+ #panels button { white-space:normal; font-size:12px; padding:5px }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+</svg>
+<header>
+  <div>
+    <h1>Ajuste de superficies</h1>
+    <p>Ilustración matemática de RM para investigación. Sin validación clínica ni uso diagnóstico.</p>
+  </div>
+  <div class="group">
+    <label>En ambas vistas <select id="part" aria-label="Pieza en ambas vistas"><option value="-1">Todas las piezas</option></select></label>
+    <a href="informe.html">Informe de ajuste</a>
+    <a href="scene.blend" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Escena de Blender</a>
+  </div>
+</header>
+<main>
+  <article aria-label="Vista de superficies">
+    <div class="row">
+      <h2>Superficie 3D</h2>
+      <div class="group" role="group" aria-label="Versión 3D">
+        <button id="original" aria-pressed="false">Inicial</button>
+        <button id="adjusted" aria-pressed="true">Ajustada</button>
+      </div>
+    </div>
+    <div class="stage">
+      <canvas id="scene" tabindex="0" aria-label="Superficie 3D. Arrastra para girar o usa las teclas W, A, S y D."></canvas>
+      <p id="sceneStatus" class="message" role="status">Preparando la vista 3D…</p>
+    </div>
+    <div class="row">
+      <div class="group compact">
+        <button class="icon" id="less3" aria-label="Alejar superficie"><svg aria-hidden="true"><use href="#minus"/></svg></button>
+        <button class="icon" id="more3" aria-label="Acercar superficie"><svg aria-hidden="true"><use href="#plus"/></svg></button>
+        <button id="reset">Restablecer</button>
+      </div>
+      <label><input type="checkbox" id="plane" checked>Plano del corte</label>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="mask">Restricciones del ajuste</label>
+      <label id="changesLabel" hidden><input type="checkbox" id="changes">Mapa de cambios 3D</label>
+      <label id="pairsLabel" hidden><input type="checkbox" id="pairs">Bordes dobles</label>
+      <div class="group legend meta" id="legend">
+        <span style="--swatch:#e2d9c1">Hueso</span><span style="--swatch:#bddce8">Disco</span>
+      </div>
+      <div class="group legend meta" id="constraints" hidden>
+        <span style="--swatch:#9aabbf">Protegida</span><span style="--swatch:#94bfff">Falta señal</span>
+        <span style="--swatch:#ffaf63">Desacuerdo</span><span id="adjacent" style="--swatch:#dba5fc" hidden>Sin apoyo local</span>
+        <span id="offSurface" style="--swatch:#ff99aa" hidden>Control insuficiente</span>
+        <span style="--swatch:#55e1b9">Puede variar</span>
+      </div>
+      <div class="group legend meta" id="changesKey" hidden>
+        <span style="--swatch:#546883">Sin cambio</span>
+        <span style="--swatch:#68e3db">Cambio menor</span>
+        <span style="--swatch:#ffbe62">Cambio mayor</span>
+        <p>El color indica cuánto se desplazó la malla entre las dos versiones. La geometría se muestra a su escala real.</p>
+      </div>
+      <div class="group legend meta" id="pairsKey" hidden>
+        <span style="--swatch:#718297">Sin par</span>
+        <span style="--swatch:#b6a7fe">Apoyo parcial</span>
+        <span style="--swatch:#ffaf63">Par sin ajuste</span>
+        <span style="--swatch:#55e1b9">Par admitido</span>
+        <p>El algoritmo encontró dos transiciones de gris próximas. El verde exige dos series concordantes y permiso de ajuste. Los colores describen el cálculo y se interpolan entre vértices.</p>
+      </div>
+    </div>
+  </article>
+  <article aria-label="Vista de la resonancia">
+    <div class="row">
+      <h2>Corte de RM</h2>
+      <select id="series" aria-label="Serie de RM"></select>
+      <span id="role" class="meta"></span>
+    </div>
+    <div class="stage">
+      <canvas id="image" tabindex="0" aria-label="Corte de resonancia. Usa las flechas para cambiar de corte y arrastra para desplazar la imagen."></canvas>
+      <p id="imageStatus" class="message" role="status">Cargando el corte…</p>
+    </div>
+    <div class="row">
+      <div class="group compact">
+        <button id="prev" class="icon" aria-label="Corte anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+        <output id="count" for="slider"></output>
+        <button id="next" class="icon" aria-label="Corte siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      </div>
+      <input id="slider" type="range" aria-label="Corte" min="1">
+      <div class="group compact">
+        <button class="icon" id="less2" aria-label="Alejar imagen"><svg aria-hidden="true"><use href="#minus"/></svg></button>
+        <button class="icon" id="more2" aria-label="Acercar imagen"><svg aria-hidden="true"><use href="#plus"/></svg></button>
+        <button id="fit">Ver todo</button>
+        <button id="focus">Centrar trazos</button>
+        <button id="jump" hidden title="Recorrer los cambios de esta serie, de mayor a menor separación">Ver cambio</button>
+        <button id="readMargin" hidden aria-controls="reader" title="Explorar los cortes con trazos desplazados">Leer margen</button>
+        <button id="veto" hidden title="Revisar puntos conservados por transiciones que compiten">Revisar veto</button>
+        <button id="switchVersion" hidden title="Alternar entre los dos modelos y sus contornos en el mismo corte">Comparar 10 y 11</button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="group" role="group" aria-label="Contornos">
+        <button class="trace" id="base" aria-pressed="true">Inicial</button>
+        <button class="trace" id="candidate" aria-pressed="true">Ajustada</button>
+        <button id="clean" aria-pressed="false" aria-keyshortcuts="Space">Solo RM</button>
+        <button id="linkSeries" hidden aria-pressed="false" aria-controls="linked">Cruzar series</button>
+        <button id="probe" aria-controls="profile" aria-pressed="false">Perfil de gris</button>
+      </div>
+      <label class="meta">Grosor <input id="width" type="range" min="0.5" max="4" step="0.25" value="1.5"></label>
+    </div>
+  </article>
+</main>
+<section id="linked" hidden aria-label="Comparación de series registradas">
+  <div class="row">
+    <h2>El mismo punto en otras series</h2>
+    <output class="meta" id="linkedLabel" aria-live="polite"></output>
+    <button id="closeLink">Cerrar comparación</button>
+  </div>
+  <div id="panels"></div>
+  <p id="noLinks" class="meta" hidden>Sin otro corte disponible que cubra este punto.</p>
+  <p class="meta">Pulsa en la RM para elegir otro punto o en una miniatura para abrir esa serie. La cruz indica la proyección de la posición registrada sobre el plano central del corte. Solo aparecen cortes disponibles que la incluyen en su espesor. Los contornos corresponden a cada plano. Pueden diferir por el registro y el grosor del corte. Cada serie tiene su propia escala de grises.</p>
+</section>
+<section id="reader" hidden aria-label="Señal a través del margen">
+  <div class="row">
+    <div class="group legend">
+      <h2>Señal a través del margen</h2>
+      <span style="--swatch:#aacfff">Mediana</span>
+      <span style="--swatch:#42628a">Mitad central</span>
+      <span style="--swatch:#ffbf5b" id="traceOld">11</span>
+      <span style="--swatch:#4af5d1" id="traceNew">12</span>
+    </div>
+    <output class="meta" id="location" aria-live="polite"></output>
+    <button id="closeReader">Cerrar perfil</button>
+  </div>
+  <canvas id="nativePlot" role="img" aria-label="Perfil relativo a lo largo de la línea violeta"></canvas>
+  <p class="meta">La línea violeta va del círculo al triángulo, perpendicular al contorno nuevo. El gráfico resume cinco líneas paralelas de la señal original, interpoladas dentro del corte. La banda abarca del percentil 25 al 75. Las marcas indican el cruce más cercano de cada trazo activo con la línea central. La escala es local. Esta vista sirve para inspección y no participa en el ajuste.</p>
+</section>
+<section id="profile" hidden aria-label="Perfil de gris del corte">
+  <div class="row">
+    <div class="group legend">
+      <h2>Perfil de gris</h2>
+      <span style="--swatch:#aacfff">Gris</span>
+      <span style="--swatch:#dfacff">Cambio absoluto</span>
+    </div>
+    <output id="reading" aria-live="polite"></output>
+    <div class="group">
+      <select id="axis" aria-label="Dirección del perfil">
+        <option value="0">Horizontal</option><option value="1">Vertical</option>
+      </select>
+      <button id="gradient" aria-pressed="false">Mapa de cambios</button>
+    </div>
+  </div>
+  <canvas id="plot" role="img" aria-label="Intensidad y cambio entre píxeles vecinos"></canvas>
+  <p class="meta">Pulsa en la RM o usa Mayús y las flechas sobre ella. La curva azul muestra los grises visibles de 0 a 255. La violeta compara los dos vecinos y divide la diferencia absoluta por dos. Las líneas verticales marcan los cruces de los contornos activos. El mapa resalta los cambios en ambas direcciones. El ajuste 3D usa la señal original con su propia escala.</p>
+</section>
+<footer>
+  <p>Arrastra para girar en 3D o mover la RM. Usa la rueda o dos dedos para acercar. Activa las restricciones para distinguir la falta de señal del desacuerdo entre series. El verde indica permiso para mover un vértice. El color se interpola entre vértices.</p>
+  <p>Usa las flechas para cambiar de corte. Mantén pulsada la barra <kbd>espaciadora</kbd> para ver solo la RM. Los trazos son intersecciones geométricas de las mallas con el plano del corte.</p>
+</footer>
+<noscript>Activa JavaScript para revisar la imagen y las superficies sin conexión.</noscript>
+<script>
+'use strict';
+const [data] = [/*DATA*/];
+const $ = id => document.getElementById(id);
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const scene = $('scene'), image = $('image'), ctx = image.getContext('2d');
+const pressed = id => $(id).getAttribute('aria-pressed') === 'true';
+const press = (id, state) => $(id).setAttribute('aria-pressed', state);
+const visible = index => +$('part').value === -1 || +$('part').value === index;
+const littleEndian = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+function unpack(str, Type = Float32Array) {
+  const raw = atob(str), bytes = new Uint8Array(raw.length);
+  const swap = littleEndian ? 0 : Type.BYTES_PER_ELEMENT - 1;
+  for (let i = 0; i < raw.length; i++) bytes[i ^ swap] = raw.charCodeAt(i);
+  return new Type(bytes.buffer);
+}
+
+function viewport(canvas) {
+  const {width: w, height: h} = canvas.getBoundingClientRect();
+  const d = window.devicePixelRatio || 1;
+  const width = Math.round(w*d), height = Math.round(h*d);
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  return {w, h};
+}
+
+let stack, slice, bitmap, renderScene, holdingSpace = false;
+const view = {x: 0, y: 0, zoom: 1};
+let bounds, paths;
+const sheetWidth = () => stack.w * stack.sx;
+const sheetHeight = () => stack.h * stack.sy;
+const sheetScale = (w, h) => Math.min(w / sheetWidth(), h / sheetHeight());
+const layers = ['before', 'after'];
+const probe = {x: 0, y: 0, gray: null, map: null};
+const radius = 24;
+
+// Read the windowed PNG before any scaling, colour overlay or interpolation.
+function intensities() {
+  if (!probe.gray) {
+    const temp = document.createElement('canvas');
+    temp.width = stack.w;
+    temp.height = stack.h;
+    const c = temp.getContext('2d');
+    c.drawImage(bitmap, 0, 0);
+    probe.gray = c.getImageData(0, 0, stack.w, stack.h).data;
+  }
+  return probe.gray;
+}
+
+function gradientMap() {
+  if (probe.map) return probe.map;
+  const gray = intensities(), {w,h} = stack;
+  const temp = document.createElement('canvas');
+  temp.width = w;
+  temp.height = h;
+  const c = temp.getContext('2d'), field = c.createImageData(w,h);
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const p = 4*(j*w+i);
+      const dx = i && i+1 < w ? (gray[p+4]-gray[p-4])/2 : 0;
+      const dy = j && j+1 < h ? (gray[p+4*w]-gray[p-4*w])/2 : 0;
+      const a = 255 * Math.sqrt(Math.hypot(dx,dy)/128);
+      field.data[p] = field.data[p+1] = field.data[p+2] = a;
+      field.data[p+3] = 255;
+    }
+  }
+  c.putImageData(field, 0, 0);
+  probe.map = temp;
+  return temp;
+}
+
+function drawProfile() {
+  if (!pressed('probe')) return;
+  const plot = $('plot'), g = plot.getContext('2d'), {w,h} = viewport(plot);
+  g.resetTransform();
+  g.clearRect(0, 0, plot.width, plot.height);
+  $('reading').textContent = '';
+  if (!bitmap || !w || !h) return;
+  const pixels = intensities(), vertical = +$('axis').value;
+  const sample = offset => {
+    const x = probe.x + (vertical ? 0 : offset), y = probe.y + (vertical ? offset : 0);
+    return x>=0 && x<stack.w && y>=0 && y<stack.h ? pixels[4*(x+y*stack.w)] : NaN;
+  };
+  const slope = i => Math.abs(sample(i+1)-sample(i-1))/2;
+  const diff = slope(0);
+  $('reading').textContent = 'Gris central ' + sample(0) + ' · Cambio ' +
+    (Number.isFinite(diff) ? diff.toLocaleString('es') : '—');
+  const X = d => 43 + (w-73)*(d+radius)/(2*radius), Y = v => h-30-v*(h-45)/255;
+  g.scale(plot.width/w,plot.height/h);
+  g.font = '12px system-ui';
+  g.fillStyle = '#b5c4d5';
+  g.textAlign = 'right';
+  const line = (x,y,u,v,colour) => {
+    g.strokeStyle = colour;
+    g.beginPath(); g.moveTo(x,y); g.lineTo(u,v); g.stroke();
+  };
+  for (const val of [0,64,128,192,255]) {
+    g.fillText(val,34,Y(val)+4);
+    line(X(-radius),Y(val),X(radius),Y(val),'#344456');
+  }
+  line(X(0),Y(0),X(0),Y(255),'#8a9eb4');
+  g.textAlign = 'center';
+  for (const i of [-radius,0,radius]) g.fillText(i ? i+' px' : 'Centro', X(i), h-10);
+  // Intersect the exact selected pixel-centre line with the decoded segments.
+  for (const layer of layers) {
+    const before = layer === 'before';
+    if (holdingSpace || pressed('clean') || !pressed(before ? 'base' : 'candidate')) continue;
+    const fixed = (vertical ? probe.x : probe.y) + .5;
+    const centre = (vertical ? probe.y : probe.x) + .5;
+    g.setLineDash(before ? [4,3] : []);
+    slice[layer].forEach((str, index) => {
+      if (!visible(index) || !str) return;
+      const seg = unpack(str);
+      for (let i = 0; i < seg.length; i += 4) {
+        const a = seg[i+1-vertical], b = seg[i+3-vertical];
+        if ((a > fixed) === (b > fixed)) continue;
+        const u = seg[i+vertical], v = seg[i+2+vertical];
+        const d = u+(v-u)*(fixed-a)/(b-a)-centre;
+        if (Math.abs(d)<=radius) line(X(d),Y(0),X(d),Y(255),before?'#ffbf5b':'#4af5d1');
+      }
+    });
+  }
+  g.setLineDash([]);
+  g.lineWidth = 2;
+  for (const [fn,colour] of [[sample,'#aacfff'],[slope,'#dfacff']]) {
+    g.beginPath();
+    g.strokeStyle = colour;
+    for (let i=-radius; i<=radius; i++) {
+      if (Number.isFinite(fn(i))) g.lineTo(X(i),Y(fn(i)));
+    }
+    g.stroke();
+    if (Number.isFinite(fn(0))) {
+      g.fillStyle = colour;
+      g.beginPath(); g.arc(X(0),Y(fn(0)),3,0,2*Math.PI); g.fill();
+    }
+  }
+}
+
+function sampleHere(event) {
+  if ((!pressed('probe') && !linked) || !bitmap || holdingSpace || pressed('clean')) return;
+  const box = image.getBoundingClientRect(), s = view.zoom * sheetScale(box.width,box.height);
+  const x = Math.floor((view.x + (event.clientX-box.left-box.width/2)/s)/stack.sx);
+  const y = Math.floor((view.y + (event.clientY-box.top-box.height/2)/s)/stack.sy);
+  if (x>=0 && x<stack.w && y>=0 && y<stack.h) {
+    if (linked) {
+      closeReader();
+      linkAt(x+.5,y+.5);
+      return;
+    }
+    Object.assign(probe, {x,y});
+    drawImage();
+  }
+}
+
+// Build connected paths without moving any endpoint. Restarting a dash on
+// each triangle's short segment would turn the initial contour into a solid line.
+function trace(segments,group=stack,box=bounds) {
+  const path = new Path2D(), graph = new Map();
+  const used = new Uint8Array(segments.length / 4);
+  const key = i => segments[i] + ',' + segments[i + 1];
+  for (let i = 0; i < segments.length; i += 2) {
+    const k = key(i);
+    if (!graph.has(k)) graph.set(k, []);
+    graph.get(k).push(i);
+    const x = segments[i] * group.sx, y = segments[i + 1] * group.sy;
+    box.x0 = Math.min(box.x0, x);
+    box.x1 = Math.max(box.x1, x);
+    box.y0 = Math.min(box.y0, y);
+    box.y1 = Math.max(box.y1, y);
+  }
+  function walk(i) {
+    if (used[i >> 2]) return;
+    path.moveTo(segments[i]*group.sx, segments[i+1]*group.sy);
+    while (i !== undefined) {
+      used[i >> 2] = 1;
+      const j = i ^ 2;
+      path.lineTo(segments[j]*group.sx, segments[j+1]*group.sy);
+      i = graph.get(key(j)).find(k => !used[k >> 2]);
+    }
+  }
+  for (const edges of graph.values()) if (edges.length === 1) walk(edges[0]);
+  for (let i = 0; i < segments.length; i += 4) walk(i);
+  return path;
+}
+
+function contours() {
+  bounds = {x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity};
+  paths = {};
+  for (const layer of layers) {
+    paths[layer] = new Path2D();
+    slice[layer].forEach((str, i) => {
+      if (visible(i) && str) paths[layer].addPath(trace(unpack(str)));
+    });
+  }
+  $('focus').disabled = !Number.isFinite(bounds.x0);
+  $('focus').textContent = $('focus').disabled ? 'Sin trazos' : 'Centrar trazos';
+}
+
+let traces = [], traceIndex = 0, activeTrace;
+function closeReader() {
+  activeTrace = null;
+  image.classList.remove('reading');
+  $('reader').hidden = true;
+}
+function readTrace() {
+  if (!traces.length) return;
+  const {index,part,trace} = traces[traceIndex];
+  traceIndex = (traceIndex+1) % traces.length;
+  if (pressed('probe')) $('probe').click();
+  changeSlice(index);
+  activeTrace = trace;
+  $('reader').hidden = false;
+  image.classList.add('reading');
+  $('readMargin').textContent = traces.length > 1 ? 'Otro margen' : 'Leer margen';
+  $('location').textContent = data.parts[part].name + ' · Corte ' + slice.number;
+  press('base',true);
+  press('candidate',true);
+  press('clean',false);
+  view.x = trace.center[0]*stack.sx;
+  view.y = trace.center[1]*stack.sy;
+  const box = image.getBoundingClientRect();
+  const span = 20*Math.min(stack.sx,stack.sy);
+  view.zoom = clamp(.74*Math.min(box.width,box.height)/span/sheetScale(box.width,box.height),1,32);
+  drawImage();
+}
+function drawNative() {
+  if (!activeTrace) return;
+  const plot = $('nativePlot'), {w,h} = viewport(plot), g = plot.getContext('2d');
+  if (!w || !h) return;
+  g.setTransform(plot.width/w,0,0,plot.height/h,0,0);
+  g.clearRect(0,0,w,h);
+  const x = i => 24 + i*(w-48)/40, y = f => h-18 - (h-36)*f;
+  g.lineWidth = 1;
+  g.strokeStyle = '#33465d';
+  for (const f of [0,.25,.5,.75,1]) {
+    g.beginPath(); g.moveTo(x(0),y(f)); g.lineTo(x(40),y(f)); g.stroke();
+  }
+  g.fillStyle = '#dfacff';
+  g.beginPath();g.arc(12,h/2,4,0,Math.PI*2);g.fill();
+  g.beginPath();g.moveTo(w-6,h/2);g.lineTo(w-16,h/2-5);g.lineTo(w-16,h/2+5);g.fill();
+  const [lo,mid,hi] = activeTrace.curves;
+  g.fillStyle = '#42628a';
+  g.beginPath();
+  lo.forEach((v,i) => g.lineTo(x(i),y(v)));
+  for (let i=40;i>=0;i--) g.lineTo(x(i),y(hi[i]));
+  g.closePath();g.fill();
+  g.strokeStyle = '#aacfff';g.lineWidth = 2;
+  g.beginPath();mid.forEach((v,i) => g.lineTo(x(i),y(v)));g.stroke();
+  if (holdingSpace || pressed('clean')) return;
+  for (const [key,id,color] of [['after','candidate','#4af5d1'],['before','base','#ffbf5b']]) {
+    if (!pressed(id) || activeTrace[key] === null) continue;
+    g.setLineDash(key === 'before' ? [6,4] : []);
+    g.strokeStyle = color;
+    const at = x(20+activeTrace[key]);
+    g.beginPath(); g.moveTo(at,6);g.lineTo(at,h-6);g.stroke();
+    g.setLineDash([]);
+  }
+}
+function drawGuide(scale) {
+  const {center,vector} = activeTrace;
+  const dx = vector[0]*stack.sx, dy = vector[1]*stack.sy;
+  const a = Math.hypot(dx,dy)*20;
+  ctx.save();
+  ctx.translate(center[0]*stack.sx,center[1]*stack.sy);
+  ctx.rotate(Math.atan2(dy,dx));
+  ctx.setLineDash([]);
+  ctx.beginPath();ctx.moveTo(-a,0);ctx.lineTo(a,0);
+  ctx.lineWidth=3/scale;ctx.strokeStyle='#070412';ctx.stroke();
+  ctx.lineWidth=1.5/scale;ctx.strokeStyle=ctx.fillStyle='#dfacff';ctx.stroke();
+  ctx.beginPath();ctx.arc(-a,0,4/scale,0,2*Math.PI);ctx.fill();
+  ctx.beginPath();ctx.moveTo(a+5/scale,0);ctx.lineTo(a-5/scale,-5/scale);ctx.lineTo(a-5/scale,5/scale);ctx.fill();
+  ctx.restore();
+}
+// One point in the common rigid frame. Always project the original anchor when
+// switching views, so that projection to a slice centre never accumulates drift.
+let linked = null, panels = [], vetoes = [], vetoIndex = 0;
+const subtract = (a,b) => a.map((v,i) => v-b[i]);
+const inner = (a,b) => a.reduce((sum,v,i) => sum+v*b[i],0);
+function planePoint(group,page,x,y) {
+  const [o,b,,d] = page.corners;
+  return o.map((v,i) => v+(b[i]-v)*x/group.w+(d[i]-v)*y/group.h);
+}
+function covering(group, point) {
+  let best;
+  group.slices.forEach((page,index) => {
+    const [o,b,,d] = page.corners;
+    const u = subtract(b,o), v = subtract(d,o), r = subtract(point,o);
+    const uu=inner(u,u), vv=inner(v,v), uv=inner(u,v), det=uu*vv-uv*uv;
+    if (!(det>0)) return;
+    const a=(inner(u,r)*vv-inner(v,r)*uv)/det, c=(inner(v,r)*uu-inner(u,r)*uv)/det;
+    if (a<0 || a>1 || c<0 || c>1) return;
+    const x=a*group.w, y=c*group.h;
+    const gap = Math.hypot(...subtract(point,planePoint(group,page,x,y)));
+    if (gap <= group.thickness/2 + 1e-5 && (!best || gap<best.gap)) {
+      best = {group,page,index,x,y,gap};
+    }
+  });
+  return best;
+}
+function crosshair(g,x,y,scale) {
+  g.save();
+  g.translate(x,y); g.scale(1/scale,1/scale); g.setLineDash([]);
+  g.beginPath();
+  for (let k=0;k<4;k++) {
+    g.moveTo(6,0);g.lineTo(14,0);g.rotate(Math.PI/2);
+  }
+  g.strokeStyle='#050c13';g.lineWidth=4;g.stroke();
+  g.strokeStyle='#ff9ed4';g.lineWidth=2;g.stroke();
+  g.restore();
+}
+function paintPanel(panel) {
+  if (!panel.loaded || !panel.canvas.isConnected) return;
+  const {group,canvas,bitmap,x,y,outline}=panel, {w,h}=viewport(canvas);
+  if (!w || !h) return;
+  const g=canvas.getContext('2d');
+  const scale=Math.min(w,h)/32;
+  g.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
+  g.clearRect(0,0,w,h);
+  g.translate(w/2,h/2);g.scale(scale,scale);
+  g.translate(-x*group.sx,-y*group.sy);
+  g.drawImage(bitmap,0,0,group.w*group.sx,group.h*group.sy);
+  if (holdingSpace || pressed('clean')) return;
+  g.lineWidth=+$('width').value/scale;
+  if (pressed('candidate')) {g.strokeStyle='#4af5d1';g.stroke(outline.after)}
+  if (pressed('base')) {
+    g.strokeStyle='#ffbf5b';g.setLineDash([7/scale,5/scale]);g.stroke(outline.before);g.setLineDash([]);
+  }
+  crosshair(g,x*group.sx,y*group.sy,scale);
+}
+function stopLink() {
+  panels = []; linked = null;
+  $('linked').hidden = true;
+  $('panels').replaceChildren();
+  press('linkSeries',false);
+  image.classList.remove('linking');
+}
+function focusPlane(panel) {
+  const {point,text,sources}=linked;
+  $('series').value=data.stacks.indexOf(panel.group);
+  changeSeries(panel.index);
+  Object.assign(view,{x:panel.x*stack.sx,y:panel.y*stack.sy,zoom:12});
+  linkAt(panel.x,panel.y,point,text,sources);
+}
+function linkAt(x,y,point=planePoint(stack,slice,x,y),text='Punto elegido en el corte',sources=[]) {
+  if (pressed('probe')) $('probe').click();
+  stopLink();
+  linked={x,y,point,text,sources};
+  press('linkSeries',true);press('clean',false);
+  image.classList.add('linking');
+  $('linked').hidden=false;
+  $('linkedLabel').textContent=text;
+  for (const group of data.stacks) {
+    const panel=covering(group,point);
+    if (!panel) continue;
+    const {page}=panel;
+    const button=document.createElement('button'), title=document.createElement('strong');
+    const label=document.createElement('span');
+    title.textContent=group.name+(sources.includes(data.stacks.indexOf(group))?' · Par':'');
+    label.textContent=(group.role==='fit'?'Ajuste':'Revisión')+' · Corte '+page.number;
+    button.type='button';
+    button.setAttribute('aria-current',String(group===stack));
+    button.onclick=()=>focusPlane(panel);
+    const canvas=document.createElement('canvas');
+    button.append(title,canvas,label);$('panels').append(button);
+    const outline={};
+    for (const key of layers) {
+      outline[key]=new Path2D();
+      page[key].forEach((str,i) => {
+        if (visible(i) && str) outline[key].addPath(trace(unpack(str),group,{}));
+      });
+    }
+    const bitmap=new Image();
+    Object.assign(panel,{outline,canvas,bitmap});
+    panels.push(panel);
+    bitmap.onload=()=>{panel.loaded=true;paintPanel(panel)};
+    bitmap.onerror=()=>{label.textContent='Corte no disponible'};
+    bitmap.src='data:image/png;base64,'+page.image;
+  }
+  $('noLinks').hidden=panels.length>1;
+  drawImage();
+}
+function jumpVeto() {
+  if (!vetoes.length) return;
+  const site=vetoes[vetoIndex];
+  vetoIndex=(vetoIndex+1)%vetoes.length;
+  const part=data.parts[site.part];
+  const point=Array.from(unpack(part.before).subarray(3*site.vertex,3*site.vertex+3));
+  changeSlice(stack.slices.findIndex(p=>p.number===site.slice));
+  const [x,y]=site.xy;
+  Object.assign(view,{x:x*stack.sx,y:y*stack.sy,zoom:12});
+  press('base',true);press('candidate',true);
+  $('veto').textContent='Otro veto';
+  const reason=site.thin?'Dos transiciones en dos series':site.extra?'Transición opuesta':'Doble transición';
+  linkAt(x,y,point,part.name+' · '+reason+' · Vértice conservado',site.sources);
+}
+function drawImage() {
+  if (linked) panels.forEach(paintPanel);
+  drawNative();
+  drawProfile();
+  const {w, h} = viewport(image);
+  ctx.resetTransform();
+  ctx.clearRect(0, 0, image.width, image.height);
+  if (!bitmap || !w || !h) return;
+  const scale = view.zoom * sheetScale(w, h);
+  ctx.scale(image.width/w, image.height/h);
+  ctx.translate(w/2, h/2);
+  ctx.scale(scale, scale);
+  ctx.translate(-view.x, -view.y);
+  const plain = holdingSpace || pressed('clean');
+  const map = !plain && pressed('probe') && pressed('gradient');
+  ctx.drawImage(map ? gradientMap() : bitmap, 0, 0, sheetWidth(), sheetHeight());
+  if (plain) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, sheetWidth(), sheetHeight());
+  ctx.clip();
+  ctx.lineWidth = +$('width').value / scale;
+  ctx.lineJoin = 'round';
+  if (pressed('candidate')) {
+    ctx.strokeStyle = '#4af5d1';
+    ctx.stroke(paths.after);
+  }
+  if (pressed('base')) {
+    ctx.setLineDash([7/scale, 5/scale]);
+    ctx.strokeStyle = '#ffbf5b';
+    ctx.stroke(paths.before);
+  }
+  if (activeTrace) drawGuide(scale);
+  if (linked) crosshair(ctx,linked.x*stack.sx,linked.y*stack.sy,scale);
+  if (pressed('probe')) {
+    const x = (probe.x+.5)*stack.sx, y = (probe.y+.5)*stack.sy;
+    const dx = +$('axis').value ? 0 : radius*stack.sx, dy = dx ? 0 : radius*stack.sy;
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(x-dx,y-dy); ctx.lineTo(x+dx,y+dy);
+    ctx.lineWidth = 3/scale; ctx.strokeStyle = '#070412'; ctx.stroke();
+    ctx.lineWidth = 1.5/scale; ctx.strokeStyle = '#dfacff'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x,y,4/scale,0,2*Math.PI); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function frameImage(focus) {
+  const {width: w, height: h} = image.getBoundingClientRect();
+  view.zoom = 1;
+  view.x = sheetWidth()/2;
+  view.y = sheetHeight()/2;
+  if (focus && Number.isFinite(bounds.x0)) {
+    view.x = (bounds.x0 + bounds.x1)/2;
+    view.y = (bounds.y0 + bounds.y1)/2;
+    const fit = Math.min(w/(bounds.x1-bounds.x0), h/(bounds.y1-bounds.y0));
+    view.zoom = clamp(.8 * fit / sheetScale(w, h), 1, 32);
+  }
+  drawImage();
+}
+
+function moveImage(dx, dy, factor = 1, anchor) {
+  const rect = image.getBoundingClientRect(), fit = sheetScale(rect.width, rect.height);
+  const next = clamp(view.zoom * factor, .5, 32);
+  const shift = (1/view.zoom - 1/next) / fit;
+  const x = anchor ? anchor.x - rect.left - rect.width/2 : 0;
+  const y = anchor ? anchor.y - rect.top - rect.height/2 : 0;
+  view.x = clamp(view.x - dx/(fit*view.zoom) + x*shift, 0, sheetWidth());
+  view.y = clamp(view.y - dy/(fit*view.zoom) + y*shift, 0, sheetHeight());
+  view.zoom = next;
+  drawImage();
+}
+
+function changeSlice(index) {
+  stopLink();
+  closeReader();
+  const n = stack.slices.length;
+  index = clamp(index, 0, n - 1);
+  slice = stack.slices[index];
+  $('slider').value = index + 1;
+  $('count').textContent = 'Corte ' + slice.number + ' / ' + stack.depth;
+  $('slider').setAttribute('aria-valuetext', $('count').textContent);
+  $('prev').disabled = index === 0;
+  $('next').disabled = index === n - 1;
+  contours();
+  renderScene?.();
+  bitmap = null;
+  probe.gray = probe.map = null;
+  drawImage();
+  const source = slice, nextImage = new Image();
+  $('imageStatus').textContent = 'Cargando el corte…';
+  nextImage.onload = () => {
+    if (slice !== source) return;
+    if (nextImage.naturalWidth !== stack.w || nextImage.naturalHeight !== stack.h) {
+      $('imageStatus').textContent = 'La imagen y la serie tienen dimensiones distintas.';
+      return;
+    }
+    bitmap = nextImage;
+    $('imageStatus').textContent = '';
+    drawImage();
+  };
+  nextImage.onerror = () => {
+    if (slice === source) $('imageStatus').textContent = 'No se pudo abrir este corte. Prueba con otro.';
+  };
+  nextImage.src = 'data:image/png;base64,' + source.image;
+}
+
+let jumps = [], jumpIndex = 0;
+function updateJumps() {
+  stopLink();
+  vetoIndex=0;
+  vetoes=(stack.sites||[]).filter(v=>visible(v.part));
+  $('veto').hidden=!['companion','twin'].includes(data.method) || stack.role!=='fit';
+  $('veto').textContent='Revisar veto';
+  $('veto').disabled=!vetoes.length;
+  closeReader();
+  traces = [];
+  traceIndex = 0;
+  jumps = [];
+  jumpIndex = 0;
+  stack.slices.forEach((page, index) => {
+    let best;
+    page.jumps?.forEach((spot, part) => {
+      const trace = page.traces?.[part];
+      if (visible(part) && spot && trace) traces.push({index,part,trace,distance:spot[0]});
+      if (visible(part) && spot && (!best || spot[0] > best[0])) best = spot;
+    });
+    if (best) jumps.push([...best, index]);
+  });
+  traces.sort((a,b) => b.distance-a.distance);
+  $('readMargin').hidden = !['margin','companion','twin'].includes(data.method);
+  $('readMargin').disabled = !traces.length;
+  $('readMargin').textContent = 'Leer margen';
+  $('readMargin').title = traces.length ? 'Explorar perfiles de los trazos que cambiaron' : 'Sin perfiles disponibles en esta selección';
+  jumps.sort((a,b) => b[0]-a[0]);
+  $('jump').hidden = !stack.slices[0].jumps;
+  $('jump').disabled = !jumps.length;
+  $('jump').textContent = jumps.length ? 'Ver cambio' : 'Sin cambios visibles';
+}
+
+function jumpToChange() {
+  if (!jumps.length) return;
+  const [, x, y, index] = jumps[jumpIndex];
+  jumpIndex = (jumpIndex+1) % jumps.length;
+  $('jump').textContent = jumps.length > 1 ? 'Otro cambio' : 'Ver cambio';
+  press('base',true);
+  press('candidate',true);
+  press('clean',false);
+  view.x = x*stack.sx;
+  view.y = y*stack.sy;
+  view.zoom = 16;
+  probe.x = clamp(Math.floor(x),0,stack.w-1);
+  probe.y = clamp(Math.floor(y),0,stack.h-1);
+  changeSlice(index);
+}
+
+function changeSeries(index) {
+  stack = data.stacks[+$('series').value];
+  updateJumps();
+  Object.assign(probe, {x: Math.floor(stack.w/2), y: Math.floor(stack.h/2)});
+  $('role').textContent = stack.role === 'fit' ? 'Serie de ajuste' : 'Serie de revisión';
+  $('slider').max = stack.slices.length;
+  $('slider').disabled = stack.slices.length <= 1;
+  bitmap = null;
+  frameImage(false);
+  changeSlice(Number.isInteger(index) ? index : Math.floor(stack.slices.length / 2));
+}
+
+function smoothNormals(vertices, indices) {
+  const n = new Float32Array(vertices.length);
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = 3*indices[i], b = 3*indices[i+1], c = 3*indices[i+2];
+    const ux = vertices[b]-vertices[a], uy = vertices[b+1]-vertices[a+1], uz = vertices[b+2]-vertices[a+2];
+    const vx = vertices[c]-vertices[a], vy = vertices[c+1]-vertices[a+1], vz = vertices[c+2]-vertices[a+2];
+    const x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
+    for (let k = i; k < i+3; k++) {
+      const j = 3*indices[k];
+      n[j] += x; n[j+1] += y; n[j+2] += z;
+    }
+  }
+  for (let i = 0; i < n.length; i += 3) {
+    const len = Math.hypot(n[i], n[i+1], n[i+2]) || 1;
+    n[i] /= len; n[i+1] /= len; n[i+2] /= len;
+  }
+  return n;
+}
+
+const camera = {};
+function resetCamera() {
+  Object.assign(camera, {yaw: .74, pitch: .19, zoom: 1});
+  renderScene?.();
+}
+
+function moveCamera(dx, dy, factor = 1) {
+  camera.yaw -= dx * .009;
+  camera.pitch = clamp(camera.pitch + dy * .009, -1.56, 1.56);
+  camera.zoom = clamp(camera.zoom * factor, .3, 12);
+  renderScene?.();
+}
+
+function makeRenderer() {
+  const gl = scene.getContext('webgl2', {alpha: false, antialias: true});
+  if (!gl) throw new Error('WebGL 2');
+  const program = gl.createProgram();
+  function shader(type, source) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, source);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(program, s);
+    gl.deleteShader(s);
+  }
+  shader(gl.VERTEX_SHADER, `#version 300 es
+    in vec3 position, normal;
+    in float support, change, pairClass;
+    uniform bool showChanges, showPairs;
+    uniform vec3 center, scale;
+    uniform mat3 rotation;
+    out vec3 N;
+    out vec3 evidenceColor;
+    void main() {
+      gl_Position = vec4(scale * (rotation * (position - center)), 1.);
+      N = rotation * normal;
+      evidenceColor = (support < .5 ? vec3(154,171,191) : support < 1.5 ? vec3(148,191,255)
+                     : support < 2.5 ? vec3(255,175,99) : support < 3.5 ? vec3(85,225,185)
+                     : support < 4.5 ? vec3(219,165,252) : vec3(255,153,170))/255.;
+      if (showChanges) {
+        float t = change / 255.;
+        vec3 low = vec3(84,104,131), medium = vec3(104,227,219), high = vec3(255,190,98);
+        evidenceColor = mix(mix(low,medium,min(1.,2.*t)),high,max(0.,2.*t-1.))/255.;
+      }
+      if (showPairs) {
+        evidenceColor = (pairClass < .5 ? vec3(113,130,151) : pairClass < 1.5 ? vec3(182,167,254)
+                      : pairClass < 2.5 ? vec3(255,175,99) : vec3(85,225,185))/255.;
+      }
+    }`);
+  shader(gl.FRAGMENT_SHADER, `#version 300 es
+    precision highp float;
+    in vec3 N;
+    in vec3 evidenceColor;
+    uniform vec3 material;
+    uniform float planeAlpha;
+    uniform bool showMask;
+    out vec4 color;
+    void main() {
+      if (planeAlpha > 0.) {
+        color = vec4(.58, .79, 1., planeAlpha);
+        return;
+      }
+      vec3 base = material;
+      if (showMask) base = evidenceColor;
+      vec3 n = normalize(N);
+      if (n.z < 0.) n = -n;
+      vec3 light = normalize(vec3(-.44,.68,.72));
+      float diffuse = max(dot(n,light), 0.);
+      float fill = max(dot(n,normalize(vec3(.75,-.3,.4))),0.);
+      float specular = pow(max(dot(n,normalize(light + vec3(0,0,1))),0.),26.);
+      color = vec4(base*(.34 + .63*diffuse + .18*fill) + .09*specular, 1.);
+    }`);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  const uniform = key => gl.getUniformLocation(program, key);
+  const center = uniform('center'), scale = uniform('scale'), rotation = uniform('rotation');
+  const showMask = uniform('showMask'), material = uniform('material'), planeAlpha = uniform('planeAlpha');
+  const showChanges = uniform('showChanges');
+  const showPairs = uniform('showPairs');
+  function attribute(name, array, size = 3) {
+    const slot = gl.getAttribLocation(program, name);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, array, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(slot);
+    gl.vertexAttribPointer(slot, size, size === 1 ? gl.UNSIGNED_BYTE : gl.FLOAT, false, 0, 0);
+  }
+  const meshes = data.parts.map(part => {
+    const indices = unpack(part.tri, Uint32Array), support = unpack(part.support, Uint8Array);
+    const low = [Infinity,Infinity,Infinity], high = [-Infinity,-Infinity,-Infinity];
+    const color = part.kind === 'disc' ? [189,220,232] : [226,217,193];
+    const mesh = {low, high, count: indices.length, color: color.map(c => c/255)};
+    const pair = [unpack(part.before), unpack(part.after)];
+    const change = new Uint8Array(support.length);
+    const pairClass = part.transitions ? unpack(part.transitions, Uint8Array) : new Uint8Array(support.length);
+    if (data.editCap > 0) {
+      for (let i=0; i<change.length; i++) {
+        const j = 3*i;
+        const length = Math.hypot(pair[1][j]-pair[0][j],
+          pair[1][j+1]-pair[0][j+1], pair[1][j+2]-pair[0][j+2]);
+        change[i] = Math.round(255*Math.sqrt(Math.min(1,length/data.editCap)));
+      }
+    }
+    for (const layer of layers) {
+      const xyz = pair[layer === 'before' ? 0 : 1];
+      for (let i = 0; i < xyz.length; i++) {
+        const j = i % 3;
+        low[j] = Math.min(low[j], xyz[i]);
+        high[j] = Math.max(high[j], xyz[i]);
+      }
+      mesh[layer] = gl.createVertexArray();
+      gl.bindVertexArray(mesh[layer]);
+      attribute('position', xyz);
+      attribute('normal', smoothNormals(xyz, indices));
+      attribute('support', support, 1);
+      attribute('change', change, 1);
+      attribute('pairClass', pairClass, 1);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+    }
+    return mesh;
+  });
+  const plane = gl.createVertexArray();
+  gl.bindVertexArray(plane);
+  attribute('position', new Float32Array(12));
+  const planeBuffer = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+  gl.enable(gl.DEPTH_TEST);
+  gl.clearColor(.063, .102, .145, 1);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  return function draw() {
+    const {w, h} = viewport(scene);
+    if (!w || !h) return;
+    const active = meshes.filter((_, i) => visible(i));
+    const lo = [0,1,2].map(i => Math.min(...active.map(mesh => mesh.low[i])));
+    const hi = [0,1,2].map(i => Math.max(...active.map(mesh => mesh.high[i])));
+    const target = lo.map((v,i) => (v+hi[i])/2);
+    const size = lo.map((v,i) => hi[i]-v);
+    const {yaw, pitch, zoom} = camera;
+    const c = Math.cos(yaw), s = Math.sin(yaw), a = Math.cos(pitch), b = Math.sin(pitch);
+    const fit = .87 * zoom * Math.min(w/Math.hypot(size[0],size[1]), h/Math.hypot(...size));
+    gl.viewport(0, 0, scene.width, scene.height);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.uniform3fv(center, target);
+    gl.uniformMatrix3fv(rotation, false, [c,-s*b,s*a, s,c*b,-c*a, 0,a,b]);
+    gl.uniform3f(scale, 2*fit/w, 2*fit/h, -1/Math.max(1000, Math.hypot(...size)));
+    gl.uniform1i(showMask, $('mask').checked || $('changes').checked || $('pairs').checked);
+    gl.uniform1i(showChanges, $('changes').checked);
+    gl.uniform1i(showPairs, $('pairs').checked);
+    gl.uniform1f(planeAlpha, 0);
+    for (const mesh of active) {
+      gl.bindVertexArray(mesh[pressed('original') ? 'before' : 'after']);
+      gl.uniform3fv(material, mesh.color);
+      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+    }
+    if ($('plane').checked && slice) {
+      gl.bindVertexArray(plane);
+      gl.bindBuffer(gl.ARRAY_BUFFER, planeBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array(slice.corners.flat()));
+      gl.enable(gl.BLEND);
+      gl.depthMask(false);
+      gl.uniform1f(planeAlpha, .15);
+      gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
+      gl.uniform1f(planeAlpha, .9);
+      gl.drawArrays(gl.LINE_LOOP, 0, 4);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+  };
+}
+
+function startScene() {
+  try {
+    renderScene = makeRenderer();
+    renderScene();
+    $('sceneStatus').textContent = '';
+  } catch {
+    renderScene = null;
+    $('sceneStatus').textContent = 'La vista 3D requiere WebGL 2. Puedes seguir revisando los cortes de RM.';
+  }
+  for (const control of scene.closest('article').querySelectorAll('button,input')) {
+    control.disabled = !renderScene;
+  }
+}
+
+// Share pointer capture and two-finger gestures between both canvases.
+function gestures(canvas, move) {
+  const pointers = new Map();
+  let tap;
+  function gesture() {
+    const [p, q = p] = pointers.values();
+    return {x: (p.x+q.x)/2, y: (p.y+q.y)/2, span: Math.hypot(p.x-q.x,p.y-q.y)};
+  }
+  canvas.onpointerdown = e => {
+    if (e.button !== 0 || pointers.size >= 2) return;
+    canvas.setPointerCapture(e.pointerId);
+    tap = pointers.size === 0 ? {x:e.clientX,y:e.clientY} : null;
+    pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  };
+  canvas.onpointermove = e => {
+    if (!pointers.has(e.pointerId)) return;
+    if (tap && Math.hypot(e.clientX-tap.x, e.clientY-tap.y) > 4) tap = null;
+    const previous = gesture();
+    pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+    const current = gesture();
+    const factor = previous.span && current.span ? current.span / previous.span : 1;
+    move(current.x - previous.x, current.y - previous.y, factor, current);
+  };
+  canvas.onpointerup = e => {
+    if (tap && canvas === image && pointers.has(e.pointerId)) sampleHere(e);
+    pointers.delete(e.pointerId);
+    tap = null;
+  };
+  canvas.onlostpointercapture = e => pointers.delete(e.pointerId);
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    const delta = clamp(e.deltaY * (e.deltaMode ? 16 : 1), -200, 200);
+    move(0, 0, Math.exp(-delta*.002), {x: e.clientX, y: e.clientY});
+  }, {passive: false});
+}
+
+function initialize() {
+  const ranked = data.editCap > 0;
+  const hasLayer = data.parts.every(part => part.transitions);
+  const weak = ['stable','short'].includes(data.method);
+  $('pairsLabel').hidden = !hasLayer;
+  $('adjacent').hidden = data.method !== 'A3' && !ranked;
+  $('offSurface').hidden = $('changesLabel').hidden = !ranked;
+  if (data.method) {
+    $('original').textContent = $('base').textContent = 'Anterior';
+    $('adjusted').textContent = $('candidate').textContent = 'Nueva';
+    document.querySelector('h1').textContent = ranked ? 'Ajuste de superficies · Comparación' : 'Ajuste por perfiles de gris';
+    if (['companion','twin'].includes(data.method)) {
+      const old=data.method==='twin'?13:12, next=old+1;
+      document.querySelector('h1').textContent='Contornos y contraste · '+old+' y '+next;
+      $('original').textContent=$('base').textContent='Anterior '+old;
+      $('adjusted').textContent=$('candidate').textContent='Nueva '+next;
+      $('traceOld').textContent=old;
+      $('traceNew').textContent=next;
+      $('switchVersion').textContent='Comparar '+old+' y '+next;
+      $('offSurface').textContent='Se conserva la '+old;
+      $('linkSeries').hidden=false;
+      $('pairsLabel').lastChild.textContent='Bordes en competencia';
+      const labels=['Protección o falta de señal','Apoyo parcial','Veto por competencia','Ajuste permitido'];
+      $('pairsKey').querySelectorAll('span').forEach((el,i)=>el.textContent=labels[i]);
+      $('pairsKey').querySelector('p').textContent='El naranja conserva el punto por indicios de varias transiciones en él o en su entorno. El verde permite un ajuste antes del control geométrico. El mapa de cambios muestra el resultado final.';
+    } else if (data.method === 'margin') {
+      document.querySelector('h1').textContent = 'Lectura de márgenes · 11 y 12';
+      $('original').textContent = $('base').textContent = 'Anterior 11';
+      $('adjusted').textContent = $('candidate').textContent = 'Nueva 12';
+      $('switchVersion').textContent = 'Comparar 11 y 12';
+      $('offSurface').textContent = 'Se conserva la 11';
+      $('pairsLabel').lastChild.textContent = 'Lectura del margen';
+      const labels = ['Protección o falta de señal', 'Apoyo parcial', 'Posible borde doble', 'Ajuste permitido'];
+      $('pairsKey').querySelectorAll('span').forEach((el,i) => el.textContent = labels[i]);
+      $('pairsKey').querySelector('p').textContent =
+        'El verde exige acuerdo entre series y estabilidad con dos modelos del grosor del corte. El naranja bloquea cambios ante dos transiciones cercanas aquí o en puntos vecinos. El color se interpola. El mapa de cambios muestra el movimiento final.';
+    } else if (data.method === 'patch') {
+      document.querySelector('h1').textContent = 'Ajuste local · 10 y 11';
+      $('original').textContent = $('base').textContent = 'Anterior 10';
+      $('adjusted').textContent = $('candidate').textContent = 'Nueva 11';
+      $('offSurface').textContent = 'Se mantiene la 10';
+      $('pairsLabel').lastChild.textContent = 'Decisión local';
+      const labels = ['Fuera del ajuste', 'Retorno parcial', 'Conservar', 'Avanzar'];
+      $('pairsKey').querySelectorAll('span').forEach((el,i) => el.textContent = labels[i]);
+      $('pairsKey').querySelector('p').textContent =
+        'El verde indica acuerdo entre el entorno y los votos del punto. El violeta permite retirar parte de un ajuste débil. El color representa la decisión previa a los controles geométricos. Usa el mapa de cambios para ver el movimiento final.';
+    } else if (data.method === 'unanimous') {
+      document.querySelector('h1').textContent = 'Acuerdo entre series · 08 y 10';
+      $('original').textContent = $('base').textContent = 'Anterior 08';
+      $('adjusted').textContent = $('candidate').textContent = 'Nueva 10';
+      $('offSurface').textContent = 'Sin margen para avanzar';
+      $('pairsLabel').lastChild.textContent = 'Acuerdo entre series';
+      const labels = ['Fuera del ajuste', 'Contraste débil', 'Sin avance común', 'Avance común'];
+      $('pairsKey').querySelectorAll('span').forEach((el,i) => el.textContent = labels[i]);
+      $('pairsKey').querySelector('p').textContent =
+        'El verde marca los puntos donde todas las series con voto permiten avanzar en la misma dirección. El violeta exige apoyo continuo en dos escalas. El mapa de cambios muestra cuánto se movió la malla.';
+    } else if (weak) {
+      document.querySelector('h1').textContent = 'Bordes de bajo contraste · 08 y 09';
+      $('original').textContent = $('base').textContent = 'Anterior 08';
+      $('adjusted').textContent = $('candidate').textContent = 'Nueva 09';
+      $('offSurface').textContent = 'Dispersión alta o zona insuficiente';
+      $('pairsLabel').lastChild.textContent = 'Dispersión del ajuste';
+      const labels = ['Sin consenso', 'Intermedia', 'Alta', 'Baja'];
+      $('pairsKey').querySelectorAll('span').forEach((el,i) => el.textContent = labels[i]);
+      $('pairsKey').querySelector('p').textContent =
+        'Se combinan la variación entre posiciones posibles, el desacuerdo entre series y el efecto del suavizado. El gris incluye las zonas protegidas. Una dispersión baja por sí sola no autoriza cambios.';
+    } else if (hasLayer) {
+      document.querySelector('h1').textContent = 'Comparación de bordes';
+      $('offSurface').textContent = 'Se conserva la versión anterior';
+    }
+  }
+  if (['patch','margin','companion','twin'].includes(data.method)) {
+      $('switchVersion').hidden = false;
+      $('switchVersion').onclick = () => {
+        const showNew = pressed('original');
+        $(showNew ? 'adjusted' : 'original').click();
+        press('base', !showNew);
+        press('candidate', showNew);
+        press('clean', false);
+        drawImage();
+      };
+  }
+  $('readMargin').onclick = readTrace;
+  $('veto').onclick=jumpVeto;
+  $('closeLink').onclick=()=>{stopLink();drawImage()};
+  $('linkSeries').onclick=()=>{
+    if (linked) {stopLink();drawImage();return}
+    const [x,y]=activeTrace?.center || (pressed('probe') ? [probe.x+.5,probe.y+.5] : [view.x/stack.sx,view.y/stack.sy]);
+    linkAt(x,y);
+  };
+  $('closeReader').onclick = () => { closeReader(); drawImage(); };
+  $('probe').onclick = () => {
+    stopLink();
+    closeReader();
+    const on = !pressed('probe');
+    press('probe', on);
+    $('profile').hidden = !on;
+    image.classList.toggle('probing', on);
+    if (on) {
+      press('clean',false);
+      probe.x = clamp(Math.floor(view.x/stack.sx),0,stack.w-1);
+      probe.y = clamp(Math.floor(view.y/stack.sy),0,stack.h-1);
+    }
+    drawImage();
+  };
+  $('axis').onchange = drawImage;
+  $('gradient').onclick = () => {
+    press('gradient',!pressed('gradient'));
+    press('clean',false);
+    drawImage();
+  };
+  data.parts.forEach((part, i) => $('part').add(new Option(part.name, i)));
+  data.stacks.forEach((stack, i) => $('series').add(new Option(stack.name, i)));
+  $('part').onchange = () => {
+    updateJumps();
+    contours();
+    frameImage(!$('focus').disabled && +$('part').value >= 0);
+    resetCamera();
+  };
+  $('series').onchange = changeSeries;
+  $('slider').oninput = () => changeSlice(+$('slider').value - 1);
+  $('prev').onclick = () => changeSlice(+$('slider').value - 2);
+  $('next').onclick = () => changeSlice(+$('slider').value);
+  $('width').oninput = drawImage;
+  $('fit').onclick = () => frameImage(false);
+  $('focus').onclick = () => frameImage(true);
+  $('jump').onclick = jumpToChange;
+  $('more2').onclick = () => moveImage(0, 0, 1.3);
+  $('less2').onclick = () => moveImage(0, 0, 1/1.3);
+  $('more3').onclick = () => moveCamera(0, 0, 1.3);
+  $('less3').onclick = () => moveCamera(0, 0, 1/1.3);
+  $('reset').onclick = resetCamera;
+  $('plane').onchange = () => renderScene?.();
+  const modes = ['mask','changes','pairs'];
+  for (const mode of modes) {
+    $(mode).onchange = () => {
+      if ($(mode).checked) for (const other of modes) if (mode !== other) $(other).checked = false;
+      $('constraints').hidden = !$('mask').checked;
+      $('changesKey').hidden = !$('changes').checked;
+      $('pairsKey').hidden = !$('pairs').checked;
+      $('legend').hidden = modes.some(id => $(id).checked);
+      renderScene?.();
+    };
+  }
+  for (const id of ['original','adjusted']) {
+    $(id).onclick = () => {
+      press('original', id === 'original');
+      press('adjusted', id === 'adjusted');
+      renderScene?.();
+    };
+  }
+  for (const id of ['base','candidate','clean']) {
+    $(id).onclick = () => {
+      if (id === 'clean') {
+        press('clean', !pressed('clean'));
+      } else {
+        press(id, !pressed(id));
+        press('clean', false);
+      }
+      drawImage();
+    };
+  }
+  gestures(image, moveImage);
+  gestures(scene, moveCamera);
+  window.addEventListener('keydown', e => {
+    if (e.altKey || e.metaKey || e.ctrlKey || e.target.matches('select,input[type=checkbox]')) return;
+    if (e.code === 'Space' && !e.target.matches('button,a')) {
+      e.preventDefault();
+      if (!holdingSpace) {
+        holdingSpace = true;
+        drawImage();
+      }
+    }
+    if (e.key.startsWith('Arrow') && !e.target.matches('input')) {
+      e.preventDefault();
+      if (e.shiftKey && e.target === image && pressed('probe')) {
+        probe.x = clamp(probe.x+(e.key==='ArrowRight')-(e.key==='ArrowLeft'),0,stack.w-1);
+        probe.y = clamp(probe.y+(e.key==='ArrowDown')-(e.key==='ArrowUp'),0,stack.h-1);
+        drawImage();
+        return;
+      }
+      $(e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 'next' : 'prev').click();
+    }
+    if (e.target === scene) {
+      const direction = {a: [-8,0], d: [8,0], w: [0,-8], s: [0,8]}[e.key.toLowerCase()];
+      if (direction) moveCamera(...direction);
+    }
+  });
+  function release() {
+    if (holdingSpace) {
+      holdingSpace = false;
+      drawImage();
+    }
+  }
+  window.addEventListener('keyup', e => { if (e.code === 'Space') release() });
+  window.addEventListener('blur', release);
+  scene.addEventListener('webglcontextlost', e => {
+    e.preventDefault();
+    renderScene = null;
+    $('sceneStatus').textContent = 'Se interrumpió la vista 3D. Vuelve a abrir el archivo si no se recupera.';
+  });
+  scene.addEventListener('webglcontextrestored', startScene);
+  resetCamera();
+  changeSeries();
+  startScene();
+  new ResizeObserver(drawImage).observe(image);
+  new ResizeObserver(()=>panels.forEach(paintPanel)).observe($('panels'));
+  new ResizeObserver(drawNative).observe($('nativePlot'));
+  new ResizeObserver(drawProfile).observe($('plot'));
+  new ResizeObserver(() => renderScene?.()).observe(scene);
+}
+
+if (data?.parts?.length && data?.stacks?.length) {
+  initialize();
+} else {
+  $('sceneStatus').textContent = 'Faltan las superficies.';
+  $('imageStatus').textContent = 'Abre el visor generado con las imágenes de RM.';
+  for (const field of document.querySelectorAll('button,input,select')) field.disabled = true;
+}
+</script>
+</body>
+</html>

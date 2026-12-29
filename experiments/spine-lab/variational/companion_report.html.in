@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Competing contours · 12 and 13 · Spine Lab</title>
+<style>
+:root{--ink:#132f3c;--green:#006e60;--rust:#ab401e;--muted:#47616c;--rule:#c6d3d4;--paper:#f5f7f5;--tint:#e4efed}
+*{box-sizing:border-box}
+body{font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;margin:0;background:var(--paper);color:var(--ink)}
+main{max-width:1140px;margin:auto;padding:28px clamp(14px,4vw,54px) 70px}
+h1,h2,h3{margin:0;line-height:1.16;font-weight:600;letter-spacing:-.025em;text-wrap:balance}
+h1{font:clamp(34px,4.6vw,54px)/1.12 Georgia,serif;letter-spacing:-.033em;margin:10px 0 15px}
+h2{font-size:24px;margin:44px 0 12px}h3{font-size:18px}
+p{margin:8px 0 14px;max-width:76ch;color:var(--muted)}
+a{color:var(--green);text-underline-offset:3px}
+nav,footer,.row,.legend{display:flex;gap:12px 22px;flex-wrap:wrap;align-items:center}
+nav,footer{font-size:14px;padding-top:12px;border-top:1px solid var(--rule);margin-top:24px}
+nav{justify-content:space-between}
+select,button{font:inherit;color:inherit;background:white;border:1px solid #789196;border-radius:6px;padding:8px 11px;cursor:pointer;max-width:100%;font-size:15px;min-height:42px}
+label{font-size:14px;font-weight:600;max-width:100%}select{display:block;margin-top:4px}
+button:disabled{cursor:default;color:var(--muted)}button:not(:disabled):hover,select:hover{border-color:var(--green)}
+button:not(:disabled):active{background:var(--tint)}
+:focus-visible{outline:3px solid #c97116;outline-offset:3px}
+::selection{background:#b6e0d6;color:var(--ink)}
+.panel{margin-top:22px;background:white;border:1px solid var(--rule);border-radius:12px;padding:clamp(12px,2.4vw,26px)}
+.row{align-items:flex-end}
+#next{margin-left:auto}
+.metrics{display:grid;grid-template-columns:1fr 1.15fr .77fr;gap:18px;border-bottom:1px solid var(--rule);padding:24px 0 16px}
+.kpi{display:block;font-size:clamp(22px,2.35vw,29px);font-weight:550;letter-spacing:-.032em;line-height:1.25;margin:4px 0 7px}
+small,.hint{font-size:13px;color:var(--muted)}
+.green{color:var(--green)}.rust{color:var(--rust)}
+#def,#caseNote{font-size:15px;margin:15px 0 18px}
+.legend{font-size:14px;font-weight:600;gap:5px 18px}
+.scroll{overflow:auto;margin:12px 0;max-width:100%}
+table{border-spacing:0;width:100%;font-size:14px;text-align:right;white-space:nowrap}
+th,td{padding:9px 10px;border-bottom:1px solid var(--rule)}
+th:first-child,td:first-child{text-align:left;padding-left:0;position:sticky;left:0;background:white;z-index:1}
+th{font-weight:600;color:var(--muted)}
+#matrix{max-height:min(72vh,720px);scroll-padding-top:35px}
+#tiles{border-collapse:separate;border-spacing:3px;font-size:12px}
+#tiles td,#tiles th{padding:0;border:none;text-align:center}
+#tiles th:first-child{text-align:left;min-width:150px;white-space:normal;font-size:13px}
+#tiles thead th{position:sticky;top:0;background:white;padding-block:4px;font-size:12px;z-index:2}
+#tiles thead th:first-child{z-index:3}
+#tiles button{border:0;border-radius:3px;width:100%;min-width:40px;min-height:29px;padding:0;line-height:1;font-size:15px;font-weight:650}
+#tiles button:hover,#tiles button[aria-pressed=true],#tiles button:focus-visible{outline:2px solid var(--ink);outline-offset:0}
+#detail{background:var(--tint);border-radius:6px;padding:12px 15px;margin:11px 0 0;font-size:14px;display:flex;gap:8px 16px;flex-wrap:wrap;justify-content:space-between}
+#detail dl{width:100%;margin:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#detail dd{font-weight:600;margin:0}#detail dt{font-size:13px;color:var(--muted)}
+#totals tbody tr:last-child{font-weight:650}
+#totals th:first-child{background:var(--paper)}
+#totals .selected,#sample tr[data-selected]>*{background:var(--tint);color:var(--ink)}
+.notes{display:grid;grid-template-columns:1fr 1fr;gap:12px 30px}
+article{border-top:1px solid var(--rule);padding-top:18px;min-width:0}article p{font-size:15px}
+.eq{background:var(--tint);color:var(--ink);font:italic 18px/1.65 Georgia,serif;padding:10px 14px;margin:12px 0;overflow-wrap:anywhere}
+#scatter{margin-top:20px}
+.bar{display:flex;background:#e2e8e9;height:16px;margin:6px 0 12px;overflow:hidden}
+.bar .kept{background:#226588}.bar .miss{background:var(--rust)}
+#scatter p{font-size:14px;max-width:none;margin-bottom:4px}
+#sample th[colspan]{text-align:center}
+#sample th[colspan],#sample td:nth-child(2),#sample td:nth-child(5),#sample td:nth-child(7){border-left:1px solid var(--rule)}
+#sample tbody th{padding-right:14px}
+@media(max-width:850px){
+ .metrics{grid-template-columns:1fr 1fr;gap:12px}.metrics div:nth-child(2){grid-column:span 2;grid-row:2}
+ .kpi{font-size:23px}#detail dl{grid-template-columns:1fr 1fr}
+ .row label,select{width:100%}#next{margin-left:0}.panel{padding:14px}
+ #tiles th:first-child{min-width:100px;font-size:12px;max-width:110px}
+ #tiles button{min-width:44px;min-height:44px}
+ .notes{grid-template-columns:1fr}nav{justify-content:flex-start}h2{font-size:22px}
+}
+@media(max-width:520px){
+ .metrics{gap:10px}.metrics small{display:block}
+ .kpi{font-size:21px}.panel{margin-inline:-6px;padding:12px}
+ select,button{font-size:16px;min-height:44px}.legend{gap:5px 12px}
+ #sample th:first-child{white-space:normal;min-width:98px;max-width:115px;font-size:13px}
+}
+@media(pointer:coarse){#tiles button{min-height:44px;min-width:44px}select,button{min-height:44px}}
+@media print{
+ body{background:white}main{padding:0}.scroll,#matrix{overflow:visible;max-height:none}
+ #tiles button{min-width:15px;min-height:22px;print-color-adjust:exact}
+ #tiles th:first-child{min-width:110px;font-size:10px}#tiles thead th{font-size:9px}
+ article,tr{break-inside:avoid}td,th{font-size:10px;padding:5px}nav,#next{display:none}
+}
+</style></head>
+<body><main>
+<h1>How does a second edge affect the fit?</h1>
+<p>We compared four ways to fit a mesh to synthetic images with known contours. Each of <span id="seedCount"></span> independent seeds generated <span id="caseCount"></span> conditions with an edge. Conditions from the same seed share information. All distances are in synthetic millimetres.</p>
+<nav aria-label="Report sections"><a href="#comparison">Paired errors</a><a href="#variants">Four variants</a><a href="#profiles">Two-view stress test</a><a href="#method">Method and statistics</a></nav>
+<noscript>Enable JavaScript to explore the embedded results, or open <a href="validation.csv">the validation table</a>.</noscript>
+<section class="panel" id="comparison" aria-label="Paired errors">
+<div class="row">
+<label>Measure<select id="metric">
+<option value="plane">Contour on acquired planes</option>
+<option value="mae">Mean surface error</option>
+<option value="reverse">Truth to mesh</option>
+<option value="tail">Worst 5% of surface area</option>
+<option value="harm">Local increase since 12</option>
+<option value="coverage">Truth to section with penalty</option>
+</select></label>
+<label>Compare 13 with<select id="reference"></select></label>
+<button id="next">Largest increase</button>
+</div>
+<div class="metrics" aria-live="polite">
+<div><small id="base"></small><strong class="kpi" id="gain"></strong><small id="ci"></small></div>
+<div><small>Mean error in mm</small><strong class="kpi" id="means"></strong><small id="p"></small></div>
+<div><small>Seeds with less error</small><strong class="kpi" id="wins"></strong><small id="seedNote"></small></div>
+</div>
+<p id="def"></p>
+<div id="legend" class="legend"></div>
+<div id="detail" role="status"></div>
+<div class="scroll" id="matrix"><table id="tiles" aria-label="Error change by condition and seed"></table></div>
+<p class="hint">Choose a cell or use the arrow keys to inspect all four values. Each column is a seed. A minus sign means 13 had less error. Darker cells show larger changes within this comparison. Differences up to 10⁻¹⁰ mm count as ties.</p>
+</section>
+<h2 id="variants">Four variants on the same shapes</h2>
+<p><strong>12</strong> keeps the starting mesh. <strong>Repeat 12</strong> runs its reader again at the updated positions. <strong>13</strong> refits the edge width and checks for nearby transitions with the opposite contrast. <strong>Ablation</strong> runs 13 with its extra opposing-edge score and neighbourhood veto disabled. It keeps the original double-edge check.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Mean errors for all variants">
+<table id="totals"><thead><tr><th>Variant</th><th>Contour</th><th>Surface</th><th>Truth to mesh</th><th>Worst 5%</th><th>Local increase</th><th>Truth to section</th><th>Controls moved</th></tr></thead><tbody></tbody></table>
+</div>
+<p class="hint">Lower is better for all six errors. Contour and surface errors use a first-order approximation near the known boundary. Truth-to-section distance includes a penalty for missing contours. The <span id="nulls"></span> controls per variant have no target edge, so we count how often a mesh moved.</p>
+<p id="tradeoff"></p>
+<h2 id="profiles">Two-view stress test</h2>
+<p>We tested the readers before smoothing the mesh. Every site has two views with opposite contrast. A simulated rival has 1.6 times the target’s contrast magnitude and the opposite sign. At a separation of just 0.6 mm, both transitions can blend into one profile. Even agreement across views can leave the target ambiguous.</p>
+<section class="panel" aria-label="Profile stress results">
+<div class="row">
+<label>Seed group<select id="cohort">
+<option value="fresh">Fresh · 6401–6403</option>
+<option value="5031">Previously used · 5031</option>
+<option value="6401">Fresh · 6401</option>
+<option value="6402">Fresh · 6402</option>
+<option value="6403">Fresh · 6403</option>
+</select></label>
+<label>Simulated condition<select id="noise"></select></label>
+</div>
+<div id="scatter"></div>
+<p id="caseNote" role="status"></p>
+<div class="scroll" tabindex="0" role="region" aria-label="Counts and mean absolute errors for selected seeds">
+<table id="sample"><thead>
+<tr><th rowspan="2" scope="col">Condition</th><th colspan="3" scope="colgroup">Accepted by both</th><th colspan="2" scope="colgroup">Reader 12</th><th colspan="2" scope="colgroup">Reader 13</th></tr>
+<tr><th scope="col">Sites</th><th scope="col">12 · mm</th><th scope="col">13 · mm</th><th scope="col">Accepted</th><th scope="col">&gt; 0.5 mm</th><th scope="col">Accepted</th><th scope="col">&gt; 0.5 mm</th></tr>
+</thead><tbody></tbody></table>
+</div>
+<p class="hint">The first two errors are mean absolute errors on the same sites. Each reader’s last column counts its own accepted estimates more than 0.5 mm from the target. A dash means there is no target or no estimate. The ramp has no target. The fresh group combines sites across the three seeds, weighted by the relevant counts. Seed 5031 reuses the earlier experiment’s sites and stays separate.</p>
+</section>
+<h2 id="method">How 13 reads a contour</h2>
+<div class="notes">
+<article><h3>Look for a competing transition</h3>
+<p>At the nearest acquired slice, the reader fits a sloping background and a blurred step integrated through the slice thickness. It first holds the width fixed. A second step is tested at offsets of ±0.8, ±1.2 and ±1.6 mm.</p>
+<div class="eq">Z = max<sub>δ</sub> [−sign(A) ⟨r, c<sub>δ</sub>⟩<sub>w</sub> / ‖c<sub>δ</sub>‖<sub>w</sub>]<sub>+</sub></div>
+<p>A is the fitted contrast and r is the residual in noise units. The template c<sub>δ</sub> keeps only the part of a rival step unexplained by the initial fit. The weights favour pixels near the normal. The reader flags a usable view when Z reaches <span id="veto"></span>. This score is a screening rule.</p></article>
+<article><h3>Refit position and width</h3>
+<p>Two bounded updates adjust the edge position and log width. A final fit estimates uncertainty. The new and original positions must agree within 0.36 mm and have matching contrast signs. The estimates share pixels and count as one view.</p>
+<div class="eq">d<sub>v</sub> = (1 − α) d̄<sub>v</sub> + α d<sub>refit,v</sub><br>
+μ = ∑<sub>v</sub> w<sub>v</sub> d<sub>v</sub> / ∑<sub>v</sub> w<sub>v</sub></div>
+<p>The selected rule <strong id="rule"></strong> uses the <span id="gate"></span> filter and α = <span id="mix"></span>. The original estimate d̄ averages two slice profiles. The view weight falls with fit uncertainty and disagreement. At least two views must qualify and all usable positions must span at most 0.60 mm.</p></article>
+<article><h3>Limit the motion</h3>
+<p>The original double-edge flags and the new flags veto a site directly or through two flagged neighbours. Four rounds of averaging spread these flags. A resulting density of 0.12 or more also blocks the move. Remaining sites need two agreeing neighbours and a connected group of at least <span id="group"></span> vertices.</p>
+<div class="eq">g = sign(μ) clip(min{sign(μ) c, |μ|} − λσ, 0, <span id="cap"></span> mm)</div>
+<p>The local estimate c gives neighbours a weight of <span id="local"></span>. The spread σ combines differences between views and uncertainty within each view. The penalty uses λ = <span id="penalty"></span>. The mesh can move only between zero and the requested step, subject to the overall displacement and face limits.</p></article>
+<article><h3>Compare paired seeds</h3>
+<p id="seeds"></p>
+<p>We average conditions within a seed. Reduction is 100 × (1 − mean error of 13 / mean reference error). Each 95% interval uses 20,000 paired seed bootstrap draws with positive reference mean. It covers one measure at a time.</p>
+<div class="eq">T<sub>k</sub> = |∑<sub>s</sub> Δ<sub>sk</sub>| / √(∑<sub>s</sub> Δ<sub>sk</sub>²)</div>
+<p>Δ is the paired seed difference for metric k. For contour, surface and truth-to-mesh errors against 12, adjusted p-values use the maximum of the three statistics over <span id="flips"></span> joint sign flips. This assumes independent seeds and joint symmetry of the differences under the null.</p></article>
+</div>
+<p class="hint">Spine Lab · Synthetic shapes only. The results do not establish accuracy on real exams.</p>
+<footer><a href="validation.csv">Validation pairs · CSV</a><a href="validation.json">Statistics and hashes · JSON</a><a href="stress.json">Profile tests · JSON</a><a href="development.csv">Development · CSV</a><a href="development.json">Rule selection · JSON</a></footer>
+</main>
+<script>
+const trial=/*TRIAL*/;
+const $=id=>document.getElementById(id),fmt=(x,n=2)=>x.toFixed(n),pct=x=>fmt(x)+'%';
+const desc={
+ plane:'We cut the mesh on every acquired plane and clip it to the visible image. Two samples per segment estimate the absolute field error. We weight by physical contour length in each view, then average views equally.',
+ mae:'We sample the absolute field error at three matched locations per triangle. Initial triangle area sets the weight. The field approximates distance near the true surface.',
+ reverse:'We sample 2,048 points on the true surface by direction from the origin and average the distance to the nearest mesh triangle. This can expose parts the mesh missed.',
+ tail:'We rank surface errors from largest to smallest, then average the worst 5% of the initial area. A fractional weight on the last sample gives exactly 5%.',
+ harm:'At each matched surface location, we keep only increases in absolute error since 12. Improvements count as zero. We average the worst 5% by initial area. The planned comparison uses Repeat 12.',
+ coverage:'On each acquired plane, we trace the known contour on a grid with spacing up to 0.25 mm and measure distance to the nearest mesh segment. A missing prediction costs the full image diagonal. We weight by true contour length and average views equally. Tiny or grazing contours can fall between grid points.'
+};
+const n=trial.seeds.length,m=trial.labels.length,arms=Object.keys(trial.arms),last=arms.length-1;
+const keys=Object.keys(desc),harm=trial.metrics.harm;
+$('seedCount').textContent=n;
+$('caseCount').textContent=m;
+$('nulls').textContent=trial.controls;
+$('rule').textContent=trial.method;
+$('cap').textContent=trial.cap;
+for(const key of ['gate','mix','group','local','penalty','veto'])$(key).textContent=trial.rule[key];
+const range=a=>a[0]+'–'+a[a.length-1];
+$('seeds').textContent='We selected the rule on seeds '+range(trial.development)+' and tested it on seeds '+range(trial.seeds)+'. Validation added the rounded crest and its extra layer. The '+(n*m)+' pairs share '+n+' independent seeds.';
+$('flips').textContent=(2**n).toLocaleString('en-US');
+arms.forEach((arm,i)=>{
+ const row=$('totals').tBodies[0].insertRow();
+ const title=document.createElement('th');
+ title.scope='row';title.textContent=trial.arms[arm];row.append(title);
+ for(const key of keys)row.insertCell().textContent=fmt(trial.metrics[key].means[i],6);
+ row.insertCell().textContent=trial.active[i]+' of '+trial.controls;
+});
+$('tradeoff').textContent='Local increase is measured from 12, which has zero increase against itself. Compared with Repeat 12, version 13 had a smaller increase in '+harm.better+' pairs, a larger increase in '+harm.worse+' and the same increase in '+(n*m-harm.better-harm.worse)+'.';
+let cells=[],losses=[],pos=0,current=0;
+function selectCell(index,focus=false){
+ if(!cells[index])return;
+ cells[current].button.setAttribute('aria-pressed','false');
+ cells[current].button.tabIndex=-1;
+ current=index;
+ const item=cells[index];
+ item.button.tabIndex=0;
+ item.button.setAttribute('aria-pressed','true');
+ if(focus)item.button.focus({preventScroll:true});
+ const matrix=$('matrix'),box=matrix.getBoundingClientRect(),r=item.button.getBoundingClientRect();
+ const corner=$('tiles').rows[0].cells[0];
+ if(r.left<box.left+corner.offsetWidth+8||r.right>box.right-5)
+  matrix.scrollLeft+=r.left-box.left-corner.offsetWidth-10;
+ if(r.top<box.top+corner.offsetHeight+8)matrix.scrollTop+=r.top-box.top-corner.offsetHeight-10;
+ else if(r.bottom>box.bottom-5)matrix.scrollTop+=r.bottom-box.bottom+5;
+ $('detail').innerHTML='<strong>'+item.name+'</strong><span>'+item.detail+'</span><dl>'+
+  arms.map((arm,i)=>'<div><dt>'+trial.arms[arm]+'</dt><dd>'+fmt(item.values[i],7)+'</dd></div>').join('')+'</dl>';
+}
+function show(){
+ const key=$('metric').value,metric=trial.metrics[key],arm=$('reference').value;
+ const planned=arm===metric.reference,first=arms.indexOf(arm),base=trial.arms[arm];
+ const vals=metric.values,s=planned?metric.summary:metric.exploratory[arm];
+ $('base').textContent='Reduction · '+base+' → 13';
+ $('gain').textContent=pct(s.reduction_pct);
+ $('gain').className='kpi '+(s.reduction_pct<0?'rust':'green');
+ $('ci').textContent='95% CI · '+s.ci95_pct.map(pct).join(' to ');
+ $('means').textContent=fmt(s.before,5)+' → '+fmt(s.after,5);
+ $('p').textContent=planned?(trial.p[key]!==undefined?'Adjusted p = '+fmt(trial.p[key],7):'Secondary measure'):'Exploratory comparison';
+ $('wins').textContent=s.wins+' of '+s.n;
+ $('seedNote').textContent=s.ties+' tied · '+s.losses+' with more error';
+ $('def').textContent=desc[key];
+ const column=keys.indexOf(key)+1;
+ for(const row of $('totals').rows){
+  for(const cell of row.cells)cell.classList.toggle('selected',cell.cellIndex===column);
+ }
+ cells=[];losses=[];pos=0;
+ const tiles=$('tiles');
+ tiles.innerHTML='<thead><tr><th>Condition</th>'+trial.seeds.map(v=>'<th scope="col">'+v+'</th>').join('')+'</tr></thead><tbody></tbody>';
+ const diffs=vals[last].flatMap((row,i)=>row.map((v,j)=>v-vals[first][i][j]));
+ const scale=Math.max(1e-12,...diffs.map(Math.abs));
+ for(let i=0;i<m;i++){
+  const row=tiles.tBodies[0].insertRow();
+  const head=document.createElement('th');head.scope='row';head.textContent=trial.labels[i];row.append(head);
+  for(let j=0;j<n;j++){
+   const index=i*n+j,d=diffs[index],tied=Math.abs(d)<=1e-10;
+   const button=document.createElement('button');
+   button.type='button';button.tabIndex=-1;button.setAttribute('aria-pressed','false');
+   const name=trial.labels[i]+' · '+trial.seeds[j];
+   const detail=base+' → 13  ·  Δ '+(d>0?'+':'')+fmt(d,8)+' mm';
+   button.title=name+' · '+detail;
+   button.setAttribute('aria-label',button.title);
+   button.textContent=tied?'=':d<0?'−':'+';
+   const amount=.15+.85*Math.pow(Math.abs(d)/scale,.35);
+   button.style.backgroundColor=tied?'#f0f2f3':'rgba('+(d<0?'0,104,91,':'179,57,16,')+amount+')';
+   button.style.color=tied?'#506574':amount>.73?'white':'#031d22';
+   button.onclick=()=>selectCell(index,true);
+   button.onkeydown=e=>{
+    const dest={ArrowLeft:j?index-1:index,ArrowRight:j<n-1?index+1:index,ArrowUp:index-n,ArrowDown:index+n}[e.key];
+    if(dest!==undefined){e.preventDefault();selectCell(dest,true)}
+   };
+   row.insertCell().append(button);
+   cells.push({button,name,detail,values:vals.map(v=>v[i][j])});
+   if(d>1e-10)losses.push(index);
+  }
+ }
+ const better=diffs.filter(d=>d < -1e-10).length;
+ $('legend').innerHTML='<span class="green">− '+better+' lower</span><span>= '+(n*m-better-losses.length)+' tied</span><span class="rust">+ '+losses.length+' higher</span>';
+ losses.sort((a,b)=>diffs[b]-diffs[a]);
+ $('next').disabled=!losses.length;
+ $('next').textContent=losses.length?'Largest increase':'No increases';
+ selectCell(current);
+}
+function setMetric(){
+ const metric=trial.metrics[$('metric').value];
+ const reference=$('reference');
+ reference.replaceChildren();
+ for(const arm of arms){
+  if(arm===metric.reference||arm in metric.exploratory){
+   reference.add(new Option(trial.arms[arm]+(arm===metric.reference?' · planned':''),arm));
+  }
+ }
+ reference.value=metric.reference;
+ show();
+}
+$('metric').onchange=setMetric;
+$('reference').onchange=show;
+$('next').onclick=()=>{
+ if(!losses.length)return;
+ selectCell(losses[pos]);
+ pos=(pos+1)%losses.length;
+ $('next').textContent='Next increase';
+};
+setMetric();
+
+const stress=trial.stress;
+for(const [key,name] of Object.entries(trial.profiles))$('noise').add(new Option(name,key));
+$('noise').value='rival+0.6';
+const sum=(rows,measure)=>rows.reduce((acc,row)=>acc+measure(row),0);
+const error=x=>x===null?'—':fmt(x,4);
+function combine(seeds,key){
+ const rows=seeds.map(seed=>stress.seeds[seed][key]);
+ const paired=sum(rows,row=>row.paired);
+ const out={paired,count:seeds.length*stress.count};
+ for(const id of ['12','13']){
+  const accepted=sum(rows,row=>row[id].accepted);
+  out[id]={
+   accepted,
+   pooled:sum(rows,row=>row[id].pooled),
+   wrong:key==='ramp'?null:sum(rows,row=>row[id].wrong),
+   mae:accepted&&key!=='ramp'?sum(rows,row=>row[id].mae*row[id].accepted)/accepted:null,
+   paired_mae:paired&&key!=='ramp'?sum(rows,row=>row[id].paired_mae*row.paired)/paired:null
+  };
+ }
+ return out;
+}
+function plotSite(){
+ const which=$('noise').value,group=$('cohort').value;
+ const seeds=group==='fresh'?Object.keys(stress.seeds).filter(x=>x!=='5031'):[group];
+ const body=$('sample').tBodies[0];
+ body.replaceChildren();
+ for(const [key,name] of Object.entries(trial.profiles)){
+  const entry=combine(seeds,key),a=entry['12'],b=entry['13'];
+  const row=body.insertRow(),head=document.createElement('th');
+  head.scope='row';head.textContent=name;row.append(head);
+  row.dataset.condition=key;
+  row.toggleAttribute('data-selected',key===which);
+  for(const x of [entry.paired,error(a.paired_mae),error(b.paired_mae),a.accepted,a.wrong,b.accepted,b.wrong])
+   row.insertCell().textContent=x??'—';
+ }
+ const current=combine(seeds,which);
+ const chart=$('scatter');
+ chart.replaceChildren();
+ for(const id of ['12','13']){
+  const item=current[id];
+  const label=document.createElement('p');
+  label.innerHTML='<strong>Reader '+id+'</strong> · '+item.pooled+' pooled · '+item.accepted+' accepted'+
+   (item.wrong===null?'':' · <span class="rust">'+item.wrong+' above 0.5 mm</span>')+
+   (item.mae===null?'':' · Mean absolute error '+error(item.mae)+' mm');
+  const bar=document.createElement('div');
+  bar.className='bar';bar.setAttribute('aria-hidden','true');
+  const misses=item.wrong??0;
+  for(const [kind,size] of [['kept',item.accepted-misses],['miss',misses]]){
+   const part=document.createElement('span');
+   part.className=kind;part.style.width=(100*size/current.count)+'%';bar.append(part);
+  }
+  chart.append(label,bar);
+ }
+ const note=which==='ramp'?'Blue shows accepted sites on a ramp with no true edge.':
+  'Blue shows accepted estimates within 0.5 mm of the target. Orange shows larger errors.';
+ $('caseNote').textContent=trial.profiles[which]+' · '+current.count+' sites per reader. '+note+
+  ' Grey shows skipped sites. Counts start with agreement across two views and then apply each reader’s vetoes.';
+}
+$('cohort').onchange=$('noise').onchange=plotSite;
+plotSite();
+</script>
+</body></html>

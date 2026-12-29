@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spine Lab V22 · Comparación de discos</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:0 clamp(.75rem,3vw,2rem) 1rem;max-width:100rem;background:#f3f6fc;color:#132442;font:1rem/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header,.row,.group,.tools,nav{display:flex;align-items:center;gap:.5rem}
+header,.row,nav{justify-content:space-between}
+header,nav,.tools{flex-wrap:wrap}
+header{padding-block:1rem}
+h1,h2,p{margin:0}
+h1{font-size:clamp(1.25rem,2vw,1.75rem);letter-spacing:-.035em}
+h2{font-size:1.125rem;letter-spacing:-.025em}
+p,details{color:#51627b;font-size:.875rem}
+button{font:600 .9375rem system-ui;color:inherit;cursor:pointer;border:1px solid #7989a0;background:white;border-radius:99px;padding:.5rem .875rem;min-height:44px;min-width:44px}
+button:hover{background:#e8eef7}
+button[aria-pressed=true]{color:white;background:#1656c7;border-color:#1656c7}
+:focus-visible{outline:3px solid #0049bc;outline-offset:2px}
+button:active{filter:brightness(.94)}
+nav{margin-bottom:1rem}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(22rem,31vw,28rem)}
+section{background:radial-gradient(ellipse at center,#294466,#101f34);color:white;display:flex;flex-direction:column;border-radius:16px 0 0 16px;padding:1.25rem;min-height:calc(100svh - 9.5rem)}
+section p,#zoom{color:#ccd9ef}
+.viewport{position:relative;flex:1;min-height:22rem}
+#model{position:absolute;width:100%;height:100%;touch-action:none;cursor:grab}
+#model:active{cursor:grabbing}
+section :focus-visible{outline-color:#aacaff}
+.tools{justify-content:center}
+section button{background:#243c5d;color:white;border-color:#738aa9}
+section button:hover{background:#35537c}
+section button[aria-pressed=true]{background:#c6deff;color:#132442;border-color:#c6deff}
+#current{color:#ffcf57;font-weight:650}
+#views{margin-top:.75rem}
+aside{background:white;border:1px solid #d4deec;padding:1.25rem;border-radius:0 16px 16px 0}
+input{accent-color:#1656c7;cursor:pointer}
+input[type=range]{width:100%;margin:.2rem 0;min-height:34px}
+input[type=checkbox]{width:1rem;height:1rem;vertical-align:middle;margin:0 .25rem 0 0}
+label,summary{cursor:pointer;font-size:.875rem}
+#slice{display:block;width:100%;height:clamp(12rem,30svh,24rem);object-fit:contain;image-rendering:pixelated;background:#0b1525;border-radius:8px;margin-top:.625rem}
+#sliceInfo{font-size:.875rem}
+.legend{display:flex;gap:.75rem;flex-wrap:wrap;font-size:.875rem;margin-top:.65rem}
+.legend span{display:flex;align-items:center;gap:.35rem}
+.legend i{width:.875rem;height:.875rem;border-radius:3px;box-shadow:inset 0 0 0 1px #13244255}
+hr{border:0;border-top:1px solid #d4deec;margin:1rem 0}
+details{margin-top:.6rem}
+.metrics{margin-top:.5rem}
+.metrics b{font-size:1.25rem}
+@media(max-width:65rem){
+ button{padding:.45rem .65rem}
+ section{padding:1rem}
+ .tools p{width:100%;text-align:center}
+}
+@media(max-width:51rem){
+ header{padding-block:.75rem;gap:.125rem}
+ main{display:block}
+ nav{margin-bottom:.75rem}
+ nav .group{width:100%}
+ .group button{flex:1}
+ section{min-height:52svh;border-radius:16px 16px 0 0;padding:.875rem}
+ .viewport{min-height:15rem}
+ aside{border-radius:0 0 16px 16px;padding:1rem}
+ .tools p{display:none}
+ #views{flex-wrap:wrap}
+ #views button{font-size:.875rem;flex:auto}
+}
+@media(max-width:26rem){
+ button{font-size:.875rem;padding:.375rem .5rem}
+ section{padding:.75rem}
+ #views button{padding:.25rem .375rem}
+ .tools,.group{gap:.3rem}
+}
+</style>
+<header>
+  <h1>Spine Lab V22 · Comparación de discos</h1>
+  <p>Ejemplo sintético <span id="seed"></span> · Sin uso clínico</p>
+</header>
+<nav aria-label="Comparación">
+  <div id="discs" class="group" role="group" aria-label="Disco">
+    <button data-disc="5">Disco 1</button>
+    <button data-disc="6">Disco 2</button>
+    <button data-disc="7">Disco 3</button>
+  </div>
+  <div id="methods" class="group" role="group" aria-label="Método"></div>
+</nav>
+<main>
+  <section aria-label="Modelo tridimensional">
+    <div class="row"><h2 id="method"></h2><span id="zoom"></span></div>
+    <p id="current" role="status"></p>
+    <div id="views" class="group" role="group" aria-label="Piezas visibles">
+      <button id="solo">Solo disco</button>
+      <button id="near">Con vecinos</button>
+      <button id="all">Todo</button>
+    </div>
+    <div class="viewport">
+      <canvas id="model" tabindex="0" aria-label="Modelo 3D. Gira con las flechas o arrastra. Usa más y menos para ajustar el zoom."></canvas>
+    </div>
+    <div class="tools">
+      <p>Arrastra para girar · Mayús + arrastre para mover</p>
+      <button id="out" aria-label="Alejar">−</button><button id="in" aria-label="Acercar">+</button>
+      <button id="pan" aria-pressed="false">Mover</button>
+      <button id="reset">Restablecer</button>
+    </div>
+  </section>
+  <aside>
+    <div class="row"><h2>Corte axial</h2><output id="z" for="plane"></output></div>
+    <canvas id="slice" aria-label="Corte axial del disco seleccionado frente a la referencia sintética"></canvas>
+    <input type="range" min="0" id="plane" aria-label="Posición del corte en Z">
+    <div class="row">
+      <label><input type="checkbox" id="overlay" checked> Comparar</label>
+      <span id="sliceInfo"></span>
+    </div>
+    <div class="legend">
+      <span><i style="background:#ffcf57"></i>Coincide</span>
+      <span><i style="background:#36e0ff"></i>Falta</span>
+      <span><i style="background:#ff547f"></i>Sobra</span>
+    </div>
+    <hr>
+    <h2>Diferencias en vóxeles ocultos</h2>
+    <div aria-live="polite">
+      <div class="row metrics"><span id="pieceName"></span><b id="pieceError"></b></div>
+      <div class="row metrics"><span>Los tres discos · XOR</span><b id="errors"></b></div>
+    </div>
+    <details><summary>Cómo leer la comparación</summary>
+      <p>El color indica dónde coincide el disco con la referencia sintética, dónde falta y dónde sobra. El recuento XOR suma los vóxeles que faltan o sobran en todos los cortes, fuera de las secciones observadas. Cuanto menor sea, mayor es la coincidencia.</p>
+      <p>Al elegir un disco se abre el corte con más diferencias en el original. Cambia de método para comparar ese mismo corte desde la misma vista.</p>
+    </details>
+  </aside>
+</main>
+<script>
+"use strict";
+const data=/*DATA*/;
+const el=id=>document.getElementById(id);
+const canvas=el("model"), context=canvas.getContext("2d");
+const format=n=>n.toLocaleString("es-CO");
+const [X,Y,Z]=data.shape;
+const original=data.arms.find(a=>a.id==="t");
+let arm=original, disc=5, view="near", center, span, crop;
+let yaw, pitch, zoom, panX, panY, moving=false, pending=false, frame, depth;
+const gold=[255,207,87], missing=[54,224,255], extra=[255,84,127];
+// Orthographic software rasterizer. A shared depth buffer resolves overlapping parts.
+function decode(str, Type) {
+  const bytes = Uint8Array.from(atob(str), c => c.charCodeAt(0));
+  return new Type(bytes.buffer);
+}
+function prepare(mesh) {
+  const xyz = decode(mesh.xyz, Float32Array), tri = decode(mesh.tri, Uint32Array);
+  const normal = new Float32Array(xyz.length);
+  for (let i=0; i<tri.length; i+=3) {
+    const a=tri[i]*3, b=tri[i+1]*3, c=tri[i+2]*3;
+    const x=xyz[b]-xyz[a], y=xyz[b+1]-xyz[a+1], z=xyz[b+2]-xyz[a+2];
+    const u=xyz[c]-xyz[a], v=xyz[c+1]-xyz[a+1], w=xyz[c+2]-xyz[a+2];
+    for (const j of [a,b,c]) {
+      normal[j]+=y*w-z*v;
+      normal[j+1]+=z*u-x*w;
+      normal[j+2]+=x*v-y*u;
+    }
+  }
+  for (let i=0; i<normal.length; i+=3) {
+    const d=Math.hypot(normal[i], normal[i+1], normal[i+2]) || 1;
+    for(let k=0;k<3;k++) normal[i+k]/=d;
+  }
+  return {xyz,tri,normal,vertices:new Float32Array(xyz.length/3*4)};
+}
+function draw(mesh, scale) {
+  const {xyz,tri,normal,vertices:t} = mesh.cache ??= prepare(mesh);
+  const {width:W,height:H,data:pixels}=frame;
+  const [r,g,b]=mesh.label===disc ? gold : mesh.color.map(v=>v*195+22);
+  const s=Math.sin(yaw), c=Math.cos(yaw), h=Math.sin(pitch), k=Math.cos(pitch);
+  for(let i=0,j=0;i<xyz.length;i+=3,j+=4){
+    const x=xyz[i]-center[0], y=xyz[i+1]-center[1], z=xyz[i+2]-center[2], d=x*s-y*c;
+    t[j]=W*(.5+panX)+scale*(x*c+y*s);
+    t[j+1]=H*(.5+panY)-scale*(z*k-d*h);
+    t[j+2]=d*k+z*h;
+    const u=normal[i], v=normal[i+1], w=normal[i+2], f=u*s-v*c;
+    const nx=u*c+v*s, ny=w*k-f*h, nz=f*k+w*h;
+    const light=Math.max(0, Math.sign(nz)*(-.42*nx+.54*ny+.73*nz));
+    t[j+3]=.46+.53*light+.14*Math.abs(nz)+.09*light**12;
+  }
+  for(let i=0;i<tri.length;i+=3){
+    const a=tri[i]*4,b1=tri[i+1]*4,c1=tri[i+2]*4;
+    const x=t[a],y=t[a+1],x1=t[b1],y1=t[b1+1],x2=t[c1],y2=t[c1+1];
+    const dx=x1-x,dy=y1-y,ex=x2-x,ey=y2-y,area=dx*ey-dy*ex;
+    if(Math.abs(area)<1e-7) continue;
+    const left=Math.max(0,Math.ceil(Math.min(x,x1,x2)));
+    const right=Math.min(W-1,Math.floor(Math.max(x,x1,x2)));
+    const top=Math.max(0,Math.ceil(Math.min(y,y1,y2)));
+    const bottom=Math.min(H-1,Math.floor(Math.max(y,y1,y2)));
+    for(let row=top;row<=bottom;row++){
+      for(let col=left;col<=right;col++){
+        const u=((col-x)*ey-(row-y)*ex)/area;
+        const v=((row-y)*dx-(col-x)*dy)/area;
+        const w=1-u-v;
+        if(u<0 || v<0 || w<0) continue;
+        const index=row*W+col, z=t[a+2]*w+t[b1+2]*u+t[c1+2]*v;
+        if(z<=depth[index]) continue;
+        depth[index]=z;
+        const l=t[a+3]*w+t[b1+3]*u+t[c1+3]*v;
+        const offset=index*4;
+        pixels[offset]=r*l;
+        pixels[offset+1]=g*l;
+        pixels[offset+2]=b*l;
+        pixels[offset+3]=255;
+      }
+    }
+  }
+}
+function visible(mesh){
+  const n=disc-5;
+  return view==="all" || mesh.label===disc ||
+    (view==="near" && [1+n,2+n,8+2*n,9+2*n].includes(mesh.label));
+}
+// Frame every variant using the same original geometry.
+function fit(){
+  const lo=[Infinity,Infinity,Infinity], hi=[-Infinity,-Infinity,-Infinity];
+  for(const mesh of original.meshes.filter(visible)){
+    const {xyz}=mesh.cache ??= prepare(mesh);
+    for(let i=0;i<xyz.length;i++){
+      const d=i%3;
+      lo[d]=Math.min(lo[d],xyz[i]);
+      hi[d]=Math.max(hi[d],xyz[i]);
+    }
+  }
+  center=lo.map((v,i)=>(v+hi[i])/2);
+  span=Math.max(...hi.map((v,i)=>v-lo[i]))*1.22;
+  panX=panY=0;
+  zoom=1;
+}
+function render(){
+  pending=false;
+  const width=canvas.clientWidth,height=canvas.clientHeight;
+  if(!width || !height) return;
+  const ratio=Math.min(2,Math.sqrt(1800000/(width*height)));
+  const W=Math.round(width*ratio),H=Math.round(height*ratio);
+  if(!frame || frame.width!==W || frame.height!==H){
+    canvas.width=W;
+    canvas.height=H;
+    frame=context.createImageData(W,H);
+    depth=new Float32Array(W*H);
+  }
+  depth.fill(-Infinity);
+  frame.data.fill(0);
+  arm.meshes.forEach(mesh=>{if(visible(mesh)) draw(mesh,Math.min(W,H)*zoom/span)});
+  context.putImageData(frame,0,0);
+}
+function redraw(){
+  pitch=Math.max(-Math.PI/2,Math.min(Math.PI/2,pitch));
+  zoom=Math.max(.4,Math.min(4,zoom));
+  el("zoom").textContent=Math.round(zoom*100)+" %";
+  if(!pending) requestAnimationFrame(render);
+  pending=true;
+}
+function reset(){yaw=.48;pitch=.16;zoom=1;panX=panY=0;redraw()}
+let drag;
+canvas.onpointerdown=e=>{
+  if(!e.isPrimary) return;
+  canvas.setPointerCapture(e.pointerId);
+  drag=e;
+};
+canvas.onpointermove=e=>{
+  if(!drag || e.pointerId!==drag.pointerId) return;
+  if(moving || e.shiftKey){
+    panX+=(e.clientX-drag.clientX)/canvas.clientWidth;
+    panY+=(e.clientY-drag.clientY)/canvas.clientHeight;
+  }else{
+    yaw-=(e.clientX-drag.clientX)*.012;
+    pitch+=(e.clientY-drag.clientY)*.012;
+  }
+  drag=e;
+  redraw();
+};
+canvas.onlostpointercapture=()=>{drag=null};
+canvas.addEventListener("wheel",e=>{
+  e.preventDefault();
+  zoom*=Math.exp(-Math.sign(e.deltaY)*.1);
+  redraw();
+},{passive:false});
+canvas.onkeydown=e=>{
+  const actions={ArrowLeft:()=>yaw+=.15,ArrowRight:()=>yaw-=.15,
+    ArrowUp:()=>pitch-=.15,ArrowDown:()=>pitch+=.15,"+":()=>zoom*=1.2,"-":()=>zoom/=1.2,Home:reset};
+  if(Object.hasOwn(actions,e.key)){e.preventDefault();actions[e.key]();redraw()}
+};
+el("in").onclick=()=>{zoom*=1.2;redraw()};
+el("out").onclick=()=>{zoom/=1.2;redraw()};
+el("reset").onclick=reset;
+
+const pressed=(button,state)=>button.setAttribute("aria-pressed",String(state));
+el("seed").textContent="· Semilla "+data.seed;
+const image=decode(data.image,Uint8Array), truth=decode(data.truth,Uint8Array);
+const slice=el("slice"), ctx=slice.getContext("2d");
+const plane=el("plane");
+plane.max=Z-1;
+for(const a of data.arms){
+  a.mask=decode(a.labels,Uint8Array);
+  const button=document.createElement("button");
+  button.dataset.arm=a.id;
+  button.textContent=a===original ? "V21T" : "V22"+a.id.toUpperCase();
+  button.title=a.name;
+  button.setAttribute("aria-label",a.name);
+  button.onclick=()=>{arm=a;update()};
+  el("methods").append(button);
+}
+
+// Use a common field of view containing the reference and all proposals.
+function focusSlice(){
+  let left=X,right=0,top=Y,bottom=0;
+  const counts=new Uint32Array(Z), errors=new Uint32Array(Z);
+  for(let i=0;i<truth.length;i++){
+    const inside=truth[i]===disc;
+    if(!inside && !data.arms.some(a=>a.mask[i]===disc)) continue;
+    const x=Math.floor(i/(Y*Z)), y=Math.floor(i/Z)%Y, z=i%Z;
+    left=Math.min(left,x);
+    right=Math.max(right,x);
+    top=Math.min(top,y);
+    bottom=Math.max(bottom,y);
+    if(inside) counts[z]++;
+    if(inside!==(original.mask[i]===disc)) errors[z]++;
+  }
+  const score=errors.some(Boolean) ? errors : counts;
+  plane.value=score.indexOf(Math.max(...score));
+  crop=[Math.max(0,left-5),Math.max(0,top-5)];
+  slice.width=Math.min(X,right+6)-crop[0];
+  slice.height=Math.min(Y,bottom+6)-crop[1];
+}
+function drawSlice(){
+  const z=Number(plane.value), {width:w,height:h}=slice;
+  const output=ctx.createImageData(w,h), overlay=el("overlay").checked;
+  let differences=0, present=false;
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    const i=((x+crop[0])*Y+y+crop[1])*Z+z, p=4*(y*w+x);
+    const inside=arm.mask[i]===disc, expected=truth[i]===disc;
+    if(inside || expected) present=true;
+    if(inside!==expected) differences++;
+    const color=inside ? (expected ? gold : extra) : missing;
+    const alpha=!overlay || !(inside || expected) ? 0 : inside===expected ? .64 : 1;
+    for(let k=0;k<3;k++) output.data[p+k]=image[i]*(1-alpha)+color[k]*alpha;
+    output.data[p+3]=255;
+  }
+  ctx.putImageData(output,0,0);
+  el("z").textContent="Z = "+z;
+  el("sliceInfo").textContent=present
+    ? format(differences)+(differences===1 ? " diferencia" : " diferencias")
+    : "Sin disco en este corte";
+  slice.setAttribute("aria-label","Corte axial del disco "+(disc-4)+", Z = "+z+". "+el("sliceInfo").textContent);
+}
+function update(){
+  const mesh=arm.meshes.find(m=>m.label===disc);
+  for(const b of el("methods").children) pressed(b,b.dataset.arm===arm.id);
+  for(const b of el("discs").children) pressed(b,Number(b.dataset.disc)===disc);
+  for(const b of el("views").children) pressed(b,b.id===view);
+  el("method").textContent=arm.name;
+  el("current").textContent=mesh.name+" en dorado";
+  el("pieceName").textContent=mesh.name+" · XOR";
+  el("errors").textContent=format(arm.hidden);
+  el("pieceError").textContent=format(mesh.errors);
+  drawSlice();
+  redraw();
+}
+for(const b of el("discs").children) b.onclick=()=>{
+  if(disc===Number(b.dataset.disc)) return;
+  disc=Number(b.dataset.disc);
+  focusSlice();
+  fit();
+  update();
+};
+for(const b of el("views").children) b.onclick=()=>{
+  if(view===b.id) return;
+  view=b.id;
+  fit();
+  update();
+};
+el("pan").onclick=()=>{
+  moving=!moving;
+  pressed(el("pan"),moving);
+  canvas.style.cursor=moving?"move":"";
+};
+plane.oninput=drawSlice;
+el("overlay").onchange=drawSlice;
+focusSlice();
+fit();
+reset();
+update();
+new ResizeObserver(redraw).observe(canvas);
+</script>
+</html>

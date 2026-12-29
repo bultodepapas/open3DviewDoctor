@@ -1,0 +1,1866 @@
+{
+  "method": "detail",
+  "count": 512,
+  "cohorts": {
+    "replay": {
+      "6401": {
+        "clean": {
+          "paired": 512,
+          "13": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.028526510793835964,
+            "paired_mae": 0.028526510793835964
+          },
+          "14": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.028526510793835964,
+            "paired_mae": 0.028526510793835964
+          }
+        },
+        "invert": {
+          "paired": 512,
+          "13": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.028526510793835932,
+            "paired_mae": 0.028526510793835932
+          },
+          "14": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.028526510793835932,
+            "paired_mae": 0.028526510793835932
+          }
+        },
+        "blur": {
+          "paired": 491,
+          "13": {
+            "pooled": 491,
+            "accepted": 491,
+            "wrong": 0,
+            "mae": 0.05356650860444894,
+            "paired_mae": 0.05356650860444894
+          },
+          "14": {
+            "pooled": 491,
+            "accepted": 491,
+            "wrong": 0,
+            "mae": 0.05356650860444894,
+            "paired_mae": 0.05356650860444894
+          }
+        },
+        "snr5": {
+          "paired": 505,
+          "13": {
+            "pooled": 505,
+            "accepted": 505,
+            "wrong": 0,
+            "mae": 0.05722005749089365,
+            "paired_mae": 0.05722005749089365
+          },
+          "14": {
+            "pooled": 505,
+            "accepted": 505,
+            "wrong": 0,
+            "mae": 0.05722005749089365,
+            "paired_mae": 0.05722005749089365
+          }
+        },
+        "snr3": {
+          "paired": 97,
+          "13": {
+            "pooled": 97,
+            "accepted": 97,
+            "wrong": 0,
+            "mae": 0.08994612662283877,
+            "paired_mae": 0.08994612662283877
+          },
+          "14": {
+            "pooled": 97,
+            "accepted": 97,
+            "wrong": 0,
+            "mae": 0.08994612662283877,
+            "paired_mae": 0.08994612662283877
+          }
+        },
+        "snr2": {
+          "paired": 1,
+          "13": {
+            "pooled": 1,
+            "accepted": 1,
+            "wrong": 0,
+            "mae": 0.2663834948607042,
+            "paired_mae": 0.2663834948607042
+          },
+          "14": {
+            "pooled": 1,
+            "accepted": 1,
+            "wrong": 0,
+            "mae": 0.2663834948607042,
+            "paired_mae": 0.2663834948607042
+          }
+        },
+        "rival-3": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-2": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-1": {
+          "paired": 0,
+          "13": {
+            "pooled": 102,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 102,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-0.6": {
+          "paired": 0,
+          "13": {
+            "pooled": 321,
+            "accepted": 89,
+            "wrong": 89,
+            "mae": 1.107622361403837,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 321,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+0.6": {
+          "paired": 0,
+          "13": {
+            "pooled": 284,
+            "accepted": 96,
+            "wrong": 96,
+            "mae": 1.103159894404275,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 284,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+1": {
+          "paired": 0,
+          "13": {
+            "pooled": 90,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 90,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+2": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+3": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "ramp": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          }
+        }
+      },
+      "6402": {
+        "clean": {
+          "paired": 511,
+          "13": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.029772314383725268,
+            "paired_mae": 0.029828971822121495
+          },
+          "14": {
+            "pooled": 512,
+            "accepted": 511,
+            "wrong": 0,
+            "mae": 0.029828971822121495,
+            "paired_mae": 0.029828971822121495
+          }
+        },
+        "invert": {
+          "paired": 511,
+          "13": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.029772314383725202,
+            "paired_mae": 0.02982897182212143
+          },
+          "14": {
+            "pooled": 512,
+            "accepted": 511,
+            "wrong": 0,
+            "mae": 0.02982897182212143,
+            "paired_mae": 0.02982897182212143
+          }
+        },
+        "blur": {
+          "paired": 479,
+          "13": {
+            "pooled": 480,
+            "accepted": 479,
+            "wrong": 0,
+            "mae": 0.056521277154227736,
+            "paired_mae": 0.056521277154227736
+          },
+          "14": {
+            "pooled": 480,
+            "accepted": 479,
+            "wrong": 0,
+            "mae": 0.056521277154227736,
+            "paired_mae": 0.056521277154227736
+          }
+        },
+        "snr5": {
+          "paired": 492,
+          "13": {
+            "pooled": 497,
+            "accepted": 497,
+            "wrong": 0,
+            "mae": 0.06017363263344906,
+            "paired_mae": 0.06022605100954347
+          },
+          "14": {
+            "pooled": 497,
+            "accepted": 492,
+            "wrong": 0,
+            "mae": 0.06022605100954347,
+            "paired_mae": 0.06022605100954347
+          }
+        },
+        "snr3": {
+          "paired": 77,
+          "13": {
+            "pooled": 77,
+            "accepted": 77,
+            "wrong": 0,
+            "mae": 0.10390090361964559,
+            "paired_mae": 0.10390090361964559
+          },
+          "14": {
+            "pooled": 77,
+            "accepted": 77,
+            "wrong": 0,
+            "mae": 0.10390090361964559,
+            "paired_mae": 0.10390090361964559
+          }
+        },
+        "snr2": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-3": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-2": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-1": {
+          "paired": 0,
+          "13": {
+            "pooled": 107,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 107,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-0.6": {
+          "paired": 0,
+          "13": {
+            "pooled": 288,
+            "accepted": 67,
+            "wrong": 67,
+            "mae": 1.102337696764002,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 288,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+0.6": {
+          "paired": 0,
+          "13": {
+            "pooled": 303,
+            "accepted": 83,
+            "wrong": 83,
+            "mae": 1.105458123429274,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 303,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+1": {
+          "paired": 0,
+          "13": {
+            "pooled": 110,
+            "accepted": 1,
+            "wrong": 1,
+            "mae": 1.612848484902762,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 110,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+2": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+3": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "ramp": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          }
+        }
+      },
+      "6403": {
+        "clean": {
+          "paired": 510,
+          "13": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.028902095873141555,
+            "paired_mae": 0.02890704635173252
+          },
+          "14": {
+            "pooled": 512,
+            "accepted": 510,
+            "wrong": 0,
+            "mae": 0.02890704635173252,
+            "paired_mae": 0.02890704635173252
+          }
+        },
+        "invert": {
+          "paired": 510,
+          "13": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.028902095873141413,
+            "paired_mae": 0.028907046351732375
+          },
+          "14": {
+            "pooled": 512,
+            "accepted": 510,
+            "wrong": 0,
+            "mae": 0.028907046351732375,
+            "paired_mae": 0.028907046351732375
+          }
+        },
+        "blur": {
+          "paired": 490,
+          "13": {
+            "pooled": 490,
+            "accepted": 490,
+            "wrong": 0,
+            "mae": 0.05444913405638454,
+            "paired_mae": 0.05444913405638454
+          },
+          "14": {
+            "pooled": 490,
+            "accepted": 490,
+            "wrong": 0,
+            "mae": 0.05444913405638454,
+            "paired_mae": 0.05444913405638454
+          }
+        },
+        "snr5": {
+          "paired": 498,
+          "13": {
+            "pooled": 502,
+            "accepted": 502,
+            "wrong": 0,
+            "mae": 0.05775171544148598,
+            "paired_mae": 0.05755718648151422
+          },
+          "14": {
+            "pooled": 502,
+            "accepted": 498,
+            "wrong": 0,
+            "mae": 0.05755718648151422,
+            "paired_mae": 0.05755718648151422
+          }
+        },
+        "snr3": {
+          "paired": 91,
+          "13": {
+            "pooled": 91,
+            "accepted": 91,
+            "wrong": 0,
+            "mae": 0.09383568977903724,
+            "paired_mae": 0.09383568977903724
+          },
+          "14": {
+            "pooled": 91,
+            "accepted": 91,
+            "wrong": 0,
+            "mae": 0.09383568977903724,
+            "paired_mae": 0.09383568977903724
+          }
+        },
+        "snr2": {
+          "paired": 1,
+          "13": {
+            "pooled": 1,
+            "accepted": 1,
+            "wrong": 0,
+            "mae": 0.21066194252343157,
+            "paired_mae": 0.21066194252343157
+          },
+          "14": {
+            "pooled": 1,
+            "accepted": 1,
+            "wrong": 0,
+            "mae": 0.21066194252343157,
+            "paired_mae": 0.21066194252343157
+          }
+        },
+        "rival-3": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-2": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-1": {
+          "paired": 0,
+          "13": {
+            "pooled": 111,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 111,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-0.6": {
+          "paired": 0,
+          "13": {
+            "pooled": 302,
+            "accepted": 97,
+            "wrong": 97,
+            "mae": 1.1048910318355913,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 302,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+0.6": {
+          "paired": 0,
+          "13": {
+            "pooled": 294,
+            "accepted": 87,
+            "wrong": 87,
+            "mae": 1.103015426150135,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 294,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+1": {
+          "paired": 0,
+          "13": {
+            "pooled": 96,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 96,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+2": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+3": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "ramp": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          }
+        }
+      }
+    },
+    "fresh": {
+      "7511": {
+        "clean": {
+          "paired": 512,
+          "13": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.027387329824750603,
+            "paired_mae": 0.027387329824750603
+          },
+          "14": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.027387329824750603,
+            "paired_mae": 0.027387329824750603
+          }
+        },
+        "invert": {
+          "paired": 512,
+          "13": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.02738732982475057,
+            "paired_mae": 0.02738732982475057
+          },
+          "14": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.02738732982475057,
+            "paired_mae": 0.02738732982475057
+          }
+        },
+        "blur": {
+          "paired": 485,
+          "13": {
+            "pooled": 486,
+            "accepted": 485,
+            "wrong": 0,
+            "mae": 0.05040697570592924,
+            "paired_mae": 0.05040697570592924
+          },
+          "14": {
+            "pooled": 486,
+            "accepted": 485,
+            "wrong": 0,
+            "mae": 0.05040697570592924,
+            "paired_mae": 0.05040697570592924
+          }
+        },
+        "snr5": {
+          "paired": 504,
+          "13": {
+            "pooled": 504,
+            "accepted": 504,
+            "wrong": 0,
+            "mae": 0.055983181950747786,
+            "paired_mae": 0.055983181950747786
+          },
+          "14": {
+            "pooled": 504,
+            "accepted": 504,
+            "wrong": 0,
+            "mae": 0.055983181950747786,
+            "paired_mae": 0.055983181950747786
+          }
+        },
+        "snr3": {
+          "paired": 91,
+          "13": {
+            "pooled": 91,
+            "accepted": 91,
+            "wrong": 0,
+            "mae": 0.08604458515129487,
+            "paired_mae": 0.08604458515129487
+          },
+          "14": {
+            "pooled": 91,
+            "accepted": 91,
+            "wrong": 0,
+            "mae": 0.08604458515129487,
+            "paired_mae": 0.08604458515129487
+          }
+        },
+        "snr2": {
+          "paired": 2,
+          "13": {
+            "pooled": 2,
+            "accepted": 2,
+            "wrong": 0,
+            "mae": 0.03365362100641234,
+            "paired_mae": 0.03365362100641234
+          },
+          "14": {
+            "pooled": 2,
+            "accepted": 2,
+            "wrong": 0,
+            "mae": 0.03365362100641234,
+            "paired_mae": 0.03365362100641234
+          }
+        },
+        "rival-3": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-2": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-1": {
+          "paired": 0,
+          "13": {
+            "pooled": 107,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 107,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-0.6": {
+          "paired": 0,
+          "13": {
+            "pooled": 294,
+            "accepted": 84,
+            "wrong": 84,
+            "mae": 1.103601377388932,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 294,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+0.6": {
+          "paired": 0,
+          "13": {
+            "pooled": 292,
+            "accepted": 72,
+            "wrong": 72,
+            "mae": 1.10018848969051,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 292,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+1": {
+          "paired": 0,
+          "13": {
+            "pooled": 103,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 103,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+2": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+3": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "ramp": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          }
+        }
+      },
+      "7512": {
+        "clean": {
+          "paired": 510,
+          "13": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.02840628056180017,
+            "paired_mae": 0.028373051348948686
+          },
+          "14": {
+            "pooled": 512,
+            "accepted": 510,
+            "wrong": 0,
+            "mae": 0.028373051348948686,
+            "paired_mae": 0.028373051348948686
+          }
+        },
+        "invert": {
+          "paired": 510,
+          "13": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.028406280561800102,
+            "paired_mae": 0.028373051348948606
+          },
+          "14": {
+            "pooled": 512,
+            "accepted": 510,
+            "wrong": 0,
+            "mae": 0.028373051348948606,
+            "paired_mae": 0.028373051348948606
+          }
+        },
+        "blur": {
+          "paired": 491,
+          "13": {
+            "pooled": 491,
+            "accepted": 491,
+            "wrong": 0,
+            "mae": 0.05276798904730332,
+            "paired_mae": 0.05276798904730332
+          },
+          "14": {
+            "pooled": 491,
+            "accepted": 491,
+            "wrong": 0,
+            "mae": 0.05276798904730332,
+            "paired_mae": 0.05276798904730332
+          }
+        },
+        "snr5": {
+          "paired": 501,
+          "13": {
+            "pooled": 504,
+            "accepted": 504,
+            "wrong": 0,
+            "mae": 0.05673040891937892,
+            "paired_mae": 0.05679120420021194
+          },
+          "14": {
+            "pooled": 504,
+            "accepted": 501,
+            "wrong": 0,
+            "mae": 0.05679120420021194,
+            "paired_mae": 0.05679120420021194
+          }
+        },
+        "snr3": {
+          "paired": 91,
+          "13": {
+            "pooled": 92,
+            "accepted": 92,
+            "wrong": 0,
+            "mae": 0.09478193494491792,
+            "paired_mae": 0.09474051564437609
+          },
+          "14": {
+            "pooled": 92,
+            "accepted": 91,
+            "wrong": 0,
+            "mae": 0.09474051564437609,
+            "paired_mae": 0.09474051564437609
+          }
+        },
+        "snr2": {
+          "paired": 1,
+          "13": {
+            "pooled": 1,
+            "accepted": 1,
+            "wrong": 0,
+            "mae": 0.09405990087058158,
+            "paired_mae": 0.09405990087058158
+          },
+          "14": {
+            "pooled": 1,
+            "accepted": 1,
+            "wrong": 0,
+            "mae": 0.09405990087058158,
+            "paired_mae": 0.09405990087058158
+          }
+        },
+        "rival-3": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-2": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-1": {
+          "paired": 0,
+          "13": {
+            "pooled": 118,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 118,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-0.6": {
+          "paired": 0,
+          "13": {
+            "pooled": 301,
+            "accepted": 93,
+            "wrong": 93,
+            "mae": 1.1023308496890618,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 301,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+0.6": {
+          "paired": 0,
+          "13": {
+            "pooled": 296,
+            "accepted": 105,
+            "wrong": 105,
+            "mae": 1.102126689216644,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 296,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+1": {
+          "paired": 0,
+          "13": {
+            "pooled": 97,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 97,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+2": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+3": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "ramp": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          }
+        }
+      },
+      "7513": {
+        "clean": {
+          "paired": 511,
+          "13": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.02876450222931562,
+            "paired_mae": 0.028724412441431736
+          },
+          "14": {
+            "pooled": 512,
+            "accepted": 511,
+            "wrong": 0,
+            "mae": 0.028724412441431736,
+            "paired_mae": 0.028724412441431736
+          }
+        },
+        "invert": {
+          "paired": 511,
+          "13": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.028764502229315342,
+            "paired_mae": 0.028724412441431466
+          },
+          "14": {
+            "pooled": 512,
+            "accepted": 511,
+            "wrong": 0,
+            "mae": 0.028724412441431466,
+            "paired_mae": 0.028724412441431466
+          }
+        },
+        "blur": {
+          "paired": 486,
+          "13": {
+            "pooled": 486,
+            "accepted": 486,
+            "wrong": 0,
+            "mae": 0.05306392944833094,
+            "paired_mae": 0.05306392944833094
+          },
+          "14": {
+            "pooled": 486,
+            "accepted": 486,
+            "wrong": 0,
+            "mae": 0.05306392944833094,
+            "paired_mae": 0.05306392944833094
+          }
+        },
+        "snr5": {
+          "paired": 497,
+          "13": {
+            "pooled": 500,
+            "accepted": 500,
+            "wrong": 0,
+            "mae": 0.057589189582471986,
+            "paired_mae": 0.05743488464975518
+          },
+          "14": {
+            "pooled": 500,
+            "accepted": 497,
+            "wrong": 0,
+            "mae": 0.05743488464975518,
+            "paired_mae": 0.05743488464975518
+          }
+        },
+        "snr3": {
+          "paired": 92,
+          "13": {
+            "pooled": 93,
+            "accepted": 93,
+            "wrong": 0,
+            "mae": 0.09157205833668729,
+            "paired_mae": 0.09161094857935467
+          },
+          "14": {
+            "pooled": 93,
+            "accepted": 92,
+            "wrong": 0,
+            "mae": 0.09161094857935467,
+            "paired_mae": 0.09161094857935467
+          }
+        },
+        "snr2": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-3": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-2": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-1": {
+          "paired": 0,
+          "13": {
+            "pooled": 101,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 101,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival-0.6": {
+          "paired": 0,
+          "13": {
+            "pooled": 291,
+            "accepted": 87,
+            "wrong": 87,
+            "mae": 1.107582637028193,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 291,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+0.6": {
+          "paired": 0,
+          "13": {
+            "pooled": 284,
+            "accepted": 86,
+            "wrong": 86,
+            "mae": 1.1060505567369674,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 284,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+1": {
+          "paired": 0,
+          "13": {
+            "pooled": 101,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 101,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+2": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "rival+3": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": 0,
+            "mae": null,
+            "paired_mae": null
+          }
+        },
+        "ramp": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          }
+        }
+      }
+    },
+    "challenge": {
+      "7521": {
+        "single": {
+          "paired": 507,
+          "13": {
+            "pooled": 512,
+            "accepted": 512,
+            "wrong": 0,
+            "mae": 0.03182709436297046,
+            "paired_mae": 0.03154669926961121
+          },
+          "14": {
+            "pooled": 512,
+            "accepted": 507,
+            "wrong": 0,
+            "mae": 0.03154669926961121,
+            "paired_mae": 0.03154669926961121
+          }
+        },
+        "soft": {
+          "paired": 458,
+          "13": {
+            "pooled": 462,
+            "accepted": 458,
+            "wrong": 0,
+            "mae": 0.059710388670397595,
+            "paired_mae": 0.059710388670397595
+          },
+          "14": {
+            "pooled": 462,
+            "accepted": 458,
+            "wrong": 0,
+            "mae": 0.059710388670397595,
+            "paired_mae": 0.059710388670397595
+          }
+        },
+        "low": {
+          "paired": 124,
+          "13": {
+            "pooled": 127,
+            "accepted": 127,
+            "wrong": 0,
+            "mae": 0.08173713933150212,
+            "paired_mae": 0.08083767313727518
+          },
+          "14": {
+            "pooled": 127,
+            "accepted": 124,
+            "wrong": 0,
+            "mae": 0.08083767313727518,
+            "paired_mae": 0.08083767313727518
+          }
+        },
+        "layer": {
+          "paired": 2,
+          "13": {
+            "pooled": 200,
+            "accepted": 58,
+            "wrong": 58,
+            "mae": 0.9326287194447725,
+            "paired_mae": 0.7629944165619288
+          },
+          "14": {
+            "pooled": 200,
+            "accepted": 2,
+            "wrong": 2,
+            "mae": 0.7629944165619288,
+            "paired_mae": 0.7629944165619288
+          }
+        },
+        "echo": {
+          "paired": 485,
+          "13": {
+            "pooled": 512,
+            "accepted": 511,
+            "wrong": 0,
+            "mae": 0.02616147286767816,
+            "paired_mae": 0.026247760435162838
+          },
+          "14": {
+            "pooled": 512,
+            "accepted": 485,
+            "wrong": 0,
+            "mae": 0.026247760435162838,
+            "paired_mae": 0.026247760435162838
+          }
+        },
+        "blank": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          }
+        }
+      },
+      "7522": {
+        "single": {
+          "paired": 501,
+          "13": {
+            "pooled": 510,
+            "accepted": 509,
+            "wrong": 0,
+            "mae": 0.036163194487249715,
+            "paired_mae": 0.0358894264724516
+          },
+          "14": {
+            "pooled": 510,
+            "accepted": 501,
+            "wrong": 0,
+            "mae": 0.0358894264724516,
+            "paired_mae": 0.0358894264724516
+          }
+        },
+        "soft": {
+          "paired": 456,
+          "13": {
+            "pooled": 458,
+            "accepted": 456,
+            "wrong": 0,
+            "mae": 0.06536558395973313,
+            "paired_mae": 0.06536558395973313
+          },
+          "14": {
+            "pooled": 458,
+            "accepted": 456,
+            "wrong": 0,
+            "mae": 0.06536558395973313,
+            "paired_mae": 0.06536558395973313
+          }
+        },
+        "low": {
+          "paired": 92,
+          "13": {
+            "pooled": 92,
+            "accepted": 92,
+            "wrong": 0,
+            "mae": 0.09579536340470658,
+            "paired_mae": 0.09579536340470658
+          },
+          "14": {
+            "pooled": 92,
+            "accepted": 92,
+            "wrong": 0,
+            "mae": 0.09579536340470658,
+            "paired_mae": 0.09579536340470658
+          }
+        },
+        "layer": {
+          "paired": 5,
+          "13": {
+            "pooled": 205,
+            "accepted": 55,
+            "wrong": 55,
+            "mae": 0.9344460640556351,
+            "paired_mae": 0.8536976056369792
+          },
+          "14": {
+            "pooled": 205,
+            "accepted": 5,
+            "wrong": 5,
+            "mae": 0.8536976056369792,
+            "paired_mae": 0.8536976056369792
+          }
+        },
+        "echo": {
+          "paired": 459,
+          "13": {
+            "pooled": 509,
+            "accepted": 502,
+            "wrong": 0,
+            "mae": 0.029872422787582335,
+            "paired_mae": 0.029378989347258008
+          },
+          "14": {
+            "pooled": 509,
+            "accepted": 459,
+            "wrong": 0,
+            "mae": 0.029378989347258008,
+            "paired_mae": 0.029378989347258008
+          }
+        },
+        "blank": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          }
+        }
+      },
+      "7523": {
+        "single": {
+          "paired": 503,
+          "13": {
+            "pooled": 511,
+            "accepted": 510,
+            "wrong": 0,
+            "mae": 0.03374480485190277,
+            "paired_mae": 0.0335995477739318
+          },
+          "14": {
+            "pooled": 511,
+            "accepted": 503,
+            "wrong": 0,
+            "mae": 0.0335995477739318,
+            "paired_mae": 0.0335995477739318
+          }
+        },
+        "soft": {
+          "paired": 430,
+          "13": {
+            "pooled": 434,
+            "accepted": 430,
+            "wrong": 0,
+            "mae": 0.0656792178165215,
+            "paired_mae": 0.0656792178165215
+          },
+          "14": {
+            "pooled": 434,
+            "accepted": 430,
+            "wrong": 0,
+            "mae": 0.0656792178165215,
+            "paired_mae": 0.0656792178165215
+          }
+        },
+        "low": {
+          "paired": 86,
+          "13": {
+            "pooled": 87,
+            "accepted": 87,
+            "wrong": 0,
+            "mae": 0.10267225878026952,
+            "paired_mae": 0.10362685338776359
+          },
+          "14": {
+            "pooled": 87,
+            "accepted": 86,
+            "wrong": 0,
+            "mae": 0.10362685338776359,
+            "paired_mae": 0.10362685338776359
+          }
+        },
+        "layer": {
+          "paired": 4,
+          "13": {
+            "pooled": 213,
+            "accepted": 35,
+            "wrong": 35,
+            "mae": 0.8676764384106536,
+            "paired_mae": 0.7995650147221163
+          },
+          "14": {
+            "pooled": 213,
+            "accepted": 4,
+            "wrong": 4,
+            "mae": 0.7995650147221163,
+            "paired_mae": 0.7995650147221163
+          }
+        },
+        "echo": {
+          "paired": 470,
+          "13": {
+            "pooled": 509,
+            "accepted": 504,
+            "wrong": 0,
+            "mae": 0.027378788493808755,
+            "paired_mae": 0.027121984618625933
+          },
+          "14": {
+            "pooled": 509,
+            "accepted": 470,
+            "wrong": 0,
+            "mae": 0.027121984618625933,
+            "paired_mae": 0.027121984618625933
+          }
+        },
+        "blank": {
+          "paired": 0,
+          "13": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          },
+          "14": {
+            "pooled": 0,
+            "accepted": 0,
+            "wrong": null,
+            "mae": null,
+            "paired_mae": null
+          }
+        }
+      }
+    }
+  }
+}

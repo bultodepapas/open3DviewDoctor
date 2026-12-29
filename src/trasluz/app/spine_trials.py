@@ -1,6 +1,37 @@
 """Independent, portable review briefs. Tool availability is controlled by the caller."""
 
+from importlib.resources import files
+
 from trasluz.core.recipe import STANDARD, Recipe, Studio, Words
+
+# Share the portable definitions with the lab without loading any experiment code.
+V17 = tuple(
+    Recipe.model_validate_json(
+        files(__package__).joinpath("resources", f"v17{letter}.json").read_bytes()
+    )
+    for letter in "ijk"
+)
+V18 = Recipe.model_validate_json(files(__package__).joinpath("resources", "v18l.json").read_bytes())
+V19 = Recipe.model_validate_json(files(__package__).joinpath("resources", "v19o.json").read_bytes())
+V20 = tuple(
+    Recipe.model_validate_json(
+        files(__package__).joinpath("resources", f"v20{letter}.json").read_bytes()
+    )
+    for letter in "pqrs"
+)
+# V21 and V22 keep agent prompts in English for both interface languages.
+V21 = tuple(
+    Recipe.model_validate_json(
+        files(__package__).joinpath("resources", f"v21{letter}.json").read_bytes()
+    )
+    for letter in "tuv"
+)
+V22 = tuple(
+    Recipe.model_validate_json(
+        files(__package__).joinpath("resources", f"v22{letter}.json").read_bytes()
+    )
+    for letter in "wxy"
+)
 
 
 def _trial(

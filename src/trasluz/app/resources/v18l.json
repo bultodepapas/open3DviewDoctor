@@ -1,0 +1,47 @@
+{
+  "format": "trasluz.recipe/1",
+  "name": {
+    "en": "Spine Lab V18L · Local alignment check",
+    "es": "Spine Lab V18L · Control local de alineación"
+  },
+  "version": "1",
+  "reconstruction": {
+    "passes": ["refine", "fusion", "prediction", "surface"],
+    "iterations": 150,
+    "outline_iterations": 60
+  },
+  "blender": {
+    "layout": "parts",
+    "material": "atlas",
+    "views": ["anterior", "left", "superior"],
+    "frame_percent": 122,
+    "slices": 3,
+    "looks": ["cutaway", "clay"]
+  },
+  "instructions": [
+    {
+      "en": "Work on a copy of the spine reconstruction. Preserve the original and its source sections. This brief grants no tools and does not run the lab experiment.",
+      "es": "Trabaja sobre una copia de la reconstrucción de columna. Conserva el original y los cortes de origen. Esta guía no habilita herramientas ni ejecuta el experimento."
+    },
+    {
+      "en": "Check the primary mask against native sections. Consider a small correction on an exposed boundary only with strong local contrast and unambiguous support. Protect shared interfaces. Keep the original when uncertain.",
+      "es": "Contrasta la máscara primaria con los cortes originales. Considera una corrección pequeña en un borde expuesto solo con buen contraste local y respaldo inequívoco. Protege las interfaces compartidas. Ante la duda, conserva el original."
+    },
+    {
+      "en": "Freeze the reviewed contours. Refine profiles between consecutive sections only where their correspondence is clear. Save this primary-only version as IJ before considering a second view.",
+      "es": "Fija los contornos revisados. Ajusta los perfiles entre cortes consecutivos solo si su correspondencia es clara. Guarda como IJ esta versión basada en la primera adquisición antes de considerar otra vista."
+    },
+    {
+      "en": "Require a separate complementary acquisition with matching coverage and stable registration. A reformat repeats the same observations. If the second acquisition is absent or alignment is unstable, retain IJ.",
+      "es": "Exige una adquisición complementaria independiente con cobertura compatible y registro estable. Un reformateo repite las mismas observaciones. Si falta la segunda adquisición o el registro es inestable, conserva IJ."
+    },
+    {
+      "en": "Check the order and positions of boundaries between intersections as well as on them. Where interfaces disappear or move together, exclude the suspect samples before interpolating again. Restore IJ in that interval and nearby sections.",
+      "es": "Comprueba el orden y la posición de los bordes en las intersecciones y entre ellas. Si desaparecen interfaces o se desplazan juntas, excluye esas muestras antes de volver a interpolar. Restaura IJ en el intervalo y los cortes vecinos."
+    },
+    {
+      "en": "Compare both versions on matched sections, including unchanged neighbours. Revert on changes to frozen contours or connectivity. Record exclusions, reversions and uncertainty. Treat the result as an experimental illustration only.",
+      "es": "Compara ambas versiones en los mismos cortes e incluye los vecinos sin cambios. Revierte si cambian los contornos fijados o la conectividad. Registra exclusiones, reversiones e incertidumbre. El resultado solo sirve como ilustración experimental."
+    }
+  ]
+}

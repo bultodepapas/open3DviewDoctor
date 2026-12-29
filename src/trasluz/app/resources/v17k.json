@@ -1,0 +1,39 @@
+{
+  "format": "trasluz.recipe/1",
+  "name": {
+    "en": "Spine Lab V17K · Multiplanar agreement",
+    "es": "Spine Lab V17K · Concordancia entre planos"
+  },
+  "version": "1",
+  "reconstruction": {
+    "passes": ["refine", "fusion", "prediction", "surface"],
+    "iterations": 150,
+    "outline_iterations": 60
+  },
+  "blender": {
+    "layout": "parts",
+    "material": "clay",
+    "views": ["anterior", "superior", "posterior"],
+    "frame_percent": 122,
+    "slices": 3,
+    "looks": ["cutaway", "clay"]
+  },
+  "instructions": [
+    {
+      "en": "Review the spinal reconstruction on a copy. This brief grants no tools and does not run the lab experiment. Require a separate acquisition in a complementary plane. A reformat shares the same observations. If evidence is missing, keep the original.",
+      "es": "Revisa la reconstrucción de columna en una copia. Estas instrucciones no habilitan herramientas ni ejecutan el experimento. Exige otra adquisición en un plano complementario. Un reformateo reutiliza las mismas observaciones. Si faltan datos, conserva el original."
+    },
+    {
+      "en": "Check registration, coverage and structure keys before comparing native sections along their intersections. Keep the acquisitions separate if a small shift gives comparable agreement. Protect the regions around local conflicts.",
+      "es": "Comprueba el registro, la cobertura y las claves de estructura antes de comparar los cortes originales en sus intersecciones. Mantén las adquisiciones separadas si un pequeño desplazamiento da una concordancia parecida. Protege las zonas de conflicto local."
+    },
+    {
+      "en": "Lock the primary contours. Between them, prefer direct observations from the second acquisition. Elsewhere in the shared field, propose a change only if the second plane resolves the edge more clearly at both local and wider scales. Keep the original on ties.",
+      "es": "Fija los contornos primarios. Entre ellos, prioriza las observaciones directas de la segunda adquisición. En el resto del campo común, propón un cambio solo si el segundo plano define mejor el borde tanto en detalle como en contexto. Ante un empate, conserva el original."
+    },
+    {
+      "en": "Compare the two Blender versions with matching cameras and materials. Inspect the worst section and adjacent interfaces. Revert changes to protected contours or connectivity. Report missing checks and uncertainty. Keep interpolated regions illustrative.",
+      "es": "Compara las versiones en Blender con las mismas cámaras y materiales. Examina el peor corte y las interfaces vecinas. Revierte cambios de conectividad o de contornos protegidos. Indica qué queda sin comprobar y las dudas pendientes. Trata las zonas interpoladas como ilustraciones."
+    }
+  ]
+}

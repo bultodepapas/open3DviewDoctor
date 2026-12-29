@@ -9,7 +9,7 @@ from pathlib import Path
 from trasluz.core.recipe import DEFAULT_STUDIO, STANDARD, Recipe, Studio, Words
 
 from .files import write_private
-from .spine_trials import HYBRIDS, TRIALS
+from .spine_trials import HYBRIDS, TRIALS, V17, V18, V19, V20, V21, V22
 
 
 def _builtin(
@@ -220,6 +220,12 @@ GUIDES = (
     ),
     *TRIALS,
     *HYBRIDS,
+    *V17,
+    V18,
+    V19,
+    *V20,
+    *V21,
+    *V22,
 )
 BUILTINS = (RECOMMENDED, *HISTORICAL, *GUIDES)
 

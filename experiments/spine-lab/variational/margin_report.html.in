@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Ajuste de contornos · 11 y 12</title>
+<style>
+:root{--ink:#132f3c;--green:#006e60;--rust:#ab401e;--muted:#47616c;--rule:#c6d3d4;--paper:#f5f7f5}
+*{box-sizing:border-box}body{font:16px/1.48 system-ui,sans-serif;font-variant-numeric:tabular-nums;margin:0;background:var(--paper);color:var(--ink)}
+main{max-width:1130px;margin:auto;padding:28px clamp(16px,4vw,54px) 70px}
+header,footer,.row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+header{border-bottom:1px solid var(--ink);padding-bottom:12px;color:var(--green);text-transform:uppercase;letter-spacing:.09em;font-size:12px;font-weight:650}
+h1,h2,h3{margin:0;line-height:1.12;font-weight:600;letter-spacing:-.027em}
+h1{font:clamp(35px,5vw,56px)/1.1 Georgia,serif;letter-spacing:-.035em;margin-top:27px}
+h2{font-size:23px;margin:36px 0 12px}h3{font-size:18px}
+p{margin:8px 0 14px;max-width:80ch;color:var(--muted)}a{color:var(--green);text-underline-offset:3px}
+select,button{font:inherit;color:inherit;background:white;border:1px solid #8aa3a9;border-radius:6px;padding:8px 11px;cursor:pointer;max-width:100%;font-size:14px}
+label{font-size:14px;font-weight:600;max-width:100%}select{display:block;margin-top:4px}
+button:disabled{cursor:default;opacity:.7}button:not(:disabled):hover,select:hover{border-color:var(--green)}
+:focus-visible{outline:3px solid #d5872e;outline-offset:3px}
+.card{margin-top:22px;background:white;border:1px solid var(--rule);border-radius:12px;padding:clamp(12px,2.5vw,28px)}
+.metrics{display:grid;grid-template-columns:1fr 1.2fr .8fr;gap:20px;border-bottom:1px solid var(--rule);padding:24px 0 16px}
+.kpi{display:block;font-size:clamp(20px,2.7vw,33px);font-weight:550;letter-spacing:-.035em;line-height:1.25;margin:4px 0 7px}
+small,figcaption,.hint,footer{font-size:13px;color:var(--muted)}.green{color:var(--green)}.rust{color:var(--rust)}
+#def{font-size:14px;margin:12px 0 18px}.legend{display:flex;gap:15px;flex-wrap:wrap;font-size:14px;font-weight:600}
+.scroll{overflow:auto;margin:12px 0;max-width:100%}
+table{border-spacing:0;width:100%;font-size:14px;text-align:right;white-space:nowrap}
+th,td{padding:9px 11px;border-bottom:1px solid var(--rule)}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+th{font-weight:550;color:var(--muted)}
+#tiles{border-collapse:separate;border-spacing:3px;font-size:12px}
+#tiles td,#tiles th{padding:0;border:none;text-align:center}
+#tiles th:first-child{text-align:left;background:white;position:sticky;left:0;z-index:1;min-width:148px;max-width:180px;white-space:normal;font-size:13px}
+#tiles thead th{padding-bottom:4px;font-size:11px}
+#tiles button{border:0;border-radius:3px;width:100%;min-width:33px;height:28px;padding:0;line-height:1;font-size:13px;font-weight:650}
+#tiles button:hover,#tiles button[aria-pressed=true],#tiles button:focus-visible{outline:2px solid var(--ink);outline-offset:0}
+#detail{background:#eaf0ef;border-radius:6px;padding:12px 15px;margin-top:10px;font-size:14px;display:flex;gap:8px 16px;flex-wrap:wrap;justify-content:space-between}
+#totals tbody tr:last-child{font-weight:650;color:var(--green)}
+.notes{display:grid;grid-template-columns:1fr 1fr;gap:12px 28px}
+article{border-top:1px solid var(--rule);padding-top:18px;min-width:0}article p{font-size:15px}
+.eq{background:#e1eeeb;border-left:3px solid var(--green);font:italic 18px/1.65 Georgia,serif;padding:9px 14px;margin:12px 0;overflow-wrap:anywhere}
+.filters{align-items:flex-end;justify-content:flex-start}
+.filters button{margin-left:auto}
+#detail dl{width:100%;margin:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#detail dd{font-weight:600;margin:0}#detail dt{font-size:13px;color:var(--muted)}
+#totals .selected{background:#eaf0ef}
+@media(max-width:820px){#detail dl{grid-template-columns:1fr 1fr}.filters button{margin-left:0}}
+footer{border-top:1px solid var(--rule);margin-top:18px;padding-top:18px}
+@media(max-width:820px){.metrics{grid-template-columns:1fr 1fr;gap:12px}.metrics div:last-child{grid-column:span 2}.kpi{font-size:23px}#tiles th:first-child{min-width:100px;font-size:11px;white-space:normal;max-width:106px}#tiles button{min-width:36px;height:30px}.notes{grid-template-columns:1fr}.row label,select{width:100%}header{gap:6px}.legend{gap:10px}.card{padding:12px}h2{font-size:21px}}
+@media(max-width:570px){.metrics div:nth-child(2){grid-column:span 2;grid-row:2}.metrics div:last-child{grid-column:2;grid-row:1}.kpi{font-size:21px}}
+@media print{body{background:white}main{padding:0}.scroll{overflow:visible}#tiles button{min-width:15px;print-color-adjust:exact}#tiles th:first-child{min-width:110px;font-size:10px}#tiles thead th{font-size:9px}article,.card{break-inside:avoid}}
+#scatter{display:block;width:100%;height:290px;margin-block:16px}
+#sample td:first-child{text-align:left}
+#sample tr[data-selected]{background:#eaf0ef}
+#caseNote{font-size:14px}
+.tag{font-weight:650}
+</style></head>
+<body><main>
+<header><span>Spine Lab &nbsp; / &nbsp; Geometría</span><span>Ensayo sintético &nbsp; · &nbsp; 11 → 12</span></header>
+<h1>¿Qué cambia al volver a leer los bordes?</h1>
+<p>La versión 12 vuelve a los píxeles originales para ajustar la superficie de la 11. Comparamos cuatro variantes en 17 condiciones con borde y 11 controles sin borde por semilla. Las 12 semillas generan 204 pares con borde. Las condiciones de una misma semilla comparten información.</p>
+<section class="card" aria-label="Comparación interactiva">
+<div class="row filters">
+<label>Medida<select id="metric">
+<option value="plane">Error de contorno en los cortes originales</option>
+<option value="mae">Error medio de superficie</option>
+<option value="reverse">Distancia inversa</option>
+<option value="tail">Error en el peor 5 % del área</option>
+<option value="harm">Aumento local de error desde la 11</option>
+</select></label>
+<label>Comparar la 12 con<select id="reference"></select></label>
+<button id="next">Ver mayor retroceso</button>
+</div>
+<div class="metrics" aria-live="polite">
+<div><small id="base"></small><strong class="kpi" id="gain"></strong><small id="ci"></small></div>
+<div><small>Media en mm sintéticos</small><strong class="kpi" id="means"></strong><small id="p"></small></div>
+<div><small>Semillas con mejora</small><strong class="kpi" id="wins"></strong><small id="seedNote"></small></div>
+</div>
+<p id="def"></p>
+<div id="legend" class="legend"></div>
+<div class="scroll" id="matrix"><table id="tiles" aria-label="Cambio de error por condición y semilla"></table></div>
+<div id="detail" role="status"></div>
+<p class="hint">Cada columna corresponde a una semilla. Selecciona una celda con el puntero o las flechas. El signo indica el cambio en el error. El color se intensifica con la magnitud del cambio en la comparación activa. Las diferencias de hasta 10⁻¹⁰ cuentan como empates.</p>
+</section>
+<h2>Cuatro formas de tratar el mismo borde</h2>
+<p>La <strong>11</strong> conserva la superficie inicial de esta prueba. <strong>Reutilizar</strong> aplica otra corrección con las estimaciones anteriores. <strong>Perfil uniforme</strong> vuelve a leer los píxeles suponiendo que todo el espesor del corte contribuye por igual. La <strong>12</strong> exige que ese perfil y otro gaussiano coincidan, y reduce el paso cuando hay dispersión.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Medias de las cuatro variantes">
+<table id="totals"><thead><tr><th>Variante</th><th>Contorno</th><th>Superficie</th><th>Inversa</th><th>Peor 5 %</th><th>Aumento local</th><th>Controles con movimiento</th></tr></thead><tbody></tbody></table>
+</div>
+<p class="hint">Un valor menor indica menos error. Las cinco medias se expresan en mm sintéticos, con aproximaciones de primer orden salvo en la distancia inversa. El aumento local se calcula para cada variante respecto a la 11. Se compara la 12 con «Reutilizar» porque el aumento de la 11 contra sí misma es cero. Los <span id="nulls"></span> controles por variante se cuentan aparte.</p>
+<p id="tradeoff"></p>
+<h2>Cuando dos bordes se confunden</h2>
+<p>En una segunda prueba aislamos el lector antes del ajuste 3D. Simulamos 512 posiciones por condición, cada una en dos vistas. El contraste cambia de signo entre vistas. Con otra transición más fuerte a 1 mm del objetivo, el filtro de bordes dobles descartó 207 de 211 candidatos. Los cuatro restantes se alejaron del objetivo.</p>
+<section class="card" aria-label="Experimento de localización">
+<div class="row"><label>Condición simulada<select id="noise"></select></label>
+<div class="legend"><span class="tag green">Objetivo</span><span class="tag" style="color:#79459d">Segundo borde</span><span class="tag rust">Estimación</span></div></div>
+<canvas id="scatter" role="img" aria-label="Píxeles originales simulados frente a su posición proyectada en dos vistas"></canvas>
+<p id="caseNote" role="status"></p>
+<p class="hint">Elegimos un fallo para mostrar el límite del método. Cambia la condición para ver el mismo punto. Cada punto azul es un píxel simulado. Su altura es la intensidad en escala local y su posición horizontal es la proyección sobre la normal. Las franjas grises comprueban el contraste fuera del ajuste. La línea de estimación muestra la media antes de reducir el paso y verificar los vecinos.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Errores de localización por condición">
+<table id="sample"><thead><tr><th>Condición</th><th>Dos vistas</th><th>Tras el filtro</th><th>Error medio</th><th>Percentil 95</th><th>Empeoran</th></tr></thead><tbody></tbody></table></div>
+<p class="hint">Las dos primeras cifras cuentan lecturas de 512. Los errores en mm sintéticos solo incluyen las lecturas conservadas. La última columna compara su posición con la de partida. Un guion indica que falta una estimación o un borde real en la simulación. El contraste se expresa como múltiplo de la desviación del ruido conocido. Cada borde adicional tiene contraste opuesto y amplitud 1,6 veces mayor. Esta prueba exploratoria se hizo después de fijar el modelo.</p>
+</section>
+<h2>Cómo se ajusta la versión 12</h2>
+<div class="notes">
+<article><h3>1 · Leer cada píxel una vez por ajuste</h3>
+<p>En el corte más cercano se estima el cambio de intensidad alrededor de cada punto de la malla. El ajuste tiene en cuenta la curvatura local y el fondo inclinado. Otros píxeles a ambos lados comprueban el contraste. El cálculo se limita al plano adquirido.</p>
+<p>Se prueban dos perfiles de sensibilidad a través del espesor. Para admitir una vista, ambos deben indicar el mismo sentido del contraste y situar el borde a una distancia mutua de hasta 0,20 mm. Los dos perfiles usan los mismos píxeles y cuentan como una sola vista.</p></article>
+<article><h3>2 · Descontar la dispersión</h3>
+<p>La regla elegida, <em>shrink</em>, combina los desplazamientos d de cada vista v y perfil p. El peso w de la vista aumenta con la calidad del ajuste y disminuye con la dispersión s. La barra sobre d indica la media de los dos perfiles de una vista.</p>
+<div class="eq">μ = ∑<sub>v</sub> w<sub>v</sub> d̄<sub>v</sub> / ∑<sub>v</sub> w<sub>v</sub><br>
+σ² = ∑<sub>v</sub> w<sub>v</sub> · ½ ∑<sub>p</sub> [(d<sub>vp</sub> − μ)² + s<sub>vp</sub>²] / ∑<sub>v</sub> w<sub>v</sub><br>
+g = signo(μ) mín{0,14 mm, máx{0, |μ| − 0,50 σ}}</div>
+<p>El paso propuesto g queda en cero cuando la magnitud de la media no supera la mitad de la dispersión. El tope es de 0,14 mm.</p></article>
+<article><h3>3 · Comprobar el entorno</h3>
+<p>Se necesitan al menos dos vistas, con una separación máxima de 0,60 mm entre sus estimaciones, y dos vecinos que apoyen la posición. Si se detectan dos transiciones en el punto o en dos vecinos, se descarta el ajuste. Solo se admiten grupos conectados de al menos 14 puntos de apoyo.</p>
+<p>La malla se suaviza dentro del intervalo entre cero y el paso permitido. Los puntos protegidos quedan fijos. Si una cara pierde demasiado de su área proyectada durante el movimiento, el paso se reduce.</p></article>
+<article><h3>4 · Separar selección y validación</h3>
+<p>La selección usó cuatro semillas de desarrollo. La validación usa las semillas 4851–4862 y añade una forma de cinco lóbulos con banda exterior o desenfoque. Se promedian las condiciones dentro de cada semilla. El intervalo del 95 % usa 20 000 remuestreos de semillas emparejadas y corresponde a una sola medida.</p>
+<div class="eq">T<sub>k</sub> = |∑<sub>s</sub> Δ<sub>sk</sub>| / √(∑<sub>s</sub> Δ<sub>sk</sub>²)</div>
+<p>Δ es la diferencia de medias de cada semilla. En contorno, superficie e inversa se compara la 12 con la 11. Los valores p ajustados usan el máximo de las tres T en los 4 096 cambios conjuntos de signo. La prueba supone semillas independientes y simetría conjunta de las diferencias bajo la hipótesis nula.</p></article>
+</div>
+<p class="hint">Se evalúan formas simuladas de contorno conocido. Estos resultados no establecen exactitud anatómica en exámenes reales. Entorno de prueba Apple M1 arm64, Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1 y VTK 9.7.3.</p>
+<footer><a href="validation.csv">Todos los pares · CSV</a><a href="validation.json">Pruebas y huellas · JSON</a><a href="sweep.json">Píxeles simulados · JSON</a><a href="development.csv">Desarrollo · CSV</a><a href="development.json">Elección del método</a></footer>
+</main>
+<script>
+const trial=/*TRIAL*/;
+const $=id=>document.getElementById(id),fmt=(x,n=2)=>x.toFixed(n).replace('.',','),pct=x=>fmt(x)+' %';
+const desc={
+ plane:'Se intersecta la malla con cada corte y se recorta el contorno al campo visible. El error es el valor absoluto del campo de la forma conocida en dos puntos por segmento. Se pondera por longitud física dentro de cada vista y se da el mismo peso a cada vista.',
+ mae:'Se evalúa el valor absoluto del campo en tres puntos de cada triángulo y se pondera por el área inicial. Cerca del borde, el resultado aproxima la distancia a la superficie conocida.',
+ reverse:'Para 2 048 puntos de la superficie conocida se promedia la distancia al triángulo más cercano de la malla. Los puntos se distribuyen por dirección angular. Esta medida complementa la lectura de la malla hacia la forma conocida.',
+ tail:'Se ordenan los errores de superficie de mayor a menor y se calcula la media en exactamente el 5 % del área inicial con más error. La última muestra se pondera por la fracción de área que hace falta.',
+ harm:'En cada posición de la superficie se cuenta solo el aumento del error respecto a la 11. Las mejoras valen cero. Se promedian los aumentos en el peor 5 % del área inicial de cada variante. La comparación prevista usa «Reutilizar» como referencia.'
+};
+const n=trial.seeds.length,m=trial.labels.length,arms=Object.keys(trial.arms),last=arms.length-1;
+const keys=Object.keys(desc),harm=trial.metrics.harm;
+$('nulls').textContent=trial.controls;
+arms.forEach((arm,i)=>{
+ const row=$('totals').tBodies[0].insertRow();
+ const title=document.createElement('th');
+ title.scope='row';title.textContent=trial.arms[arm];row.append(title);
+ for(const key of keys)row.insertCell().textContent=fmt(trial.metrics[key].means[i],6);
+ row.insertCell().textContent=trial.active[i]+' de '+trial.controls;
+});
+$('tradeoff').textContent='Reutilizar las estimaciones anteriores da medias ligeramente menores que la 12 en las cuatro primeras medidas. La 12 reduce el aumento local medio un '+pct(harm.summary.reduction_pct)+' frente a «Reutilizar», aunque esa medida empeora en '+harm.worse+' de los '+(n*m)+' pares. Elige «Aumento local de error» para verlos.';
+let cells=[],losses=[],pos=0,current=0;
+function selectCell(index,focus=false){
+ if(!cells[index])return;
+ cells[current].button.setAttribute('aria-pressed','false');
+ cells[current].button.tabIndex=-1;
+ current=index;
+ const item=cells[index];
+ item.button.tabIndex=0;
+ item.button.setAttribute('aria-pressed','true');
+ if(focus)item.button.focus({preventScroll:true});
+ const box=$('matrix').getBoundingClientRect(),r=item.button.getBoundingClientRect();
+ const margin=$('tiles').rows[0].cells[0].offsetWidth+10;
+ if(r.left<box.left+margin||r.right>box.right-5)$('matrix').scrollLeft+=r.left-box.left-margin-6;
+ $('detail').innerHTML='<strong>'+item.name+'</strong><span>'+item.detail+'</span><dl>'+
+  arms.map((arm,i)=>'<div><dt>'+trial.arms[arm]+'</dt><dd>'+fmt(item.values[i],7)+'</dd></div>').join('')+'</dl>';
+}
+function show(){
+ const key=$('metric').value,metric=trial.metrics[key],arm=$('reference').value;
+ const planned=arm===metric.reference,first=arms.indexOf(arm),base=trial.arms[arm];
+ const vals=metric.values,s=planned?metric.summary:metric.exploratory[arm];
+ $('base').textContent='Reducción · '+base+' → 12';
+ $('gain').textContent=pct(s.reduction_pct);
+ $('gain').className='kpi '+(s.reduction_pct<0?'rust':'green');
+ $('ci').textContent='IC 95 % · '+s.ci95_pct.map(pct).join(' a ');
+ $('means').textContent=fmt(s.before,5)+' → '+fmt(s.after,5);
+ $('p').textContent=planned?(trial.p[key]!==undefined?'p ajustado = '+fmt(trial.p[key],7):'Medida secundaria'):'Comparación exploratoria';
+ $('wins').textContent=s.wins+' de '+s.n;
+ $('seedNote').textContent=s.ties+' empates · '+s.losses+' retrocesos';
+ $('def').textContent=desc[key];
+ const column=keys.indexOf(key)+1;
+ for(const row of $('totals').rows){
+  for(const cell of row.cells)cell.classList.toggle('selected',cell.cellIndex===column);
+ }
+ cells=[];losses=[];pos=0;
+ const tiles=$('tiles');
+ tiles.innerHTML='<thead><tr><th>Condición</th>'+trial.seeds.map(v=>'<th scope="col">'+v+'</th>').join('')+'</tr></thead><tbody></tbody>';
+ const diffs=vals[last].flatMap((row,i)=>row.map((v,j)=>v-vals[first][i][j]));
+ const scale=Math.max(1e-12,...diffs.map(Math.abs));
+ for(let i=0;i<m;i++){
+  const row=tiles.tBodies[0].insertRow();
+  const head=document.createElement('th');head.scope='row';head.textContent=trial.labels[i];row.append(head);
+  for(let j=0;j<n;j++){
+   const index=i*n+j,d=diffs[index],tied=Math.abs(d)<=1e-10;
+   const button=document.createElement('button');
+   button.type='button';button.tabIndex=-1;button.setAttribute('aria-pressed','false');
+   const name=trial.labels[i]+' · '+trial.seeds[j];
+   const detail=base+' → 12  ·  Δ '+(d>0?'+':'')+fmt(d,8)+' mm';
+   button.title=name+' · '+detail;
+   button.setAttribute('aria-label',button.title);
+   button.textContent=tied?'=':d<0?'−':'+';
+   const amount=.15+.85*Math.pow(Math.abs(d)/scale,.35);
+   button.style.backgroundColor=tied?'#f0f2f3':'rgba('+(d<0?'0,104,91,':'179,57,16,')+amount+')';
+   button.style.color=tied?'#506574':amount>.69?'white':d<0?'#002c24':'#441000';
+   button.onclick=()=>selectCell(index,true);
+   button.onkeydown=e=>{
+    const dest={ArrowLeft:index-1,ArrowRight:index+1,ArrowUp:index-n,ArrowDown:index+n}[e.key];
+    if(dest!==undefined){e.preventDefault();selectCell(dest,true)}
+   };
+   row.insertCell().append(button);
+   cells.push({button,name,detail,values:vals.map(v=>v[i][j])});
+   if(d>1e-10)losses.push(index);
+  }
+ }
+ const better=diffs.filter(d=>d < -1e-10).length;
+ $('legend').innerHTML='<span class="green">− '+better+' mejoras</span><span>= '+(n*m-better-losses.length)+' empates</span><span class="rust">+ '+losses.length+' retrocesos</span>';
+ losses.sort((a,b)=>diffs[b]-diffs[a]);
+ $('next').disabled=!losses.length;
+ $('next').textContent=losses.length?'Ver mayor retroceso':'Sin retrocesos';
+ selectCell(current);
+}
+function setMetric(){
+ const metric=trial.metrics[$('metric').value];
+ const reference=$('reference');
+ reference.replaceChildren();
+ for(const arm of arms){
+  if(arm===metric.reference||arm in metric.exploratory){
+   reference.add(new Option(trial.arms[arm]+(arm===metric.reference?' · prevista':''),arm));
+  }
+ }
+ reference.value=metric.reference;
+ show();
+}
+$('metric').onchange=setMetric;
+$('reference').onchange=show;
+$('next').onclick=()=>{
+ if(!losses.length)return;
+ selectCell(losses[pos]);
+ pos=(pos+1)%losses.length;
+ $('next').textContent='Siguiente retroceso';
+};
+setMetric();
+const sweep=trial.sweep;
+const scenarios={clean:'Contraste ×10',invert:'Inversión de gris y cambio de escala',blur:'Desenfoque',snr5:'Contraste ×5',snr3:'Contraste ×3',snr2:'Contraste ×2',ramp:'Fondo inclinado sin borde'};
+for(const [key,row] of Object.entries(sweep.cases)){
+ const name=scenarios[key] || 'Segundo borde a '+key.slice(5)+' mm';
+ $('noise').add(new Option(name,key));
+ const tr=$('sample').tBodies[0].insertRow();tr.dataset.condition=key;
+ for(const value of [name,row.pooled,row.accepted,row.mae===undefined?'—':fmt(row.mae,4),row.q95===undefined?'—':fmt(row.q95,4),row.worse??'—']){
+  tr.insertCell().textContent=value;
+ }
+}
+function plotSite(){
+ const which=$('noise').value, item=sweep.cases[which], target=sweep.target;
+ const canvas=$('scatter'), w=canvas.clientWidth,h=canvas.clientHeight;
+ if(!w||!h)return;
+ const d=window.devicePixelRatio||1;
+ canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
+ const g=canvas.getContext('2d');g.scale(d,d);
+ const X=x=>14+(x+5.4)*(w-28)/10.8;
+ g.fillStyle='#f1f3f4';
+ for(const start of [-5.2,3.8])g.fillRect(X(start),0,X(start+1.4)-X(start),h-32);
+ g.font='12px system-ui';g.fillStyle='#47616c';g.textAlign='center';
+ for(const x of [-4,-2,0,2,4]){
+  g.strokeStyle='#d5dfdf';g.beginPath();g.moveTo(X(x),0);g.lineTo(X(x),h-32);g.stroke();
+  g.fillText(x===4?'4 mm':String(x),X(x),h-8);
+ }
+ function marker(loc,color,dash){
+  g.strokeStyle=color;g.setLineDash(dash);g.lineWidth=2;
+  g.beginPath();g.moveTo(X(loc),0);g.lineTo(X(loc),h-32);g.stroke();g.setLineDash([]);
+ }
+ for(const [j,points] of item.dots.entries()){
+  const ys=points.map(p=>p[1]),lo=Math.min(...ys),hi=Math.max(...ys);
+  const top=j*(h-32)/2;
+  g.textAlign='left';g.fillStyle='#132f3c';g.fillText('Vista '+(j+1),14,top+13);
+  g.fillStyle='rgba(24,82,129,0.65)';
+  for(const [x,y] of points){
+   g.beginPath();g.arc(X(x),top+23+(hi-y)/(hi-lo)*94,2.5,0,2*Math.PI);g.fill();
+  }
+ }
+ if(which!=='ramp')marker(target,'#006e60',[]);
+ if(which.startsWith('rival'))marker(target+Number(which.slice(5)),'#79459d',[3,4]);
+ if(item.estimate!==null)marker(item.estimate,'#ab401e',[9,3]);
+ const start=which==='ramp'?'Sin borde de referencia. ':'Objetivo en '+fmt(target,3)+' mm. ';
+ $('caseNote').textContent=start+(item.estimate===null?'El lector se abstuvo.':
+   'Estimación en '+fmt(item.estimate,3)+' mm. Error absoluto de '+fmt(Math.abs(item.estimate-target),3)+' mm.');
+ for(const row of $('sample').tBodies[0].rows)row.toggleAttribute('data-selected',row.dataset.condition===which);
+}
+$('noise').value='rival+1';
+$('noise').onchange=plotSite;
+new ResizeObserver(plotSite).observe($('scatter'));
+plotSite();
+</script>
+</body></html>

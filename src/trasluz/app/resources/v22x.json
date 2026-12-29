@@ -1,0 +1,59 @@
+{
+  "format": "trasluz.recipe/1",
+  "name": {
+    "en": "Spine Lab V22X · Local contrast at disc edges",
+    "es": "Spine Lab V22X · Contraste local del borde discal"
+  },
+  "version": "1",
+  "reconstruction": {
+    "passes": [
+      "refine",
+      "fusion",
+      "prediction",
+      "surface"
+    ],
+    "iterations": 150,
+    "outline_iterations": 60
+  },
+  "blender": {
+    "layout": "groups",
+    "material": "atlas",
+    "views": [
+      "anterior",
+      "posterior",
+      "superior"
+    ],
+    "frame_percent": 122,
+    "slices": 3,
+    "looks": [
+      "apart",
+      "cutaway"
+    ]
+  },
+  "instructions": [
+    {
+      "en": "Work on a separate copy of the V21T illustration. Preserve the original. This brief grants no tools and does not run the lab.",
+      "es": "Work on a separate copy of the V21T illustration. Preserve the original. This brief grants no tools and does not run the lab."
+    },
+    {
+      "en": "Freeze all bones, cartilage, every nerve and all other objects. Review one supported disc at a time. Keep every sampled label fixed. Leave missing parts absent.",
+      "es": "Freeze all bones, cartilage, every nerve and all other objects. Review one supported disc at a time. Keep every sampled label fixed. Leave missing parts absent."
+    },
+    {
+      "en": "Check both faces and the rim against adjacent sections and crossing views. Estimate local contrast and blur from labeled sections. Abstain if the views disagree, coverage is missing or the edge is unclear.",
+      "es": "Check both faces and the rim against adjacent sections and crossing views. Estimate local contrast and blur from labeled sections. Abstain if the views disagree, coverage is missing or the edge is unclear."
+    },
+    {
+      "en": "Compare the image with the expected blurred edge. Consider only a narrow boundary change between this disc and empty space. Require support across sections and within the slice. Preserve supported irregularities.",
+      "es": "Compare the image with the expected blurred edge. Consider only a narrow boundary change between this disc and empty space. Require support across sections and within the slice. Preserve supported irregularities."
+    },
+    {
+      "en": "Check connectivity, contact and every lock. Revert uncertain edits. Record gaps and decisions, then lock the disc before reviewing the next one.",
+      "es": "Check connectivity, contact and every lock. Revert uncertain edits. Record gaps and decisions, then lock the disc before reviewing the next one."
+    },
+    {
+      "en": "Use this illustration for visual review only. Make no clinical claims. Never infer findings, measurements or laterality, diagnose or suggest treatment.",
+      "es": "Use this illustration for visual review only. Make no clinical claims. Never infer findings, measurements or laterality, diagnose or suggest treatment."
+    }
+  ]
+}

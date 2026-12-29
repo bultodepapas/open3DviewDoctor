@@ -1,0 +1,43 @@
+{
+  "format": "trasluz.recipe/1",
+  "name": {
+    "en": "Spine Lab V17J · Anchored profiles",
+    "es": "Spine Lab V17J · Perfiles anclados"
+  },
+  "version": "1",
+  "reconstruction": {
+    "passes": ["refine", "fusion", "prediction", "surface"],
+    "iterations": 150,
+    "outline_iterations": 60
+  },
+  "blender": {
+    "layout": "parts",
+    "material": "clay",
+    "frame_percent": 122,
+    "views": ["anterior", "superior", "posterior"],
+    "slices": 3,
+    "looks": ["cutaway", "clay"]
+  },
+  "instructions": [
+    {
+      "en": "Review a copy of the disc and vertebral body surfaces in Blender. Keep the original available for comparison. This brief grants no tools and does not run the lab interpolation.",
+      "es": "Revisa en Blender una copia de las superficies de los discos y cuerpos vertebrales. Conserva el original para comparar. Estas instrucciones no habilitan herramientas ni ejecutan la interpolación del laboratorio."
+    },
+    {
+      "en": "Check the primary sagittal planes, grid and label identities. Lock every source contour. Use only the primary labels and the original fill for this comparison. If the anchors cannot be verified, keep the original.",
+      "es": "Comprueba los planos sagitales primarios, la rejilla y la identidad de cada etiqueta. Fija todos los contornos de origen. Usa solo las etiquetas primarias y el relleno original para esta comparación. Si no puedes verificar los anclajes, conserva el original."
+    },
+    {
+      "en": "At each height, trace the two ends of a single unbroken profile through at least three consecutive source planes. Skip split or cropped profiles. Never bridge a missing anchor or extend beyond the supported planes.",
+      "es": "A cada altura, sigue los dos extremos de un único perfil continuo en al menos tres planos de origen consecutivos. Omite perfiles divididos o recortados. Si falta un anclaje, interrumpe el trazado. Respeta los límites de los planos disponibles."
+    },
+    {
+      "en": "Propose a reversible shape-preserving cubic interpolation of each edge between the fixed contours. Keep the original wherever profiles fail to overlap, neighbours could be disturbed or a component would appear or disappear.",
+      "es": "Propón una interpolación cúbica reversible que conserve la forma de cada borde entre los contornos fijos. Mantén el original donde los perfiles no se solapen, pueda alterarse una pieza vecina o aparezca o desaparezca un componente."
+    },
+    {
+      "en": "With identical cameras and clay material, compare both versions at the anchors and in the worst gap. Recheck the assembled pieces for new contacts. Record each change, reversal and unresolved region. Keep interpolated surfaces illustrative.",
+      "es": "Con las mismas cámaras y material de arcilla, compara ambas versiones en los anclajes y en el intervalo de mayor discrepancia. Revisa el conjunto en busca de contactos nuevos. Anota cambios, reversiones y zonas sin resolver. Mantén las superficies interpoladas como ilustraciones."
+    }
+  ]
+}

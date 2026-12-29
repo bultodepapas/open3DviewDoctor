@@ -1,0 +1,67 @@
+{
+  "format": "trasluz.recipe/1",
+  "name": {
+    "en": "Spine Lab V21U · Thin structures first",
+    "es": "Spine Lab V21U · Primero las estructuras finas"
+  },
+  "version": "1",
+  "reconstruction": {
+    "passes": [
+      "refine",
+      "fusion",
+      "prediction",
+      "surface"
+    ],
+    "iterations": 150,
+    "outline_iterations": 60
+  },
+  "blender": {
+    "layout": "groups",
+    "material": "atlas",
+    "views": [
+      "anterior",
+      "posterior",
+      "superior"
+    ],
+    "frame_percent": 122,
+    "slices": 3,
+    "looks": [
+      "apart",
+      "cutaway"
+    ]
+  },
+  "instructions": [
+    {
+      "en": "Work on a separate copy of the illustration. Check alignment and coverage before combining views. This brief grants no tools and does not run the lab. Omit unobserved pieces. Save and lock each piece after checking it against all sampled sections.",
+      "es": "Work on a separate copy of the illustration. Check alignment and coverage before combining views. This brief grants no tools and does not run the lab. Omit unobserved pieces. Save and lock each piece after checking it against all sampled sections."
+    },
+    {
+      "en": "1. Trace every supported nerve separately. Choose the view with the clearest sequence of small cross sections. Compare the path and contour in each section. Leave gaps open where support disappears or paths are ambiguous.",
+      "es": "1. Trace every supported nerve separately. Choose the view with the clearest sequence of small cross sections. Compare the path and contour in each section. Leave gaps open where support disappears or paths are ambiguous."
+    },
+    {
+      "en": "2. Trace one supported tendon at a time. Follow its outline between consecutive sections and check any other available view. Stop at missing sections or conflicting evidence. Preserve all locked nerves.",
+      "es": "2. Trace one supported tendon at a time. Follow its outline between consecutive sections and check any other available view. Stop at missing sections or conflicting evidence. Preserve all locked nerves."
+    },
+    {
+      "en": "3. Fit each supported cartilage sheet separately. Check the thin edge in each section across the sheet. Keep opposing sheets distinct and record incomplete coverage.",
+      "es": "3. Fit each supported cartilage sheet separately. Check the thin edge in each section across the sheet. Keep opposing sheets distinct and record incomplete coverage."
+    },
+    {
+      "en": "4. Build each supported disc as a separate object. Review both borders against observed sections and any locked cartilage. Keep every disc separate throughout assembly.",
+      "es": "4. Build each supported disc as a separate object. Review both borders against observed sections and any locked cartilage. Keep every disc separate throughout assembly."
+    },
+    {
+      "en": "5. Add one supported bone at a time. Check each contour against the original sections and preserve the locked interfaces.",
+      "es": "5. Add one supported bone at a time. Check each contour against the original sections and preserve the locked interfaces."
+    },
+    {
+      "en": "6. Review and add each supported muscle individually. Check for overlap with earlier pieces before saving.",
+      "es": "6. Review and add each supported muscle individually. Check for overlap with earlier pieces before saving."
+    },
+    {
+      "en": "7. Add each supported organ separately within the observed coverage. Inspect the assembled copy and each isolated piece. Record omissions, gaps and uncertainty. Use this as an illustration only.",
+      "es": "7. Add each supported organ separately within the observed coverage. Inspect the assembled copy and each isolated piece. Record omissions, gaps and uncertainty. Use this as an illustration only."
+    }
+  ]
+}

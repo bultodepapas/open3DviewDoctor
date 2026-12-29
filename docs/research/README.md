@@ -6,6 +6,7 @@ Reports include their sources, scope and date. Check the dataset, version and ha
 
 | Question | Evidence |
 | --- | --- |
+| Which tools and review passes should a Blender agent get for spine reconstruction? | [Current recipes, proposed comparisons and 90 research questions (Spanish)](20-columna-blender-agentes.md) |
 | Which images and segmenters fit the task? | [Input limits](03-reconstruction-methods-and-limits.md) · [Segmentation and licences](01-segmentation-models.md) · [Spine MRI](11-spine-segmentation.md) |
 | How much of a dark rim belongs to the disc? | [Anatomy, MR and matched specimen review](17-disc/README.md) · [Offline illustrated atlas (Spanish)](17-disc/index.html) |
 | How do lumbar roots reach the foramina? | [Anatomy, native MR sections and 3D comparison](19-neural/README.md) · [Offline illustrated atlas (Spanish)](19-neural/index.html) |

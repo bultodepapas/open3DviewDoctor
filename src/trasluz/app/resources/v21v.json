@@ -1,0 +1,67 @@
+{
+  "format": "trasluz.recipe/1",
+  "name": {
+    "en": "Spine Lab V21V · Strongest evidence first",
+    "es": "Spine Lab V21V · Primero la evidencia más sólida"
+  },
+  "version": "1",
+  "reconstruction": {
+    "passes": [
+      "refine",
+      "fusion",
+      "prediction",
+      "surface"
+    ],
+    "iterations": 150,
+    "outline_iterations": 60
+  },
+  "blender": {
+    "layout": "groups",
+    "material": "atlas",
+    "views": [
+      "anterior",
+      "posterior",
+      "superior"
+    ],
+    "frame_percent": 122,
+    "slices": 3,
+    "looks": [
+      "apart",
+      "cutaway"
+    ]
+  },
+  "instructions": [
+    {
+      "en": "Work on a separate copy of the illustration. Preserve the source. This brief grants no tools and does not run the lab. Check alignment and coverage. List only observed pieces and omit unsupported structures.",
+      "es": "Work on a separate copy of the illustration. Preserve the source. This brief grants no tools and does not run the lab. Check alignment and coverage. List only observed pieces and omit unsupported structures."
+    },
+    {
+      "en": "Rank eligible pieces by sampled support and agreement between views. Select just one at a time. Compare its outline with nearby alternatives on consecutive sections. Use contrast only where it clearly separates them and agrees with the sampled borders.",
+      "es": "Rank eligible pieces by sampled support and agreement between views. Select just one at a time. Compare its outline with nearby alternatives on consecutive sections. Use contrast only where it clearly separates them and agrees with the sampled borders."
+    },
+    {
+      "en": "Keep verified samples unchanged. Lock each reviewed piece on its own before choosing the next. Check each supported bone, cartilage cap, tendon, muscle and organ individually. Leave disputed gaps open.",
+      "es": "Keep verified samples unchanged. Lock each reviewed piece on its own before choosing the next. Check each supported bone, cartilage cap, tendon, muscle and organ individually. Leave disputed gaps open."
+    },
+    {
+      "en": "When eligible, isolate disc 1 if supported. Review each interface separately against its own neighboring sections and any visible caps. Record uncertainty and lock only this disc.",
+      "es": "When eligible, isolate disc 1 if supported. Review each interface separately against its own neighboring sections and any visible caps. Record uncertainty and lock only this disc."
+    },
+    {
+      "en": "Review disc 2 separately if supported. Trace its two interfaces independently. Recheck both views where available. Preserve all earlier locks and save this disc on its own.",
+      "es": "Review disc 2 separately if supported. Trace its two interfaces independently. Recheck both views where available. Preserve all earlier locks and save this disc on its own."
+    },
+    {
+      "en": "Review disc 3 separately if supported. Compare each face with adjacent samples. Never copy an earlier disc or fill in missing caps. Lock this piece separately.",
+      "es": "Review disc 3 separately if supported. Compare each face with adjacent samples. Never copy an earlier disc or fill in missing caps. Lock this piece separately."
+    },
+    {
+      "en": "Keep every supported nerve as an individual path. Favor sections that resolve the width. Check narrow branches one section at a time. Keep disconnected samples visible and flag uncertain gaps without forcing a connection.",
+      "es": "Keep every supported nerve as an individual path. Favor sections that resolve the width. Check narrow branches one section at a time. Keep disconnected samples visible and flag uncertain gaps without forcing a connection."
+    },
+    {
+      "en": "Review all saved pieces alone and assembled. Record disagreements, omissions and remaining uncertainty. Treat the result as an illustration only.",
+      "es": "Review all saved pieces alone and assembled. Record disagreements, omissions and remaining uncertainty. Treat the result as an illustration only."
+    }
+  ]
+}

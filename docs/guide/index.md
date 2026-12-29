@@ -16,6 +16,8 @@ Open the guide for the task. Follow its links only when you need more detail.
 | Compare model outputs or improve the GOLD Standard | [Models and GOLD editions](./model.md#models-and-gold-editions) · [Continue the reference](../../experiments/spine-lab/gold/README.md#continue-the-reference) |
 | Import a custom model | [JSON and API](../recipes.md) |
 | Interpret an experimental preset | [Spine Lab](./lab.md) |
+| Fit a surface to blurred MR transitions and verify the Blender illustration | [Variational reconstruction](../../experiments/spine-lab/variational/README.md) |
+| Research how to refine spine reconstructions with Blender agents | [Techniques, evidence and proposed experiments (Spanish)](../research/20-columna-blender-agentes.md) |
 | Explore a reconstruction, cut a section or change layers | [Viewer and GOLD 02](./viewer.md) · [Audit (Spanish)](../research/16-spine-visualization.md) |
 | Export a scene, render or edit a copy | [Blender](./blender.md) · [Agent edits](./edits.md) |
 | Investigate a missing or suspect structure | [Fidelity and coordinates](./verification.md) |

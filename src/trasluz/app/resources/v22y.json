@@ -1,0 +1,59 @@
+{
+  "format": "trasluz.recipe/1",
+  "name": {
+    "en": "Spine Lab V22Y · Disc contour votes",
+    "es": "Spine Lab V22Y · Votos sobre el contorno discal"
+  },
+  "version": "1",
+  "reconstruction": {
+    "passes": [
+      "refine",
+      "fusion",
+      "prediction",
+      "surface"
+    ],
+    "iterations": 150,
+    "outline_iterations": 60
+  },
+  "blender": {
+    "layout": "groups",
+    "material": "atlas",
+    "views": [
+      "anterior",
+      "posterior",
+      "superior"
+    ],
+    "frame_percent": 122,
+    "slices": 3,
+    "looks": [
+      "apart",
+      "cutaway"
+    ]
+  },
+  "instructions": [
+    {
+      "en": "Work on a copy of the illustration. This brief grants no tools and does not run the lab. Freeze bones, cartilage, every nerve and all other objects. Preserve every observed section.",
+      "es": "Work on a copy of the illustration. This brief grants no tools and does not run the lab. Freeze bones, cartilage, every nerve and all other objects. Preserve every observed section."
+    },
+    {
+      "en": "Review one supported disc at a time. Check registration and coverage of both faces and the rim. Keep the original disc if crossing sections are missing or the local signal is unusable.",
+      "es": "Review one supported disc at a time. Check registration and coverage of both faces and the rim. Keep the original disc if crossing sections are missing or the local signal is unusable."
+    },
+    {
+      "en": "Split alternating crossing sections into two sets. In each set collect examples just inside and outside the boundary. Compare local texture, the change across the faces and the distance to the nearest observed axial contour.",
+      "es": "Split alternating crossing sections into two sets. In each set collect examples just inside and outside the boundary. Compare local texture, the change across the faces and the distance to the nearest observed axial contour."
+    },
+    {
+      "en": "Check each set against the sections in the other set. If either set is unreliable, retain the original disc. Record disagreements and gaps.",
+      "es": "Check each set against the sections in the other set. If either set is unreliable, retain the original disc. Record disagreements and gaps."
+    },
+    {
+      "en": "Compare the original outline with votes from similar examples in each set. Change an edge only where both sets confidently agree. Leave uncertain areas untouched. Never displace a neighbouring object or fill an unsupported gap.",
+      "es": "Compare the original outline with votes from similar examples in each set. Change an edge only where both sets confidently agree. Leave uncertain areas untouched. Never displace a neighbouring object or fill an unsupported gap."
+    },
+    {
+      "en": "Check both faces and the rim against the source again. Reject any split or detached addition. Save and lock the disc before continuing. Use the result for illustration only. Make no clinical claims.",
+      "es": "Check both faces and the rim against the source again. Reject any split or detached addition. Save and lock the disc before continuing. Use the result for illustration only. Make no clinical claims."
+    }
+  ]
+}

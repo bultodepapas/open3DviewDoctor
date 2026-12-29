@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spine Lab V18 · Errores locales</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:24px;max-width:1240px;background:#f3f4ef;color:#132f35;font:16px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+h1{font-size:2rem;letter-spacing:-.025em;line-height:1.15;margin:0}
+p{max-width:76ch;margin:10px 0}
+nav,aside,label,footer div{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+nav{border-block:1px solid #bfcdc8;margin:18px 0 14px;padding:10px 0}
+button{padding:7px 12px;font:inherit;cursor:pointer;border-radius:7px;color:inherit;background:white;border:1px solid #92a9a5}
+button:hover{border-color:#174a49}
+button[aria-pressed=true]{background:#174a49;color:white}
+:focus-visible{outline:3px solid #006f65;outline-offset:3px}
+input{accent-color:#006f65;margin:0}
+input[type=range]{flex:1;min-width:100px;height:32px}
+output{font-weight:700;min-width:2ch}
+section{display:grid;grid-template-columns:repeat(var(--panels,4),minmax(0,1fr));gap:10px}
+article{background:#112932;color:white;border-radius:10px;overflow:hidden}
+header,footer{padding:10px 14px}
+h2{font-size:1.125rem;margin:0}
+header span,footer,aside{font-size:.875rem}
+header span{color:#c5dbe0}
+figure{position:relative;margin:0}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated}
+figure i{position:absolute;inset-block:0;border-inline:1px dashed white}
+footer{background:#1a3842}
+footer div{justify-content:space-between}
+footer div:first-child{font-size:1rem;font-weight:650;color:#a4efdb}
+footer div:last-child{border-top:1px solid #46636a;padding-top:5px;margin-top:5px}
+aside{margin:12px 0 20px;column-gap:18px}
+aside i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px}
+aside .band{border-inline:1px dashed currentColor}
+details{border-top:1px solid #bfcdc8;padding-top:12px}
+summary{cursor:pointer;font-weight:650}
+@media(max-width:1000px){section{grid-template-columns:repeat(2,minmax(0,1fr))}body{max-width:760px}}
+@media(max-width:540px){
+ body{padding:12px;font-size:.875rem}h1{font-size:1.5rem}
+ nav,section,footer div{gap:6px}button{padding:8px}
+ input[type=range]{flex-basis:65%}nav label:last-child{margin-left:auto}
+ header,footer{padding:8px}h2,footer div:first-child{font-size:.9375rem}
+ header span,footer{font-size:.8125rem}
+}
+@media(max-width:350px){
+ footer div:first-child{font-size:.875rem}
+ footer div{gap:3px}
+ nav label:last-child{margin-left:0}
+}
+</style>
+<main>
+<h1>Errores con y sin control local</h1>
+<p>En el fantoma sintético <b id="seed"></b> se desplazó una parte de los planos complementarios sin alterar los cruces con los planos primarios. Compara I → J → K y V18L dentro de la franja marcada.</p>
+<nav aria-label="Corte compartido">
+<label for="plane">Plano X <output id="index"></output></label>
+<input type="range" id="plane" min="0" value="24">
+<button data-x="22">X 22</button><button data-x="24">Zona · 24</button><button data-x="27">X 27</button>
+<label><input type="checkbox" id="errors" checked> Marcar errores</label>
+</nav>
+<section aria-label="Comparación de las mallas"></section>
+<aside aria-label="Leyenda">
+<span><i class="band"></i>Zona local</span>
+<span><i style="background:#90c6d5"></i>Bloques</span>
+<span><i style="background:#f1c776"></i>Capa central</span>
+<span><i style="background:#fa5964"></i>Sobra</span>
+<span><i style="background:#3deaba"></i>Falta</span>
+<span><i style="background:#ce95ff"></i>Otra etiqueta</span>
+</aside>
+<details open><summary>Cómo leer los recuentos</summary>
+<p>Cada error es una etiqueta de la malla GLB que difiere del fantoma en un punto de la rejilla. La reserva excluye los puntos de ambos conjuntos de planos de entrada. El recuento local incluye solo la reserva dentro de la franja marcada en <span id="extent"></span>.</p>
+<p>Al mover el control solo cambia el recuento del corte completo, que incluye los puntos de entrada. Las dos cifras de reserva corresponden siempre al volumen.</p>
+<p>V17K usa los planos complementarios. La secuencia I → J → K revisa primero la máscara y los perfiles. V18L añade un control de coherencia local antes de aceptar los cambios de K. Esta prueba de Spine Lab V18 muestra un solo ejemplo sintético.</p>
+</details>
+</main>
+<script>
+const data=/*DATA*/;
+const el=s=>document.querySelector(s);
+const [depth,width,height]=data.shape;
+const [x0,x1,y0,y1]=data.band;
+const truth=Uint8Array.from(data.truth,Number);
+const palette=['#112932','#90c6d5','#f1c776','#90c6d5'];
+const names=[['Base','Relleno común'],['V17K','Dos vistas'],['I → J → K','Sin control local'],['V18L','Con control local'],['V18M','Control selectivo']];
+el('section').style.setProperty('--panels',data.arms.length);
+if(data.arms.length===5)el('details').insertAdjacentHTML('beforeend','<p>V18M exige que dos bordes se desplacen en la misma dirección en dos columnas contiguas. Puede dejar pasar un fallo aislado.</p>');
+const plane=el('#plane'), errors=el('#errors');
+plane.max=depth-1;
+el('#seed').textContent=data.seed;
+el('#extent').textContent='X '+x0+'–'+x1+', Y '+y0+'–'+y1;
+const panels=data.arms.map(({changes,local,hidden},n)=>{
+  const labels=truth.slice();
+  for(const [i,v] of changes) labels[i]=v;
+  const [title,subtitle]=names[n];
+  const panel=document.createElement('article');
+  panel.innerHTML='<header><h2>'+title+'</h2><span>'+subtitle+'</span></header>'+
+    '<figure><canvas width="'+width+'" height="'+height+'"></canvas><i></i></figure>'+
+    '<footer><div>Reserva local <b>'+local+'</b></div><div>Reserva total <b>'+hidden+'</b></div>'+
+    '<div>Corte completo <b></b></div></footer>';
+  el('section').append(panel);
+  const band=panel.querySelector('i');
+  band.style.left=100*y0/width+'%';
+  band.style.width=100*(y1-y0+1)/width+'%';
+  const canvas=panel.querySelector('canvas');
+  canvas.setAttribute('aria-label','Corte de '+title);
+  return {labels,band,ctx:canvas.getContext('2d'),count:panel.querySelector('footer div:last-child b')};
+});
+function update(){
+  const x=Number(plane.value);
+  el('#index').textContent=x;
+  document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.x)===x));
+  for(const {labels,band,ctx,count} of panels){
+    band.hidden=x<x0||x>x1;
+    let wrong=0;
+    for(let y=0;y<width;y++) for(let z=0;z<height;z++){
+      const i=(x*width+y)*height+z, v=labels[i], t=truth[i];
+      let color=palette[v];
+      if(v!==t){
+        wrong++;
+        if(errors.checked) color=!v?'#3deaba':!t?'#fa5964':'#ce95ff';
+      }
+      ctx.fillStyle=color;
+      ctx.fillRect(y,height-1-z,1,1);
+    }
+    count.textContent=wrong;
+  }
+}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>{plane.value=b.dataset.x;update()});
+errors.onchange=plane.oninput=update;
+update();
+</script>
+</html>

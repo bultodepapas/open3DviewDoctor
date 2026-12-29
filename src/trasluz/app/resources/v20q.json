@@ -1,0 +1,43 @@
+{
+  "format": "trasluz.recipe/1",
+  "name": {
+    "en": "Spine Lab V20Q · Thin paths first",
+    "es": "Spine Lab V20Q · Primero los trayectos finos"
+  },
+  "version": "1",
+  "reconstruction": {
+    "passes": ["refine", "fusion", "prediction", "surface"],
+    "iterations": 150,
+    "outline_iterations": 60
+  },
+  "blender": {
+    "layout": "parts",
+    "material": "atlas",
+    "views": ["posterior", "left", "superior"],
+    "frame_percent": 120,
+    "slices": 3,
+    "looks": ["through", "cutaway"]
+  },
+  "instructions": [
+    {
+      "en": "Review a copy of the spine illustration. Keep the original images and primary reconstruction intact. This brief grants no tools and does not run the lab experiment.",
+      "es": "Revisa una copia de la ilustración de la columna. Conserva intactas las imágenes originales y la reconstrucción primaria. Esta guía no concede herramientas ni ejecuta el experimento del laboratorio."
+    },
+    {
+      "en": "Start with the narrow paths in the original sections. Keep reviewed contours fixed. Use complementary sections only after checking registration and agreement at every intersection.",
+      "es": "Empieza por los trayectos finos en los cortes originales. Mantén fijos los contornos revisados. Usa cortes complementarios solo tras verificar el registro y la concordancia en cada intersección."
+    },
+    {
+      "en": "Follow the centre of each path between consecutive sections. Require a unique match and a consistent direction. Stop at missing sections, competing branches or contradictory contours. Leave uncertain gaps open.",
+      "es": "Sigue el centro de cada trayecto entre cortes consecutivos. Exige una correspondencia única y una dirección coherente. Detente si faltan cortes, hay varias ramas posibles o los contornos se contradicen. Deja abiertos los huecos dudosos."
+    },
+    {
+      "en": "Bring back the larger surfaces. Inspect contacts in the cutaway and compare them with the source sections. Flag any path that disappears inside another part or joins its neighbour.",
+      "es": "Vuelve a mostrar las superficies grandes. Inspecciona los contactos en la vista de corte y compáralos con los cortes originales. Señala los trayectos que desaparezcan dentro de otra pieza o se unan al trayecto vecino."
+    },
+    {
+      "en": "Record unsupported spans and disagreements for review. Never invent unseen detail, infer findings, measurements or sides, diagnose or suggest treatment.",
+      "es": "Anota los tramos sin respaldo y los desacuerdos para su revisión. Nunca inventes detalles que no se vean, deduzcas hallazgos, medidas o lados, emitas diagnósticos ni sugieras tratamientos."
+    }
+  ]
+}

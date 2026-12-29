@@ -1,0 +1,43 @@
+{
+  "format": "trasluz.recipe/1",
+  "name": {
+    "en": "Spine Lab V17I · Temporary mask correction",
+    "es": "Spine Lab V17I · Corrección temporal de máscara"
+  },
+  "version": "1",
+  "reconstruction": {
+    "passes": ["refine", "fusion", "prediction", "surface"],
+    "iterations": 150,
+    "outline_iterations": 60
+  },
+  "blender": {
+    "layout": "parts",
+    "material": "clay",
+    "views": ["anterior", "posterior", "superior"],
+    "frame_percent": 120,
+    "slices": 3,
+    "looks": ["cutaway", "clay"]
+  },
+  "instructions": [
+    {
+      "en": "Review a temporary copy of the spine labels before meshing. This brief grants no tools and runs no mask correction. If the primary images, labels or authorized preview are missing, record the gap and keep the original.",
+      "es": "Revisa una copia temporal de las etiquetas de columna antes del mallado. Esta guía no habilita herramientas ni corrige máscaras. Si faltan las imágenes primarias, las etiquetas o la vista previa autorizada, anótalo y conserva el original."
+    },
+    {
+      "en": "Check the grid and identity of each disc and vertebral body. On the primary acquisition alone, inspect native slices before overlaying labels. Look for a small notch or protrusion at an exposed edge where several adjacent pixels support a different outline.",
+      "es": "Comprueba la rejilla y la identidad de cada disco y cuerpo vertebral. Usa solo la adquisición primaria. Revisa los cortes nativos antes de superponer las etiquetas. Busca una muesca o saliente en un borde libre donde varios píxeles contiguos respalden otro contorno."
+    },
+    {
+      "en": "Propose at most one local inclusion or exclusion per slice. Protect shared boundaries, other labels and the field edge. Keep the copy unchanged if contrast is ambiguous, the edit would split or merge regions, or a nearby feature could explain the signal.",
+      "es": "Propón como máximo una inclusión o exclusión local por corte. Protege las fronteras compartidas, las demás etiquetas y el límite del campo. Conserva la copia si el contraste es dudoso, si el cambio divide o une regiones o si otra estructura próxima puede explicar la señal."
+    },
+    {
+      "en": "If available, compare the untouched and corrected masks rebuilt with identical settings. Distinguish any change caused by reimporting labels. Check the worst section, adjacent slices and neighbours. Undo unsupported edits and record uncertainty between acquired slices.",
+      "es": "Si es posible, compara las máscaras intacta y corregida tras reconstruirlas con los mismos ajustes. Distingue el efecto de reimportar etiquetas. Revisa el peor corte, los contiguos y las piezas vecinas. Revierte los cambios sin respaldo y anota la incertidumbre entre cortes adquiridos."
+    },
+    {
+      "en": "In Blender, compare separate meshes in the same frame with fixed cameras and materials. Verify object keys and placement after reopening. Keep the proposal illustrative and preserve the source. Leave trust decisions to deterministic checks.",
+      "es": "En Blender, compara mallas separadas en el mismo marco con cámaras y materiales fijos. Comprueba las claves y la posición de los objetos al reabrir. Conserva la propuesta como ilustración y el original intacto. Deja la evaluación de confianza a las comprobaciones deterministas."
+    }
+  ]
+}

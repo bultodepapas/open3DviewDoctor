@@ -1,0 +1,55 @@
+{
+  "format": "trasluz.recipe/1",
+  "name": {
+    "en": "Spine Lab V22W · Disc rim and faces",
+    "es": "Spine Lab V22W · Borde y caras del disco"
+  },
+  "version": "1",
+  "reconstruction": {
+    "passes": [
+      "refine",
+      "fusion",
+      "prediction",
+      "surface"
+    ],
+    "iterations": 150,
+    "outline_iterations": 60
+  },
+  "blender": {
+    "layout": "groups",
+    "material": "atlas",
+    "views": [
+      "anterior",
+      "posterior",
+      "superior"
+    ],
+    "frame_percent": 122,
+    "slices": 3,
+    "looks": [
+      "apart",
+      "cutaway"
+    ]
+  },
+  "instructions": [
+    {
+      "en": "Work on a separate copy of the illustration and preserve the source. This brief grants no tools and does not run the lab. Freeze bones, cartilage, every nerve and all other objects. Unlock only one supported disc at a time.",
+      "es": "Work on a separate copy of the illustration and preserve the source. This brief grants no tools and does not run the lab. Freeze bones, cartilage, every nerve and all other objects. Unlock only one supported disc at a time."
+    },
+    {
+      "en": "1. Trace the disc rim on transverse sections. Compare its outline with the profiles on crossing sections. Keep the original disc if either view is missing or the outlines disagree.",
+      "es": "1. Trace the disc rim on transverse sections. Compare its outline with the profiles on crossing sections. Keep the original disc if either view is missing or the outlines disagree."
+    },
+    {
+      "en": "2. Fit both faces independently from continuous profiles. Use a neighbouring cartilage cap only where the sections support contact. Leave missing caps absent. Never move a cap or force a gap closed.",
+      "es": "2. Fit both faces independently from continuous profiles. Use a neighbouring cartilage cap only where the sections support contact. Leave missing caps absent. Never move a cap or force a gap closed."
+    },
+    {
+      "en": "3. Check the rim and both faces together. Limit edits to the disc boundary and empty space. Preserve every sampled label and keep the disc connected. Retain the original contour where reliable image contrast contradicts an edit.",
+      "es": "3. Check the rim and both faces together. Limit edits to the disc boundary and empty space. Preserve every sampled label and keep the disc connected. Retain the original contour where reliable image contrast contradicts an edit."
+    },
+    {
+      "en": "4. Abstain on uncertainty. Record disputed areas and skipped discs. Lock the reviewed disc before moving to the next one. Use the copy for illustration only. Make no clinical claims or inferences about findings, measurements, laterality or treatment.",
+      "es": "4. Abstain on uncertainty. Record disputed areas and skipped discs. Lock the reviewed disc before moving to the next one. Use the copy for illustration only. Make no clinical claims or inferences about findings, measurements, laterality or treatment."
+    }
+  ]
+}

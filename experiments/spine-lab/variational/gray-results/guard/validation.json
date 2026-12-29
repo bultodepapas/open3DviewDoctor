@@ -1,0 +1,17 @@
+{
+  "method": "A3",
+  "phase": "validation",
+  "code": {
+    "gray_fit.py": "5d95d0b04a902cf0e0693805c563ef0e8be9b995d1b1b56734ac4f9cf4f1bae1",
+    "elastic.py": "c49c363ebc340cde59a52dc4b8f346cacacd74abaded270008a0bac43f7a45be",
+    "bayes_gray.py": "d251a18ca563b78a8e9b99cf885d5d31a1b1bf808282a1d9674b5a09e0ce0ddb",
+    "scale_gray.py": "2e8cbe1bf946f2de6db27af1d9288b918e82969c0957d52ca278a82a3e72ba4f",
+    "robust_shell.py": "f7d315e18ca82e178fa21b993c4d7d8695ec1549a79d9e04de73d1f379c5bf2a",
+    "compare_gray.py": "1198d902ab05c946e3873bcfb3a9e0993b626a06a3abdd3a0a6cd8cffc5965c6",
+    "gray_phantom.py": "331b02621af042278010b2e44d564e04f08d34bd8ea7ab46a6af8f4abb6a3e46",
+    "shell_phantom.py": "142d3fce2efa47f1c151636c4f463f1dfb4d462df25f32d38db2b8f4f1589042",
+    "benchmark_shell.py": "0c6088b73519fb2c9f294d2582c3f4af5cfd00705013dee30500b1edc0584385",
+    "stress_gray.py": "1677c76fd98c082bedc1e252ab0f124fbe40b473cfddfb0b0125cef8c1d42857",
+    "guard_gray.py": "a87c25af827e507321f28b727e1f22edb38a130974e0bbb2ab407f869b204330"
+  }
+}

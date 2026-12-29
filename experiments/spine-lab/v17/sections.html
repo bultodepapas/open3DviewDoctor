@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spine Lab V17 · Comparación por cortes</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:clamp(16px,4vw,56px);max-width:1320px;background:#f3f4ef;color:#132f35;font:16px/1.45 system-ui,sans-serif}
+h1{letter-spacing:-.045em;font-size:clamp(30px,4vw,52px);line-height:1.1;margin:8px 0 16px}
+p{max-width:78ch;margin:10px 0}
+small{font-weight:700;letter-spacing:.12em;color:#006f65}
+nav,section,.line,aside{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+nav{margin:24px 0 16px}
+button{border:1px solid #a8b9b4;border-radius:7px;padding:8px 14px;background:white;color:inherit;font:inherit;cursor:pointer}
+button:hover{border-color:#174a49}
+button[aria-pressed=true]{background:#174a49;color:white}
+.line{border-block:1px solid #c5cfca;padding:12px 0;justify-content:space-between;margin-bottom:16px}
+input{accent-color:#006f65}
+input[type=range]{flex:1 0 120px}
+output,footer{font-variant-numeric:tabular-nums}
+section{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+article{background:#112932;color:white;border-radius:10px;overflow:hidden}
+h2,footer{font-size:clamp(13px,1.3vw,17px);margin:0;padding:12px}
+footer{background:#1a3842;font-size:14px}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated}
+aside{margin:16px 0 24px;gap:18px;font-size:14px}
+i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px}
+details{border-top:1px solid #c5cfca;padding:14px 0}
+summary{cursor:pointer;font-weight:650}
+@media(max-width:810px){section{grid-template-columns:repeat(2,1fr);gap:7px}nav{gap:6px}button,footer,h2{padding:8px;font-size:13px}}
+</style>
+<main>
+<small>SPINE LAB &nbsp; / &nbsp; V17 &nbsp; · &nbsp; FANTOMA SINTÉTICO 101</small>
+<h1>Un mismo corte, tres recetas</h1>
+<p>La máscara de partida contiene errores introducidos a propósito. Compara las mallas con la forma conocida del fantoma. Los colores de error indican dónde sobra o falta material en cada propuesta.</p>
+<nav aria-label="Cortes de interés">
+<button data-x="22">Muesca · 22</button><button data-x="20">Entre planos · 20</button>
+<button data-x="14">Extremo · 14</button><button data-x="27">Capa central · 27</button>
+</nav>
+<div class="line">
+<label for="plane">Plano X <output id="index"></output></label>
+<input type="range" id="plane" min="0" max="54" value="20">
+<span id="kind"></span>
+<label><input type="checkbox" id="errors" checked> Marcar errores</label>
+</div>
+<section aria-label="Comparación de las cuatro mallas"></section>
+<aside>
+<span><i style="background:#90c6d5"></i>Bloques</span>
+<span><i style="background:#f1c776"></i>Capa central</span>
+<span><i style="background:#fa5964"></i>Sobra</span>
+<span><i style="background:#3deaba"></i>Falta</span>
+<span><i style="background:#ce95ff"></i>Otra etiqueta</span>
+</aside>
+<details open><summary>Cómo leer esta prueba</summary>
+<p>La primera cifra cuenta los errores del plano completo. La segunda suma los errores de todo el volumen en las zonas reservadas, excluyendo ambas familias de planos de entrada. Menos errores significa más coincidencia con este fantoma.</p>
+<p>I corrige etiquetas con apoyo de intensidad. J conserva los planos primarios y ajusta los perfiles intermedios. K dispone también de planos complementarios alineados. La selección del plano solo cambia la vista.</p>
+<p>Las secciones se obtuvieron al volver a convertir las mallas GLB en etiquetas sobre la rejilla. Este ejemplo individual, con tres sólidos sintéticos, no representa una exploración médica ni el promedio de las seis formas.</p>
+</details>
+</main>
+<script>
+const data=/*DATA*/;
+const el=s=>document.querySelector(s);
+const truth=Uint8Array.from(data.truth,Number);
+const palette=['#112932','#90c6d5','#f1c776','#90c6d5'];
+const names=['Base · Relleno','I · Máscara','J · Perfiles','K · Dos planos'];
+const panels=data.arms.map((changes,n)=>{
+  const labels=truth.slice();
+  let hidden=0;
+  for(const [i,v] of changes){
+    labels[i]=v;
+    if(Math.floor(i/3575)%5!==2 && Math.floor(i/65)%55%5!==2)hidden++;
+  }
+  const article=document.createElement('article');
+  article.innerHTML='<h2>'+names[n]+'</h2><canvas width="55" height="65"></canvas><footer></footer>';
+  el('section').append(article);
+  return {labels,hidden,ctx:article.querySelector('canvas').getContext('2d'),foot:article.querySelector('footer')};
+});
+function update(){
+  const x=Number(el('#plane').value);
+  el('#index').textContent=x;
+  el('#kind').textContent=x%5===2?'Plano primario':x<2||x>52?'Fuera de los planos primarios':'Entre planos primarios';
+  document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.x)===x));
+  for(const {labels,hidden,ctx,foot} of panels){
+    let bad=0;
+    for(let y=0;y<55;y++) for(let z=0;z<65;z++){
+      const i=(x*55+y)*65+z;
+      const v=labels[i],t=truth[i];
+      let color=palette[v];
+      if(v!==t){
+        bad++;
+        if(el('#errors').checked) color=!v?'#3deaba':!t?'#fa5964':'#ce95ff';
+      }
+      ctx.fillStyle=color;
+      ctx.fillRect(y,64-z,1,1);
+    }
+    foot.textContent=bad+' en el plano · '+hidden+' en reserva';
+  }
+}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>{el('#plane').value=b.dataset.x;update()});
+el('#errors').onchange=el('#plane').oninput=update;
+update();
+</script>
+</html>

@@ -1,0 +1,47 @@
+{
+  "format": "trasluz.recipe/1",
+  "name": {
+    "en": "Spine Lab V20P · One family at a time",
+    "es": "Spine Lab V20P · Por partes, desde los huesos"
+  },
+  "version": "1",
+  "reconstruction": {
+    "passes": ["refine", "fusion", "prediction", "surface"],
+    "iterations": 150,
+    "outline_iterations": 60
+  },
+  "blender": {
+    "layout": "groups",
+    "material": "atlas",
+    "views": ["anterior", "posterior", "superior"],
+    "frame_percent": 122,
+    "slices": 3,
+    "looks": ["apart", "cutaway"]
+  },
+  "instructions": [
+    {
+      "en": "Review a separate copy of the spine illustration. Keep the source intact. Check registration and coverage before combining views. This brief grants no tools and does not run the experiment. Use only supported structures. Omit anything unobserved.",
+      "es": "Revisa una copia aparte de la ilustración de columna. Conserva la fuente intacta. Comprueba el registro y la cobertura antes de combinar vistas. Esta guía no concede herramientas ni ejecuta el experimento. Omite toda estructura sin respaldo."
+    },
+    {
+      "en": "1. Start with bones alone. Hide all other objects. Build each supported piece separately, compare its contours with the source planes and save the bone layer. Lock reviewed parts before moving on.",
+      "es": "1. Empieza solo con los huesos. Oculta los demás objetos. Modela cada pieza respaldada por separado, contrasta sus contornos con los cortes de origen y guarda la capa ósea. Bloquea las piezas revisadas antes de continuar."
+    },
+    {
+      "en": "2. Add only visible discs. Check both interfaces on consecutive sections. Keep the bone layer fixed. Record disputed borders and leave unsupported gaps open. Save another version.",
+      "es": "2. Añade solo los discos visibles. Revisa ambos bordes en cortes consecutivos. Mantén fija la capa ósea. Registra los bordes dudosos y deja abiertos los huecos sin respaldo. Guarda otra versión."
+    },
+    {
+      "en": "3. Isolate the nerve contours supported by the input. Compare narrow spans across sections. Avoid bridging uncertain segments or merging adjacent paths. Restore the previous layers and save the result.",
+      "es": "3. Aísla los contornos de nervios respaldados por los datos. Compara los tramos finos entre cortes. Evita unir segmentos dudosos o fusionar trayectos vecinos. Vuelve a mostrar las capas anteriores y guarda el resultado."
+    },
+    {
+      "en": "4. Add supported muscles individually. Check their external contours and inspect possible overlaps with locked parts. If an earlier layer needs revision, return to a copy of its saved version.",
+      "es": "4. Añade individualmente los músculos respaldados. Revisa sus contornos externos y posibles solapamientos con piezas bloqueadas. Si una capa anterior necesita revisión, vuelve a una copia de su versión guardada."
+    },
+    {
+      "en": "5. Add only organs already supported by the source and labels. Never complete a missing or cropped organ from expectations. Save the assembly. Review each layer alone and together. Report omissions and uncertainty. Treat it as an illustration only.",
+      "es": "5. Añade únicamente órganos respaldados por las imágenes y las etiquetas. No completes por suposición órganos ausentes o recortados. Guarda el conjunto. Revisa las capas por separado y juntas. Registra omisiones e incertidumbre. El resultado es solo ilustrativo."
+    }
+  ]
+}

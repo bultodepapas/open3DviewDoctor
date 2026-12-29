@@ -1,0 +1,43 @@
+{
+  "format": "trasluz.recipe/1",
+  "name": {
+    "en": "Spine Lab V20S · Simultaneous contour review",
+    "es": "Spine Lab V20S · Revisión simultánea de contornos"
+  },
+  "version": "1",
+  "reconstruction": {
+    "passes": ["refine", "fusion", "prediction", "surface"],
+    "iterations": 150,
+    "outline_iterations": 60
+  },
+  "blender": {
+    "layout": "parts",
+    "material": "atlas",
+    "views": ["anterior", "superior", "posterior"],
+    "frame_percent": 125,
+    "slices": 3,
+    "looks": ["layers", "cutaway"]
+  },
+  "instructions": [
+    {
+      "en": "Review a copy of the illustration. Keep the original images and baseline intact. This brief grants no tools and does not execute the lab experiment.",
+      "es": "Revisa una copia de la ilustración. Conserva intactas las imágenes originales y la versión inicial. Esta guía no concede herramientas ni ejecuta el experimento del laboratorio."
+    },
+    {
+      "en": "Lock the primary sections. Include complementary sections only after checking registration, coverage and agreement at crossings. Flag conflicts for review before proceeding.",
+      "es": "Fija los cortes primarios. Incluye cortes complementarios solo tras verificar el registro, la cobertura y la concordancia en los cruces. Señala los conflictos para su revisión antes de continuar."
+    },
+    {
+      "en": "Between sections, display all nearby supported contours together. Include empty space as a candidate. Give no structure priority. Keep distant areas unchanged.",
+      "es": "Entre cortes, muestra juntos los contornos cercanos con respaldo en las imágenes. Incluye el espacio vacío como candidato. No des prioridad a ninguna estructura. Conserva sin cambios las zonas alejadas."
+    },
+    {
+      "en": "Compare each disputed region with examples of each candidate in the same acquisition. Use contrast only where it separates candidates consistently. Keep the initial contour when evidence is tied and flag uncertainty.",
+      "es": "Compara cada zona en disputa con ejemplos de cada candidato en la misma adquisición. Usa el contraste solo donde distinga a los candidatos de forma consistente. En caso de empate, conserva el contorno inicial y señala la incertidumbre."
+    },
+    {
+      "en": "Review proposed changes together on adjacent sections. Check narrow connections and shared boundaries. Revert unsupported changes and record unresolved alternatives. Never invent unseen detail or infer findings, measurements or sides.",
+      "es": "Revisa los cambios propuestos en conjunto en cortes vecinos. Comprueba las conexiones estrechas y los bordes compartidos. Revierte cambios sin respaldo y registra alternativas pendientes. Nunca inventes detalles invisibles ni deduzcas hallazgos, medidas o lateralidad."
+    }
+  ]
+}

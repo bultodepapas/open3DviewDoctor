@@ -1,0 +1,47 @@
+{
+  "format": "trasluz.recipe/1",
+  "name": {
+    "en": "Spine Lab V19O · Single interface review",
+    "es": "Spine Lab V19O · Revisión de un solo borde"
+  },
+  "version": "1",
+  "reconstruction": {
+    "passes": ["refine", "fusion", "prediction", "surface"],
+    "iterations": 150,
+    "outline_iterations": 60
+  },
+  "blender": {
+    "layout": "parts",
+    "material": "atlas",
+    "views": ["anterior", "left", "superior"],
+    "frame_percent": 122,
+    "slices": 3,
+    "looks": ["cutaway", "clay"]
+  },
+  "instructions": [
+    {
+      "en": "Review one disputed boundary in a copy of the spine illustration. Preserve the sources and the primary-only version. This brief grants no tools and does not run the experimental algorithm.",
+      "es": "Revisa un borde en disputa en una copia de la ilustración de columna. Conserva las fuentes y la versión basada en la primera adquisición. Esta guía no concede herramientas ni ejecuta el algoritmo experimental."
+    },
+    {
+      "en": "Require a registered complementary acquisition and its native sections. Check coverage, structure identity and agreement at intersections. Keep the primary version if registration is unstable. A reformat provides no independent evidence.",
+      "es": "Exige una adquisición complementaria registrada y sus cortes originales. Revisa cobertura, identidad de las piezas y concordancia en las intersecciones. Si el registro es inestable, conserva la versión primaria. Un reformateo no aporta evidencia independiente."
+    },
+    {
+      "en": "Freeze the reviewed primary contours. Between two consecutive contours, locate an isolated discrepancy at an internal interface. Keep both candidate positions visible. If several edges move together, review the alignment first.",
+      "es": "Fija los contornos primarios revisados. Entre dos contornos consecutivos, localiza una discrepancia aislada en un borde interno. Mantén visibles ambas posiciones candidatas. Si se desplazan varios bordes juntos, revisa primero el registro."
+    },
+    {
+      "en": "Inspect the original complementary image at both positions. Compare with nearby interiors where the two acquisitions agree. Use the contrast within that acquisition. Never assume a fixed brightness order across images.",
+      "es": "Inspecciona la imagen complementaria original en ambas posiciones. Compara con zonas interiores cercanas donde concuerdan las dos adquisiciones. Usa el contraste de esa adquisición. No presupongas un orden fijo de brillo entre imágenes."
+    },
+    {
+      "en": "Preserve the complementary contour when supported. Propose a local reversion only when evidence supports the primary position. If the signal is missing, weak or ambiguous, mark the band as unresolved and keep both alternatives for review.",
+      "es": "Conserva el contorno complementario si tiene respaldo. Propón una reversión local solo si la evidencia respalda la posición primaria. Si la señal falta, es débil o ambigua, marca la franja como incierta y guarda ambas alternativas para revisión."
+    },
+    {
+      "en": "Review the affected sections and unchanged neighbours in matching views. Revert changes to frozen planes or connectivity. Record disagreements and uncertainty. The result is an experimental illustration.",
+      "es": "Revisa los cortes afectados y sus vecinos sin cambios en vistas equivalentes. Revierte si cambian los planos fijos o la conectividad. Registra desacuerdos e incertidumbre. El resultado es una ilustración experimental."
+    }
+  ]
+}

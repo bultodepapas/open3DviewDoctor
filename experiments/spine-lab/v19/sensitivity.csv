@@ -1,0 +1,11 @@
+scenario,offset_z,flagged,primary,secondary,unresolved
+patch,0,88,85,0,3
+patch,-1,88,42,2,44
+patch,1,88,49,1,38
+patch,-2,88,20,8,60
+patch,2,88,16,28,44
+real,0,88,0,87,1
+real,-1,88,2,34,52
+real,1,88,7,44,37
+real,-2,88,23,8,57
+real,2,88,16,28,44

@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spine Lab V21 · Comparador 3D</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6fc;color:#132442;font:1rem/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header,nav,main{max-width:100rem;margin:auto;padding:0 2rem}
+header,.row,.tools,nav{display:flex;gap:.5rem;align-items:center;justify-content:space-between}
+header{padding-block:1rem;flex-wrap:wrap}
+h1,h2,p{margin:0}
+h1{font-size:1.75rem;letter-spacing:-.035em}
+h2{font-size:1.125rem;letter-spacing:-.025em}
+p,.caption{color:#51627b;font-size:.875rem}
+button{font:600 .9375rem system-ui;color:inherit;cursor:pointer;border:1px solid #7989a0;background:white;border-radius:99px;padding:.5rem .875rem;min-height:44px}
+button:hover{background:#e8eef7}
+button:disabled{cursor:default;color:#51627b;background:#e8eef7;border-color:#d4deec}
+button[aria-pressed=true]{background:#1656c7;color:white;border-color:#1656c7}
+:focus-visible{outline:3px solid #0049bc;outline-offset:2px}
+button:active:not(:disabled){filter:brightness(.94)}
+nav{justify-content:flex-start;margin-bottom:1rem;flex-wrap:wrap}
+nav b{margin-right:.5rem}
+main{display:grid;grid-template-columns:minmax(0,1fr) 23rem;padding-bottom:1rem}
+section{background:radial-gradient(ellipse at center,#294466,#101f34);color:white;display:flex;flex-direction:column;border-radius:16px 0 0 16px;padding:1rem;min-height:calc(100svh - 9.5rem)}
+section p{color:#ccd9ef}
+.viewport{position:relative;flex:1;min-height:24rem}
+#model{position:absolute;width:100%;height:100%;touch-action:none;cursor:grab}
+#model:active{cursor:grabbing}
+#model:focus-visible{outline-color:#aacaff}
+.tools{justify-content:center;flex-wrap:wrap}
+.tools button{background:#243c5d;color:white;border-color:#738aa9;min-width:44px}
+.tools button:hover{background:#35537c}
+.tools button:focus-visible{outline-color:#aacaff}
+aside{background:white;border:1px solid #d4deec;padding:1.25rem;border-radius:0 16px 16px 0}
+.modes,.steps{display:grid;gap:.5rem;grid-template-columns:1fr 1fr;margin:.5rem 0}
+
+select,input,button{accent-color:#1656c7}
+select{width:100%;font:600 1rem system-ui;color:inherit;padding:.6rem;background:white;border:1px solid #7989a0;border-radius:8px}
+input[type=range]{width:100%;margin:.45rem 0;cursor:pointer;min-height:22px}
+input[type=checkbox]{width:1rem;height:1rem;vertical-align:middle}
+label{cursor:pointer;font-size:.9rem}
+#summary{margin-top:.35rem;display:flex;align-items:center;gap:.5rem;color:#dce8ff}
+#chip{width:.9rem;height:.9rem;display:inline-block;border-radius:50%}
+#slice{display:block;width:100%;height:clamp(10rem,26svh,18rem);object-fit:contain;image-rendering:pixelated;background:#0b1525;border-radius:8px;margin-top:.5rem}
+#sliceInfo{font-size:.85rem}
+hr{border:0;border-top:1px solid #d4deec;margin:.9rem 0}
+details{font-size:.85rem;color:#51627b;margin-top:.35rem}
+summary{cursor:pointer}
+.metrics{font-size:.94rem;margin:.3rem 0}
+.tools button[aria-pressed=true]{background:#c6deff;color:#132442}
+.tools p{font-size:.8rem}
+@media(max-width:50rem){
+ header,main,nav{padding-inline:.75rem}
+ header{padding-block:.75rem;gap:.125rem}
+ main{display:block}
+ nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(3rem,1fr));margin-bottom:.625rem}
+ nav span{display:none} nav button{padding:.4rem}
+ nav b{margin:0}
+ section{min-height:52svh;border-radius:16px 16px 0 0;padding:.75rem}
+ .viewport{min-height:16rem}
+ aside{border-radius:0 0 16px 16px;padding:1rem}
+ .tools p{display:none}
+ .modes,.steps{margin:.625rem 0}
+}
+</style>
+<header>
+  <h1>Spine Lab V21 · Comparador 3D</h1>
+  <p>Ejemplo sintético <span id="seed"></span> · Sin uso clínico</p>
+</header>
+<nav aria-label="Método"></nav>
+<main>
+  <section aria-label="Modelo tridimensional">
+    <div class="row"><h2 id="method"></h2><span id="zoom"></span></div>
+    <p id="summary" role="status"><span id="chip"></span><span id="current"></span></p>
+    <div class="viewport">
+      <canvas id="model" tabindex="0" aria-label="Modelo 3D. Gira con las flechas o arrastra. Usa más y menos para ajustar el zoom."></canvas>
+    </div>
+    <div class="tools">
+      <p>Arrastra para girar · Mayús + arrastre para mover</p>
+      <button id="out" aria-label="Alejar">−</button><button id="in" aria-label="Acercar">+</button>
+      <button id="pan" aria-pressed="false">Mover</button>
+      <button id="reset">Restablecer</button>
+    </div>
+  </section>
+  <aside>
+    <div class="row"><h2>Pieza actual</h2><span id="step"></span></div>
+    <input type="range" min="1" id="progress" aria-label="Paso de construcción">
+    <select id="parts" aria-label="Elegir pieza"></select>
+    <div class="steps">
+      <button id="prev">← Anterior</button><button id="next">Siguiente →</button>
+    </div>
+    <div class="modes">
+      <button id="stack">Acumular</button><button id="solo">Aislar pieza</button>
+    </div>
+    <label><input type="checkbox" id="highlight"> Resaltar la pieza en 3D</label>
+    <hr>
+    <div class="row"><h2>Corte transversal</h2><output id="z" for="plane"></output></div>
+    <canvas id="slice" aria-label="Imagen sintética con máscara de la pieza actual"></canvas>
+    <input type="range" min="0" id="plane" aria-label="Posición del corte en Z">
+    <div class="row">
+      <label><input type="checkbox" id="overlay" checked> Máscara</label>
+      <span id="sliceInfo"></span>
+    </div>
+    <hr>
+    <h2>Errores en vóxeles ocultos</h2>
+    <div class="row metrics"><span>Pieza actual · XOR</span><b id="pieceError"></b></div>
+    <div class="row metrics"><span>Modelo completo</span><b id="errors"></b></div>
+    <details><summary>Cómo leer los errores</summary>
+      <p>La pieza incluye omisiones y añadidos frente a la referencia sintética. El total cuenta cada vóxel con etiqueta distinta una sola vez, incluidas las piezas que no se muestran.</p>
+    </details>
+  </aside>
+</main>
+<script>
+"use strict";
+const data=/*DATA*/;
+const el = id => document.getElementById(id);
+const canvas=el("model"), context=canvas.getContext("2d");
+const format = n => n.toLocaleString("es-CO");
+const [X,Y,Z]=data.shape;
+let arm=data.arms.find(a=>a.id==="t") || data.arms[0], stage=arm.meshes.length-1;
+let solo=false, yaw, pitch, zoom, panX, panY, moving=false, pending=false, frame, depth;
+const gold=[255,201,66];
+// Orthographic software rasterizer. A shared depth buffer resolves overlapping parts.
+function decode(str, Type) {
+  const bytes = Uint8Array.from(atob(str), c => c.charCodeAt(0));
+  return new Type(bytes.buffer);
+}
+function prepare(mesh) {
+  const xyz = decode(mesh.xyz, Float32Array), tri = decode(mesh.tri, Uint32Array);
+  const normal = new Float32Array(xyz.length);
+  for (let i=0; i<tri.length; i+=3) {
+    const a=tri[i]*3, b=tri[i+1]*3, c=tri[i+2]*3;
+    const x=xyz[b]-xyz[a], y=xyz[b+1]-xyz[a+1], z=xyz[b+2]-xyz[a+2];
+    const u=xyz[c]-xyz[a], v=xyz[c+1]-xyz[a+1], w=xyz[c+2]-xyz[a+2];
+    for (const j of [a,b,c]) {
+      normal[j]+=y*w-z*v;
+      normal[j+1]+=z*u-x*w;
+      normal[j+2]+=x*v-y*u;
+    }
+  }
+  for (let i=0; i<normal.length; i+=3) {
+    const d=Math.hypot(normal[i], normal[i+1], normal[i+2]) || 1;
+    for(let k=0;k<3;k++) normal[i+k]/=d;
+  }
+  return {xyz,tri,normal,vertices:new Float32Array(xyz.length/3*4)};
+}
+function draw(mesh, scale) {
+  const {xyz,tri,normal,vertices:t} = mesh.cache ??= prepare(mesh);
+  const {width:W,height:H,data:pixels}=frame;
+  const [r,g,b]=el("highlight").checked
+    ? (mesh===arm.meshes[stage] ? gold : [108,135,163]) : mesh.color;
+  const s=Math.sin(yaw), c=Math.cos(yaw), h=Math.sin(pitch), k=Math.cos(pitch);
+  for(let i=0,j=0;i<xyz.length;i+=3,j+=4){
+    const x=xyz[i]-37, y=xyz[i+1]-32, z=xyz[i+2]-47, d=x*s-y*c;
+    t[j]=W*(.5+panX)+scale*(x*c+y*s);
+    t[j+1]=H*(.5+panY)-scale*(z*k-d*h);
+    t[j+2]=d*k+z*h;
+    const u=normal[i], v=normal[i+1], w=normal[i+2], f=u*s-v*c;
+    const nx=u*c+v*s, ny=w*k-f*h, nz=f*k+w*h;
+    const light=Math.max(0, Math.sign(nz)*(-.42*nx+.54*ny+.73*nz));
+    t[j+3]=.46+.53*light+.14*Math.abs(nz)+.09*light**12;
+  }
+  for(let i=0;i<tri.length;i+=3){
+    const a=tri[i]*4,b1=tri[i+1]*4,c1=tri[i+2]*4;
+    const x=t[a],y=t[a+1],x1=t[b1],y1=t[b1+1],x2=t[c1],y2=t[c1+1];
+    const dx=x1-x,dy=y1-y,ex=x2-x,ey=y2-y,area=dx*ey-dy*ex;
+    if(Math.abs(area)<1e-7) continue;
+    const left=Math.max(0,Math.ceil(Math.min(x,x1,x2)));
+    const right=Math.min(W-1,Math.floor(Math.max(x,x1,x2)));
+    const top=Math.max(0,Math.ceil(Math.min(y,y1,y2)));
+    const bottom=Math.min(H-1,Math.floor(Math.max(y,y1,y2)));
+    for(let row=top;row<=bottom;row++){
+      for(let col=left;col<=right;col++){
+        const u=((col-x)*ey-(row-y)*ex)/area;
+        const v=((row-y)*dx-(col-x)*dy)/area;
+        const w=1-u-v;
+        if(u<0 || v<0 || w<0) continue;
+        const index=row*W+col, z=t[a+2]*w+t[b1+2]*u+t[c1+2]*v;
+        if(z<=depth[index]) continue;
+        depth[index]=z;
+        const l=t[a+3]*w+t[b1+3]*u+t[c1+3]*v;
+        const offset=index*4;
+        pixels[offset]=r*l;
+        pixels[offset+1]=g*l;
+        pixels[offset+2]=b*l;
+        pixels[offset+3]=255;
+      }
+    }
+  }
+}
+const visible = i => solo ? i===stage : i<=stage;
+function render(){
+  pending=false;
+  const width=canvas.clientWidth,height=canvas.clientHeight;
+  if(!width || !height) return;
+  const ratio=Math.min(2,Math.sqrt(1800000/(width*height)));
+  const W=Math.round(width*ratio),H=Math.round(height*ratio);
+  if(!frame || frame.width!==W || frame.height!==H){
+    canvas.width=W;
+    canvas.height=H;
+    frame=context.createImageData(W,H);
+    depth=new Float32Array(W*H);
+  }
+  depth.fill(-Infinity);
+  frame.data.fill(0);
+  arm.meshes.forEach((mesh,i)=>{if(visible(i)) draw(mesh,Math.min(W,H)*zoom/98)});
+  context.putImageData(frame,0,0);
+}
+function redraw(){
+  pitch=Math.max(-Math.PI/2,Math.min(Math.PI/2,pitch));
+  zoom=Math.max(.4,Math.min(4,zoom));
+  el("zoom").textContent=Math.round(zoom*100)+" %";
+  if(!pending) requestAnimationFrame(render);
+  pending=true;
+}
+function reset(){yaw=.48;pitch=.27;zoom=1;panX=panY=0;redraw()}
+let drag;
+canvas.onpointerdown=e=>{
+  if(!e.isPrimary) return;
+  canvas.setPointerCapture(e.pointerId);
+  drag=e;
+};
+canvas.onpointermove=e=>{
+  if(!drag || e.pointerId!==drag.pointerId) return;
+  if(moving || e.shiftKey){
+    panX+=(e.clientX-drag.clientX)/canvas.clientWidth;
+    panY+=(e.clientY-drag.clientY)/canvas.clientHeight;
+  }else{
+    yaw-=(e.clientX-drag.clientX)*.012;
+    pitch+=(e.clientY-drag.clientY)*.012;
+  }
+  drag=e;
+  redraw();
+};
+canvas.onlostpointercapture=()=>{drag=null};
+canvas.addEventListener("wheel",e=>{
+  e.preventDefault();
+  zoom*=Math.exp(-Math.sign(e.deltaY)*.1);
+  redraw();
+},{passive:false});
+canvas.onkeydown=e=>{
+  const actions={ArrowLeft:()=>yaw+=.15,ArrowRight:()=>yaw-=.15,
+    ArrowUp:()=>pitch-=.15,ArrowDown:()=>pitch+=.15,"+":()=>zoom*=1.2,"-":()=>zoom/=1.2,Home:reset};
+  if(Object.hasOwn(actions,e.key)){e.preventDefault();actions[e.key]();redraw()}
+};
+el("in").onclick=()=>{zoom*=1.2;redraw()};
+el("out").onclick=()=>{zoom/=1.2;redraw()};
+el("reset").onclick=reset;
+
+const title = a => a.id.toUpperCase()+" · "+a.name;
+const pressed = (button,state)=>button.setAttribute("aria-pressed",String(state));
+el("seed").textContent="· Semilla "+data.seed;
+const methods=data.arms.map(a=>{
+  const button=document.createElement("button");
+  button.innerHTML="<b></b><span></span>";
+  button.firstChild.textContent=a.id.toUpperCase();
+  button.lastChild.textContent=a.name;
+  button.setAttribute("aria-label",title(a));
+  button.onclick=()=>{
+    if(arm===a) return;
+    const label=arm.meshes[stage].label;
+    const complete=!solo && stage===arm.meshes.length-1;
+    arm=a;
+    const i=arm.meshes.findIndex(m=>m.label===label);
+    stage=complete || i<0 ? arm.meshes.length-1 : i;
+    listPieces();
+    update(arm.meshes[stage].label!==label);
+  };
+  document.querySelector("nav").append(button);
+  return button;
+});
+const image=decode(data.image,Uint8Array);
+const slice=el("slice"), ctx=slice.getContext("2d");
+slice.width=X;
+slice.height=Y;
+el("plane").max=Z-1;
+
+function listPieces(){
+  arm.mask ??= decode(arm.labels,Uint8Array);
+  el("parts").replaceChildren(...arm.meshes.map((m,i)=>new Option((i+1)+" · "+m.name,i)));
+  el("progress").max=arm.meshes.length;
+}
+function bestPlane(label){
+  const counts=new Uint32Array(Z);
+  for(let i=0;i<arm.mask.length;i++) if(arm.mask[i]===label) counts[i%Z]++;
+  return counts.indexOf(Math.max(...counts));
+}
+function drawSlice(){
+  const z=Number(el("plane").value);
+  const mesh=arm.meshes[stage], mask=arm.mask;
+  const output=ctx.createImageData(X,Y);
+  const overlay=el("overlay").checked;
+  let count=0;
+  for(let y=0;y<Y;y++) for(let x=0;x<X;x++){
+    const i=(x*Y+y)*Z+z, p=4*(y*X+x);
+    const inside=mask[i]===mesh.label;
+    if(inside) count++;
+    const edge=inside && (x===0 || y===0 || x===X-1 || y===Y-1 ||
+      mask[i-Y*Z]!==mesh.label || mask[i+Y*Z]!==mesh.label ||
+      mask[i-Z]!==mesh.label || mask[i+Z]!==mesh.label);
+    const alpha=inside && overlay ? (edge ? 1 : .4) : 0;
+    for(let k=0;k<3;k++) output.data[p+k]=image[i]*(1-alpha)+gold[k]*alpha;
+    output.data[p+3]=255;
+  }
+  ctx.putImageData(output,0,0);
+  el("z").textContent="Z = "+z;
+  el("sliceInfo").textContent=count ? format(count)+(count===1?" vóxel":" vóxeles") : "Sin pieza en este corte";
+}
+function update(recenter=true){
+  const mesh=arm.meshes[stage], total=arm.meshes.length;
+  methods.forEach((button,i)=>pressed(button,arm===data.arms[i]));
+  pressed(el("solo"),solo);
+  pressed(el("stack"),!solo);
+  el("method").textContent=title(arm);
+  el("current").textContent=mesh.name+" · "+(solo ? "Pieza aislada" : (stage+1)+" de "+total+" visibles");
+  const color=el("highlight").checked ? gold : mesh.color;
+  el("chip").style.background="rgb("+color.join(",")+")";
+  el("errors").textContent=format(arm.hidden);
+  el("pieceError").textContent=format(mesh.errors);
+  el("step").textContent="Paso "+(stage+1)+" de "+total;
+  el("progress").value=stage+1;
+  el("parts").value=stage;
+  el("prev").disabled=stage===0;
+  el("next").disabled=stage===total-1;
+  if(recenter) el("plane").value=bestPlane(mesh.label);
+  drawSlice();
+  redraw();
+}
+el("pan").onclick=()=>{
+  moving=!moving;
+  pressed(el("pan"),moving);
+  canvas.style.cursor=moving?"move":"";
+};
+el("progress").oninput=e=>{stage=Number(e.target.value)-1;update()};
+el("parts").onchange=e=>{stage=Number(e.target.value);update()};
+el("prev").onclick=()=>{stage--;update()};
+el("next").onclick=()=>{stage++;update()};
+el("solo").onclick=()=>{solo=true;update(false)};
+el("stack").onclick=()=>{solo=false;update(false)};
+el("highlight").onchange=()=>update(false);
+el("plane").oninput=drawSlice;
+el("overlay").onchange=drawSlice;
+new ResizeObserver(redraw).observe(canvas);
+listPieces();
+reset();
+update();
+</script>
+</html>

@@ -29,6 +29,12 @@ For a bounded posterior surface proposal with a switchable parent and native con
 
 For per-face coverage, missing-region checks, alignment sensitivity and paired MRI review, see [GOLD 06](../gold06/README.md).
 
+For independent checks of bounded mesh edits and changed crossings on acquired planes, see [GOLD 07](../gold07/README.md).
+
+For comparisons across tessellations and exact readback of Blender meshes, see [GOLD 08](../gold08/README.md).
+
+For sequential edits with frozen geometry, projected openings and agreement between two masks, see [GOLD 09](../gold09/README.md).
+
 To simulate MR signal from its Blender meshes and compare registered planes, see [Virtual MRI](../mrscan/README.md).
 
 ## Build the first edition

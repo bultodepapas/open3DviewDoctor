@@ -1,0 +1,47 @@
+{
+  "format": "trasluz.recipe/1",
+  "name": {
+    "en": "Spine Lab V20R · Rival views",
+    "es": "Spine Lab V20R · Vistas rivales"
+  },
+  "version": "1",
+  "reconstruction": {
+    "passes": ["refine", "fusion", "prediction", "surface"],
+    "iterations": 150,
+    "outline_iterations": 60
+  },
+  "blender": {
+    "layout": "parts",
+    "material": "clay",
+    "views": ["superior", "left", "anterior"],
+    "frame_percent": 125,
+    "slices": 3,
+    "looks": ["cutaway", "apart"]
+  },
+  "instructions": [
+    {
+      "en": "Review a copy of the spine illustration. Keep the original images and the primary reconstruction intact. This guide grants no tools and runs no lab experiment.",
+      "es": "Revisa una copia de la ilustración de columna. Conserva intactas las imágenes originales y la reconstrucción primaria. Esta guía no concede herramientas ni ejecuta experimentos de laboratorio."
+    },
+    {
+      "en": "Use two independent acquisitions in perpendicular planes. Check alignment and label identity at intersections. If they disagree or the second acquisition is missing, retain the primary version and document the limitation.",
+      "es": "Usa dos adquisiciones independientes en planos perpendiculares. Comprueba el registro y la identidad de las etiquetas en las intersecciones. Si discrepan o falta la segunda adquisición, conserva la versión primaria y documenta la limitación."
+    },
+    {
+      "en": "Compare a separate reconstruction from each view. Before combining them, check each against nearby original sections from the other view. Mark local errors. Preserve all accepted sections exactly in the review copy.",
+      "es": "Compara dos reconstrucciones hechas por separado, una por vista. Antes de combinarlas, contrasta cada una con cortes originales cercanos de la otra vista. Marca los errores locales. Conserva exactamente los cortes aceptados en la copia."
+    },
+    {
+      "en": "Where the versions disagree between sections, consider nearby errors, distance to source sections and agreement among neighbours. Judge each disputed region separately. Give no structure automatic priority.",
+      "es": "Si las versiones discrepan entre cortes, considera los errores cercanos, la distancia a los cortes originales y la concordancia entre vecinos. Evalúa cada zona en disputa por separado. No des prioridad automática a ninguna estructura."
+    },
+    {
+      "en": "Check independent image contrast against the accepted sections. Ignore ambiguous signal. Where evidence is inconclusive, keep both alternatives for review and flag the uncertainty.",
+      "es": "Contrasta la señal de una imagen independiente con los cortes aceptados. Descarta señales ambiguas. Si las pruebas no son concluyentes, conserva ambas alternativas para su revisión y marca la incertidumbre."
+    },
+    {
+      "en": "Inspect continuity across the edited region and its neighbours. Revert unsupported changes. Never invent unseen detail or infer findings, measurements or sides. The illustration is experimental.",
+      "es": "Revisa la continuidad en la zona editada y sus alrededores. Revierte los cambios sin respaldo. Nunca inventes detalles no visibles ni deduzcas hallazgos, medidas o lateralidad. La ilustración es experimental."
+    }
+  ]
+}
