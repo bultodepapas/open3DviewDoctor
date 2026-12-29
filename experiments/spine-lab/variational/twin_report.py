@@ -3,6 +3,7 @@
 import json
 import math
 from dataclasses import asdict
+from statistics import median
 
 import compare_twin as trial
 import twin
@@ -85,8 +86,54 @@ def _stress(method):
     return table
 
 
+def _detectability(stress):
+    data = json.loads((FOLDER / "oracle.json").read_bytes())
+    rows = data["sites"]
+    if data["method"] != stress["method"] or len({(r["seed"], r["site"]) for r in rows}) != len(
+        rows
+    ):
+        raise ValueError("Unmatched synthetic sites")
+    for r in rows:
+        d = r["separation"]
+        if (
+            r["seed"] not in COHORTS["challenge"]
+            or not 0 <= r["site"] < stress["count"]
+            or type(r["blocked"]) is not bool
+            or type(r["wrong"]) is not bool
+            or not (math.isfinite(d) and d >= 0)
+            or not math.isclose(r["ideal_error"], 0.5 * math.erfc(d / math.sqrt(8)), rel_tol=1e-12)
+        ):
+            raise ValueError("Inconsistent ideal error")
+    for k, case in stress["cohorts"]["challenge"].items():
+        selected = [r for r in rows if r["seed"] == int(k)]
+        for reader in ("13", "14"):
+            group = [r for r in selected if reader == "13" or not r["blocked"]]
+            expected = case["layer"][reader]
+            if (
+                len(group) != expected["accepted"]
+                or sum(r["wrong"] for r in group) != expected["wrong"]
+            ):
+                raise ValueError("Different layer sites")
+    result = []
+    for blocked in (True, False):
+        selected = [r for r in rows if r["blocked"] == blocked]
+        distances = [r["separation"] for r in selected]
+        result.append(
+            {
+                "blocked": blocked,
+                "count": len(selected),
+                "min": min(distances),
+                "max": max(distances),
+                "median": median(distances),
+                "error": median(r["ideal_error"] for r in selected),
+            }
+        )
+    return result
+
+
 def payload():
     method = trial.verify(FOLDER)
+    stress = _stress(method)
     arms = dict(zip(trial.arms(method), ("13", "Repeat 13", "Ablation", "14"), strict=True))
     proof = json.loads((FOLDER / "validation.json").read_bytes())
     index = trial.checked(trial.read(FOLDER / "validation.csv"), method)
@@ -127,7 +174,8 @@ def payload():
             )
             for m in arms
         ],
-        "stress": _stress(method),
+        "stress": stress,
+        "detectability": _detectability(stress),
         "profiles": PROFILES,
     }
 

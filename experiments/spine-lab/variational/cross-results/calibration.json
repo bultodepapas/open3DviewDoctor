@@ -1,0 +1,651 @@
+{
+  "calibration": [
+    8381,
+    8382,
+    8383,
+    8384,
+    8385,
+    8386,
+    8387,
+    8388,
+    8389,
+    8390,
+    8391,
+    8392
+  ],
+  "seeds": [
+    8751,
+    8752,
+    8753,
+    8754,
+    8755,
+    8756,
+    8757,
+    8758,
+    8759,
+    8760,
+    8761,
+    8762
+  ],
+  "count": 128,
+  "multiplier": 1.5259803209117364,
+  "scores": [
+    1.3992628784520855,
+    1.285390571415904,
+    1.3169458580678717,
+    1.2742182360905405,
+    1.407499822509211,
+    1.376906029273265,
+    1.2999985137089216,
+    1.5259803209117364,
+    1.4828196234286162,
+    1.384479716612514,
+    1.3297472859662494,
+    1.3625264529901042
+  ],
+  "target": 0.9,
+  "bound": 0.9230769230769231,
+  "fallback": 0.75,
+  "rows": [
+    {
+      "seed": 8751,
+      "case": "smooth",
+      "accepted": 128,
+      "fallback": 16,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.19739627402409685,
+      "calibrated_width": 0.2818719485738049
+    },
+    {
+      "seed": 8751,
+      "case": "curved",
+      "accepted": 128,
+      "fallback": 33,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.1970920936808691,
+      "calibrated_width": 0.7790056121145694
+    },
+    {
+      "seed": 8751,
+      "case": "kink",
+      "accepted": 118,
+      "fallback": 45,
+      "raw_within": 2,
+      "calibrated_within": 110,
+      "raw_width": 0.20253577687098484,
+      "calibrated_width": 0.8511572215742662
+    },
+    {
+      "seed": 8751,
+      "case": "offset",
+      "accepted": 128,
+      "fallback": 20,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.2463902258797025,
+      "calibrated_width": 0.48343272035888174
+    },
+    {
+      "seed": 8751,
+      "case": "blur",
+      "accepted": 128,
+      "fallback": 6,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.22276227731115852,
+      "calibrated_width": 0.24481278376754248
+    },
+    {
+      "seed": 8752,
+      "case": "smooth",
+      "accepted": 128,
+      "fallback": 12,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.19386886276667892,
+      "calibrated_width": 0.24807549883441976
+    },
+    {
+      "seed": 8752,
+      "case": "curved",
+      "accepted": 128,
+      "fallback": 36,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.1952494774848127,
+      "calibrated_width": 0.7933959748062965
+    },
+    {
+      "seed": 8752,
+      "case": "kink",
+      "accepted": 116,
+      "fallback": 39,
+      "raw_within": 6,
+      "calibrated_within": 108,
+      "raw_width": 0.20778536512164963,
+      "calibrated_width": 0.8334997737169332
+    },
+    {
+      "seed": 8752,
+      "case": "offset",
+      "accepted": 128,
+      "fallback": 14,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.24420236652466182,
+      "calibrated_width": 0.4432232735116599
+    },
+    {
+      "seed": 8752,
+      "case": "blur",
+      "accepted": 128,
+      "fallback": 7,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.22104149307581486,
+      "calibrated_width": 0.2560681000420256
+    },
+    {
+      "seed": 8753,
+      "case": "smooth",
+      "accepted": 128,
+      "fallback": 16,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.19385904441708174,
+      "calibrated_width": 0.2811922556281358
+    },
+    {
+      "seed": 8753,
+      "case": "curved",
+      "accepted": 128,
+      "fallback": 20,
+      "raw_within": 127,
+      "calibrated_within": 128,
+      "raw_width": 0.19284276441762627,
+      "calibrated_width": 0.7360041252111595
+    },
+    {
+      "seed": 8753,
+      "case": "kink",
+      "accepted": 120,
+      "fallback": 30,
+      "raw_within": 0,
+      "calibrated_within": 117,
+      "raw_width": 0.19895090706616828,
+      "calibrated_width": 0.7974896933133248
+    },
+    {
+      "seed": 8753,
+      "case": "offset",
+      "accepted": 127,
+      "fallback": 18,
+      "raw_within": 127,
+      "calibrated_within": 127,
+      "raw_width": 0.24398608449229023,
+      "calibrated_width": 0.47808008438905697
+    },
+    {
+      "seed": 8753,
+      "case": "blur",
+      "accepted": 128,
+      "fallback": 8,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.22170751740485634,
+      "calibrated_width": 0.2620304480131198
+    },
+    {
+      "seed": 8754,
+      "case": "smooth",
+      "accepted": 128,
+      "fallback": 13,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.20031019317080223,
+      "calibrated_width": 0.26042510729704593
+    },
+    {
+      "seed": 8754,
+      "case": "curved",
+      "accepted": 128,
+      "fallback": 31,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.20061570376159843,
+      "calibrated_width": 0.7768839983723077
+    },
+    {
+      "seed": 8754,
+      "case": "kink",
+      "accepted": 122,
+      "fallback": 45,
+      "raw_within": 6,
+      "calibrated_within": 117,
+      "raw_width": 0.2098183891628355,
+      "calibrated_width": 0.8520758745730214
+    },
+    {
+      "seed": 8754,
+      "case": "offset",
+      "accepted": 128,
+      "fallback": 14,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.2485686875527765,
+      "calibrated_width": 0.4477923182169528
+    },
+    {
+      "seed": 8754,
+      "case": "blur",
+      "accepted": 128,
+      "fallback": 7,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.22493873109996412,
+      "calibrated_width": 0.2600863745484948
+    },
+    {
+      "seed": 8755,
+      "case": "smooth",
+      "accepted": 128,
+      "fallback": 16,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.19425904047891218,
+      "calibrated_width": 0.2808069681789589
+    },
+    {
+      "seed": 8755,
+      "case": "curved",
+      "accepted": 128,
+      "fallback": 33,
+      "raw_within": 127,
+      "calibrated_within": 128,
+      "raw_width": 0.19489071621521634,
+      "calibrated_width": 0.7815150205008741
+    },
+    {
+      "seed": 8755,
+      "case": "kink",
+      "accepted": 115,
+      "fallback": 37,
+      "raw_within": 4,
+      "calibrated_within": 109,
+      "raw_width": 0.2028711593623775,
+      "calibrated_width": 0.8385526211837877
+    },
+    {
+      "seed": 8755,
+      "case": "offset",
+      "accepted": 128,
+      "fallback": 19,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.24436061941226617,
+      "calibrated_width": 0.4821016593010514
+    },
+    {
+      "seed": 8755,
+      "case": "blur",
+      "accepted": 128,
+      "fallback": 4,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.2213930115156037,
+      "calibrated_width": 0.24182122921677568
+    },
+    {
+      "seed": 8756,
+      "case": "smooth",
+      "accepted": 128,
+      "fallback": 15,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.19788469066375095,
+      "calibrated_width": 0.2754308914592863
+    },
+    {
+      "seed": 8756,
+      "case": "curved",
+      "accepted": 128,
+      "fallback": 34,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.199217277757757,
+      "calibrated_width": 0.7860246035940152
+    },
+    {
+      "seed": 8756,
+      "case": "kink",
+      "accepted": 115,
+      "fallback": 46,
+      "raw_within": 2,
+      "calibrated_within": 107,
+      "raw_width": 0.20706308323139977,
+      "calibrated_width": 0.8613795396231175
+    },
+    {
+      "seed": 8756,
+      "case": "offset",
+      "accepted": 127,
+      "fallback": 18,
+      "raw_within": 127,
+      "calibrated_within": 127,
+      "raw_width": 0.25010232792752235,
+      "calibrated_width": 0.47284749996663694
+    },
+    {
+      "seed": 8756,
+      "case": "blur",
+      "accepted": 128,
+      "fallback": 7,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.22445314280847292,
+      "calibrated_width": 0.25977861556698234
+    },
+    {
+      "seed": 8757,
+      "case": "smooth",
+      "accepted": 128,
+      "fallback": 16,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.19694893671206398,
+      "calibrated_width": 0.2806592599234451
+    },
+    {
+      "seed": 8757,
+      "case": "curved",
+      "accepted": 127,
+      "fallback": 37,
+      "raw_within": 126,
+      "calibrated_within": 127,
+      "raw_width": 0.19612233994167053,
+      "calibrated_width": 0.8029155142509237
+    },
+    {
+      "seed": 8757,
+      "case": "kink",
+      "accepted": 115,
+      "fallback": 42,
+      "raw_within": 6,
+      "calibrated_within": 110,
+      "raw_width": 0.21021795982037889,
+      "calibrated_width": 0.8552966310991241
+    },
+    {
+      "seed": 8757,
+      "case": "offset",
+      "accepted": 127,
+      "fallback": 21,
+      "raw_within": 127,
+      "calibrated_within": 127,
+      "raw_width": 0.24851993444349252,
+      "calibrated_width": 0.5012419660730644
+    },
+    {
+      "seed": 8757,
+      "case": "blur",
+      "accepted": 128,
+      "fallback": 7,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.22322353261752317,
+      "calibrated_width": 0.24925397748992978
+    },
+    {
+      "seed": 8758,
+      "case": "smooth",
+      "accepted": 128,
+      "fallback": 17,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.19659235707000572,
+      "calibrated_width": 0.29139772941239894
+    },
+    {
+      "seed": 8758,
+      "case": "curved",
+      "accepted": 128,
+      "fallback": 34,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.1981489761540845,
+      "calibrated_width": 0.7912558469939884
+    },
+    {
+      "seed": 8758,
+      "case": "kink",
+      "accepted": 115,
+      "fallback": 36,
+      "raw_within": 4,
+      "calibrated_within": 107,
+      "raw_width": 0.20466885679841582,
+      "calibrated_width": 0.8310479053380869
+    },
+    {
+      "seed": 8758,
+      "case": "offset",
+      "accepted": 127,
+      "fallback": 20,
+      "raw_within": 127,
+      "calibrated_within": 127,
+      "raw_width": 0.24790877907831677,
+      "calibrated_width": 0.49782549699811374
+    },
+    {
+      "seed": 8758,
+      "case": "blur",
+      "accepted": 128,
+      "fallback": 7,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.22432103366610906,
+      "calibrated_width": 0.25935746736325527
+    },
+    {
+      "seed": 8759,
+      "case": "smooth",
+      "accepted": 128,
+      "fallback": 15,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.20037909351181288,
+      "calibrated_width": 0.2760864722498326
+    },
+    {
+      "seed": 8759,
+      "case": "curved",
+      "accepted": 127,
+      "fallback": 25,
+      "raw_within": 127,
+      "calibrated_within": 127,
+      "raw_width": 0.19975448202273086,
+      "calibrated_width": 0.7515561864523369
+    },
+    {
+      "seed": 8759,
+      "case": "kink",
+      "accepted": 116,
+      "fallback": 29,
+      "raw_within": 2,
+      "calibrated_within": 107,
+      "raw_width": 0.20374050554925915,
+      "calibrated_width": 0.7908796049550306
+    },
+    {
+      "seed": 8759,
+      "case": "offset",
+      "accepted": 127,
+      "fallback": 17,
+      "raw_within": 127,
+      "calibrated_within": 127,
+      "raw_width": 0.2481326517134172,
+      "calibrated_width": 0.4634334154922125
+    },
+    {
+      "seed": 8759,
+      "case": "blur",
+      "accepted": 128,
+      "fallback": 9,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.22561487400877028,
+      "calibrated_width": 0.27128329314977645
+    },
+    {
+      "seed": 8760,
+      "case": "smooth",
+      "accepted": 128,
+      "fallback": 17,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.1971729098434932,
+      "calibrated_width": 0.2901841102516264
+    },
+    {
+      "seed": 8760,
+      "case": "curved",
+      "accepted": 128,
+      "fallback": 34,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.1976801944110122,
+      "calibrated_width": 0.7869538184955137
+    },
+    {
+      "seed": 8760,
+      "case": "kink",
+      "accepted": 115,
+      "fallback": 34,
+      "raw_within": 4,
+      "calibrated_within": 109,
+      "raw_width": 0.20506877383653996,
+      "calibrated_width": 0.8218971313646469
+    },
+    {
+      "seed": 8760,
+      "case": "offset",
+      "accepted": 128,
+      "fallback": 18,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.24772670925805948,
+      "calibrated_width": 0.47405892289921897
+    },
+    {
+      "seed": 8760,
+      "case": "blur",
+      "accepted": 128,
+      "fallback": 6,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.22207717356740783,
+      "calibrated_width": 0.2509581854654285
+    },
+    {
+      "seed": 8761,
+      "case": "smooth",
+      "accepted": 128,
+      "fallback": 9,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.19203818924768046,
+      "calibrated_width": 0.22481127020711258
+    },
+    {
+      "seed": 8761,
+      "case": "curved",
+      "accepted": 128,
+      "fallback": 32,
+      "raw_within": 127,
+      "calibrated_within": 128,
+      "raw_width": 0.19543405835091726,
+      "calibrated_width": 0.7767813252652509
+    },
+    {
+      "seed": 8761,
+      "case": "kink",
+      "accepted": 115,
+      "fallback": 45,
+      "raw_within": 0,
+      "calibrated_within": 110,
+      "raw_width": 0.20017195650461164,
+      "calibrated_width": 0.8605104667827328
+    },
+    {
+      "seed": 8761,
+      "case": "offset",
+      "accepted": 128,
+      "fallback": 14,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.24514635013495792,
+      "calibrated_width": 0.4431647783493029
+    },
+    {
+      "seed": 8761,
+      "case": "blur",
+      "accepted": 128,
+      "fallback": 4,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.22041554901045785,
+      "calibrated_width": 0.23888655811128726
+    },
+    {
+      "seed": 8762,
+      "case": "smooth",
+      "accepted": 128,
+      "fallback": 16,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.19589063019803113,
+      "calibrated_width": 0.28215575097753975
+    },
+    {
+      "seed": 8762,
+      "case": "curved",
+      "accepted": 128,
+      "fallback": 26,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.19604066288789124,
+      "calibrated_width": 0.7514993547266333
+    },
+    {
+      "seed": 8762,
+      "case": "kink",
+      "accepted": 120,
+      "fallback": 37,
+      "raw_within": 5,
+      "calibrated_within": 111,
+      "raw_width": 0.20650257444442896,
+      "calibrated_width": 0.8159823007580113
+    },
+    {
+      "seed": 8762,
+      "case": "offset",
+      "accepted": 127,
+      "fallback": 22,
+      "raw_within": 127,
+      "calibrated_within": 127,
+      "raw_width": 0.24853784021426514,
+      "calibrated_width": 0.5096775587785217
+    },
+    {
+      "seed": 8762,
+      "case": "blur",
+      "accepted": 128,
+      "fallback": 8,
+      "raw_within": 128,
+      "calibrated_within": 128,
+      "raw_width": 0.2234349856661086,
+      "calibrated_width": 0.2705820344267055
+    }
+  ]
+}

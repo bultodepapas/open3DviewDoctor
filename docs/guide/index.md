@@ -6,6 +6,8 @@ Open the guide for the task. Follow its links only when you need more detail.
 
 | Task | Start here |
 | --- | --- |
+| Install on Linux or a Proxmox VM, back up or restore | [Docker Compose](./self-hosting.md) · [Instalación en español](../instalacion.es.md) |
+| Learn the web application in Spanish | [Manual de uso](../manual.es.md) |
 | Explore or remove the public GOLD demo | [Public GOLD demo](./library.md#public-gold-demo) |
 | Run a synthetic exam offline | [Quickstart](./quickstart.md) |
 | Connect a client or configure chat | [Agent tools and approvals](./agents.md) |

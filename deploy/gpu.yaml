@@ -1,0 +1,14 @@
+services:
+  app:
+    build:
+      args:
+        EDITION: full
+        TORCH_BACKEND: cu132
+    shm_size: 2gb
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

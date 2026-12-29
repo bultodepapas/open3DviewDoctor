@@ -10,6 +10,8 @@ The [GOLD demo](guide/library.md#public-gold-demo) comes with the library in bot
 
 ## Start it
 
+For persistent installations on a Linux host or a Proxmox VM, follow the [Compose guide](guide/self-hosting.md) or [Instalación en español](instalacion.es.md). The [user manual](manual.es.md) covers the browser workflow. The direct command below assumes an editable source checkout.
+
 ```bash
 trasluz app --data /path/to/data
 ```
@@ -290,7 +292,7 @@ ask("POST", "logout", {"end": True})
 - De-identification, more than one user, TLS, resuming a broken upload.
 - Choosing another series, or a structure table, on the page: the pipeline's own choice is used.
 - An answer that appears word by word; conversations that survive a restart.
-- An installer or a system service.
+- A native system service. The [Compose installation](guide/self-hosting.md) uses Docker's restart policy.
 - Moving several studies to a patient at once. A study that comes through the inbox has no name, because the name of the entry is not kept; the page offers to give it one.
 - A second agent from another provider than the first; cameras of two viewers that move together.
 - The interface texts in `web/app/js/strings.js` await review in both languages.

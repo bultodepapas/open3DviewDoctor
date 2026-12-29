@@ -1,0 +1,1746 @@
+{
+  "seeds": [
+    8481,
+    8482,
+    8483,
+    8484,
+    8485,
+    8486,
+    8487,
+    8488,
+    8489,
+    8490,
+    8491,
+    8492
+  ],
+  "rows": [
+    {
+      "seed": 8481,
+      "case": "smooth",
+      "method": "linear",
+      "inserted_mae": 0.02673583464936176,
+      "edge_mae": 0.09967075186398754,
+      "hidden_mae": 0.037701945585317385
+    },
+    {
+      "seed": 8481,
+      "case": "smooth",
+      "method": "parallel",
+      "inserted_mae": 0.021311696439012224,
+      "edge_mae": 0.07834608069713007,
+      "hidden_mae": 0.03146248525928613
+    },
+    {
+      "seed": 8481,
+      "case": "smooth",
+      "method": "weave",
+      "inserted_mae": 0.01850309205512449,
+      "edge_mae": 0.0490495833193447,
+      "hidden_mae": 0.02587420684615401
+    },
+    {
+      "seed": 8481,
+      "case": "notch",
+      "method": "linear",
+      "inserted_mae": 0.02712775664813746,
+      "edge_mae": 0.09146860460545615,
+      "hidden_mae": 0.047753538111717515
+    },
+    {
+      "seed": 8481,
+      "case": "notch",
+      "method": "parallel",
+      "inserted_mae": 0.021988066775004363,
+      "edge_mae": 0.07730599330468103,
+      "hidden_mae": 0.04416742765812479
+    },
+    {
+      "seed": 8481,
+      "case": "notch",
+      "method": "weave",
+      "inserted_mae": 0.019087479567139454,
+      "edge_mae": 0.04880036693657156,
+      "hidden_mae": 0.031785597808206584
+    },
+    {
+      "seed": 8481,
+      "case": "bands",
+      "method": "linear",
+      "inserted_mae": 0.04014218058142272,
+      "edge_mae": 0.14522873023992824,
+      "hidden_mae": 0.04283993561429551
+    },
+    {
+      "seed": 8481,
+      "case": "bands",
+      "method": "parallel",
+      "inserted_mae": 0.03638760096642477,
+      "edge_mae": 0.13675898278150894,
+      "hidden_mae": 0.03666501263247365
+    },
+    {
+      "seed": 8481,
+      "case": "bands",
+      "method": "weave",
+      "inserted_mae": 0.026105796820693934,
+      "edge_mae": 0.08369200910583696,
+      "hidden_mae": 0.027323093962126063
+    },
+    {
+      "seed": 8481,
+      "case": "noise",
+      "method": "linear",
+      "inserted_mae": 0.05897659413281128,
+      "edge_mae": 0.10912557268884408,
+      "hidden_mae": 0.06848943329939214
+    },
+    {
+      "seed": 8481,
+      "case": "noise",
+      "method": "parallel",
+      "inserted_mae": 0.056300567248672675,
+      "edge_mae": 0.09799971714579928,
+      "hidden_mae": 0.04789583762608919
+    },
+    {
+      "seed": 8481,
+      "case": "noise",
+      "method": "weave",
+      "inserted_mae": 0.05752036119943441,
+      "edge_mae": 0.08327498022301566,
+      "hidden_mae": 0.051386300343941545
+    },
+    {
+      "seed": 8481,
+      "case": "gain",
+      "method": "linear",
+      "inserted_mae": 0.02673583464936176,
+      "edge_mae": 0.09967075186398754,
+      "hidden_mae": 0.037701945585317385
+    },
+    {
+      "seed": 8481,
+      "case": "gain",
+      "method": "parallel",
+      "inserted_mae": 0.021311696439012224,
+      "edge_mae": 0.07834608069713007,
+      "hidden_mae": 0.03146248525928613
+    },
+    {
+      "seed": 8481,
+      "case": "gain",
+      "method": "weave",
+      "inserted_mae": 0.020934518137130084,
+      "edge_mae": 0.05281656712303469,
+      "hidden_mae": 0.030445859391865646
+    },
+    {
+      "seed": 8481,
+      "case": "displaced",
+      "method": "linear",
+      "inserted_mae": 0.02673583464936176,
+      "edge_mae": 0.09967075186398754,
+      "hidden_mae": 0.037701945585317385
+    },
+    {
+      "seed": 8481,
+      "case": "displaced",
+      "method": "parallel",
+      "inserted_mae": 0.021311696439012224,
+      "edge_mae": 0.07834608069713007,
+      "hidden_mae": 0.03146248525928613
+    },
+    {
+      "seed": 8481,
+      "case": "displaced",
+      "method": "weave",
+      "inserted_mae": 0.021311696439012224,
+      "edge_mae": 0.07834608069713007,
+      "hidden_mae": 0.03146248525928613
+    },
+    {
+      "seed": 8482,
+      "case": "smooth",
+      "method": "linear",
+      "inserted_mae": 0.026386034415038763,
+      "edge_mae": 0.09923695126803946,
+      "hidden_mae": 0.03639958538928675
+    },
+    {
+      "seed": 8482,
+      "case": "smooth",
+      "method": "parallel",
+      "inserted_mae": 0.021107280339541127,
+      "edge_mae": 0.07806313317615513,
+      "hidden_mae": 0.030650470606680892
+    },
+    {
+      "seed": 8482,
+      "case": "smooth",
+      "method": "weave",
+      "inserted_mae": 0.018567263441051175,
+      "edge_mae": 0.04942834478026987,
+      "hidden_mae": 0.025345076041251274
+    },
+    {
+      "seed": 8482,
+      "case": "notch",
+      "method": "linear",
+      "inserted_mae": 0.02620402839989648,
+      "edge_mae": 0.08613686859681181,
+      "hidden_mae": 0.04769391068071634
+    },
+    {
+      "seed": 8482,
+      "case": "notch",
+      "method": "parallel",
+      "inserted_mae": 0.02131006362861732,
+      "edge_mae": 0.07178339157120703,
+      "hidden_mae": 0.04449854116688336
+    },
+    {
+      "seed": 8482,
+      "case": "notch",
+      "method": "weave",
+      "inserted_mae": 0.018738665847336737,
+      "edge_mae": 0.04584391496575217,
+      "hidden_mae": 0.029348809578145688
+    },
+    {
+      "seed": 8482,
+      "case": "bands",
+      "method": "linear",
+      "inserted_mae": 0.03956092614067268,
+      "edge_mae": 0.14242550976626042,
+      "hidden_mae": 0.04033377062844737
+    },
+    {
+      "seed": 8482,
+      "case": "bands",
+      "method": "parallel",
+      "inserted_mae": 0.03568836656726003,
+      "edge_mae": 0.1317658141834968,
+      "hidden_mae": 0.03444035961740305
+    },
+    {
+      "seed": 8482,
+      "case": "bands",
+      "method": "weave",
+      "inserted_mae": 0.026058484156594362,
+      "edge_mae": 0.08317991926429791,
+      "hidden_mae": 0.023901762721834145
+    },
+    {
+      "seed": 8482,
+      "case": "noise",
+      "method": "linear",
+      "inserted_mae": 0.05869623271234291,
+      "edge_mae": 0.11206614810388006,
+      "hidden_mae": 0.06587272311126656
+    },
+    {
+      "seed": 8482,
+      "case": "noise",
+      "method": "parallel",
+      "inserted_mae": 0.05639374383353136,
+      "edge_mae": 0.10094684893716023,
+      "hidden_mae": 0.045490745654582256
+    },
+    {
+      "seed": 8482,
+      "case": "noise",
+      "method": "weave",
+      "inserted_mae": 0.05783957463981587,
+      "edge_mae": 0.08604941118388837,
+      "hidden_mae": 0.05106447502025461
+    },
+    {
+      "seed": 8482,
+      "case": "gain",
+      "method": "linear",
+      "inserted_mae": 0.026386034415038763,
+      "edge_mae": 0.09923695126803946,
+      "hidden_mae": 0.03639958538928675
+    },
+    {
+      "seed": 8482,
+      "case": "gain",
+      "method": "parallel",
+      "inserted_mae": 0.021107280339541127,
+      "edge_mae": 0.07806313317615513,
+      "hidden_mae": 0.030650470606680892
+    },
+    {
+      "seed": 8482,
+      "case": "gain",
+      "method": "weave",
+      "inserted_mae": 0.021059107292890802,
+      "edge_mae": 0.05336646807786074,
+      "hidden_mae": 0.029476499097662416
+    },
+    {
+      "seed": 8482,
+      "case": "displaced",
+      "method": "linear",
+      "inserted_mae": 0.026386034415038763,
+      "edge_mae": 0.09923695126803946,
+      "hidden_mae": 0.03639958538928675
+    },
+    {
+      "seed": 8482,
+      "case": "displaced",
+      "method": "parallel",
+      "inserted_mae": 0.021107280339541127,
+      "edge_mae": 0.07806313317615513,
+      "hidden_mae": 0.030650470606680892
+    },
+    {
+      "seed": 8482,
+      "case": "displaced",
+      "method": "weave",
+      "inserted_mae": 0.021107280339541127,
+      "edge_mae": 0.07806313317615513,
+      "hidden_mae": 0.030650470606680892
+    },
+    {
+      "seed": 8483,
+      "case": "smooth",
+      "method": "linear",
+      "inserted_mae": 0.02691701382897221,
+      "edge_mae": 0.10175606919522157,
+      "hidden_mae": 0.03670815478178581
+    },
+    {
+      "seed": 8483,
+      "case": "smooth",
+      "method": "parallel",
+      "inserted_mae": 0.021668988918461234,
+      "edge_mae": 0.08272493272226823,
+      "hidden_mae": 0.03145825928380025
+    },
+    {
+      "seed": 8483,
+      "case": "smooth",
+      "method": "weave",
+      "inserted_mae": 0.018543873406401828,
+      "edge_mae": 0.049447154737372274,
+      "hidden_mae": 0.025406952278696746
+    },
+    {
+      "seed": 8483,
+      "case": "notch",
+      "method": "linear",
+      "inserted_mae": 0.02653155532224236,
+      "edge_mae": 0.08725823225981674,
+      "hidden_mae": 0.04332934053758181
+    },
+    {
+      "seed": 8483,
+      "case": "notch",
+      "method": "parallel",
+      "inserted_mae": 0.021372139798426285,
+      "edge_mae": 0.07286403677668149,
+      "hidden_mae": 0.04060819319911311
+    },
+    {
+      "seed": 8483,
+      "case": "notch",
+      "method": "weave",
+      "inserted_mae": 0.018918503161364522,
+      "edge_mae": 0.047162180826226995,
+      "hidden_mae": 0.02825242818622644
+    },
+    {
+      "seed": 8483,
+      "case": "bands",
+      "method": "linear",
+      "inserted_mae": 0.04069732352734481,
+      "edge_mae": 0.14875842354326824,
+      "hidden_mae": 0.04529326905511434
+    },
+    {
+      "seed": 8483,
+      "case": "bands",
+      "method": "parallel",
+      "inserted_mae": 0.03736021899369655,
+      "edge_mae": 0.14413050014155376,
+      "hidden_mae": 0.04001300463826752
+    },
+    {
+      "seed": 8483,
+      "case": "bands",
+      "method": "weave",
+      "inserted_mae": 0.027486199715603017,
+      "edge_mae": 0.09175127517416191,
+      "hidden_mae": 0.031763525353709306
+    },
+    {
+      "seed": 8483,
+      "case": "noise",
+      "method": "linear",
+      "inserted_mae": 0.058414666635605225,
+      "edge_mae": 0.111739234304341,
+      "hidden_mae": 0.06451288337708488
+    },
+    {
+      "seed": 8483,
+      "case": "noise",
+      "method": "parallel",
+      "inserted_mae": 0.0562591991027145,
+      "edge_mae": 0.1020968897327316,
+      "hidden_mae": 0.045870806336812925
+    },
+    {
+      "seed": 8483,
+      "case": "noise",
+      "method": "weave",
+      "inserted_mae": 0.057816315232753414,
+      "edge_mae": 0.08498629038627736,
+      "hidden_mae": 0.050833418923211776
+    },
+    {
+      "seed": 8483,
+      "case": "gain",
+      "method": "linear",
+      "inserted_mae": 0.02691701382897221,
+      "edge_mae": 0.10175606919522157,
+      "hidden_mae": 0.03670815478178581
+    },
+    {
+      "seed": 8483,
+      "case": "gain",
+      "method": "parallel",
+      "inserted_mae": 0.021668988918461234,
+      "edge_mae": 0.08272493272226823,
+      "hidden_mae": 0.03145825928380025
+    },
+    {
+      "seed": 8483,
+      "case": "gain",
+      "method": "weave",
+      "inserted_mae": 0.02105317352390514,
+      "edge_mae": 0.05359560814562804,
+      "hidden_mae": 0.029606160045802687
+    },
+    {
+      "seed": 8483,
+      "case": "displaced",
+      "method": "linear",
+      "inserted_mae": 0.02691701382897221,
+      "edge_mae": 0.10175606919522157,
+      "hidden_mae": 0.03670815478178581
+    },
+    {
+      "seed": 8483,
+      "case": "displaced",
+      "method": "parallel",
+      "inserted_mae": 0.021668988918461234,
+      "edge_mae": 0.08272493272226823,
+      "hidden_mae": 0.03145825928380025
+    },
+    {
+      "seed": 8483,
+      "case": "displaced",
+      "method": "weave",
+      "inserted_mae": 0.021668988918461234,
+      "edge_mae": 0.08272493272226823,
+      "hidden_mae": 0.03145825928380025
+    },
+    {
+      "seed": 8484,
+      "case": "smooth",
+      "method": "linear",
+      "inserted_mae": 0.02718807507071928,
+      "edge_mae": 0.1007970859600995,
+      "hidden_mae": 0.03780143185705838
+    },
+    {
+      "seed": 8484,
+      "case": "smooth",
+      "method": "parallel",
+      "inserted_mae": 0.021961366023409232,
+      "edge_mae": 0.08322041912076066,
+      "hidden_mae": 0.032100478297048686
+    },
+    {
+      "seed": 8484,
+      "case": "smooth",
+      "method": "weave",
+      "inserted_mae": 0.018470567244194845,
+      "edge_mae": 0.04938013741619514,
+      "hidden_mae": 0.026307785515220405
+    },
+    {
+      "seed": 8484,
+      "case": "notch",
+      "method": "linear",
+      "inserted_mae": 0.027219866280170795,
+      "edge_mae": 0.09096968707216334,
+      "hidden_mae": 0.04195381332192842
+    },
+    {
+      "seed": 8484,
+      "case": "notch",
+      "method": "parallel",
+      "inserted_mae": 0.022112231919859983,
+      "edge_mae": 0.07754452108659826,
+      "hidden_mae": 0.0383743426920267
+    },
+    {
+      "seed": 8484,
+      "case": "notch",
+      "method": "weave",
+      "inserted_mae": 0.01896746243313354,
+      "edge_mae": 0.04774115919474443,
+      "hidden_mae": 0.02964469260796515
+    },
+    {
+      "seed": 8484,
+      "case": "bands",
+      "method": "linear",
+      "inserted_mae": 0.041104479277377745,
+      "edge_mae": 0.1500889170756842,
+      "hidden_mae": 0.04749435257630215
+    },
+    {
+      "seed": 8484,
+      "case": "bands",
+      "method": "parallel",
+      "inserted_mae": 0.037776798109831235,
+      "edge_mae": 0.1464864949751556,
+      "hidden_mae": 0.042132420841109505
+    },
+    {
+      "seed": 8484,
+      "case": "bands",
+      "method": "weave",
+      "inserted_mae": 0.027404960752151618,
+      "edge_mae": 0.09255699191769967,
+      "hidden_mae": 0.03528389143747289
+    },
+    {
+      "seed": 8484,
+      "case": "noise",
+      "method": "linear",
+      "inserted_mae": 0.05896374483429213,
+      "edge_mae": 0.10961661144100525,
+      "hidden_mae": 0.06594665067902408
+    },
+    {
+      "seed": 8484,
+      "case": "noise",
+      "method": "parallel",
+      "inserted_mae": 0.056944049524202844,
+      "edge_mae": 0.10232446364158984,
+      "hidden_mae": 0.04660474544870989
+    },
+    {
+      "seed": 8484,
+      "case": "noise",
+      "method": "weave",
+      "inserted_mae": 0.05718074247403734,
+      "edge_mae": 0.08115728672400069,
+      "hidden_mae": 0.049555939392291484
+    },
+    {
+      "seed": 8484,
+      "case": "gain",
+      "method": "linear",
+      "inserted_mae": 0.02718807507071928,
+      "edge_mae": 0.1007970859600995,
+      "hidden_mae": 0.03780143185705838
+    },
+    {
+      "seed": 8484,
+      "case": "gain",
+      "method": "parallel",
+      "inserted_mae": 0.021961366023409232,
+      "edge_mae": 0.08322041912076066,
+      "hidden_mae": 0.032100478297048686
+    },
+    {
+      "seed": 8484,
+      "case": "gain",
+      "method": "weave",
+      "inserted_mae": 0.020888670633224877,
+      "edge_mae": 0.053234186248277485,
+      "hidden_mae": 0.03011246765568672
+    },
+    {
+      "seed": 8484,
+      "case": "displaced",
+      "method": "linear",
+      "inserted_mae": 0.02718807507071928,
+      "edge_mae": 0.1007970859600995,
+      "hidden_mae": 0.03780143185705838
+    },
+    {
+      "seed": 8484,
+      "case": "displaced",
+      "method": "parallel",
+      "inserted_mae": 0.021961366023409232,
+      "edge_mae": 0.08322041912076066,
+      "hidden_mae": 0.032100478297048686
+    },
+    {
+      "seed": 8484,
+      "case": "displaced",
+      "method": "weave",
+      "inserted_mae": 0.021961366023409232,
+      "edge_mae": 0.08322041912076066,
+      "hidden_mae": 0.032100478297048686
+    },
+    {
+      "seed": 8485,
+      "case": "smooth",
+      "method": "linear",
+      "inserted_mae": 0.026945679370405578,
+      "edge_mae": 0.09966295278815766,
+      "hidden_mae": 0.036382398341926955
+    },
+    {
+      "seed": 8485,
+      "case": "smooth",
+      "method": "parallel",
+      "inserted_mae": 0.0215275033151682,
+      "edge_mae": 0.07904452852972153,
+      "hidden_mae": 0.030393060758641302
+    },
+    {
+      "seed": 8485,
+      "case": "smooth",
+      "method": "weave",
+      "inserted_mae": 0.0185594013696204,
+      "edge_mae": 0.049878648641328,
+      "hidden_mae": 0.024215335511937938
+    },
+    {
+      "seed": 8485,
+      "case": "notch",
+      "method": "linear",
+      "inserted_mae": 0.02604825656458968,
+      "edge_mae": 0.08424536375100525,
+      "hidden_mae": 0.04606883049983991
+    },
+    {
+      "seed": 8485,
+      "case": "notch",
+      "method": "parallel",
+      "inserted_mae": 0.02077286869385814,
+      "edge_mae": 0.06613307561689674,
+      "hidden_mae": 0.042639165577191954
+    },
+    {
+      "seed": 8485,
+      "case": "notch",
+      "method": "weave",
+      "inserted_mae": 0.018602389528780867,
+      "edge_mae": 0.04600319736622493,
+      "hidden_mae": 0.027027265136977053
+    },
+    {
+      "seed": 8485,
+      "case": "bands",
+      "method": "linear",
+      "inserted_mae": 0.04049926638544865,
+      "edge_mae": 0.14567512512394365,
+      "hidden_mae": 0.04262290704217129
+    },
+    {
+      "seed": 8485,
+      "case": "bands",
+      "method": "parallel",
+      "inserted_mae": 0.036796902104802735,
+      "edge_mae": 0.1383697390623994,
+      "hidden_mae": 0.03702876739616844
+    },
+    {
+      "seed": 8485,
+      "case": "bands",
+      "method": "weave",
+      "inserted_mae": 0.027071115605573227,
+      "edge_mae": 0.08959953522135884,
+      "hidden_mae": 0.024038910756698513
+    },
+    {
+      "seed": 8485,
+      "case": "noise",
+      "method": "linear",
+      "inserted_mae": 0.05934760844748098,
+      "edge_mae": 0.10981244488701077,
+      "hidden_mae": 0.06500947706435588
+    },
+    {
+      "seed": 8485,
+      "case": "noise",
+      "method": "parallel",
+      "inserted_mae": 0.057094230657158934,
+      "edge_mae": 0.10063363006543327,
+      "hidden_mae": 0.043874503603466224
+    },
+    {
+      "seed": 8485,
+      "case": "noise",
+      "method": "weave",
+      "inserted_mae": 0.05840242369517256,
+      "edge_mae": 0.08596224226202431,
+      "hidden_mae": 0.046186378759776096
+    },
+    {
+      "seed": 8485,
+      "case": "gain",
+      "method": "linear",
+      "inserted_mae": 0.026945679370405578,
+      "edge_mae": 0.09966295278815766,
+      "hidden_mae": 0.036382398341926955
+    },
+    {
+      "seed": 8485,
+      "case": "gain",
+      "method": "parallel",
+      "inserted_mae": 0.0215275033151682,
+      "edge_mae": 0.07904452852972153,
+      "hidden_mae": 0.030393060758641302
+    },
+    {
+      "seed": 8485,
+      "case": "gain",
+      "method": "weave",
+      "inserted_mae": 0.02092502716155863,
+      "edge_mae": 0.05336692747942388,
+      "hidden_mae": 0.02776124346338552
+    },
+    {
+      "seed": 8485,
+      "case": "displaced",
+      "method": "linear",
+      "inserted_mae": 0.026945679370405578,
+      "edge_mae": 0.09966295278815766,
+      "hidden_mae": 0.036382398341926955
+    },
+    {
+      "seed": 8485,
+      "case": "displaced",
+      "method": "parallel",
+      "inserted_mae": 0.0215275033151682,
+      "edge_mae": 0.07904452852972153,
+      "hidden_mae": 0.030393060758641302
+    },
+    {
+      "seed": 8485,
+      "case": "displaced",
+      "method": "weave",
+      "inserted_mae": 0.0215275033151682,
+      "edge_mae": 0.07904452852972153,
+      "hidden_mae": 0.030393060758641302
+    },
+    {
+      "seed": 8486,
+      "case": "smooth",
+      "method": "linear",
+      "inserted_mae": 0.027262520203321514,
+      "edge_mae": 0.1012735733432941,
+      "hidden_mae": 0.039098141678038115
+    },
+    {
+      "seed": 8486,
+      "case": "smooth",
+      "method": "parallel",
+      "inserted_mae": 0.021784511660609393,
+      "edge_mae": 0.08107134894951065,
+      "hidden_mae": 0.033192923305177154
+    },
+    {
+      "seed": 8486,
+      "case": "smooth",
+      "method": "weave",
+      "inserted_mae": 0.018858678986431197,
+      "edge_mae": 0.050483367521882996,
+      "hidden_mae": 0.02668560185031923
+    },
+    {
+      "seed": 8486,
+      "case": "notch",
+      "method": "linear",
+      "inserted_mae": 0.027767552746404026,
+      "edge_mae": 0.0923538097383316,
+      "hidden_mae": 0.04583736564807388
+    },
+    {
+      "seed": 8486,
+      "case": "notch",
+      "method": "parallel",
+      "inserted_mae": 0.022393272491405092,
+      "edge_mae": 0.07753811539389834,
+      "hidden_mae": 0.04200321241168478
+    },
+    {
+      "seed": 8486,
+      "case": "notch",
+      "method": "weave",
+      "inserted_mae": 0.019020249399551374,
+      "edge_mae": 0.04717978472255765,
+      "hidden_mae": 0.029462808555376852
+    },
+    {
+      "seed": 8486,
+      "case": "bands",
+      "method": "linear",
+      "inserted_mae": 0.04083466568687513,
+      "edge_mae": 0.1472408802751127,
+      "hidden_mae": 0.04596224418717003
+    },
+    {
+      "seed": 8486,
+      "case": "bands",
+      "method": "parallel",
+      "inserted_mae": 0.037402796928596535,
+      "edge_mae": 0.14233568800931978,
+      "hidden_mae": 0.04065750648449548
+    },
+    {
+      "seed": 8486,
+      "case": "bands",
+      "method": "weave",
+      "inserted_mae": 0.026948337708692066,
+      "edge_mae": 0.08730777233585883,
+      "hidden_mae": 0.030419306560950328
+    },
+    {
+      "seed": 8486,
+      "case": "noise",
+      "method": "linear",
+      "inserted_mae": 0.059225541604094704,
+      "edge_mae": 0.11045163819269474,
+      "hidden_mae": 0.06695923776848352
+    },
+    {
+      "seed": 8486,
+      "case": "noise",
+      "method": "parallel",
+      "inserted_mae": 0.05657969084280494,
+      "edge_mae": 0.10082657530781565,
+      "hidden_mae": 0.047928991569896086
+    },
+    {
+      "seed": 8486,
+      "case": "noise",
+      "method": "weave",
+      "inserted_mae": 0.058253567535158014,
+      "edge_mae": 0.08543756605310822,
+      "hidden_mae": 0.05103004341764341
+    },
+    {
+      "seed": 8486,
+      "case": "gain",
+      "method": "linear",
+      "inserted_mae": 0.027262520203321514,
+      "edge_mae": 0.1012735733432941,
+      "hidden_mae": 0.039098141678038115
+    },
+    {
+      "seed": 8486,
+      "case": "gain",
+      "method": "parallel",
+      "inserted_mae": 0.021784511660609393,
+      "edge_mae": 0.08107134894951065,
+      "hidden_mae": 0.033192923305177154
+    },
+    {
+      "seed": 8486,
+      "case": "gain",
+      "method": "weave",
+      "inserted_mae": 0.021263329732953817,
+      "edge_mae": 0.05398236891363864,
+      "hidden_mae": 0.030010750537259746
+    },
+    {
+      "seed": 8486,
+      "case": "displaced",
+      "method": "linear",
+      "inserted_mae": 0.027262520203321514,
+      "edge_mae": 0.1012735733432941,
+      "hidden_mae": 0.039098141678038115
+    },
+    {
+      "seed": 8486,
+      "case": "displaced",
+      "method": "parallel",
+      "inserted_mae": 0.021784511660609393,
+      "edge_mae": 0.08107134894951065,
+      "hidden_mae": 0.033192923305177154
+    },
+    {
+      "seed": 8486,
+      "case": "displaced",
+      "method": "weave",
+      "inserted_mae": 0.021784511660609393,
+      "edge_mae": 0.08107134894951065,
+      "hidden_mae": 0.033192923305177154
+    },
+    {
+      "seed": 8487,
+      "case": "smooth",
+      "method": "linear",
+      "inserted_mae": 0.0270124971815927,
+      "edge_mae": 0.10188863957843021,
+      "hidden_mae": 0.037207784813046034
+    },
+    {
+      "seed": 8487,
+      "case": "smooth",
+      "method": "parallel",
+      "inserted_mae": 0.02168367510935144,
+      "edge_mae": 0.08229940408302767,
+      "hidden_mae": 0.031218065076446668
+    },
+    {
+      "seed": 8487,
+      "case": "smooth",
+      "method": "weave",
+      "inserted_mae": 0.018531106666134962,
+      "edge_mae": 0.04860257945023744,
+      "hidden_mae": 0.025705201216877367
+    },
+    {
+      "seed": 8487,
+      "case": "notch",
+      "method": "linear",
+      "inserted_mae": 0.026736664136993365,
+      "edge_mae": 0.08941386630533779,
+      "hidden_mae": 0.0435222457294115
+    },
+    {
+      "seed": 8487,
+      "case": "notch",
+      "method": "parallel",
+      "inserted_mae": 0.021611449004069756,
+      "edge_mae": 0.0745389741114395,
+      "hidden_mae": 0.0397589411469496
+    },
+    {
+      "seed": 8487,
+      "case": "notch",
+      "method": "weave",
+      "inserted_mae": 0.018802582163887093,
+      "edge_mae": 0.046682786019436616,
+      "hidden_mae": 0.028978094402509737
+    },
+    {
+      "seed": 8487,
+      "case": "bands",
+      "method": "linear",
+      "inserted_mae": 0.04086251083980522,
+      "edge_mae": 0.14939255006368857,
+      "hidden_mae": 0.046524760913843555
+    },
+    {
+      "seed": 8487,
+      "case": "bands",
+      "method": "parallel",
+      "inserted_mae": 0.03745727456221876,
+      "edge_mae": 0.14450420461583452,
+      "hidden_mae": 0.04086597897455792
+    },
+    {
+      "seed": 8487,
+      "case": "bands",
+      "method": "weave",
+      "inserted_mae": 0.02748006833223177,
+      "edge_mae": 0.0915727651064488,
+      "hidden_mae": 0.03095125763408345
+    },
+    {
+      "seed": 8487,
+      "case": "noise",
+      "method": "linear",
+      "inserted_mae": 0.05868897054730186,
+      "edge_mae": 0.11183240565979213,
+      "hidden_mae": 0.06626477439250032
+    },
+    {
+      "seed": 8487,
+      "case": "noise",
+      "method": "parallel",
+      "inserted_mae": 0.0564927083744718,
+      "edge_mae": 0.10353469484530037,
+      "hidden_mae": 0.04612481746145296
+    },
+    {
+      "seed": 8487,
+      "case": "noise",
+      "method": "weave",
+      "inserted_mae": 0.05765519653262037,
+      "edge_mae": 0.08516008308947147,
+      "hidden_mae": 0.049622321508916815
+    },
+    {
+      "seed": 8487,
+      "case": "gain",
+      "method": "linear",
+      "inserted_mae": 0.0270124971815927,
+      "edge_mae": 0.10188863957843021,
+      "hidden_mae": 0.037207784813046034
+    },
+    {
+      "seed": 8487,
+      "case": "gain",
+      "method": "parallel",
+      "inserted_mae": 0.02168367510935144,
+      "edge_mae": 0.08229940408302767,
+      "hidden_mae": 0.031218065076446668
+    },
+    {
+      "seed": 8487,
+      "case": "gain",
+      "method": "weave",
+      "inserted_mae": 0.020995093643053304,
+      "edge_mae": 0.05249435276412842,
+      "hidden_mae": 0.029288466181820343
+    },
+    {
+      "seed": 8487,
+      "case": "displaced",
+      "method": "linear",
+      "inserted_mae": 0.0270124971815927,
+      "edge_mae": 0.10188863957843021,
+      "hidden_mae": 0.037207784813046034
+    },
+    {
+      "seed": 8487,
+      "case": "displaced",
+      "method": "parallel",
+      "inserted_mae": 0.02168367510935144,
+      "edge_mae": 0.08229940408302767,
+      "hidden_mae": 0.031218065076446668
+    },
+    {
+      "seed": 8487,
+      "case": "displaced",
+      "method": "weave",
+      "inserted_mae": 0.02168367510935144,
+      "edge_mae": 0.08229940408302767,
+      "hidden_mae": 0.031218065076446668
+    },
+    {
+      "seed": 8488,
+      "case": "smooth",
+      "method": "linear",
+      "inserted_mae": 0.02697004734554305,
+      "edge_mae": 0.103030918493182,
+      "hidden_mae": 0.03645453143204394
+    },
+    {
+      "seed": 8488,
+      "case": "smooth",
+      "method": "parallel",
+      "inserted_mae": 0.021677011614231096,
+      "edge_mae": 0.08284235664718816,
+      "hidden_mae": 0.030854526716880826
+    },
+    {
+      "seed": 8488,
+      "case": "smooth",
+      "method": "weave",
+      "inserted_mae": 0.018573920973931388,
+      "edge_mae": 0.05053609981295216,
+      "hidden_mae": 0.02601166930356507
+    },
+    {
+      "seed": 8488,
+      "case": "notch",
+      "method": "linear",
+      "inserted_mae": 0.026682974647713097,
+      "edge_mae": 0.09014490076543996,
+      "hidden_mae": 0.04327173852144851
+    },
+    {
+      "seed": 8488,
+      "case": "notch",
+      "method": "parallel",
+      "inserted_mae": 0.021513162479443917,
+      "edge_mae": 0.07458323301031543,
+      "hidden_mae": 0.039859316678863284
+    },
+    {
+      "seed": 8488,
+      "case": "notch",
+      "method": "weave",
+      "inserted_mae": 0.018748861431916133,
+      "edge_mae": 0.047751879375254554,
+      "hidden_mae": 0.028719101096346664
+    },
+    {
+      "seed": 8488,
+      "case": "bands",
+      "method": "linear",
+      "inserted_mae": 0.0407438913530585,
+      "edge_mae": 0.1503933783845923,
+      "hidden_mae": 0.045848313991126814
+    },
+    {
+      "seed": 8488,
+      "case": "bands",
+      "method": "parallel",
+      "inserted_mae": 0.037224646188168405,
+      "edge_mae": 0.14501264715537035,
+      "hidden_mae": 0.040690781312375905
+    },
+    {
+      "seed": 8488,
+      "case": "bands",
+      "method": "weave",
+      "inserted_mae": 0.027432468073023915,
+      "edge_mae": 0.09270409374395276,
+      "hidden_mae": 0.029686442048727474
+    },
+    {
+      "seed": 8488,
+      "case": "noise",
+      "method": "linear",
+      "inserted_mae": 0.058596595612760156,
+      "edge_mae": 0.1152701642666432,
+      "hidden_mae": 0.06423805739742867
+    },
+    {
+      "seed": 8488,
+      "case": "noise",
+      "method": "parallel",
+      "inserted_mae": 0.05661513046520489,
+      "edge_mae": 0.10531442502769313,
+      "hidden_mae": 0.044853016917523796
+    },
+    {
+      "seed": 8488,
+      "case": "noise",
+      "method": "weave",
+      "inserted_mae": 0.057413497937078,
+      "edge_mae": 0.08514706532251956,
+      "hidden_mae": 0.04891218860934514
+    },
+    {
+      "seed": 8488,
+      "case": "gain",
+      "method": "linear",
+      "inserted_mae": 0.02697004734554305,
+      "edge_mae": 0.103030918493182,
+      "hidden_mae": 0.03645453143204394
+    },
+    {
+      "seed": 8488,
+      "case": "gain",
+      "method": "parallel",
+      "inserted_mae": 0.021677011614231096,
+      "edge_mae": 0.08284235664718816,
+      "hidden_mae": 0.030854526716880826
+    },
+    {
+      "seed": 8488,
+      "case": "gain",
+      "method": "weave",
+      "inserted_mae": 0.021031866041329266,
+      "edge_mae": 0.05442812657125594,
+      "hidden_mae": 0.029932819004562457
+    },
+    {
+      "seed": 8488,
+      "case": "displaced",
+      "method": "linear",
+      "inserted_mae": 0.02697004734554305,
+      "edge_mae": 0.103030918493182,
+      "hidden_mae": 0.03645453143204394
+    },
+    {
+      "seed": 8488,
+      "case": "displaced",
+      "method": "parallel",
+      "inserted_mae": 0.021677011614231096,
+      "edge_mae": 0.08284235664718816,
+      "hidden_mae": 0.030854526716880826
+    },
+    {
+      "seed": 8488,
+      "case": "displaced",
+      "method": "weave",
+      "inserted_mae": 0.021677011614231096,
+      "edge_mae": 0.08284235664718816,
+      "hidden_mae": 0.030854526716880826
+    },
+    {
+      "seed": 8489,
+      "case": "smooth",
+      "method": "linear",
+      "inserted_mae": 0.027287418894563455,
+      "edge_mae": 0.10178396720220655,
+      "hidden_mae": 0.04006004232089549
+    },
+    {
+      "seed": 8489,
+      "case": "smooth",
+      "method": "parallel",
+      "inserted_mae": 0.02216718309905366,
+      "edge_mae": 0.0841239684559476,
+      "hidden_mae": 0.03432957627560903
+    },
+    {
+      "seed": 8489,
+      "case": "smooth",
+      "method": "weave",
+      "inserted_mae": 0.018451122973117653,
+      "edge_mae": 0.04859862831655269,
+      "hidden_mae": 0.026965105182688878
+    },
+    {
+      "seed": 8489,
+      "case": "notch",
+      "method": "linear",
+      "inserted_mae": 0.02775632441366374,
+      "edge_mae": 0.09563323784374636,
+      "hidden_mae": 0.04525746097855273
+    },
+    {
+      "seed": 8489,
+      "case": "notch",
+      "method": "parallel",
+      "inserted_mae": 0.022597608931461222,
+      "edge_mae": 0.08119090374435127,
+      "hidden_mae": 0.041569640056933824
+    },
+    {
+      "seed": 8489,
+      "case": "notch",
+      "method": "weave",
+      "inserted_mae": 0.019311924453901803,
+      "edge_mae": 0.04956317214958671,
+      "hidden_mae": 0.031645041297979036
+    },
+    {
+      "seed": 8489,
+      "case": "bands",
+      "method": "linear",
+      "inserted_mae": 0.04131587141544892,
+      "edge_mae": 0.14991110228546625,
+      "hidden_mae": 0.04915391522638849
+    },
+    {
+      "seed": 8489,
+      "case": "bands",
+      "method": "parallel",
+      "inserted_mae": 0.038170951283999714,
+      "edge_mae": 0.14726627282852886,
+      "hidden_mae": 0.043864039145408144
+    },
+    {
+      "seed": 8489,
+      "case": "bands",
+      "method": "weave",
+      "inserted_mae": 0.02724804592915695,
+      "edge_mae": 0.09031170575079289,
+      "hidden_mae": 0.036288621365442274
+    },
+    {
+      "seed": 8489,
+      "case": "noise",
+      "method": "linear",
+      "inserted_mae": 0.058748653598901045,
+      "edge_mae": 0.1108019006259345,
+      "hidden_mae": 0.06761524099606367
+    },
+    {
+      "seed": 8489,
+      "case": "noise",
+      "method": "parallel",
+      "inserted_mae": 0.05680740715171055,
+      "edge_mae": 0.10374103254249042,
+      "hidden_mae": 0.049198269389567804
+    },
+    {
+      "seed": 8489,
+      "case": "noise",
+      "method": "weave",
+      "inserted_mae": 0.057603757277892395,
+      "edge_mae": 0.08325866347670509,
+      "hidden_mae": 0.05291325273527532
+    },
+    {
+      "seed": 8489,
+      "case": "gain",
+      "method": "linear",
+      "inserted_mae": 0.027287418894563455,
+      "edge_mae": 0.10178396720220655,
+      "hidden_mae": 0.04006004232089549
+    },
+    {
+      "seed": 8489,
+      "case": "gain",
+      "method": "parallel",
+      "inserted_mae": 0.02216718309905366,
+      "edge_mae": 0.0841239684559476,
+      "hidden_mae": 0.03432957627560903
+    },
+    {
+      "seed": 8489,
+      "case": "gain",
+      "method": "weave",
+      "inserted_mae": 0.021009688873833685,
+      "edge_mae": 0.052448881071644846,
+      "hidden_mae": 0.03133548823540859
+    },
+    {
+      "seed": 8489,
+      "case": "displaced",
+      "method": "linear",
+      "inserted_mae": 0.027287418894563455,
+      "edge_mae": 0.10178396720220655,
+      "hidden_mae": 0.04006004232089549
+    },
+    {
+      "seed": 8489,
+      "case": "displaced",
+      "method": "parallel",
+      "inserted_mae": 0.02216718309905366,
+      "edge_mae": 0.0841239684559476,
+      "hidden_mae": 0.03432957627560903
+    },
+    {
+      "seed": 8489,
+      "case": "displaced",
+      "method": "weave",
+      "inserted_mae": 0.02216718309905366,
+      "edge_mae": 0.0841239684559476,
+      "hidden_mae": 0.03432957627560903
+    },
+    {
+      "seed": 8490,
+      "case": "smooth",
+      "method": "linear",
+      "inserted_mae": 0.027183016459562743,
+      "edge_mae": 0.10327683085222562,
+      "hidden_mae": 0.03767124054698585
+    },
+    {
+      "seed": 8490,
+      "case": "smooth",
+      "method": "parallel",
+      "inserted_mae": 0.021833635465571627,
+      "edge_mae": 0.083317329524574,
+      "hidden_mae": 0.0323993091274163
+    },
+    {
+      "seed": 8490,
+      "case": "smooth",
+      "method": "weave",
+      "inserted_mae": 0.018401664159808446,
+      "edge_mae": 0.04882215668316522,
+      "hidden_mae": 0.026275681756533976
+    },
+    {
+      "seed": 8490,
+      "case": "notch",
+      "method": "linear",
+      "inserted_mae": 0.027083569049307442,
+      "edge_mae": 0.09272915332856245,
+      "hidden_mae": 0.042430132785658485
+    },
+    {
+      "seed": 8490,
+      "case": "notch",
+      "method": "parallel",
+      "inserted_mae": 0.021880761367499797,
+      "edge_mae": 0.07700661471845142,
+      "hidden_mae": 0.03948829819198539
+    },
+    {
+      "seed": 8490,
+      "case": "notch",
+      "method": "weave",
+      "inserted_mae": 0.018675188786815063,
+      "edge_mae": 0.047578203909694736,
+      "hidden_mae": 0.027797745135369405
+    },
+    {
+      "seed": 8490,
+      "case": "bands",
+      "method": "linear",
+      "inserted_mae": 0.04080885329381721,
+      "edge_mae": 0.14991209318127935,
+      "hidden_mae": 0.04712546536978
+    },
+    {
+      "seed": 8490,
+      "case": "bands",
+      "method": "parallel",
+      "inserted_mae": 0.0375151003516192,
+      "edge_mae": 0.14605992939984655,
+      "hidden_mae": 0.041811635978230316
+    },
+    {
+      "seed": 8490,
+      "case": "bands",
+      "method": "weave",
+      "inserted_mae": 0.027335013429190178,
+      "edge_mae": 0.09223553705372071,
+      "hidden_mae": 0.03250313650483852
+    },
+    {
+      "seed": 8490,
+      "case": "noise",
+      "method": "linear",
+      "inserted_mae": 0.05878538808915153,
+      "edge_mae": 0.11488649023277064,
+      "hidden_mae": 0.06752918932844705
+    },
+    {
+      "seed": 8490,
+      "case": "noise",
+      "method": "parallel",
+      "inserted_mae": 0.05630706623630708,
+      "edge_mae": 0.10419784135862195,
+      "hidden_mae": 0.04919047534333119
+    },
+    {
+      "seed": 8490,
+      "case": "noise",
+      "method": "weave",
+      "inserted_mae": 0.05725849336839889,
+      "edge_mae": 0.08461375302494677,
+      "hidden_mae": 0.05113936648072236
+    },
+    {
+      "seed": 8490,
+      "case": "gain",
+      "method": "linear",
+      "inserted_mae": 0.027183016459562743,
+      "edge_mae": 0.10327683085222562,
+      "hidden_mae": 0.03767124054698585
+    },
+    {
+      "seed": 8490,
+      "case": "gain",
+      "method": "parallel",
+      "inserted_mae": 0.021833635465571627,
+      "edge_mae": 0.083317329524574,
+      "hidden_mae": 0.0323993091274163
+    },
+    {
+      "seed": 8490,
+      "case": "gain",
+      "method": "weave",
+      "inserted_mae": 0.020824990536463847,
+      "edge_mae": 0.052486932775530654,
+      "hidden_mae": 0.029731700711031896
+    },
+    {
+      "seed": 8490,
+      "case": "displaced",
+      "method": "linear",
+      "inserted_mae": 0.027183016459562743,
+      "edge_mae": 0.10327683085222562,
+      "hidden_mae": 0.03767124054698585
+    },
+    {
+      "seed": 8490,
+      "case": "displaced",
+      "method": "parallel",
+      "inserted_mae": 0.021833635465571627,
+      "edge_mae": 0.083317329524574,
+      "hidden_mae": 0.0323993091274163
+    },
+    {
+      "seed": 8490,
+      "case": "displaced",
+      "method": "weave",
+      "inserted_mae": 0.021833635465571627,
+      "edge_mae": 0.083317329524574,
+      "hidden_mae": 0.0323993091274163
+    },
+    {
+      "seed": 8491,
+      "case": "smooth",
+      "method": "linear",
+      "inserted_mae": 0.02607756940448635,
+      "edge_mae": 0.09623345638651912,
+      "hidden_mae": 0.03519698878994044
+    },
+    {
+      "seed": 8491,
+      "case": "smooth",
+      "method": "parallel",
+      "inserted_mae": 0.020863442253922743,
+      "edge_mae": 0.07531516675546461,
+      "hidden_mae": 0.029917697899409332
+    },
+    {
+      "seed": 8491,
+      "case": "smooth",
+      "method": "weave",
+      "inserted_mae": 0.01877802473351768,
+      "edge_mae": 0.04979069935093591,
+      "hidden_mae": 0.026313827228631424
+    },
+    {
+      "seed": 8491,
+      "case": "notch",
+      "method": "linear",
+      "inserted_mae": 0.025839277476574534,
+      "edge_mae": 0.08527310727644424,
+      "hidden_mae": 0.0483030575334654
+    },
+    {
+      "seed": 8491,
+      "case": "notch",
+      "method": "parallel",
+      "inserted_mae": 0.020455236664098667,
+      "edge_mae": 0.06461642952542528,
+      "hidden_mae": 0.04533490855382453
+    },
+    {
+      "seed": 8491,
+      "case": "notch",
+      "method": "weave",
+      "inserted_mae": 0.018472872174710588,
+      "edge_mae": 0.04407810807823587,
+      "hidden_mae": 0.02720257523553579
+    },
+    {
+      "seed": 8491,
+      "case": "bands",
+      "method": "linear",
+      "inserted_mae": 0.03901525244666784,
+      "edge_mae": 0.137456361890129,
+      "hidden_mae": 0.04047761189565168
+    },
+    {
+      "seed": 8491,
+      "case": "bands",
+      "method": "parallel",
+      "inserted_mae": 0.0352217832854012,
+      "edge_mae": 0.12751554817094704,
+      "hidden_mae": 0.03495811812559096
+    },
+    {
+      "seed": 8491,
+      "case": "bands",
+      "method": "weave",
+      "inserted_mae": 0.026281953372576355,
+      "edge_mae": 0.08245929278442493,
+      "hidden_mae": 0.024519857018032082
+    },
+    {
+      "seed": 8491,
+      "case": "noise",
+      "method": "linear",
+      "inserted_mae": 0.05831773278888106,
+      "edge_mae": 0.10704928252793426,
+      "hidden_mae": 0.06390588698259082
+    },
+    {
+      "seed": 8491,
+      "case": "noise",
+      "method": "parallel",
+      "inserted_mae": 0.05610452736763603,
+      "edge_mae": 0.09720690970506121,
+      "hidden_mae": 0.0452443128746814
+    },
+    {
+      "seed": 8491,
+      "case": "noise",
+      "method": "weave",
+      "inserted_mae": 0.05816264158690409,
+      "edge_mae": 0.08463963630458034,
+      "hidden_mae": 0.052073837786841604
+    },
+    {
+      "seed": 8491,
+      "case": "gain",
+      "method": "linear",
+      "inserted_mae": 0.02607756940448635,
+      "edge_mae": 0.09623345638651912,
+      "hidden_mae": 0.03519698878994044
+    },
+    {
+      "seed": 8491,
+      "case": "gain",
+      "method": "parallel",
+      "inserted_mae": 0.020863442253922743,
+      "edge_mae": 0.07531516675546461,
+      "hidden_mae": 0.029917697899409332
+    },
+    {
+      "seed": 8491,
+      "case": "gain",
+      "method": "weave",
+      "inserted_mae": 0.021260951353846168,
+      "edge_mae": 0.05344680557669912,
+      "hidden_mae": 0.03050240586644615
+    },
+    {
+      "seed": 8491,
+      "case": "displaced",
+      "method": "linear",
+      "inserted_mae": 0.02607756940448635,
+      "edge_mae": 0.09623345638651912,
+      "hidden_mae": 0.03519698878994044
+    },
+    {
+      "seed": 8491,
+      "case": "displaced",
+      "method": "parallel",
+      "inserted_mae": 0.020863442253922743,
+      "edge_mae": 0.07531516675546461,
+      "hidden_mae": 0.029917697899409332
+    },
+    {
+      "seed": 8491,
+      "case": "displaced",
+      "method": "weave",
+      "inserted_mae": 0.020863442253922743,
+      "edge_mae": 0.07531516675546461,
+      "hidden_mae": 0.029917697899409332
+    },
+    {
+      "seed": 8492,
+      "case": "smooth",
+      "method": "linear",
+      "inserted_mae": 0.026514441967177817,
+      "edge_mae": 0.09810748114724546,
+      "hidden_mae": 0.03741037836464594
+    },
+    {
+      "seed": 8492,
+      "case": "smooth",
+      "method": "parallel",
+      "inserted_mae": 0.02117987194451827,
+      "edge_mae": 0.07754541347021109,
+      "hidden_mae": 0.03123442412928429
+    },
+    {
+      "seed": 8492,
+      "case": "smooth",
+      "method": "weave",
+      "inserted_mae": 0.018606850973961375,
+      "edge_mae": 0.04898776427542451,
+      "hidden_mae": 0.026983498494901812
+    },
+    {
+      "seed": 8492,
+      "case": "notch",
+      "method": "linear",
+      "inserted_mae": 0.02650139581489489,
+      "edge_mae": 0.08672463743895578,
+      "hidden_mae": 0.04787865502862286
+    },
+    {
+      "seed": 8492,
+      "case": "notch",
+      "method": "parallel",
+      "inserted_mae": 0.021578712118766524,
+      "edge_mae": 0.0732596110595627,
+      "hidden_mae": 0.04443216766488392
+    },
+    {
+      "seed": 8492,
+      "case": "notch",
+      "method": "weave",
+      "inserted_mae": 0.019075716492958326,
+      "edge_mae": 0.048037128627640806,
+      "hidden_mae": 0.030423673268541125
+    },
+    {
+      "seed": 8492,
+      "case": "bands",
+      "method": "linear",
+      "inserted_mae": 0.039764674776089304,
+      "edge_mae": 0.1420394590261277,
+      "hidden_mae": 0.04161916524324664
+    },
+    {
+      "seed": 8492,
+      "case": "bands",
+      "method": "parallel",
+      "inserted_mae": 0.035851683237680454,
+      "edge_mae": 0.1316106133564263,
+      "hidden_mae": 0.03537568969318018
+    },
+    {
+      "seed": 8492,
+      "case": "bands",
+      "method": "weave",
+      "inserted_mae": 0.026464934383802364,
+      "edge_mae": 0.08420825687444085,
+      "hidden_mae": 0.02463635607811121
+    },
+    {
+      "seed": 8492,
+      "case": "noise",
+      "method": "linear",
+      "inserted_mae": 0.059137624239345835,
+      "edge_mae": 0.1101678027914663,
+      "hidden_mae": 0.067821412334024
+    },
+    {
+      "seed": 8492,
+      "case": "noise",
+      "method": "parallel",
+      "inserted_mae": 0.05666651105389966,
+      "edge_mae": 0.09962267608439045,
+      "hidden_mae": 0.04756055498565766
+    },
+    {
+      "seed": 8492,
+      "case": "noise",
+      "method": "weave",
+      "inserted_mae": 0.0583050307829752,
+      "edge_mae": 0.08525362686836822,
+      "hidden_mae": 0.05099726847909822
+    },
+    {
+      "seed": 8492,
+      "case": "gain",
+      "method": "linear",
+      "inserted_mae": 0.026514441967177817,
+      "edge_mae": 0.09810748114724546,
+      "hidden_mae": 0.03741037836464594
+    },
+    {
+      "seed": 8492,
+      "case": "gain",
+      "method": "parallel",
+      "inserted_mae": 0.02117987194451827,
+      "edge_mae": 0.07754541347021109,
+      "hidden_mae": 0.03123442412928429
+    },
+    {
+      "seed": 8492,
+      "case": "gain",
+      "method": "weave",
+      "inserted_mae": 0.021054342523707355,
+      "edge_mae": 0.05273850775283707,
+      "hidden_mae": 0.030864843142484496
+    },
+    {
+      "seed": 8492,
+      "case": "displaced",
+      "method": "linear",
+      "inserted_mae": 0.026514441967177817,
+      "edge_mae": 0.09810748114724546,
+      "hidden_mae": 0.03741037836464594
+    },
+    {
+      "seed": 8492,
+      "case": "displaced",
+      "method": "parallel",
+      "inserted_mae": 0.02117987194451827,
+      "edge_mae": 0.07754541347021109,
+      "hidden_mae": 0.03123442412928429
+    },
+    {
+      "seed": 8492,
+      "case": "displaced",
+      "method": "weave",
+      "inserted_mae": 0.02117987194451827,
+      "edge_mae": 0.07754541347021109,
+      "hidden_mae": 0.03123442412928429
+    }
+  ]
+}

@@ -7,6 +7,9 @@ import os
 from pathlib import Path
 
 import companion
+import cross
+import fusion
+import hybrid
 import margins
 import numpy as np
 import patch_risk
@@ -215,9 +218,33 @@ def paired_views(test, active, rule):
     return contributing
 
 
-def check_margin(before, after, fields, key, rule, markers=None, twin_mode=False):
+def check_margin(
+    before,
+    after,
+    fields,
+    key,
+    rule,
+    markers=None,
+    twin_mode=False,
+    cross_mode=False,
+    fusion_mode=False,
+    hybrid_mode=False,
+):
     """Rebuild all grant decisions from the two archived slice-profile fits."""
-    rules = twin.RULES if twin_mode else companion.RULES
+    fusion_mode = fusion_mode or hybrid_mode
+    cross_mode = cross_mode or fusion_mode
+    twin_mode = twin_mode or cross_mode
+    rules = (
+        hybrid.RULES
+        if hybrid_mode
+        else fusion.RULES
+        if fusion_mode
+        else cross.RULES
+        if cross_mode
+        else twin.RULES
+        if twin_mode
+        else companion.RULES
+    )
     if (twin_mode and markers is None) or rule not in (margins.RULES if markers is None else rules):
         raise ValueError("Unknown margin rule")
     origin = TriangleMesh(fields[key + "__origin"], before.triangles)
@@ -235,9 +262,34 @@ def check_margin(before, after, fields, key, rule, markers=None, twin_mode=False
         score = extra[:, :, 0]
         if twin_mode:
             test = fields[key + "__test"]
-            decision = twin.edit(refs, profiles, dual, extra, test, rule, fixed)
+            local_rule = "detail" if cross_mode else rule
+            decision = twin.edit(refs, profiles, dual, extra, test, local_rule, fixed)
+            if cross_mode:
+                prior = decision
+                info = cross.context(prior, fields[key + "__chart"], fields[key + "__axes"])
+                if not np.array_equal(info, fields[key + "__context"]):
+                    raise ValueError("Unmatched cross-sectional prediction")
+                if fusion_mode:
+                    model = fusion.Model(
+                        refs,
+                        profiles,
+                        dual,
+                        extra,
+                        test,
+                        fixed,
+                        fields[key + "__chart"],
+                        fields[key + "__axes"],
+                    )
+                    if not np.array_equal(
+                        model.geometric, fields[key + "__geometric"]
+                    ) or not np.array_equal(model.auxiliary, fields[key + "__auxiliary"]):
+                        raise ValueError("Unmatched geometric or held-centre prediction")
+                    decision = hybrid.edit(model, rule) if hybrid_mode else model.edit(rule)
+                else:
+                    decision = cross.edit(refs, prior, info, rule)
+                    margins.verify(refs, prior, after.points - before.points, 1e-4)
             _, _, _, rival, active = twin.readings(profiles, dual, extra, fixed)
-            thin = paired_views(test, active, rule)
+            thin = paired_views(test, active, local_rule)
             score = np.where(thin, twin.strength(test, active), score)
         else:
             decision = companion.edit(refs, profiles, dual, extra, rule, fixed)
@@ -264,6 +316,16 @@ def check_margin(before, after, fields, key, rule, markers=None, twin_mode=False
         [3, 2, 1],
         default=0,
     )
+    if hybrid_mode:
+        layer = np.select(
+            [model.edit("sharp").allowed, decision.allowed, prior.support], [3, 2, 1], default=0
+        )
+    elif fusion_mode:
+        layer = np.select([decision.allowed, decision.support, prior.support], [3, 2, 1], default=0)
+    elif cross_mode:
+        _, sd, available, both, crossing = info.T
+        used = (available > 0) & (sd < 0.36) & ((both + crossing) > 0)
+        layer = np.select([used & (both * crossing > 0), used, prior.allowed], [3, 2, 1], default=0)
     return decision.allowed, encode(layer, "u1")
 
 
@@ -425,9 +487,18 @@ def run(manifest, volumes, base, out):
                 distinct, transitions = check_patch(a, b, masks, k, data["rule"])
             elif data.get("method") == "margin":
                 distinct, transitions = check_margin(a, b, masks, k, data["rule"])
-            elif data.get("method") in ("companion", "twin"):
+            elif data.get("method") in ("companion", "twin", "cross", "fusion", "hybrid"):
                 distinct, transitions = check_margin(
-                    a, b, masks, k, data["rule"], markers, data["method"] == "twin"
+                    a,
+                    b,
+                    masks,
+                    k,
+                    data["rule"],
+                    markers,
+                    data["method"] == "twin",
+                    data["method"] == "cross",
+                    data["method"] == "fusion",
+                    data["method"] == "hybrid",
                 )
             support = support_map(votes, protected, allowed, adjacent, distinct)
             if not np.array_equal(a.points[~allowed], b.points[~allowed]):
@@ -454,10 +525,21 @@ def run(manifest, volumes, base, out):
             local[k][0],
             models,
             data.get("method")
-            in ("stable", "short", "unanimous", "patch", "margin", "companion", "twin"),
-            data.get("method") in ("margin", "companion", "twin"),
+            in (
+                "stable",
+                "short",
+                "unanimous",
+                "patch",
+                "margin",
+                "companion",
+                "twin",
+                "cross",
+                "fusion",
+                "hybrid",
+            ),
+            data.get("method") in ("margin", "companion", "twin", "cross", "fusion", "hybrid"),
         )
-        if data.get("method") in ("companion", "twin"):
+        if data.get("method") in ("companion", "twin", "cross", "fusion", "hybrid"):
             image, thickness = local[k]
             group["thickness"] = float(thickness)
             group["sites"] = (
@@ -471,9 +553,9 @@ def run(manifest, volumes, base, out):
             files[name] = write_sidecar(out / name)
             links.append({"series": k, "slice": i + 1})
             cards.append(position)
-    if data.get("method") in ("margin", "companion", "twin") and data["acquisitions"] != {
-        k: sources[k] for k in FIT
-    }:
+    if data.get("method") in ("margin", "companion", "twin", "cross", "fusion", "hybrid") and data[
+        "acquisitions"
+    ] != {k: sources[k] for k in FIT}:
         raise ValueError("Changed original acquisitions")
     files["plan.json"] = put(
         out / "plan.json",
@@ -509,11 +591,28 @@ def run(manifest, volumes, base, out):
         "margin": margins.CAP,
         "companion": companion.CAP,
         "twin": twin.CAP,
+        "cross": cross.CAP,
+        "fusion": fusion.CAP,
+        "hybrid": hybrid.CAP,
     }.get(method)
     if method in ("extend", "revisit", "mixed"):
         cap = BRANCH_CAP
+    related = {}
+    if method in ("cross", "fusion", "hybrid"):
+        import fusion_build
+        import weave_build
+
+        companion_dir = out.parent / ("fusion-16" if method in ("fusion", "hybrid") else "weave-15")
+        if companion_dir.is_dir():
+            side = (fusion_build if method in ("fusion", "hybrid") else weave_build).check(
+                companion_dir
+            )
+            if side["parent"] == data["parent"] and all(
+                sources[k] == v for k, v in side["inputs"].items()
+            ):
+                related["interpolation"] = True
     payload = json.dumps(
-        {"parts": parts, "stacks": stacks, "method": method, "editCap": cap},
+        {"parts": parts, "stacks": stacks, "method": method, "editCap": cap, **related},
         separators=(",", ":"),
         allow_nan=False,
     )

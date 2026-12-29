@@ -230,7 +230,7 @@ The input is the fidelity report and the measurements, nothing else. Numbers are
 | Jobs | Procrastinate on the same PostgreSQL; one GPU queue with concurrency 1 | One database for studies, jobs and the audit log | PgQueuer, then Celery |
 | Web client | TypeScript, React | — | — |
 | Deployment in the lab | Native services in one LXC container | Docker with NVIDIA inside an unprivileged LXC has a history of breaking | — |
-| Deployment for others | Docker Compose on an ordinary Linux host | — | — |
+| Deployment for others | [Docker Compose](guide/self-hosting.md) on Linux or in a Proxmox VM | Viewer by default, full CPU and NVIDIA options | — |
 
 The pipeline language is Python, because every imaging library and model above is Python.
 
@@ -263,7 +263,7 @@ studio/             Blender templates, job validator and shared kit, GPL-3.0-or-
 server/             (planned) API, job queue, storage, audit log
 web/                viewer: plain ES modules, vendored three.js and NiiVue (decision 22)
 models/             (planned) manifest of models: version, checksum, licence (no weights)
-deploy/             (planned) LXC notes, Docker Compose
+deploy/             Docker Compose overrides, dependencies and installation checks
 data/               ignored by git: public datasets and local studies
 ```
 

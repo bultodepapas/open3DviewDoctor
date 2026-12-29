@@ -137,6 +137,12 @@ article{border-top:1px solid var(--rule);padding-top:18px;min-width:0}article p{
 </div>
 <p class="hint">Error is the mean absolute error on sites both readers accepted. Withheld sites are those accepted by 13 and skipped by 14. Each reader’s last column counts its own accepted estimates more than 0.5 mm from the target. A dash means there is no target or no estimate. Neither the ramp nor the blank has a target. Combined rows weight each seed by its relevant site count.</p>
 </section>
+<h2>Why did some pairs get through?</h2>
+<p>We looked again at the tilted, variable-gap layers accepted by 13. The simulator lets us remove the exact noise and background. We then searched for the closest single step on a finer grid, requiring the same location in both views. D is the distance between the two predicted signals in noise units across the sampled pixels. Lower D means the alternatives are harder to tell apart.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Ideal discrimination on tilted layers">
+<table id="known"><thead><tr><th>Version 14</th><th>Sites</th><th>Median D</th><th>Range of D</th><th>Median ideal error</th></tr></thead><tbody></tbody></table>
+</div>
+<p>The remaining errors tended to have smaller D, with overlapping ranges. For each fixed pair of known signals, an ideal observer with equal prior odds and fresh, independent Gaussian noise would make an error with probability Φ(−D/2). The real reader has to infer both signals. This post hoc calculation describes a simpler task and gives no confidence score for a scan.</p>
 <h2 id="method">How 14 checks a contour</h2>
 <div class="notes">
 <article><h3>Fit one step and two</h3>
@@ -158,7 +164,7 @@ article{border-top:1px solid var(--rule);padding-top:18px;min-width:0}article p{
 <p>Δ is the paired seed difference for metric k. For contour, surface and truth-to-mesh errors against 13, adjusted p-values use the maximum of the three statistics over <span id="flips"></span> joint sign flips. This assumes independent seeds and joint symmetry of the differences under the null.</p></article>
 </div>
 <p class="hint">Spine Lab · Synthetic shapes only. The results do not establish accuracy on real exams.</p>
-<footer><a href="validation.csv">Validation pairs · CSV</a><a href="validation.json">Statistics and hashes · JSON</a><a href="stress.json">Profile tests · JSON</a><a href="development.csv">Development · CSV</a><a href="development.json">Rule selection · JSON</a></footer>
+<footer><a href="oracle.json">Ideal observer · JSON</a><a href="validation.csv">Validation pairs · CSV</a><a href="validation.json">Statistics and hashes · JSON</a><a href="stress.json">Profile tests · JSON</a><a href="development.csv">Development · CSV</a><a href="development.json">Rule selection · JSON</a></footer>
 </main>
 <script>
 const trial=/*TRIAL*/;
@@ -179,6 +185,13 @@ $('nulls').textContent=trial.controls;
 $('rule').textContent=trial.method;
 $('cap').textContent=trial.cap;
 for(const key of ['threshold','group','local','penalty'])$(key).textContent=trial.rule[key];
+for (const item of trial.detectability) {
+ const row=$('known').tBodies[0].insertRow();
+ const name=document.createElement('th');
+ name.scope='row';name.textContent=item.blocked?'Withheld':'Accepted';row.append(name);
+ for (const label of [item.count,fmt(item.median),fmt(item.min)+'–'+fmt(item.max),pct(100*item.error)])
+   row.insertCell().textContent=label;
+}
 const range=a=>a[0]+'–'+a[a.length-1];
 $('seeds').textContent='We selected the rule on seeds '+range(trial.development)+' and tested it on seeds '+range(trial.seeds)+'. Validation added a curved, notched ridge with a single edge and a version with an opposing step over part of the surface. The gap varies from 0.5 to 0.9 mm in the synthetic distance field. The '+(n*m)+' pairs share '+n+' independent seeds.';
 $('flips').textContent=(2**n).toLocaleString('en-US');

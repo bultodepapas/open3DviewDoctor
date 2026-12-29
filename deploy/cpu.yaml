@@ -1,0 +1,7 @@
+services:
+  app:
+    build:
+      args:
+        EDITION: full
+        TORCH_BACKEND: cpu
+    shm_size: 2gb

@@ -83,6 +83,8 @@ screenshots/
 .env
 .env.*
 !.env.example
+# Local Compose edition or reverse proxy settings
+/compose.override.yaml
 # A sign-in with ChatGPT (docs/agent.md): whoever has the file can use the plan
 *chatgpt-account*.json
 

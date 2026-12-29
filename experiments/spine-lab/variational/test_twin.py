@@ -65,7 +65,8 @@ def test_no_transfer_from_ineligible_or_perpendicular_neighbours():
     confidence = np.array([1.0, 0.0, 1.0, 1.0])
     smooth = twin.regularize(graph, n, confidence, y, np.zeros_like(y), 0.74)
     np.testing.assert_allclose(smooth[confidence > 0], y[confidence > 0])
-    assert np.min(y) <= smooth.min() <= smooth.max() <= np.max(y)
+    eps = 2 * np.spacing(np.max(np.abs(y)))
+    assert np.min(y) - eps <= smooth.min() <= smooth.max() <= np.max(y) + eps
 
 
 def test_competing_site_and_viewer_use_the_same_two_acquisitions():

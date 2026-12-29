@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Between slices · Synthetic benchmarks · Spine Lab</title>
+<style>
+:root{--ink:#132f3c;--green:#006e60;--rust:#a83e18;--muted:#47616c;--rule:#c6d3d4;--paper:#f5f7f5;--tint:#e4efed}
+*{box-sizing:border-box;scrollbar-color:#869f9e transparent}
+body{font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;margin:0;background:var(--paper);color:var(--ink)}
+main{max-width:1140px;margin:auto;padding:clamp(18px,4.4vw,50px) clamp(14px,4vw,54px) 70px}
+h1,h2,h3{margin:0;line-height:1.18;font-weight:600;letter-spacing:-.025em;text-wrap:balance}
+h1{font:clamp(35px,4.6vw,54px)/1.1 Georgia,serif;letter-spacing:-.033em}
+h2{font-size:clamp(23px,3vw,29px)}
+h3{font-size:18px;margin:25px 0 10px}
+p{margin:9px 0 15px;max-width:74ch;color:var(--muted);text-wrap:pretty}
+a{color:var(--green);text-underline-offset:4px}
+a:hover{color:var(--ink)}
+nav,footer,.controls{display:flex;gap:10px 24px;flex-wrap:wrap;align-items:center}
+nav,footer{font-size:14px;padding-top:14px;border-top:1px solid var(--rule);margin-top:22px}
+section{margin-top:38px;scroll-margin:16px}
+.panel{background:white;border:1px solid var(--rule);border-radius:12px;padding:clamp(12px,2.5vw,26px)}
+.controls{align-items:flex-end}
+label{font-size:14px;font-weight:600;max-width:100%}
+select{display:block;margin-top:4px;max-width:100%;font:inherit;font-weight:450;color:inherit;background:white;border:1px solid #789196;border-radius:6px;padding:8px 11px;cursor:pointer;min-height:42px}
+select:hover{border-color:var(--green)}
+:focus-visible{outline:3px solid #b05122;outline-offset:3px}
+::selection{background:#b6e0d6;color:var(--ink)}
+.summary{font-size:17px;color:var(--ink);margin:20px 0 5px}
+.good{color:var(--green)}
+.bad{color:var(--rust)}
+.hint,details{font-size:14px;color:var(--muted)}
+.hint{margin:6px 0;max-width:86ch}
+.scroll{overflow:auto;margin:14px 0;max-width:100%}
+table{border-spacing:0;width:100%;font-size:14px;text-align:right;white-space:nowrap}
+th,td{padding:9px;border-bottom:1px solid var(--rule)}
+th{text-align:right;font-weight:600;color:var(--muted)}
+th:first-child{text-align:left;padding-left:0;position:sticky;left:0;background:white;z-index:1;white-space:normal;min-width:105px}
+td:last-child,th:last-child{padding-right:0}
+.report table{table-layout:fixed;min-width:520px}
+#mesh .report table{min-width:680px}
+.report th:first-child,.report th:last-child{width:22%;white-space:normal}
+td.num{min-width:104px;position:relative;padding-bottom:13px}
+td.num i{display:block;position:absolute;left:9px;bottom:6px;height:4px;width:calc((100% - 18px)*var(--x));background:#91a7b0}
+td.num.final i{background:var(--green)}
+td.final,td.delta{font-weight:650}
+tr.total>*{background:var(--tint);font-weight:650}
+tr.total th{padding-left:8px}
+tr.total td:last-child{padding-right:7px}
+tbody tr:not(.total):hover>*{background:#eef4f6}
+thead .final{color:var(--green)}
+details{margin-top:20px;border-top:1px solid var(--rule);padding-top:12px}
+summary{color:var(--green);font-weight:600;cursor:pointer}
+details p:last-child{margin-bottom:0}
+@media(max-width:640px){
+  nav{gap:10px 16px}
+  section{margin-top:30px}
+  .controls{gap:10px}
+  select{padding:7px}
+  .scroll{margin:12px -4px;max-width:calc(100% + 8px)}
+  table{font-size:13px}
+  th,td{padding:8px 5px}
+  th:first-child{min-width:80px;max-width:104px}
+  td.num{min-width:76px}
+  td.num i{left:5px;width:calc((100% - 10px)*var(--x))}
+}
+@media print{body{background:white}main{padding:0}nav{display:none}section{break-before:page}section:first-of-type{break-before:auto}.scroll{overflow:visible}tr{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>What can other slices tell us?</h1>
+<p>Three synthetic benchmarks test different predictions. Each compares methods against known simulated truth. Lower error is better. These results provide no clinical validation.</p>
+<nav aria-label="Benchmarks"><a href="#weave">Grayscale reconstruction</a><a href="#hidden">Hidden boundary</a><a href="#mesh">Surface refinement</a></nav>
+</header>
+<noscript>Enable JavaScript to explore the embedded tables offline.</noscript>
+
+<section id="weave">
+<h2>Grayscale reconstruction</h2>
+<p>Two new planes fill each gap in the original stack. Linear interpolates between neighboring planes. Parallel refines estimates using the original stack alone. Weave adds a perpendicular stack.</p>
+<div class="panel"></div>
+</section>
+
+<section id="hidden">
+<h2>Boundary position on a hidden slice</h2>
+<p>The central slice of the first stack is removed before fitting. Linear averages two bracketing estimates. Cross uses perpendicular and oblique stacks with their neighboring planes. Kriging combines these observations with the bracketing planes and screens out a consistently displaced view.</p>
+<div class="panel"></div>
+</section>
+
+<section id="mesh">
+<h2>Surface refinement</h2>
+<p>Frozen 14 leaves the starting surface unchanged. Repeat 14 runs another pass. No adjacent runs version 15 without adjacent evidence. The final column of scores uses the selected version 15 rule.</p>
+<div class="panel"></div>
+</section>
+
+<footer>Spine Lab · Synthetic experiments only <a href="#">Back to top</a></footer>
+</main>
+<script>
+const trial=/*TRIAL*/;
+const definitions={
+  inserted_mae:['Inserted planes','Mean absolute intensity error across all inserted planes, using the continuous field as the target.'],
+  edge_mae:['Edges on inserted planes','Mean absolute intensity error where the simulated gradient magnitude reaches 0.12 or more on inserted planes. All methods use the same mask.'],
+  hidden_mae:['Withheld middle slice','Mean absolute intensity error against the clean slab average after removing the primary middle slice. The perpendicular view remains available to Weave.'],
+  paired_mae:['Sites accepted by all','Mean absolute error in mm on the same sites for all three methods. Each accepted site in the intersection has equal weight.'],
+  mae:['Each method’s sites','Mean absolute error in mm on each method’s own accepted sites. Different acceptance rates can change the difficulty of these subsets.'],
+  plane:['Predicted contours','Length-weighted error on predicted contours per view, averaged across views. Field distances approximate mm.'],
+  reverse:['Truth to mesh','Mean distance in mm from sampled points on the true surface to the predicted mesh.'],
+  tail:['Worst 5% of area','Mean absolute field error on the worst 5% of surface area, in approximate mm.'],
+  harm:['Local worsening','Mean positive increase in field error from frozen 14 over the worst 5% of area, in approximate mm. Frozen 14 has zero increase by definition.'],
+  coverage:['Missing contour detail','Mean in-plane distance in mm from true contours to predicted contours. A missing contour costs the full image diagonal.']
+};
+const fmt=(v,d=5)=>v==null?'—':v.toFixed(d);
+const integer=v=>v.toLocaleString('en-US');
+const pct=(a,b)=>b?fmt(100*a/b,1)+'%':'—';
+const tone=x=>x>1e-10?'bad':x< -1e-10?'good':'';
+const table=(label,headers,rows)=>`<div class="scroll" tabindex="0" role="region" aria-label="${label}">
+  <table aria-label="${label}"><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead>
+  <tbody>${rows.join('')}</tbody></table></div>`;
+function select(label,options,id){
+  return `<label>${label}<select id="${id}">${Object.entries(options).map(([key,val])=>`<option value="${key}">${val}</option>`).join('')}</select></label>`;
+}
+function compare(d,key,ref){
+  const ids=Object.keys(d.methods), names=Object.values(d.methods);
+  const values=d.metrics[key].values, base=values[ids.indexOf(ref)], test=values.at(-1);
+  const max=Math.max(1e-10,...values.flat());
+  const rows=['All conditions',...Object.values(d.cases)].map((c,i)=>{
+    const delta=test[i]==null || base[i]==null?null:test[i]-base[i];
+    const bars=values.map((col,j)=>`<td class="num ${j===values.length-1?'final':''}">${fmt(col[i])}<i style="--x:${(col[i]||0)/max}"></i></td>`).join('');
+    const text=delta==null?'—':(delta>0?'+':'')+fmt(delta);
+    return `<tr class="${i?'':'total'}"><th scope="row">${c}</th>${bars}<td class="delta ${tone(delta)}">${text}</td></tr>`;
+  });
+  return table('Mean errors by condition',['Condition',...names,`${names.at(-1)} − ${d.methods[ref]}`],rows);
+}
+function outcome(d,key,ref){
+  const m=d.metrics[key], idx=Object.keys(d.methods).indexOf(ref);
+  const a=m.values[idx], b=m.values.at(-1);
+  let better=0,worse=0,tied=0;
+  for(let i=1;i<a.length;i++){
+    if(a[i]==null || b[i]==null) continue;
+    const sign=tone(b[i]-a[i]);
+    if(sign==='good') better++;
+    else if(sign==='bad') worse++;
+    else tied++;
+  }
+  const candidate=Object.values(d.methods).at(-1),name=d.methods[ref];
+  const phrase=(n,adj,css)=>n?`<b class="${css}">${adj} in ${n}</b>`:'';
+  const parts=[phrase(better,'lower','good'),phrase(worse,'higher','bad'),phrase(tied,'tied','')].filter(Boolean);
+  const total=better+worse+tied;
+  const line=total?`Across ${total} conditions, ${candidate}’s error compared with ${name} was ${parts.join(', ')}.`:'No comparable sites.';
+  let html=`<p class="summary">${line}</p>`;
+  if(d===trial.weave && ref==='linear'){
+    const alt=m.values[1], cases=Object.values(d.cases);
+    const worseThanParallel=cases.filter((_,i)=>b[i+1]>alt[i+1]+1e-10);
+    if(worseThanParallel.length) html+=`<p class="hint">Parallel had lower error than Weave under ${worseThanParallel.join(', ').toLowerCase()}.</p>`;
+  }
+  const stats=m.stats?.[ref];
+  if(stats){
+    const [lo,hi]=stats.ci95_pct;
+    html+=`<p class="hint">Mean error reduction <strong>${fmt(stats.reduction_pct,2)}%</strong> (95% paired interval ${fmt(lo,2)}% to ${fmt(hi,2)}%). Across ${stats.n} seeds, ${stats.wins} improved, ${stats.losses} worsened and ${stats.ties} tied.</p>`;
+  }
+  if(d.p?.[key]!=null && ref==='fourteen'){
+    html+=`<p class="hint">Adjusted p = ${fmt(d.p[key],5)} across the three primary mesh tests.</p>`;
+  }
+  return html;
+}
+function rates(d,i){
+  const methods=Object.values(d.methods), total=d.pools[0][i].total, common=d.pools[0][i].common;
+  const row=(v,j)=>{
+    const {accepted,wrong,within}=v[i];
+    const ratio=n=>n==null||!accepted?'—':integer(n)+' ('+pct(n,accepted)+')';
+    return `<tr><th scope="row">${methods[j]}</th><td>${integer(accepted)} (${pct(accepted,total)})</td><td>${ratio(wrong)}</td><td>${ratio(within)}</td></tr>`;
+  };
+  let issue='';
+  if(!i){
+    const worst=d.pools[2].slice(1).map((r,j)=>({...r,label:Object.values(d.cases)[j]}))
+      .filter(r=>r.within!=null).sort((a,b)=>a.within/a.accepted-b.within/b.accepted)[0];
+    if(worst && worst.within/worst.accepted<0.95){
+      issue=`<p class="hint"><b class="bad">Lowest Kriging coverage</b> · ${worst.label} had ${integer(worst.within)} of ${integer(worst.accepted)} accepted sites inside the interval (${pct(worst.within,worst.accepted)}).</p>`;
+    }
+  }
+  return `<p class="hint">All three accepted <b>${integer(common)} of ${integer(total)} sites</b> (${pct(common,total)}). The two outcome columns below use each method’s own accepted sites.</p>`
+    + table('Acceptance and uncertainty',['Method','Accepted','Error > 0.5 mm','Within ±1.96 SD'],d.pools.map(row))
+    + '<p class="hint">Linear has no uncertainty estimate. The last column shows how often the model interval contained the true offset. A nominal 95% interval may miss that target.</p>'+issue;
+}
+function intervals(d) {
+  const a=d.intervals,rows=a.rows;
+  const checked=a.seeds.filter(s=>rows.filter(r=>r.seed===s).every(r=>r.calibrated_within>=a.target*r.accepted)).length;
+  const body=Object.entries(d.cases).map(([key,name])=>{
+    const sample=rows.filter(r=>r.case===key);
+    const sum=f=>sample.reduce((acc,row)=>acc+f(row),0);
+    const n=sum(r=>r.accepted);
+    const coverage=p=>pct(sum(r=>r[p+'_within']),n);
+    const width=p=>n?fmt(sum(r=>r.accepted*r[p+'_width'])/n,3):'—';
+    return '<tr><th scope="row">'+name+'</th>'+[integer(n),coverage('raw'),coverage('calibrated'),width('raw'),width('calibrated')].map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+  });
+  return '<h3>How wide should the uncertainty band be?</h3>'+
+    '<p>In a separate test on seeds '+a.seeds[0]+'–'+a.seeds.at(-1)+', we kept each accepted position and changed only the band around it. Coverage is the share of accepted sites whose band included the true edge. Both half-width columns are in synthetic mm.</p>'+
+    table('Interval coverage and mean half-widths',['Condition','Accepted','Original coverage','Revised coverage','Original ±','Revised ±'],body)+
+    '<p class="hint">The original band uses 1.96 model standard deviations. The revised half-width is '+fmt(a.multiplier,3)+' × √(SD² + Δ²), with Δ the difference between parallel and intersecting estimates. If either is missing we use '+a.fallback+' mm for Δ. We chose the multiplier to cover at least 90% in every nonempty condition in each of the earlier 12 seeds. On the new data, '+checked+' of '+a.seeds.length+' seeds met that target. This exploratory analysis does not change the 3D mesh or establish coverage on real images. <a href="calibration.json">Inspect the simulation</a></p>';
+}
+function notes(id,d){
+  let text=`Synthetic seeds ${d.seeds.join(', ')}.`;
+  if(id==='hidden'){
+    text+=` Each seed contributes ${d.count} sites per condition. Cross and Kriging require support from at least two acquisitions and a predicted standard deviation below 0.36 mm. Linear requires two usable neighbors with matching contrast signs. Blank and noise-only controls have no target.`;
+  }else{
+    if(id==='mesh') text+=' The selected version 15 rule is '+Object.keys(d.methods).at(-1)+'.';
+    text+=' Conditions carry equal weight within each seed. The reduction is 100 × (1 − candidate mean / reference mean). A negative reduction means more error. The 95% percentile interval resamples whole paired seeds 20,000 times, holding conditions fixed. It reflects only variation between seeds.';
+    if(id==='mesh') text+=' The primary comparisons use Frozen 14 for predicted contours, surface error and truth to mesh. Adjusted p-values use joint sign flips across seeds, assuming symmetric differences. Other comparisons are exploratory. Local worsening uses Repeat 14 as its default reference.';
+  }
+  return `<details><summary>How the results were calculated</summary><p>${text}</p></details>`;
+}
+function mount(id,d){
+  const panel=document.querySelector('#'+id+' .panel');
+  if(!d){panel.textContent='The mesh validation results are pending.';return}
+  const keys=Object.keys(d.metrics), refs=Object.entries(d.methods).slice(0,-1);
+  const desc=k=>id==='mesh' && k==='mae'?['Surface error','Area-weighted absolute field error on the predicted surface, in approximate mm.']:definitions[k];
+  const labels=Object.fromEntries(keys.map(k=>[k,desc(k)[0]]));
+  panel.innerHTML=`<div class="controls">${select('Error measure',labels,id+'-metric')}${select('Reference',Object.fromEntries(refs),id+'-ref')}</div>
+    <div class="report" aria-live="polite"></div>`;
+  const metric=panel.querySelector('#'+id+'-metric'),ref=panel.querySelector('#'+id+'-ref');
+  function update(){
+    const k=metric.value;
+    panel.querySelector('.report').innerHTML=`<p class="hint">${desc(k)[1]}</p>${outcome(d,k,ref.value)}${compare(d,k,ref.value)}
+      <p class="hint">Bars start at zero and share one scale. A negative difference means lower error.${id==='hidden'?' A dash means no estimate is available.':''}</p>`;
+  }
+  metric.onchange=()=>{
+    if(id==='mesh') ref.value=metric.value==='harm'?'repeat':'fourteen';
+    update();
+  };
+  ref.onchange=update;
+  update();
+  if(id==='hidden'){
+    panel.insertAdjacentHTML('beforeend',`<h3>Which sites were accepted?</h3>${select('Condition',{all:'All conditions',...d.cases},'sites')}<div id="rates" aria-live="polite"></div>`);
+    const sites=panel.querySelector('#sites');
+    sites.onchange=()=>panel.querySelector('#rates').innerHTML=rates(d,sites.selectedIndex);
+    sites.onchange();
+    panel.insertAdjacentHTML("beforeend",intervals(d));
+    const rows=Object.entries(d.controls).map(([key,nums])=>`<tr><th scope="row">${key==='blank'?'Blank':'Noise only'}</th>${nums.map(n=>`<td>${integer(n)} / ${integer(d.count*d.seeds.length)}</td>`).join('')}</tr>`);
+    panel.insertAdjacentHTML('beforeend','<h3>Predictions on controls without a boundary</h3>'+table('Predictions on empty controls',['Control',...Object.values(d.methods)],rows));
+  }
+  if(id==='mesh'){
+    const counts=d.controls.map((n,i)=>Object.values(d.methods)[i]+' '+n+'/'+d.count);
+    panel.insertAdjacentHTML('beforeend',`<h3>Movement on negative controls</h3><p class="hint">${counts.join(' · ')}</p>`);
+  }
+  panel.insertAdjacentHTML('beforeend',notes(id,d));
+}
+for(const [id,data] of Object.entries(trial)) mount(id,data);
+</script>
+</body>
+</html>

@@ -565,3 +565,237 @@ bash "$E/scene.sh" "$COMPANION"
 ```
 
 Use **Leer margen** to inspect a changed contour. **Cruzar series** projects one anchor in the common rigid frame onto each available, physically covering slice. Clicking another thumbnail keeps the original anchor. The crosshair is the projection on that slice's central plane. Slice thickness, registration error and contrast can all affect apparent alignment. The viewer does not interpolate across gaps. On fit series, **Revisar veto** samples directly vetoed vertices, giving priority to opposing-transition evidence. Its examples are selected for inspection and do not estimate the frequency of competing transitions. **Bordes en competencia** includes the additional spatial vetoes. Only the final change map reflects the movement exported to Blender.
+
+## When two transitions resemble one (14)
+
+[Explore the paired trial](twin-results/estadisticas.html) · [Profile fit](twin_fit.py) · [Decision](twin.py) · [Synthetic trial](compare_twin.py) · [Site challenge](twin_stress.py)
+
+### What the acquisition can show
+
+A sharp change in intensity can be the combined response of more than one interface. In a specimen study, [Bae et al.](https://pubmed.ncbi.nlm.nih.gov/23192776/) found different sources of signal at the disk–bone junction with conventional and ultrashort echo imaging. [Fields et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC4314292/) describe orientation dependence and the possibility of partial volume even with very short echoes. A second transition can also come from [ringing around a real edge](https://www.ajnr.org/content/ajnr/10/1/19.full.pdf#page=7). These observations motivate tests of ambiguity. They do not supply the model's grid, thresholds or tissue labels.
+
+The [ACR lumbar MRI criteria](https://accreditationsupport.acr.org/support/solutions/articles/11000061020-mri-exam-specific-parameters-spine-module) distinguish sagittal and axial coverage, slice thickness and gap. The solver compares actual samples in the coordinate system of each acquisition and leaves gaps unsampled. An acquisition can have the opposite contrast to another. A stronger competing fit in two acquisitions can stop a proposed correction. It cannot add a layer or identify which interface is anatomical. Agreement may reflect correlated blur, motion or registration error.
+
+### Project out the background and amplitude
+
+At points passing the local checks in 13, take original pixels from the central strip and two flanks. Let `s,t` be coordinates along and across the projected reference normal, `r` the curvature-corrected normal coordinate relative to the previous width fit, and `y` intensity in units of the estimated noise. Give each pixel weight `exp(−t²/(2 × 1.20²))`. In each candidate let `X = [1,s,t]`, `W` be the diagonal weights and `h` a step template. Minimize
+
+`E(h) = min_{β,A} ‖W¹ᐟ²(y − Xβ − Ah)‖² + 12 β_s²`.
+
+The template `H_p` is the Gaussian CDF at `(r − p)/b` averaged through the projected slice thickness. For one step use `h = H_p`. For a pair use `h = H_p − ρ H_q`. A single signed amplitude permits either polarity. The specified ratio `0.34 ≤ ρ ≤ 0.84` makes the step at `p` the stronger one.
+
+Using [variable projection](https://doi.org/10.1088/0266-5611/19/2/201), define `R = W − WX(XᵀWX + diag(0,12,0))⁺XᵀW` and `⟨u,v⟩ = uᵀRv`. Set `P = ⟨y,H_p⟩`, `Q = ⟨y,H_q⟩`, `a = ⟨H_p,H_p⟩`, `c = ⟨H_p,H_q⟩` and `b₂ = ⟨H_q,H_q⟩`. After fitting amplitude, the reduction from the affine background is
+
+`F(ρ) = (P − ρQ)² / (a − 2ρc + ρ²b₂)`.
+
+For a nondegenerate template the maximum occurs at an endpoint or at `ρ* = (Pc − Qa)/(Pb₂ − Qc)` if admissible. The other stationary possibility has zero gain. Check both endpoints, skip near-zero template norms and use the fitted single-step baseline for comparison. [Independent tests](test_twin_fit.py) solve the augmented least-squares problems directly.
+
+The grid uses 0.05 mm bins for `r` and 0.1 mm bins for nominal blur and projected half-thickness. Positions are 0.15 mm apart. The single step searches ±0.60 mm at 0.70, 1, 1.30, 1.65 and 2.10 times nominal blur. Pairs use the first three scales with separation 0.45–0.90 mm, `|p| ≤ 1.05`, `0.45 ≤ |q| ≤ 1.95` and `|p+q| ≤ 2.7`. Grid increments describe computation. They establish no spatial resolution.
+
+For each order along the normal, use `G = (E_single − E_pair) / max(1, E_single / max(1, Σw − 5))`. Withhold the point when two distinct views have positive gains for the same order and the largest such sum reaches 6. The two views need not resolve the same gap. These are empirical scores. Searching many correlated templates precludes a simple chi-square interpretation.
+
+### How a point can move
+
+1. Keep the 13 pooled location `μ`. Normalize the profile weights `exp((E_min − E_p,b)/(2 scale))` over the single-step grid. For each view the new variance proxy is the larger of the old one and `Var_grid(p) + (mean_grid(position) − location_13)²`. Average this plus squared disagreement with `μ` using the original vote weights to obtain `σ²`. This prevents reuse of pixels from buying spurious precision.
+2. Keep eligible connected groups of eight or more vertices. Start with `c = μ`. Each of three Jacobi steps uses `c_i ← 0.26 μ_i + 0.74 Σ_j w_ij c_j / Σ_j w_ij` with fallback `μ_i` for zero mass. Multiply the graph weight and neighbour confidence by `clip((n_i·n_j − 0.8)/0.2,0,1) / (1 + (μ_i − μ_j)²/(0.18² + σ_i² + σ_j²))`. A locked point contributes no mass.
+3. Bound a signed request by `clip(min(sign(μ)c, |μ|) − 0.55 σ, 0, 0.14)` mm. Keep the previous obstacle solve, total 0.80 mm displacement bound, path and contact checks. The two-view test only vetoes. Additional shrinkage and the spatial solver can affect other points.
+
+### Synthetic results and tradeoffs
+
+Four development seeds 6831–6834 selected `detail` among seven rules. Eligible rules needed zero changes on controls, lower mean errors on three primary measures and the worst 5% of surface area, and at most 80% of the repeated pass's mean local increase. The objective weights those four errors and local increase by 0.65, 0.35, 0.20, 0.20 and 0.12. Freeze the choice before scoring 7361–7372. Each confirmation seed has 21 signal conditions and 13 controls. The [new shape](thin_phantom.py) adds a curved ridge with a notch, a partially competing step and a matched background. The comparison uses a common 13 endpoint. The ablation disables only the new paired veto.
+
+| Mean synthetic error in mm | Frozen 13 | Repeat 13 | Ablation | 14 | Reduction and marginal 95% interval |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| On acquired contours | 0.265534 | 0.264080 | 0.264378 | 0.264379 | 0.435% [0.386, 0.486] |
+| Surface to field | 0.274776 | 0.273351 | 0.273638 | 0.273641 | 0.413% [0.379, 0.452] |
+| Truth to mesh | 0.240106 | 0.238573 | 0.238885 | 0.238888 | 0.508% [0.468, 0.551] |
+| Worst 5% of surface | 0.983770 | 0.983006 | 0.983019 | 0.983037 | 0.075% [0.053, 0.099] |
+| Worst 5% of positive increase | 0 | 0.003649 | 0.002098 | 0.001901 | 47.911% [44.704, 50.804] vs repeat |
+| Truth to section with missing-plane penalty | 0.575395 | 0.569343 | 0.573830 | 0.573835 | 0.271% [0.225, 0.325] |
+
+Each reduction compares with frozen 13 except the increase measure. For that measure, take the positive part of the change from 13 at each matched quadrature point, then average the largest values over exactly 5% of initial area including zeros. Repeat 13 had slightly lower average contour error than 14. Version 14 had smaller local increases, including a 9.41% reduction compared with the ablation. The veto alone gave essentially no gain on average contour error. Version 14 improved that error on 147 of 252 pairs against frozen 13, tied on 104 and worsened on one. Omitting the fuzzy condition in an exploratory sensitivity check reduces the mean gain from 0.435% to 0.186%. All 156 controls were stationary with 14.
+
+The first three rows passed the preselected positive lower bounds and adjusted p < 0.05 checks against 13. All 12 seed means improved on each primary measure. The joint maximum test gives p = 2/4096 for each, assuming joint symmetry under each seed's null and independence across seeds. Intervals use 20,000 paired whole-seed bootstrap draws with fixed conditions. These simulations share shape families. The small changes are numerical effects on analytic shapes. The [SPIDER benchmark](https://www.nature.com/articles/s41597-024-03090-w) also assesses surface error in lumbar MRI. No SPIDER data or expert labels were used here.
+
+### The unresolved pair
+
+Count an accepted site as wrong if the pre-graph location misses the synthetic target by more than 0.5 mm. The old ±0.6 mm replay withheld all 519 previously accepted errors. Fresh seeds 7511–7513 gave 527 wrong acceptances out of 3,072 paired-edge sites with 13. Version 14 abstained on all 3,072. On 1,536 clean sites it retained 1,533. The [alternate simulator](site_challenge.py) varies tilt, blur, noise, polarity and gap. At gaps from 0.4 to 0.9 mm it reduced wrong acceptances from 148 to 11 out of 1,536. All 11 retained layer estimates were wrong. With a single edge plus damped ringing it kept 1,414 of 1,517 previously accepted locations. Rejecting useful evidence is a real cost.
+
+A [post hoc ideal-observer check](twin_oracle.py) uses the simulator's matched blank to recover the noise-free layer signal. Fit the closest single step on a 0.03 mm grid within ±2.4 mm with a common location across views. Each view gets its own affine background, amplitude and width from 0.24 to 1.52 mm in 0.08 mm steps. Let `D² = Σ_v ‖mean_pair,v − mean_single,v‖² / noise_v²` over the sampled pixels. For two fixed, known alternatives and independent Gaussian noise, projection onto their whitened difference gives equal-variance normal scores separated by D standard deviations. A midpoint decision with equal prior odds has error `Φ(−D/2)` under fresh noise. This follows the [known-signal observer model](https://www.aapm.org/meetings/04AM/pdf/14-2256-12944.pdf). Selection on a previous noise draw, known truth and the finite grid limit interpretation. The 11 retained cases had median D = 4.61 against 6.08 for the 137 withheld, with overlapping ranges. This comparison cannot establish a fundamental resolution limit or predict clinical performance.
+
+### Reproduce and inspect
+
+The synthetic runs used Apple M1 arm64, Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1 and VTK 9.7.3. Use fresh cache and result directories. The page renders the archived synthetic tables in `twin-results`. The local build uses a separate output, the verified 13 parent and the same fixed GOLD 03 reference. Its audit is retrospective. Previous iterations have seen the review acquisitions.
+
+```sh
+export TRASLUZ_THREADS=1 VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 VTK_SMP_MAX_THREADS=1
+"$P" "$E/twin_parent.py" out/twin-cache
+"$P" "$E/compare_twin.py" out/twin-cache out/twin-repeat
+"$P" "$E/twin_stress.py" detail --output out/twin-repeat/stress.json
+"$P" "$E/twin_oracle.py" detail --output out/twin-repeat/oracle.json
+"$P" "$E/twin_report.py"
+"$P" "$E/continue_twin.py" "$MANIFEST" "$VOLUMES" "$BASE" "$OUT" "$NEXT" "$FINAL" "$DEST" "$JOINT" "$PATCH" "$MARGIN" "$COMPANION" "$E/twin-results" "$TWIN"
+"$P" "$E/assess.py" "$MANIFEST" "$VOLUMES" "$BASE" "$TWIN" "$GOLD" --baseline-audit "$COMPANION/audit.json"
+"$P" "$E/publish_shell.py" build "$MANIFEST" "$VOLUMES" "$BASE" "$TWIN"
+bash "$E/scene.sh" "$TWIN"
+"$P" "$E/publish_shell.py" seal "$TWIN"
+```
+
+Use **Comparar 13 y 14** for the meshes and registered contours. **Revisar veto** prioritizes direct paired vetoes. In **Cruzar series**, the two contributing thumbnails carry the label **Par** when their planes are available. A veto marks an unchanged vertex. Other vertices on the same outline can still move.
+
+## Interpolating between parallel and intersecting slices (15)
+
+[Interactive synthetic comparisons](cross-results/estadisticas.html) · [Grayscale reconstruction](weave.py) · [Tangent chart](cross_read.py) · [Kriging](cross_gp.py) · [Mesh update](cross.py)
+
+### Two estimates in the registered physical frame
+
+The grayscale path models signal acquisition. The contour path predicts displacements on a surface. Both read the original pixels in the accepted fit series. Estimated grayscale never becomes an acquisition or a vote. A regular lattice with two inserted planes in each gap improves sampling density. Its pitch does not establish resolving power.
+
+[Shape-based interpolation](https://pubmed.ncbi.nlm.nih.gov/18222748/) motivated working with distances when intensity varies. [Robust reconstruction from acquired slices](https://pubmed.ncbi.nlm.nih.gov/20529730/) and [MRI partial-volume experiments](https://pmc.ncbi.nlm.nih.gov/articles/PMC4644155/) motivated modelling the slice footprint and projecting estimates back onto the acquired planes. [Graf et al.](https://proceedings.mlr.press/v250/graf24a.html) document the challenges of matching axial and sagittal spine MRI, including gap, movement, blur and intensity differences. These papers motivate the experiments. The thresholds below are engineering choices.
+
+### Grayscale inverse problem
+
+Use the sagittal T2 fit stack as reference, retaining every acquired plane over an in-plane crop around the frozen surface with a 16 mm margin. The extra views are registered axial T2 fit stacks. Keep the registered T1 and review series out of this scalar estimate. Rescale the reference by its 0.25th and 99.8th percentiles. The NIfTI estimate restores the reference intensity units. The display clips normalized values to [0,1] and uses eight bits. The NIfTI and coverage mask share the same voxel-centre affine. Original acquisitions remain unchanged.
+
+Let `x₀` linearly interpolate available reference planes in physical space. Exclude withheld planes before computing `x₀` and fitting the other views. With `x` the latent volume, the objective is
+
+`½ ‖A₀x − y₀‖² + Σᵥ cᵥ Σᵢ H₀.₁₀₅((Aᵥx − yᵥ)ᵢ) + 0.025/2 ‖x − x₀‖² + Σₑ λₑ δₑ² (√(1 + (Δₑx/δₑ)²) − 1)`.
+
+* `A₀` integrates linear basis functions over each box exposure. Drop exterior taps and renormalize end rows. Build `Aᵥ` from the two affines, midpoint samples through the other slice's thickness and trilinear basis weights. Use complete rays only. Apply the sparse transpose to move residuals back into the reference grid. There is no extrapolation beyond the first and last reference centres.
+* Map each intersecting stack to the reference scale with a robust median and 5–95% range match. Use clipped correlation to reject or downweight poor matches. Along the line of intersection, project the reference derivative onto the other image. If a linearized shift has magnitude at least 0.65 mm and explains at least 7.5% of squared residual energy, omit the stack. This tests one component of translation and cannot correct arbitrary misregistration.
+* `H` is the Huber loss. For pitch `p` in mm set `δ = 0.065p` and `λ = 0.095/p²` across slices or `0.035/p²` in plane. Large differences receive less smoothing. Twelve updates use a positive diagonal bound from normalized row sums and twice the local edge conductances. Limit the normalized estimate to [−0.08,1.08]. The coverage mask shows where an accepted intersecting ray contributes directly. Regularization can also affect neighbouring voxels.
+
+The [dense trial](weave_trial.py) generated independent continuous fields and integrated the truth over each exposure using 12 midpoint samples. Each of 12 test seeds 8481–8492 ran smooth, notch, internal bands, noise, gain and displacement conditions. For the hidden test the primary middle slice was replaced by NaNs and omitted from the operator. A separate run with all slices supplied tested the intermediate locations. Mean absolute errors use normalized grayscale units.
+
+| Synthetic target | Linear | Parallel inverse model | With intersecting stack | Reduction vs linear, 95% interval |
+| --- | ---: | ---: | ---: | ---: |
+| Newly inserted pixels | 0.03445 | 0.02996 | 0.02746 | 20.29% [19.88, 20.65] |
+| Inserted pixels with truth gradient ≥ 0.12 | 0.10811 | 0.09295 | 0.06725 | 37.79% [37.46, 38.11] |
+| Omitted plane, clean slab mean | 0.04468 | 0.03707 | 0.03275 | 26.71% [25.76, 27.85] |
+
+The full estimator improved the edge error by 27.65% against the parallel inverse model. Under high noise the parallel model achieved lower average inserted and hidden errors. A shifted acquisition hurt withheld predictions in development, which motivated the translation check before the held-out run. The simulation has a simpler noise model, field and slice profile than a scanner.
+
+### Interpolating boundary positions
+
+For reference position `P` and unit normal `n`, a plane with unit slice axis `a` and signed distance `d` intersects the tangent plane closest to `P` at
+
+`P + t` where `t = d (a − (a·n)n) / (1 − (a·n)²)`.
+
+Use the nearest, preceding and following acquired planes in each stack. Reject grazing footprints, distant tangent projections and incomplete samples. Fit both exposure profiles and an adaptive-width step in the native plane, retaining contrast sign. Correct the observed shift by `κ ‖t‖²/2` with the local curvature from the original mesh. Increase its variance with distance and curvature. A coherent mismatch against at least 20 valid primary brackets can screen out a stack. Sign changes within one stack break correspondence in the mesh calculation. Opposite contrast polarities across stacks are permitted.
+
+Predict the displacement at the origin of the local chart from observations `yᵢ` at tangent coordinates `xᵢ`. For `r = √3 ‖h‖ / 4` use the Matérn 3/2 variogram `γ(h) = 0.35²[1 − (1+r)exp(−r)]`. Include a common registration term for readings from one stack. The covariance of prediction errors is
+
+`Eᵢⱼ = γ(xᵢ) + γ(xⱼ) − γ(xᵢ−xⱼ) + 0.10² I[stackᵢ = stackⱼ] + I[i=j](sᵢ² + bᵢ)`.
+
+Here `bᵢ` is the positive part of the upper median excess squared pairwise contrast beyond 2.5 model standard deviations, with the self-contrast included. Fit `w = E⁻¹1/(1ᵀE⁻¹1)` by linear solves. Prune negative weights and refit to keep the estimate inside the observed range. This is an approximation to constrained ordinary kriging. The estimate is `μ = wᵀy` and model SD is `√(wᵀEw)`, conditional on data selection and estimated variances.
+
+The [hidden-edge trial](cross_hidden.py) erased the entire first stack's centre plane. It used 128 sites per condition for seeds 8381–8392. On the 6,177 of 7,680 signal sites accepted by all methods, mean absolute position error was 0.23361 mm with bracketing alone, 0.13519 with the perpendicular and oblique stacks, and 0.10160 with the combined estimator. No method accepted a blank or noise-only site. On their own accepted sets the combined method had 447 errors above 0.5 mm versus 380 for the intersecting views alone. All 447 occurred at creases. A weighted average can round away a sharp change.
+
+The [exploratory interval experiment](cross_calibration.py) kept all accepted positions unchanged. Increase the scale to `√(SD² + Δ²)` where `Δ` compares bracketing and intersecting predictions. Use 0.75 mm for the disagreement if either was unavailable. Choose the maximum across the 12 earlier seeds of the worst condition's empirical 90th percentile of absolute error divided by scale, giving 1.526. On new seeds 8751–8762, crease coverage increased from 2.92% to 94.29% while the mean half-width increased from 0.205 to 0.834 mm. Every test seed met the 90% target in each nonempty condition. The scale choice was informed by the earlier failures, so the fixed-rule exchangeability argument in the code is illustrative. These bands are a simulation diagnostic only.
+
+### What reaches Blender
+
+Start from sealed 14 and recompute its local admissible interval on the original fit acquisitions. For each eligible site select a primary stack preferring a bracket and remove its central estimate from the auxiliary predictor. This is a conditional check because the original evidence determines eligibility. It differs from the fully erased synthetic plane. Require a neighbour of the primary, two represented stacks, SD below 0.36 mm and either a full bracket or a transverse view with absolute axis cosine below 0.65. The selected `relay` rule blends a fallback of 82% of the local allowance with the projected kriging limit `clip(sign(goal) μ − 0.40 SD, 0, |goal|)`. Use 75% prediction weight with a bracket and transverse view, 60% with partial support. Otherwise use the fallback. The auxiliary estimate can only reduce a signed permission from 14. Recheck protected coordinates, the obstacle solve, face orientations and contacts before display.
+
+[Mesh confirmation](cross-results/validation.json) used 12 seeds 8131–8142 with 21 signal conditions and 13 controls each. The four development seeds 7831–7834 selected one of six rules using the version 14 objective and eligibility thresholds against the updated baselines. Against frozen 14, contour, forward surface and reverse surface errors decreased by 0.221%, 0.217% and 0.255%. Adjusted p = 2/4096 for each under joint sign symmetry. No control moved. Repeating 14 had 0.046% lower average contour error relative to its own mean. Version 15 reduced mean positive worsening over the worst 5% of area by 40.50% against that repeat and 25.38% against the fallback alone. The extra mean contour gain over fallback was 0.0021% with interval [−0.0010, 0.0053]%. A mean gain attributable to context alone remains uncertain.
+
+Intervals for mesh and grayscale comparisons resample whole paired seeds 20,000 times after averaging the fixed condition mix within seed. They capture variation under the simulators. The original registered-image audit and GOLD 03 comparison remain retrospective, with earlier versions having seen the review acquisitions. None of these tests establishes accuracy on an individual scan.
+
+### Reproduce and review
+
+The trials used Apple M1 arm64, Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1 and VTK 9.7.3. Run from the repository root with the variables defined above and fresh output directories. The checked report uses the archived `cross-results` tables. Finish the synthetic parent cache before scoring it. For the private experiment, keep `TWIN`, `CROSS` and `weave-15` as sibling directories. The comparison links the separate grayscale viewer only for matching input receipts.
+
+```sh
+export TRASLUZ_THREADS=1 VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 VTK_SMP_MAX_THREADS=1
+"$P" "$E/cross_parent.py" out/cross-cache
+"$P" "$E/compare_cross.py" out/cross-cache out/cross-repeat
+"$P" "$E/weave_trial.py" out/cross-repeat/weave.json
+"$P" "$E/cross_hidden.py" out/cross-repeat/hidden.json
+"$P" "$E/cross_calibration.py" out/cross-repeat/calibration.json
+"$P" "$E/cross_report.py"
+"$P" "$E/weave_build.py" "$MANIFEST" "$VOLUMES" "$BASE" "$TWIN" "$(dirname "$CROSS")/weave-15"
+"$P" "$E/continue_cross.py" "$MANIFEST" "$VOLUMES" "$BASE" "$OUT" "$NEXT" "$FINAL" "$DEST" "$JOINT" "$PATCH" "$MARGIN" "$COMPANION" "$TWIN" "$E/cross-results" "$CROSS"
+"$P" "$E/assess.py" "$MANIFEST" "$VOLUMES" "$BASE" "$CROSS" "$GOLD" --baseline-audit "$TWIN/audit.json"
+"$P" "$E/publish_shell.py" build "$MANIFEST" "$VOLUMES" "$BASE" "$CROSS"
+bash "$E/scene.sh" "$CROSS"
+"$P" "$E/publish_shell.py" seal "$CROSS"
+```
+
+Use **Explorar interpolación** to compare acquired planes and both estimates with synchronized axes. **Marcar cobertura ortogonal** indicates intersecting rays. In 3D, **Apoyo entre cortes** shows the contextual inputs that qualified for the refinement. **Mapa de cambios 3D** shows the resulting motion.
+
+## Fusion 16 · conservative contours and noise-adaptive reconstruction
+
+[Interactive synthetic comparisons](fusion-results/estadisticas.html) · [Reusable pass](fusion_recipe.py) · [Grayscale solver](fusion_volume.py) · [Hidden-slice test](fusion_holdout.py) · [Verification](compare_fusion.py)
+
+Fusion is a deterministic lab recipe for the registered series and the verified version 15 chain. The mesh inherits the initial learned segmentation, label identities and connectivity. It cannot add an absent structure. There is no generative completion, manual sculpt or external service in this pass. The same native profiles drive both the experiment and the local replay. The separate grayscale branch supplies **no** contour votes. This distinction matters when a sharper display contains a plausible but unsupported transition.
+
+[Graf et al.](https://proceedings.mlr.press/v250/graf24a.html) describe the acquisition differences that complicate matching axial and sagittal spine MRI. The [partial-volume experiments](https://pmc.ncbi.nlm.nih.gov/articles/PMC4644155/) motivated explicit thickness integration. [Bilateral mesh denoising](https://www.sci.utah.edu/~shachar/Publications/bmd03.pdf) and [bilateral normal filtering](https://pubmed.ncbi.nlm.nih.gov/21173457/) motivated rejecting neighbors across sharp normal changes. The equations, coefficients and tests below are specific to this experiment.
+
+### Three coupled sources of evidence
+
+1. **Native transitions.** Re-read the original pixels at the current surface with the footprint, variable-width and competing-transition fits from 12–14. Keep inherited locks, neighborhood and connected-support tests and the veto for an opposing pair supported by distinct acquisitions. Recompute the final amplitude from the surviving support. A vertex can therefore pass the new amplitude test even where 14's amplitude would have been too small. Its displacement must agree with the measured direction and cannot exceed the measured magnitude.
+2. **Nearby sections.** On sites eligible for 15's slice reader, screen displaced stacks, drop inconsistent polarity within a stack, then omit the chosen central observation. Use the two sides of the reference stack and intersecting planes when available. Compare version 15's kriging with [Bayesian model averaging](fusion_sites.py). For a tangent-plane design X, covariance C and response y, set G = Xᵀ C⁻¹ X + diag(0,1,…,1) and b = Xᵀ C⁻¹ y. Add one shared 0.04² mm² covariance term per acquisition and invert each block with a rank-one update. The intercept is unpenalized. For a plane and a footprint-averaged quadratic, the relative log evidence is ½(bᵀ G⁻¹ b − log det G). Mix intercepts by the logistic difference, cap the curvature correction, and include disagreement and residual spread in the scale. The footprint is empirical. Only disagreement can reduce a proposed update. Omitting the central observation in this calculation leaves the direct reader intact. The separate missing-plane experiment actually erases pixels.
+3. **Nearby surface points.** For each supported vertex, [fit a quadratic](fusion_geometry.py) to the displaced neighbors in its tangent plane, excluding the vertex itself. Travel at most three graph edges through supported points, with adjacent normal dot products above 0.83. Weight by confidence, distance and normal agreement, solve a ridge system, then reweight residuals by 1/(1 + (r/0.15)²). Require effective sample size (Σw)²/Σw² ≥ 6 and bounded intercept leverage. Reject inadequate fits. This check never replaces a missing direct vote.
+
+For the selected [sharp rule](fusion.py), let y be the pooled direct displacement, h the leave-one-out height with a bounded curvature correction, V the within- and between-reader variance, r the local RMS residual and L the intercept leverage. Let D be the larger excess disagreement with either eligible slice prediction, zero without eligible context.
+
+```text
+c = 0.84 h + 0.16 y
+s² = 0.033² + 0.54² V + 0.21 (h − y)² + r² (L + 0.18) + 0.25 D²
+a = min(|y|, |c|, 0.14, 3 max(0, sign(y)c − 1.85 s))
+```
+
+The interval from zero to sign(y)a is clipped to the remaining cumulative budget. Requests at or below 0.004 mm stay fixed. Constrain the graph solve and recheck the complete path, the 0.8 mm total cap, contacts, locks and quantized geometry. These are algorithm settings, not uncertainty bounds on any person's anatomy. The offline reviewer rebuilds both slice predictions and the geometric coefficients from archived evidence and rejects mismatches.
+
+### Estimating intensity
+
+Retain the physical grid, box exposures, trilinear ray operators, complete-ray check, contrast support and translation screen from 15. Refine admitted views by six robust inverse affine fits. Estimate noise σ from the median absolute in-plane second difference of retained slices, divided by 0.67449√6 and clipped to [0.005,0.10]. Use the notation from version 15 with a new prior
+
+```text
+E(x) = ½ ‖A₀x − y₀‖² + Σᵥ cᵥ Σᵢ H₀.₁₀₅((Aᵥx − yᵥ)ᵢ)
+     + 0.005/2 ‖x − x₀‖² + ¾ σ^(4/3) Σᵢ qᵢ^(1/3).
+```
+
+Here qᵢ is 0.01² plus half the sum of squared forward and backward slopes in physical space. Triple the depth term if all intersecting views are unavailable. The gradient penalty is nonconvex. Each iteration uses a tangent upper bound in q and diagonal curvature bounds. The 12 extrapolated steps are a heuristic with no global optimality guarantee. The output samples the depth direction three times as densely. No acquisition gains physical resolution. The offline viewer compares the two versions recomputed on the same crop, with a linear baseline available in the center panel.
+
+### What changed in controlled comparisons
+
+The experiments below used Apple M1 arm64, Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1 and VTK 9.7.3. These are simulator results. A 95% interval resamples the **paired seeds** 20,000 times with equal weight per condition within seed. Individual pixels and vertices are correlated.
+
+| Held-out target | Earlier mean | Fusion mean | Relative reduction and 95% paired interval |
+| --- | ---: | ---: | ---: |
+| Inserted grayscale planes | 0.027385 | 0.007876 | 71.24% [70.79%, 71.63%] |
+| Grayscale on fixed edge mask | 0.066765 | 0.037538 | 43.78% [43.11%, 44.46%] |
+| Hidden slab average | 0.032314 | 0.017361 | 46.27% [44.97%, 47.55%] |
+| Predicted contour field error | 0.247521 | 0.247062 | 0.185% [0.171%, 0.198%] |
+| Surface field error | 0.259684 | 0.259212 | 0.182% [0.167%, 0.195%] |
+| True surface to mesh | 0.226091 | 0.225653 | 0.194% [0.174%, 0.214%] |
+
+[Grayscale](fusion-results/volume.json) uses 12 seeds 9451–9462 with six conditions, normalized intensity and Weave as reference. Mean error fell in every condition for all three measures. [Hidden boundaries](fusion-results/sites.json) use 12 different seeds, 9551–9562. The same 7,533 of 7,680 signal sites were accepted by both kriging and Fusion. Pooled mean absolute offset error fell from 0.11871 to 0.06578 mm. Errors over 0.5 mm fell from 442 to 101. All remaining large errors were on creases. Neither reader accepted an empty control.
+
+The [separate uncertainty experiment](fusion-results/calibration.json) used 12 calibration seeds 9651–9662 and 12 test seeds 9751–9762. The score uses the worst within-condition 90th percentile of absolute error divided by a scale combining raw spread, parallel versus transverse disagreement and disagreement with kriging. Use the maximum calibration score as multiplier. Under exchangeability the probability that one new seed exceeds that maximum is at most 1/13, marginal over the calibration and new seed. On creases, coverage rose from 78.35% to 92.78% while mean half-width increased from 0.479 to 0.530 mm. **Only 9 of 12 test seeds** reached 90% coverage in every condition. The display reports both results. The multiplier never grants mesh motion.
+
+[Mesh development](fusion-results/development.json) evaluated 11 candidate rules and three references on four development seeds. The largest mean improvement came at the cost of more local worsening. Require no control motion, improvement over frozen 15 in the three primary errors and worst-area error, and at least 10% less mean local worsening than a repeat of 15. Rank survivors by the weighted error sum in [the selector](compare_fusion.py). Lock the rule before [confirmation](fusion-results/validation.json). The confirmation seeds 9161–9172 add a new quartic saddle, a shifted oblique view of it and a matched empty control. There were 276 signal cases and 168 empty controls. All controls stayed still. Field errors approximate mm near the zero set, while the reverse distance uses mm. Adjusted sign-flip p = 0.000488 for each of the three primary comparisons with frozen 15, assuming joint sign symmetry across independent seeds.
+
+**Tradeoff.** Local worsening is the mean positive increase over the worst 5% of surface area. It fell 7.90% relative to repeating 15, below the 10% development margin. It fell 70.35% relative to removing the height fit while retaining eligibility. The latter comparison showed almost identical average contour error and slightly better reverse distance without the height fit. An extra pass of 14 also won on reverse distance and worst-area error. No method wins every outcome.
+
+### Reproduce and inspect
+
+Use the shell variables and thread limits from 15. Use fresh paths for a replay. The report and local pipeline verify the archived results in `fusion-results`. Keep all local outputs in ignored lab storage, with the previous run and the new directories as siblings.
+
+```sh
+"$P" "$E/fusion_parent.py" out/fusion-cache
+"$P" "$E/compare_fusion.py" out/fusion-cache out/fusion-trial
+"$P" "$E/fusion_bench.py" out/fusion-images
+"$P" "$E/fusion_calibration.py" out/fusion-images/calibration.json
+"$P" "$E/fusion_report.py"
+"$P" "$E/fusion_build.py" "$MANIFEST" "$VOLUMES" "$BASE" "$CROSS" "$(dirname "$FUSION")/fusion-16"
+"$P" "$E/fusion_holdout.py" "$MANIFEST" "$VOLUMES" "$BASE" "$CROSS" "$(dirname "$FUSION")/probe-16"
+"$P" "$E/continue_fusion.py" "$MANIFEST" "$VOLUMES" "$BASE" "$OUT" "$NEXT" "$FINAL" "$DEST" "$JOINT" "$PATCH" "$MARGIN" "$COMPANION" "$TWIN" "$CROSS" "$E/fusion-results" "$FUSION"
+"$P" "$E/assess.py" "$MANIFEST" "$VOLUMES" "$BASE" "$FUSION" "$GOLD" --baseline-audit "$CROSS/audit.json"
+"$P" "$E/publish_shell.py" build "$MANIFEST" "$VOLUMES" "$BASE" "$FUSION"
+bash "$E/scene.sh" "$FUSION"
+"$P" "$E/publish_shell.py" seal "$FUSION"
+```
+
+**Apoyo del ajuste** distinguishes missing support, insufficient geometry, proposals below threshold and eligible updates. Use **Mapa de cambios 3D** to see final movement. **Explorar interpolación** links to the separate image comparison after matching the acquisition and parent receipts. The local masked test removes every third interior slice before normalization and fitting. It compares all methods to acquired slab intensities, including a common mask at the 90th percentile of smoothed in-plane gradient magnitude per slice. Registration and the region come from prior processing of the full study. This test and the original-image audit against the fixed GOLD 03 edition are retrospective. Neither validates anatomical accuracy.

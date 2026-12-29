@@ -1,0 +1,28 @@
+services:
+  app:
+    build:
+      context: .
+      args:
+        EDITION: viewer
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 60s
+    ports:
+      - target: 8080
+        published: "${TRASLUZ_PORT:-8080}"
+        host_ip: 127.0.0.1
+    volumes:
+      - library:/var/lib/trasluz
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: local
+      options:
+        max-size: 5m
+        max-file: "2"
+
+volumes:
+  library:

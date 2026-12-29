@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Comparación de cortes · Spine Lab</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d141e; --panel: #15202d; --edge: #344456; --fg: #edf3fa;
+  --dim: #b5c4d5; --blue: #a8ccff; --mint: #4af5d1; --amber: #ffbf5b;
+  font: 14px/1.45 system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  color: var(--fg); background: var(--bg); accent-color: var(--blue);
+}
+* { box-sizing: border-box }
+body { margin: auto; padding: 0 clamp(12px, 2vw, 40px) 16px; max-width: 2200px }
+h1, h2, p { margin: 0 }
+h1, h2 { font-weight: 600; line-height: 1.2; letter-spacing: -.025em }
+h1 { font-size: 23px }
+h2 { font-size: 17px }
+p, small { font-size: 13px; color: var(--dim) }
+header, .bar, label, .tools { display: flex; align-items: center; gap: 8px }
+header, .bar, .tools { flex-wrap: wrap }
+header, .bar { justify-content: space-between; gap: 10px 20px }
+header { padding: 16px 0 }
+p { margin-top: 4px }
+button, select {
+  font: 540 13px/1.25 system-ui, sans-serif; color: inherit; border: 1px solid #52657b;
+  background: #1c2a3b; border-radius: 6px; min-height: 34px; padding: 6px 10px;
+}
+button, select, input, label { cursor: pointer }
+button[aria-pressed=true] { border-color: #80b1f0; background: #233e60; color: #d8eaff }
+button:enabled:hover, select:hover { background: #30455d; border-color: var(--blue) }
+button:disabled, input:disabled { cursor: default; opacity: .45 }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px }
+::selection { color: var(--bg); background: var(--blue) }
+main { background: var(--panel); overflow: hidden; border: 1px solid var(--edge); border-radius: 12px }
+.bar, .coords { padding: 10px 14px }
+#position { color: var(--amber); font-weight: 550 }
+#position.original { color: var(--blue) }
+.coords { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 6px 24px; border-top: 1px solid var(--edge) }
+.coords label { min-width: 0 }
+output { text-align: right; min-width: 8ch }
+input { margin: 0; min-width: 0 }
+input[type=range] { height: 30px; flex: 1 }
+input[type=checkbox] { height: 16px; width: 16px }
+.views { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--edge) }
+article { display: grid; grid-row: span 2; grid-template-rows: subgrid; min-width: 0 }
+article + article { border-left: 1px solid var(--edge) }
+.title { padding: 10px 14px }
+.stage { position: relative; background: #070b11; height: clamp(310px, 100svh - 320px, 1250px) }
+.stage.pair { display: grid; grid-template-rows: repeat(2, 1fr); gap: 1px; background: var(--edge) }
+.frame { position: relative; height: 100%; background: #070b11 }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair }
+.frame span { position: absolute; top: 6px; left: 6px; color: var(--blue); background: #0d141ed9; padding: 2px 6px; pointer-events: none }
+#cover, .support { color: var(--mint); accent-color: var(--mint) }
+.settings { gap: 12px 18px }
+footer { padding: 8px 14px; display: flex; flex-wrap: wrap; gap: 0 24px }
+footer p { max-width: 68ch }
+[hidden] { display: none !important }
+@media(max-width: 950px) {
+  .coords { grid-template-columns: 1fr 1fr }
+  .coords label:first-child { grid-column: span 2 }
+}
+@media(max-width: 760px) {
+  .views { grid-template-columns: repeat(2, minmax(0,1fr)) }
+  article:first-child { grid-column: span 2 }
+  article:nth-child(2) { border-left: 0 }
+  .stage { height: clamp(190px, 54vw, 390px) }
+  .stage.pair { grid-template-rows: 1fr; grid-template-columns: repeat(2, 1fr) }
+  .bar, .coords, .title, footer { padding: 8px }
+  .coords { gap: 0 12px }
+  h2 { font-size: 15px }
+  .coords output { min-width: 0 }
+}
+@media(max-width: 430px) {
+  .coords { display: flex; flex-direction: column }
+  h2 { font-size: 14px }
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Comparación de cortes</h1>
+    <p>RM experimental para investigación. Sin validación clínica ni uso diagnóstico.</p>
+  </div>
+  <div class="tools" role="group" aria-label="Plano de visualización">
+    <button data-axes="012" aria-pressed="true">En plano · XY</button>
+    <button data-axes="021" aria-pressed="false">Perfil · XZ</button>
+    <button data-axes="210" aria-pressed="false">Perfil · ZY</button>
+  </div>
+</header>
+<main>
+  <div class="bar">
+    <div class="tools">
+      <button id="back">Corte anterior</button>
+      <button id="next">Corte siguiente</button>
+    </div>
+    <span id="position" role="status">Cargando los cortes…</span>
+  </div>
+  <div class="coords">
+    <label>Plano Z <input type="range" min="1" id="z"><output for="z"></output></label>
+    <label>X <input type="range" min="1" id="x"><output for="x"></output></label>
+    <label>Y <input type="range" min="1" id="y"><output for="y"></output></label>
+  </div>
+  <div class="views">
+    <article>
+      <div class="title"><h2>Datos originales</h2><p id="source"></p></div>
+      <div class="stage" id="original">
+        <div class="frame"><canvas id="first" aria-label="Datos originales"></canvas><span></span></div>
+        <div class="frame" hidden><canvas id="second" aria-label="Corte original siguiente"></canvas><span></span></div>
+      </div>
+    </article>
+    <article>
+      <div class="title"><h2>Interpolación lineal</h2><p id="baseline"></p></div>
+      <div class="stage"><canvas id="linear" aria-label="Interpolación lineal"></canvas></div>
+    </article>
+    <article>
+      <div class="title"><h2>Reconstrucción</h2><p id="estimate"></p></div>
+      <div class="stage"><canvas id="fused" aria-label="Estimación reconstruida"></canvas></div>
+    </article>
+  </div>
+  <div class="bar">
+    <div class="tools settings">
+      <label>Ampliación
+        <select id="zoom"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      </label>
+      <label><input type="checkbox" id="target" checked> Mostrar guías</label>
+      <label class="support"><input type="checkbox" id="mask"> Marcar cobertura ortogonal</label>
+      <small id="cover"></small>
+    </div>
+    <button id="reset">Restablecer vista</button>
+  </div>
+</main>
+<footer>
+  <p>Selecciona un punto en una imagen para situar las guías y centrar la ampliación. En los perfiles, las franjas vacías de los datos originales corresponden a planos intermedios.</p>
+  <p>El verde indica dónde hay datos de otra serie. La cobertura no confirma la exactitud de la reconstrucción. Las imágenes se muestran en escala de grises de 8 bits.</p>
+</footer>
+<noscript>Activa JavaScript para explorar los cortes sin conexión.</noscript>
+<script type="application/octet-stream" id="RAW">@@RAW@@</script>
+<script type="application/octet-stream" id="LINEAR">@@LINEAR@@</script>
+<script type="application/octet-stream" id="FUSED">@@FUSED@@</script>
+<script type="application/octet-stream" id="MASK">@@MASK@@</script>
+<script>
+"use strict";
+const grid = @@GRID@@;
+const {shape, spacing, factor} = grid;
+const $ = id => document.getElementById(id);
+function bytes(id) {
+  const block = $(id);
+  const binary = atob(block.textContent);
+  block.remove();
+  const data = new Uint8Array(binary.length);
+  for (let i = 0; i < data.length; i++) data[i] = binary.charCodeAt(i);
+  return data;
+}
+const raw = bytes("RAW"), line = bytes("LINEAR"), result = bytes("FUSED"), bits = bytes("MASK");
+const sliders = [$("x"), $("y"), $("z")];
+const buttons = document.querySelectorAll("[data-axes]");
+const point = [0, 0, 0];
+let axes = [0, 1, 2];
+const scratch = document.createElement("canvas");
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+
+// Use the same physical grid for every panel. In native profiles, leave
+// unacquired positions blank rather than repeating a nearby plane.
+function draw(id, volume, slice) {
+  const [a, b, normal] = axes;
+  const w = shape[a], h = shape[b];
+  scratch.width = w;
+  scratch.height = h;
+  const ctx = scratch.getContext("2d");
+  const image = ctx.createImageData(w, h);
+  const overlay = volume === result && $("mask").checked;
+  const p = [...point];
+  p[normal] = slice;
+  for (let v = 0; v < h; v++) {
+    p[b] = v;
+    for (let u = 0; u < w; u++) {
+      p[a] = u;
+      if (volume === raw && p[2] % factor) continue;
+      const z = volume === raw ? p[2] / factor : p[2];
+      const i = p[0] + shape[0] * (p[1] + shape[1] * z);
+      const j = 4 * (v * w + u);
+      const value = volume[i];
+      const tint = overlay && (bits[i >> 3] & (1 << (i & 7)));
+      image.data[j] = tint ? 0.67 * value + 24 : value;
+      image.data[j + 1] = tint ? 0.67 * value + 81 : value;
+      image.data[j + 2] = tint ? 0.67 * value + 69 : value;
+      image.data[j + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  const canvas = $(id);
+  canvas.width = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
+  canvas.height = Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio));
+  const scale = Math.min(canvas.width / (w * spacing[a]), canvas.height / (h * spacing[b])) * +$("zoom").value;
+  const sx = scale * spacing[a], sy = scale * spacing[b];
+  function origin(size, extent, center) {
+    return extent <= size ? (size - extent) / 2 : clamp(size / 2 - center, size - extent, 0);
+  }
+  const cx = (point[a] + 0.5) * sx, cy = (point[b] + 0.5) * sy;
+  const ox = origin(canvas.width, w * sx, cx), oy = origin(canvas.height, h * sy, cy);
+  const view = canvas.getContext("2d");
+  view.imageSmoothingEnabled = false;
+  view.drawImage(scratch, ox, oy, w * sx, h * sy);
+  if ($("target").checked) {
+    view.strokeStyle = "#ffbf5bbf";
+    view.lineWidth = devicePixelRatio;
+    view.beginPath();
+    view.moveTo(ox + cx, oy); view.lineTo(ox + cx, oy + h * sy);
+    view.moveTo(ox, oy + cy); view.lineTo(ox + w * sx, oy + cy);
+    view.stroke();
+  }
+  canvas.onclick = event => {
+    const rect = canvas.getBoundingClientRect();
+    const u = Math.floor(((event.clientX - rect.left) * canvas.width / rect.width - ox) / sx);
+    const v = Math.floor(((event.clientY - rect.top) * canvas.height / rect.height - oy) / sy);
+    if (u < 0 || u >= w || v < 0 || v >= h) return;
+    point[a] = u;
+    point[b] = v;
+    if (volume === raw && normal === 2) point[2] = slice;
+    update();
+  };
+}
+
+function update() {
+  const [x, y, z] = point;
+  const n = axes[2];
+  const lower = Math.floor(z / factor);
+  const step = z % factor;
+  const pair = n === 2 && step !== 0;
+  sliders.forEach((control, i) => {
+    control.max = shape[i];
+    control.value = point[i] + 1;
+    control.disabled = shape[i] === 1;
+    control.nextElementSibling.value = (point[i] + 1) + " / " + shape[i];
+  });
+  buttons.forEach(button => button.setAttribute("aria-pressed", button.dataset.axes === axes.join("")));
+  $("back").disabled = point[n] === 0;
+  $("next").disabled = point[n] === shape[n] - 1;
+  $("back").textContent = "Corte anterior · " + "XYZ"[n];
+  $("next").textContent = "Corte siguiente · " + "XYZ"[n];
+  $("position").classList.toggle("original", !step);
+  $("position").textContent = (n === 2 ? "" : "Guía Z · ") + (step
+    ? "Plano estimado entre los cortes " + (lower + 1) + " y " + (lower + 2) + " · paso " + step + " de " + factor
+    : "Plano adquirido · corte " + (lower + 1));
+  $("source").textContent = n !== 2 ? "Solo posiciones adquiridas en Z" :
+    pair ? "Cortes que delimitan el plano" : "Corte adquirido " + (lower + 1);
+  $("baseline").textContent = n !== 2 ? "Perfil de la serie lineal" :
+    step ? "Estimación entre los dos cortes" : "Plano de la serie original";
+  $("estimate").textContent = n !== 2 ? "Perfil de la serie reconstruida" :
+    step ? "Estimación en el plano intermedio" : "Reconstrucción en el plano adquirido";
+  const index = x + shape[0] * (y + shape[1] * z);
+  $("cover").textContent = bits[index >> 3] & (1 << (index & 7))
+    ? "Punto con cobertura" : "Punto sin cobertura";
+  $("original").classList.toggle("pair", pair);
+  $("second").parentElement.hidden = !pair;
+  $("first").nextElementSibling.hidden = !pair;
+  $("first").nextElementSibling.textContent = "Corte " + (lower + 1);
+  $("second").nextElementSibling.textContent = "Corte " + (lower + 2);
+  draw("first", raw, n === 2 ? lower * factor : point[n]);
+  if (pair) draw("second", raw, (lower + 1) * factor);
+  draw("linear", line, point[n]);
+  draw("fused", result, point[n]);
+}
+
+function reset() {
+  axes = [0, 1, 2];
+  shape.forEach((size, i) => point[i] = Math.floor(size / 2));
+  if (shape[2] > 1 && factor > 1 && !(point[2] % factor)) point[2] += Math.floor(factor / 2);
+  $("zoom").value = "1";
+  $("mask").checked = false;
+  $("target").checked = true;
+  update();
+}
+sliders.forEach((control, i) => control.oninput = () => { point[i] = +control.value - 1; update(); });
+buttons.forEach(button => button.onclick = () => { axes = Array.from(button.dataset.axes, Number); update(); });
+$("next").onclick = () => { point[axes[2]]++; update(); };
+$("back").onclick = () => { point[axes[2]]--; update(); };
+$("zoom").onchange = $("target").onchange = $("mask").onchange = update;
+$("reset").onclick = reset;
+window.addEventListener("resize", update);
+reset();
+</script>
+</body>
+</html>

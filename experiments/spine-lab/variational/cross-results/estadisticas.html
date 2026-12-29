@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Between slices · Synthetic benchmarks · Spine Lab</title>
+<style>
+:root{--ink:#132f3c;--green:#006e60;--rust:#a83e18;--muted:#47616c;--rule:#c6d3d4;--paper:#f5f7f5;--tint:#e4efed}
+*{box-sizing:border-box;scrollbar-color:#869f9e transparent}
+body{font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;margin:0;background:var(--paper);color:var(--ink)}
+main{max-width:1140px;margin:auto;padding:clamp(18px,4.4vw,50px) clamp(14px,4vw,54px) 70px}
+h1,h2,h3{margin:0;line-height:1.18;font-weight:600;letter-spacing:-.025em;text-wrap:balance}
+h1{font:clamp(35px,4.6vw,54px)/1.1 Georgia,serif;letter-spacing:-.033em}
+h2{font-size:clamp(23px,3vw,29px)}
+h3{font-size:18px;margin:25px 0 10px}
+p{margin:9px 0 15px;max-width:74ch;color:var(--muted);text-wrap:pretty}
+a{color:var(--green);text-underline-offset:4px}
+a:hover{color:var(--ink)}
+nav,footer,.controls{display:flex;gap:10px 24px;flex-wrap:wrap;align-items:center}
+nav,footer{font-size:14px;padding-top:14px;border-top:1px solid var(--rule);margin-top:22px}
+section{margin-top:38px;scroll-margin:16px}
+.panel{background:white;border:1px solid var(--rule);border-radius:12px;padding:clamp(12px,2.5vw,26px)}
+.controls{align-items:flex-end}
+label{font-size:14px;font-weight:600;max-width:100%}
+select{display:block;margin-top:4px;max-width:100%;font:inherit;font-weight:450;color:inherit;background:white;border:1px solid #789196;border-radius:6px;padding:8px 11px;cursor:pointer;min-height:42px}
+select:hover{border-color:var(--green)}
+:focus-visible{outline:3px solid #b05122;outline-offset:3px}
+::selection{background:#b6e0d6;color:var(--ink)}
+.summary{font-size:17px;color:var(--ink);margin:20px 0 5px}
+.good{color:var(--green)}
+.bad{color:var(--rust)}
+.hint,details{font-size:14px;color:var(--muted)}
+.hint{margin:6px 0;max-width:86ch}
+.scroll{overflow:auto;margin:14px 0;max-width:100%}
+table{border-spacing:0;width:100%;font-size:14px;text-align:right;white-space:nowrap}
+th,td{padding:9px;border-bottom:1px solid var(--rule)}
+th{text-align:right;font-weight:600;color:var(--muted)}
+th:first-child{text-align:left;padding-left:0;position:sticky;left:0;background:white;z-index:1;white-space:normal;min-width:105px}
+td:last-child,th:last-child{padding-right:0}
+.report table{table-layout:fixed;min-width:520px}
+#mesh .report table{min-width:680px}
+.report th:first-child,.report th:last-child{width:22%;white-space:normal}
+td.num{min-width:104px;position:relative;padding-bottom:13px}
+td.num i{display:block;position:absolute;left:9px;bottom:6px;height:4px;width:calc((100% - 18px)*var(--x));background:#91a7b0}
+td.num.final i{background:var(--green)}
+td.final,td.delta{font-weight:650}
+tr.total>*{background:var(--tint);font-weight:650}
+tr.total th{padding-left:8px}
+tr.total td:last-child{padding-right:7px}
+tbody tr:not(.total):hover>*{background:#eef4f6}
+thead .final{color:var(--green)}
+details{margin-top:20px;border-top:1px solid var(--rule);padding-top:12px}
+summary{color:var(--green);font-weight:600;cursor:pointer}
+details p:last-child{margin-bottom:0}
+@media(max-width:640px){
+  nav{gap:10px 16px}
+  section{margin-top:30px}
+  .controls{gap:10px}
+  select{padding:7px}
+  .scroll{margin:12px -4px;max-width:calc(100% + 8px)}
+  table{font-size:13px}
+  th,td{padding:8px 5px}
+  th:first-child{min-width:80px;max-width:104px}
+  td.num{min-width:76px}
+  td.num i{left:5px;width:calc((100% - 10px)*var(--x))}
+}
+@media print{body{background:white}main{padding:0}nav{display:none}section{break-before:page}section:first-of-type{break-before:auto}.scroll{overflow:visible}tr{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>What can other slices tell us?</h1>
+<p>Three synthetic benchmarks test different predictions. Each compares methods against known simulated truth. Lower error is better. These results provide no clinical validation.</p>
+<nav aria-label="Benchmarks"><a href="#weave">Grayscale reconstruction</a><a href="#hidden">Hidden boundary</a><a href="#mesh">Surface refinement</a></nav>
+</header>
+<noscript>Enable JavaScript to explore the embedded tables offline.</noscript>
+
+<section id="weave">
+<h2>Grayscale reconstruction</h2>
+<p>Two new planes fill each gap in the original stack. Linear interpolates between neighboring planes. Parallel refines estimates using the original stack alone. Weave adds a perpendicular stack.</p>
+<div class="panel"></div>
+</section>
+
+<section id="hidden">
+<h2>Boundary position on a hidden slice</h2>
+<p>The central slice of the first stack is removed before fitting. Linear averages two bracketing estimates. Cross uses perpendicular and oblique stacks with their neighboring planes. Kriging combines these observations with the bracketing planes and screens out a consistently displaced view.</p>
+<div class="panel"></div>
+</section>
+
+<section id="mesh">
+<h2>Surface refinement</h2>
+<p>Frozen 14 leaves the starting surface unchanged. Repeat 14 runs another pass. No adjacent runs version 15 without adjacent evidence. The final column of scores uses the selected version 15 rule.</p>
+<div class="panel"></div>
+</section>
+
+<footer>Spine Lab · Synthetic experiments only <a href="#">Back to top</a></footer>
+</main>
+<script>
+const trial={"weave":{"seeds":[8481,8482,8483,8484,8485,8486,8487,8488,8489,8490,8491,8492],"cases":{"smooth":"Smooth surface","notch":"Notch","bands":"Internal bands","noise":"High noise","gain":"Contrast change","displaced":"Shifted view"},"methods":{"linear":"Linear","parallel":"Parallel","weave":"Weave"},"metrics":{"inserted_mae":{"values":[[0.03444706828944196,0.026873345732562105,0.02679160179171566,0.04044582464366906,0.05882494610358074,0.026873345732562105,0.026873345732562105],[0.029962542039709397,0.021563847181904187,0.021632131156042594,0.03690451021497496,0.056547069321526276,0.021563847181904187,0.021563847181904187],[0.027459213452820395,0.018570463915274626,0.018868491286791293,0.02694311485660748,0.05778430018852005,0.021025063287824747,0.021563847181904187]],"stats":{"linear":{"before":0.03444706828944196,"after":0.027459213452820392,"reduction_pct":20.285775201262478,"ci95_pct":[19.875924433801313,20.650806540393784],"wins":12,"ties":0,"losses":0,"p_sign":0.00048828125,"n":12},"parallel":{"before":0.0299625420397094,"after":0.027459213452820392,"reduction_pct":8.354860490713179,"ci95_pct":[7.745229224163876,8.92214059026057],"wins":12,"ties":0,"losses":0,"p_sign":0.00048828125,"n":12}}},"edge_mae":{"values":[[0.10810902402494021,0.10055988983988406,0.08936262241517262,0.1465435442379567,0.11106830797685975,0.10055988983988406,0.10055988983988406],[0.09294957340819253,0.08065950684432996,0.0740304083266257,0.140151369556699,0.1015371420328406,0.08065950684432996,0.08065950684432996],[0.06725370306057513,0.049417097025471736,0.04720182351432725,0.08846492952774959,0.08457838374324217,0.05320047770832997,0.08065950684432996]],"stats":{"linear":{"before":0.1081090240249402,"after":0.06725370306057511,"reduction_pct":37.7908517192237,"ci95_pct":[37.46182132611837,38.10980634999046],"wins":12,"ties":0,"losses":0,"p_sign":0.00048828125,"n":12},"parallel":{"before":0.09294957340819253,"after":0.06725370306057511,"reduction_pct":27.644957803918867,"ci95_pct":[26.70474938871697,28.512102910331013],"wins":12,"ties":0,"losses":0,"p_sign":0.00048828125,"n":12}}},"hidden_mae":{"values":[[0.04468109221602959,0.03734105199174759,0.04527500744808478,0.04460797597862815,0.0661804138942218,0.03734105199174759,0.03734105199174759],[0.03706539412856306,0.0316009397279734,0.04189451291653876,0.03904194290327175,0.04665308976764762,0.0316009397279734,0.0316009397279734],[0.03274567647922778,0.02600749510223151,0.029190652692431623,0.029276346786835522,0.05047623262144319,0.029922391944451388,0.0316009397279734]],"stats":{"linear":{"before":0.04468109221602958,"after":0.03274567647922778,"reduction_pct":26.712452952347277,"ci95_pct":[25.760703023437912,27.846679595898404],"wins":12,"ties":0,"losses":0,"p_sign":0.00048828125,"n":12},"parallel":{"before":0.037065394128563064,"after":0.03274567647922778,"reduction_pct":11.654314626608697,"ci95_pct":[10.802457739560507,12.686051247221352],"wins":12,"ties":0,"losses":0,"p_sign":0.00048828125,"n":12}}}}},"hidden":{"seeds":[8381,8382,8383,8384,8385,8386,8387,8388,8389,8390,8391,8392],"cases":{"smooth":"Planar slope","curved":"Curve","kink":"Crease","offset":"Shifted view","blur":"Blur and noise"},"methods":{"linear":"Linear","cross":"Cross","kriging":"Kriging"},"metrics":{"paired_mae":{"values":[[0.2336139188170172,0.011381892760671653,0.5151690111131286,0.8561832028721793,0.011346957471930704,0.04714055843194734],[0.13518707391069737,0.016362306201226567,0.0974585195809009,0.4273551943586826,0.1990119204236935,0.040608388930135186],[0.10160010404248344,0.01183535226791706,0.12170686542916102,0.45082621622788144,0.01422294164622292,0.038179419163353955]]},"mae":{"values":[[0.23222207929345004,0.011370512458663237,0.5151690111131286,0.8561832028721793,0.011370512458663237,0.04714055843194734],[0.14785722990017855,0.016972291154688134,0.09457821941490611,0.4214229423641863,0.1937551136686558,0.04064508955448149],[0.11761060130098623,0.012717607763583978,0.11402244592418245,0.4373475590348135,0.0159368452368976,0.03834701052914128]]}},"pools":[[{"total":7680,"accepted":6216,"common":6177,"mae":0.23222207929345004,"paired_mae":0.2336139188170172,"wrong":1838,"within":null},{"total":1536,"accepted":1369,"common":1367,"mae":0.011370512458663237,"paired_mae":0.011381892760671653,"wrong":0,"within":null},{"total":1536,"accepted":1141,"common":1141,"mae":0.5151690111131286,"paired_mae":0.5151690111131286,"wrong":955,"within":null},{"total":1536,"accepted":883,"common":883,"mae":0.8561832028721793,"paired_mae":0.8561832028721793,"wrong":883,"within":null},{"total":1536,"accepted":1369,"common":1332,"mae":0.011370512458663237,"paired_mae":0.011346957471930704,"wrong":0,"within":null},{"total":1536,"accepted":1454,"common":1454,"mae":0.04714055843194734,"paired_mae":0.04714055843194734,"wrong":0,"within":null}],[{"total":7680,"accepted":7463,"common":6177,"mae":0.14785722990017855,"paired_mae":0.13518707391069737,"wrong":380,"within":5278},{"total":1536,"accepted":1533,"common":1367,"mae":0.016972291154688134,"paired_mae":0.016362306201226567,"wrong":0,"within":1533},{"total":1536,"accepted":1527,"common":1141,"mae":0.09457821941490611,"paired_mae":0.0974585195809009,"wrong":0,"within":1524},{"total":1536,"accepted":1384,"common":883,"mae":0.4214229423641863,"paired_mae":0.4273551943586826,"wrong":380,"within":31},{"total":1536,"accepted":1483,"common":1332,"mae":0.1937551136686558,"paired_mae":0.1990119204236935,"wrong":0,"within":654},{"total":1536,"accepted":1536,"common":1454,"mae":0.04064508955448149,"paired_mae":0.040608388930135186,"wrong":0,"within":1536}],[{"total":7680,"accepted":7530,"common":6177,"mae":0.11761060130098623,"paired_mae":0.10160010404248344,"wrong":447,"within":6165},{"total":1536,"accepted":1536,"common":1367,"mae":0.012717607763583978,"paired_mae":0.01183535226791706,"wrong":0,"within":1536},{"total":1536,"accepted":1533,"common":1141,"mae":0.11402244592418245,"paired_mae":0.12170686542916102,"wrong":0,"within":1528},{"total":1536,"accepted":1390,"common":883,"mae":0.4373475590348135,"paired_mae":0.45082621622788144,"wrong":447,"within":30},{"total":1536,"accepted":1535,"common":1332,"mae":0.0159368452368976,"paired_mae":0.01422294164622292,"wrong":0,"within":1535},{"total":1536,"accepted":1536,"common":1454,"mae":0.03834701052914128,"paired_mae":0.038179419163353955,"wrong":0,"within":1536}]],"controls":{"blank":[0,0,0],"noise":[0,0,0]},"count":128,"intervals":{"calibration":[8381,8382,8383,8384,8385,8386,8387,8388,8389,8390,8391,8392],"seeds":[8751,8752,8753,8754,8755,8756,8757,8758,8759,8760,8761,8762],"count":128,"multiplier":1.5259803209117364,"scores":[1.3992628784520855,1.285390571415904,1.3169458580678717,1.2742182360905405,1.407499822509211,1.376906029273265,1.2999985137089216,1.5259803209117364,1.4828196234286162,1.384479716612514,1.3297472859662494,1.3625264529901042],"target":0.9,"bound":0.9230769230769231,"fallback":0.75,"rows":[{"seed":8751,"case":"smooth","accepted":128,"fallback":16,"raw_within":128,"calibrated_within":128,"raw_width":0.19739627402409685,"calibrated_width":0.2818719485738049},{"seed":8751,"case":"curved","accepted":128,"fallback":33,"raw_within":128,"calibrated_within":128,"raw_width":0.1970920936808691,"calibrated_width":0.7790056121145694},{"seed":8751,"case":"kink","accepted":118,"fallback":45,"raw_within":2,"calibrated_within":110,"raw_width":0.20253577687098484,"calibrated_width":0.8511572215742662},{"seed":8751,"case":"offset","accepted":128,"fallback":20,"raw_within":128,"calibrated_within":128,"raw_width":0.2463902258797025,"calibrated_width":0.48343272035888174},{"seed":8751,"case":"blur","accepted":128,"fallback":6,"raw_within":128,"calibrated_within":128,"raw_width":0.22276227731115852,"calibrated_width":0.24481278376754248},{"seed":8752,"case":"smooth","accepted":128,"fallback":12,"raw_within":128,"calibrated_within":128,"raw_width":0.19386886276667892,"calibrated_width":0.24807549883441976},{"seed":8752,"case":"curved","accepted":128,"fallback":36,"raw_within":128,"calibrated_within":128,"raw_width":0.1952494774848127,"calibrated_width":0.7933959748062965},{"seed":8752,"case":"kink","accepted":116,"fallback":39,"raw_within":6,"calibrated_within":108,"raw_width":0.20778536512164963,"calibrated_width":0.8334997737169332},{"seed":8752,"case":"offset","accepted":128,"fallback":14,"raw_within":128,"calibrated_within":128,"raw_width":0.24420236652466182,"calibrated_width":0.4432232735116599},{"seed":8752,"case":"blur","accepted":128,"fallback":7,"raw_within":128,"calibrated_within":128,"raw_width":0.22104149307581486,"calibrated_width":0.2560681000420256},{"seed":8753,"case":"smooth","accepted":128,"fallback":16,"raw_within":128,"calibrated_within":128,"raw_width":0.19385904441708174,"calibrated_width":0.2811922556281358},{"seed":8753,"case":"curved","accepted":128,"fallback":20,"raw_within":127,"calibrated_within":128,"raw_width":0.19284276441762627,"calibrated_width":0.7360041252111595},{"seed":8753,"case":"kink","accepted":120,"fallback":30,"raw_within":0,"calibrated_within":117,"raw_width":0.19895090706616828,"calibrated_width":0.7974896933133248},{"seed":8753,"case":"offset","accepted":127,"fallback":18,"raw_within":127,"calibrated_within":127,"raw_width":0.24398608449229023,"calibrated_width":0.47808008438905697},{"seed":8753,"case":"blur","accepted":128,"fallback":8,"raw_within":128,"calibrated_within":128,"raw_width":0.22170751740485634,"calibrated_width":0.2620304480131198},{"seed":8754,"case":"smooth","accepted":128,"fallback":13,"raw_within":128,"calibrated_within":128,"raw_width":0.20031019317080223,"calibrated_width":0.26042510729704593},{"seed":8754,"case":"curved","accepted":128,"fallback":31,"raw_within":128,"calibrated_within":128,"raw_width":0.20061570376159843,"calibrated_width":0.7768839983723077},{"seed":8754,"case":"kink","accepted":122,"fallback":45,"raw_within":6,"calibrated_within":117,"raw_width":0.2098183891628355,"calibrated_width":0.8520758745730214},{"seed":8754,"case":"offset","accepted":128,"fallback":14,"raw_within":128,"calibrated_within":128,"raw_width":0.2485686875527765,"calibrated_width":0.4477923182169528},{"seed":8754,"case":"blur","accepted":128,"fallback":7,"raw_within":128,"calibrated_within":128,"raw_width":0.22493873109996412,"calibrated_width":0.2600863745484948},{"seed":8755,"case":"smooth","accepted":128,"fallback":16,"raw_within":128,"calibrated_within":128,"raw_width":0.19425904047891218,"calibrated_width":0.2808069681789589},{"seed":8755,"case":"curved","accepted":128,"fallback":33,"raw_within":127,"calibrated_within":128,"raw_width":0.19489071621521634,"calibrated_width":0.7815150205008741},{"seed":8755,"case":"kink","accepted":115,"fallback":37,"raw_within":4,"calibrated_within":109,"raw_width":0.2028711593623775,"calibrated_width":0.8385526211837877},{"seed":8755,"case":"offset","accepted":128,"fallback":19,"raw_within":128,"calibrated_within":128,"raw_width":0.24436061941226617,"calibrated_width":0.4821016593010514},{"seed":8755,"case":"blur","accepted":128,"fallback":4,"raw_within":128,"calibrated_within":128,"raw_width":0.2213930115156037,"calibrated_width":0.24182122921677568},{"seed":8756,"case":"smooth","accepted":128,"fallback":15,"raw_within":128,"calibrated_within":128,"raw_width":0.19788469066375095,"calibrated_width":0.2754308914592863},{"seed":8756,"case":"curved","accepted":128,"fallback":34,"raw_within":128,"calibrated_within":128,"raw_width":0.199217277757757,"calibrated_width":0.7860246035940152},{"seed":8756,"case":"kink","accepted":115,"fallback":46,"raw_within":2,"calibrated_within":107,"raw_width":0.20706308323139977,"calibrated_width":0.8613795396231175},{"seed":8756,"case":"offset","accepted":127,"fallback":18,"raw_within":127,"calibrated_within":127,"raw_width":0.25010232792752235,"calibrated_width":0.47284749996663694},{"seed":8756,"case":"blur","accepted":128,"fallback":7,"raw_within":128,"calibrated_within":128,"raw_width":0.22445314280847292,"calibrated_width":0.25977861556698234},{"seed":8757,"case":"smooth","accepted":128,"fallback":16,"raw_within":128,"calibrated_within":128,"raw_width":0.19694893671206398,"calibrated_width":0.2806592599234451},{"seed":8757,"case":"curved","accepted":127,"fallback":37,"raw_within":126,"calibrated_within":127,"raw_width":0.19612233994167053,"calibrated_width":0.8029155142509237},{"seed":8757,"case":"kink","accepted":115,"fallback":42,"raw_within":6,"calibrated_within":110,"raw_width":0.21021795982037889,"calibrated_width":0.8552966310991241},{"seed":8757,"case":"offset","accepted":127,"fallback":21,"raw_within":127,"calibrated_within":127,"raw_width":0.24851993444349252,"calibrated_width":0.5012419660730644},{"seed":8757,"case":"blur","accepted":128,"fallback":7,"raw_within":128,"calibrated_within":128,"raw_width":0.22322353261752317,"calibrated_width":0.24925397748992978},{"seed":8758,"case":"smooth","accepted":128,"fallback":17,"raw_within":128,"calibrated_within":128,"raw_width":0.19659235707000572,"calibrated_width":0.29139772941239894},{"seed":8758,"case":"curved","accepted":128,"fallback":34,"raw_within":128,"calibrated_within":128,"raw_width":0.1981489761540845,"calibrated_width":0.7912558469939884},{"seed":8758,"case":"kink","accepted":115,"fallback":36,"raw_within":4,"calibrated_within":107,"raw_width":0.20466885679841582,"calibrated_width":0.8310479053380869},{"seed":8758,"case":"offset","accepted":127,"fallback":20,"raw_within":127,"calibrated_within":127,"raw_width":0.24790877907831677,"calibrated_width":0.49782549699811374},{"seed":8758,"case":"blur","accepted":128,"fallback":7,"raw_within":128,"calibrated_within":128,"raw_width":0.22432103366610906,"calibrated_width":0.25935746736325527},{"seed":8759,"case":"smooth","accepted":128,"fallback":15,"raw_within":128,"calibrated_within":128,"raw_width":0.20037909351181288,"calibrated_width":0.2760864722498326},{"seed":8759,"case":"curved","accepted":127,"fallback":25,"raw_within":127,"calibrated_within":127,"raw_width":0.19975448202273086,"calibrated_width":0.7515561864523369},{"seed":8759,"case":"kink","accepted":116,"fallback":29,"raw_within":2,"calibrated_within":107,"raw_width":0.20374050554925915,"calibrated_width":0.7908796049550306},{"seed":8759,"case":"offset","accepted":127,"fallback":17,"raw_within":127,"calibrated_within":127,"raw_width":0.2481326517134172,"calibrated_width":0.4634334154922125},{"seed":8759,"case":"blur","accepted":128,"fallback":9,"raw_within":128,"calibrated_within":128,"raw_width":0.22561487400877028,"calibrated_width":0.27128329314977645},{"seed":8760,"case":"smooth","accepted":128,"fallback":17,"raw_within":128,"calibrated_within":128,"raw_width":0.1971729098434932,"calibrated_width":0.2901841102516264},{"seed":8760,"case":"curved","accepted":128,"fallback":34,"raw_within":128,"calibrated_within":128,"raw_width":0.1976801944110122,"calibrated_width":0.7869538184955137},{"seed":8760,"case":"kink","accepted":115,"fallback":34,"raw_within":4,"calibrated_within":109,"raw_width":0.20506877383653996,"calibrated_width":0.8218971313646469},{"seed":8760,"case":"offset","accepted":128,"fallback":18,"raw_within":128,"calibrated_within":128,"raw_width":0.24772670925805948,"calibrated_width":0.47405892289921897},{"seed":8760,"case":"blur","accepted":128,"fallback":6,"raw_within":128,"calibrated_within":128,"raw_width":0.22207717356740783,"calibrated_width":0.2509581854654285},{"seed":8761,"case":"smooth","accepted":128,"fallback":9,"raw_within":128,"calibrated_within":128,"raw_width":0.19203818924768046,"calibrated_width":0.22481127020711258},{"seed":8761,"case":"curved","accepted":128,"fallback":32,"raw_within":127,"calibrated_within":128,"raw_width":0.19543405835091726,"calibrated_width":0.7767813252652509},{"seed":8761,"case":"kink","accepted":115,"fallback":45,"raw_within":0,"calibrated_within":110,"raw_width":0.20017195650461164,"calibrated_width":0.8605104667827328},{"seed":8761,"case":"offset","accepted":128,"fallback":14,"raw_within":128,"calibrated_within":128,"raw_width":0.24514635013495792,"calibrated_width":0.4431647783493029},{"seed":8761,"case":"blur","accepted":128,"fallback":4,"raw_within":128,"calibrated_within":128,"raw_width":0.22041554901045785,"calibrated_width":0.23888655811128726},{"seed":8762,"case":"smooth","accepted":128,"fallback":16,"raw_within":128,"calibrated_within":128,"raw_width":0.19589063019803113,"calibrated_width":0.28215575097753975},{"seed":8762,"case":"curved","accepted":128,"fallback":26,"raw_within":128,"calibrated_within":128,"raw_width":0.19604066288789124,"calibrated_width":0.7514993547266333},{"seed":8762,"case":"kink","accepted":120,"fallback":37,"raw_within":5,"calibrated_within":111,"raw_width":0.20650257444442896,"calibrated_width":0.8159823007580113},{"seed":8762,"case":"offset","accepted":127,"fallback":22,"raw_within":127,"calibrated_within":127,"raw_width":0.24853784021426514,"calibrated_width":0.5096775587785217},{"seed":8762,"case":"blur","accepted":128,"fallback":8,"raw_within":128,"calibrated_within":128,"raw_width":0.2234349856661086,"calibrated_width":0.2705820344267055}]}},"mesh":{"seeds":[8131,8132,8133,8134,8135,8136,8137,8138,8139,8140,8141,8142],"cases":{"clean":"Clean signal","weak":"Weak contrast","decoy":"Outer edge","offset":"Misalignment","magnitude":"Magnitude noise","ringing":"Ringing","mirror":"Inner edge","oblique":"Oblique planes","competing":"Nearby surface","near":"Narrow gap","far":"Wide gap","faint":"Curved \u00b7 faint","coils":"Curved \u00b7 four channels","tilt":"Tilted solid","blur":"Tilted \u00b7 blur","rim":"Five lobes \u00b7 band","fuzzy":"Five lobes \u00b7 blur","crest":"Rounded crest","shadow":"Crest \u00b7 extra layer","sheet":"Notched ridge","twin":"Ridge \u00b7 opposing step"},"methods":{"fourteen":"Frozen 14","repeat":"Repeat 14","ablation":"No adjacent","relay":"15"},"metrics":{"plane":{"values":[[0.2618133249680635,0.191280100790559,0.4354088792354001,0.3461554631579929,0.25433367074622804,0.2782435550330344,0.19176777895228317,0.27258134530921113,0.15708090152304316,0.19164624217379136,0.4153572441092083,0.24628773190586886,0.23285479671861672,0.2434834171975758,0.17994189800756208,0.2792708855056704,0.25886987672485523,0.20771637782739183,0.1754708348891071,0.36702965564425316,0.17147910217772266,0.4018200666999571],[0.2611145765972023,0.19087814861926874,0.4354088792354001,0.3461554631579929,0.2528258314622821,0.2782432924005755,0.19152412189543302,0.27258134530921113,0.15671855832687678,0.19141642191518238,0.4153572441092083,0.24628773190586886,0.2328525120418109,0.2434834171975758,0.1793519734837465,0.2774261140434205,0.25886987672485523,0.20006379654738804,0.1747000838600459,0.36659714118127557,0.1710069735413059,0.4016571815825243],[0.2612408736349164,0.19096335408722076,0.4354088792354001,0.3461554631579929,0.2531047398222223,0.2782433397399295,0.1915719784832235,0.27258134530921113,0.15679213307369572,0.19146157821413748,0.4153572441092083,0.24628773190586886,0.23285292324906282,0.2434834171975758,0.17946859029607673,0.2777491175513396,0.25886987672485523,0.20138356150578093,0.17484543296485047,0.3666820400386162,0.17110634301612893,0.40168925665084626],[0.261235365342941,0.1909719576468508,0.4354088792354001,0.3461554631579929,0.25305837850703694,0.2782433113398199,0.1915777497051471,0.27258134530921113,0.1568243633455366,0.19148039440979425,0.4153572441092083,0.24628773190586886,0.23285286052455137,0.2434834171975758,0.17952025894688928,0.2776949363051004,0.25886987672485523,0.201087146902621,0.17489957099915807,0.3667267717520995,0.17116160600517527,0.4016994081718676]],"stats":{"fourteen":{"before":0.2618133249680635,"after":0.261235365342941,"reduction_pct":0.22075256299234347,"ci95_pct":[0.19277695061105798,0.2468831581423322],"wins":12,"ties":0,"losses":0,"p_sign":0.00048828125,"n":12},"repeat":{"before":0.26111457659720233,"after":0.261235365342941,"reduction_pct":-0.04625890569296409,"ci95_pct":[-0.04940019271854612,-0.04315730506134319],"wins":0,"ties":0,"losses":12,"p_sign":0.00048828125,"n":12},"ablation":{"before":0.2612408736349164,"after":0.261235365342941,"reduction_pct":0.0021085107773322065,"ci95_pct":[-0.0010133197907652436,0.005262137448040492],"wins":7,"ties":0,"losses":5,"p_sign":0.7744140625,"n":12}}},"mae":{"values":[[0.27140488279992475,0.21821918255201614,0.44822705870789087,0.35871838389946803,0.269956650649276,0.29653047957122697,0.2185073448622751,0.28234270602655454,0.16537149404902954,0.19878057007480143,0.4121166927411796,0.25338393399264625,0.2406866343748724,0.2510080690689419,0.1900902136218757,0.28270688636991265,0.27199215723567377,0.2145000039513915,0.1839458122535325,0.3619361583058907,0.18329297266603206,0.39718913382393195],[0.27069393468576136,0.2178251266491447,0.44822705870789087,0.35871838389946803,0.26862433439450367,0.296530000665999,0.21824515174947787,0.28234270602655454,0.1649546766162223,0.19849490750095064,0.4121166927411796,0.25338393399264625,0.24068253044319732,0.2510080690689419,0.18950644247947346,0.2809117354509883,0.27199215723567377,0.2065933374481341,0.18314633310268472,0.3614917295753273,0.18277599142218992,0.39700132923034],[0.27082216824597305,0.21790522327731598,0.44822705870789087,0.35871838389946803,0.2688699732047314,0.2965300868649285,0.21829691422107664,0.28234270602655454,0.16503645921749402,0.19855027007833925,0.4121166927411796,0.25338393399264625,0.24068326937670378,0.2510080690689419,0.18961956776227476,0.28123262898238377,0.27199215723567377,0.20795911316780968,0.18329585308984495,0.36157705456002126,0.18288190421357173,0.3970382134765837],[0.2708170643966554,0.21790734760967723,0.44822705870789087,0.35871838389946803,0.2688216099486448,0.29653003514535964,0.21829614782589082,0.28234270602655454,0.16507562806014506,0.19856869610899464,0.4121166927411796,0.25338393399264625,0.24068319244935263,0.2510080690689419,0.1896562789202284,0.2811792637816022,0.27199215723567377,0.2076863214724467,0.18335155589063187,0.361620746727394,0.1829400699339625,0.3970524567830778]],"stats":{"fourteen":{"before":0.2714048827999247,"after":0.2708170643966554,"reduction_pct":0.21658357698103314,"ci95_pct":[0.19223222026871656,0.2389482916697236],"wins":12,"ties":0,"losses":0,"p_sign":0.00048828125,"n":12},"repeat":{"before":0.2706939346857613,"after":0.2708170643966554,"reduction_pct":-0.0454866899906925,"ci95_pct":[-0.04745203867214609,-0.043255910924617225],"wins":0,"ties":0,"losses":12,"p_sign":0.00048828125,"n":12},"ablation":{"before":0.27082216824597305,"after":0.2708170643966554,"reduction_pct":0.0018845759011121288,"ci95_pct":[-0.000891208675734556,0.004660465109417857],"wins":7,"ties":0,"losses":5,"p_sign":0.7744140625,"n":12}}},"reverse":{"values":[[0.2381563889056201,0.17887624699881602,0.39171193652142416,0.296244184803439,0.22074616065215025,0.2533748882338506,0.1764441216473798,0.2531434250070597,0.13155523158638546,0.1614942108143538,0.38138581768119545,0.2191103083789312,0.20988741446576467,0.218329457113889,0.1776121944702019,0.2697754501691976,0.24029614187276815,0.19584786663307555,0.16598296268893617,0.3261356562102021,0.16602468239826965,0.367305808670731],[0.23741244483388416,0.17850170282010272,0.39171193652142416,0.296244184803439,0.2191806937249244,0.2533742929988211,0.176231196853643,0.2531434250070597,0.13118360146311045,0.1612518748057252,0.38138581768119545,0.2191103083789312,0.20988404899029378,0.218329457113889,0.1769738049717404,0.26812193211885205,0.24029614187276815,0.1874178139725582,0.16511432444256027,0.3256360105036921,0.16546191802402155,0.36710685444281516],[0.23754854872617334,0.17857915429853152,0.39171193652142416,0.296244184803439,0.21947248623260696,0.2533744001610026,0.17627497302835093,0.2531434250070597,0.13125869832381604,0.16129958847888656,0.38138581768119545,0.2191103083789312,0.20988466502593536,0.218329457113889,0.17709858388751196,0.26842479942738384,0.24029614187276815,0.188895406060692,0.16527822168576684,0.3257329406320581,0.16557801656641427,0.367146318061976],[0.23754862623851583,0.1785857625678061,0.39171193652142416,0.296244184803439,0.2194176960073558,0.25337433586425745,0.17627754411389743,0.2531434250070597,0.1313051444780107,0.16132122158022608,0.38138581768119545,0.2191103083789312,0.20988460063013073,0.218329457113889,0.17714116718932071,0.26839392109544785,0.24029614187276815,0.18865941988811263,0.16534480676331406,0.32578161093059865,0.16564764021601153,0.36716500830563586]],"stats":{"fourteen":{"before":0.23815638890562008,"after":0.2375486262385158,"reduction_pct":0.25519477764046616,"ci95_pct":[0.22329792173561708,0.2846013904576089],"wins":12,"ties":0,"losses":0,"p_sign":0.00048828125,"n":12},"repeat":{"before":0.2374124448338842,"after":0.2375486262385158,"reduction_pct":-0.05736068499984093,"ci95_pct":[-0.060400885498536616,-0.0541762631975623],"wins":0,"ties":0,"losses":12,"p_sign":0.00048828125,"n":12},"ablation":{"before":0.23754854872617334,"after":0.2375486262385158,"reduction_pct":-3.263010566190161e-05,"ci95_pct":[-0.0038261019441204747,0.003743428341424213],"wins":5,"ties":0,"losses":7,"p_sign":0.7744140625,"n":12}}},"tail":{"values":[[0.9736847434962419,1.0089463740918785,1.2394781562121093,1.2788467511660764,1.1196899972735834,1.0600330077973552,1.038434904690219,1.087918940855886,0.7641706985983275,0.9181329176537455,1.0376746535742103,0.7669050951832691,0.9123739291504536,0.9276197041134059,0.8697315937473746,0.921498135825145,0.8369128581741322,0.7299413451895722,0.8508811584340884,1.1070634454340011,0.8310783545380978,1.1400475917181472],[0.9733206997456676,1.008590398464804,1.2394781562121093,1.2788467511660764,1.119324679439513,1.0600330077973552,1.0382301033131396,1.087918940855886,0.7634768587920006,0.9180296738819161,1.0376746535742103,0.7669050951832691,0.9123739291504536,0.9276197041134059,0.8691358027896775,0.9209784298763899,0.8369128581741322,0.7261683621144123,0.8502051400720241,1.1070294782235994,0.8307612397966929,1.1400414316679515],[0.973376382797602,1.008654560968872,1.2394781562121093,1.2788467511660764,1.1193885820185037,1.0600330077973552,1.0382637432850943,1.087918940855886,0.7635920587530594,0.9180483450143541,1.0376746535742103,0.7669050951832691,0.9123739291504536,0.9276197041134059,0.8692340274177006,0.9210627196409701,0.8369128581741322,0.7266963399495876,0.850307538037312,1.1070352368649914,0.830815304450061,1.1400424861222362],[0.9733586615946411,1.0086274434632656,1.2394781562121093,1.2788467511660764,1.1193686565398833,1.0600330077973552,1.0382451452456751,1.087918940855886,0.7635650931996244,0.9180429930703268,1.0376746535742103,0.7669050951832691,0.9123739291504536,0.9276197041134059,0.8691881478756994,0.9210367361236095,0.8369128581741322,0.7265332939458992,0.8502706025533654,1.10703275485884,0.8308160634704738,1.1400418669139039]],"stats":{"fourteen":{"before":0.9736847434962419,"after":0.9733586615946411,"reduction_pct":0.033489474265546715,"ci95_pct":[0.024545741056742898,0.04325855640340047],"wins":12,"ties":0,"losses":0,"p_sign":0.00048828125,"n":12},"repeat":{"before":0.9733206997456675,"after":0.9733586615946411,"reduction_pct":-0.0039002405870514067,"ci95_pct":[-0.004596549769175784,-0.0031684024336464667],"wins":0,"ties":0,"losses":12,"p_sign":0.00048828125,"n":12},"ablation":{"before":0.973376382797602,"after":0.9733586615946411,"reduction_pct":0.001820591014334294,"ci95_pct":[0.0009481892082882637,0.0028226231776615207],"wins":11,"ties":0,"losses":1,"p_sign":0.00634765625,"n":12}}},"harm":{"values":[[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[0.0012780556753087054,0.0009215652833414016,0.0,0.0,0.0014437304643221543,0.0,0.0006618737625824375,0.0,0.0007118325640109935,0.000348067198103347,0.0,0.0,0.0,0.0,0.0015866842507042441,0.0015064044792732288,0.0,0.014883533180195932,0.0023604823563800046,0.0009477123466160585,0.0012200172832754904,0.00024726601267752266],[0.0010191311022652568,0.0007134508059355536,0.0,0.0,0.0011391139046164702,0.0,0.0005153492374516443,0.0,0.0005545911385884849,0.00027138452853219035,0.0,0.0,0.0,0.0,0.0012616697421607966,0.0012064521366856073,0.0,0.011988957286956115,0.0018577310465571694,0.0007378883197406124,0.0009548702822034304,0.00020029471814231485],[0.0007604996953926588,0.0004255462234256663,0.0,0.0,0.0006924511527607244,0.0,0.0002892409826174001,0.0,0.000274183937346542,0.00012782905869723543,0.0,0.0,0.0,0.0,0.0006234858968233209,0.0009756820422422444,0.0,0.010149318866536966,0.0012544888479974297,0.0005352858951201956,0.0005010285885881867,0.00012195211108992488]],"stats":{"repeat":{"before":0.0012780556753087054,"after":0.0007604996953926588,"reduction_pct":40.49557385604775,"ci95_pct":[38.373253219511945,42.94128045958249],"wins":12,"ties":0,"losses":0,"p_sign":0.00048828125,"n":12},"ablation":{"before":0.0010191311022652568,"after":0.0007604996953926588,"reduction_pct":25.37763849005582,"ci95_pct":[22.95758255507975,28.20236603534568],"wins":12,"ties":0,"losses":0,"p_sign":0.00048828125,"n":12}}},"coverage":{"values":[[0.45771663234443544,0.3030313606057188,0.6800010619144219,0.46424370231657797,0.3650733623627884,0.41140947975820974,0.2990969034587824,0.3324110413495362,0.1627167483122456,0.19145954411792757,0.9323158195806922,0.7383082969254694,0.3291852017524115,0.33936155194936185,0.3596570931363421,0.48521154283736717,0.5456634967906168,0.4914717263609804,0.4336769497233366,0.8047206484558692,0.3322061752321602,0.6108275722923292],[0.4567377839962126,0.3024617131435787,0.6800010619144219,0.46424370231657797,0.3632745260584897,0.41140921000124986,0.29879646698926404,0.3324110413495362,0.16229655051424577,0.19119103459107975,0.9323158195806922,0.7383082969254694,0.3291829805992191,0.33936155194936185,0.35890074547197814,0.48296220989518585,0.5456634967906168,0.48014748406900004,0.4325894012192635,0.8039852586578982,0.33140300742113127,0.6105879044622039],[0.4569159392096859,0.30258105622143994,0.6800010619144219,0.46424370231657797,0.3636077161035372,0.4114092585107966,0.2988559185470578,0.3324110413495362,0.16238439207404154,0.19124453789934492,0.9323158195806922,0.7383082969254694,0.3291833876244415,0.33936155194936185,0.35905217125761757,0.4833661201265831,0.5456634967906168,0.4821360839006477,0.4327950840938554,0.8041283550471933,0.33155108930944194,0.6106345818607287],[0.45692050766879055,0.3025860845199801,0.6800010619144219,0.46424370231657797,0.3635550212363081,0.41140922940251,0.29886583282190465,0.3324110413495362,0.1624307257625667,0.191270873891911,0.9323158195806922,0.7383082969254694,0.32918329667050356,0.33936155194936185,0.3591277932474428,0.4833215116406355,0.5456634967906168,0.4818246123201783,0.4328716865516242,0.8042003423279745,0.3317267187347808,0.6106519610896046]],"stats":{"fourteen":{"before":0.45771663234443555,"after":0.45692050766879055,"reduction_pct":0.17393396249710813,"ci95_pct":[0.136033416963387,0.2227244714795087],"wins":12,"ties":0,"losses":0,"p_sign":0.00048828125,"n":12},"repeat":{"before":0.45673778399621257,"after":0.45692050766879055,"reduction_pct":-0.04000625281737058,"ci95_pct":[-0.05059918530601171,-0.03162092627278013],"wins":0,"ties":0,"losses":12,"p_sign":0.00048828125,"n":12},"ablation":{"before":0.45691593920968576,"after":0.45692050766879055,"reduction_pct":-0.0009998467360716745,"ci95_pct":[-0.003060425780363474,0.0007413283783899712],"wins":4,"ties":0,"losses":8,"p_sign":0.3876953125,"n":12}}}},"p":{"plane":0.00048828125,"mae":0.00048828125,"reverse":0.00048828125},"controls":[0,0,0,0],"count":156}};
+const definitions={
+  inserted_mae:['Inserted planes','Mean absolute intensity error across all inserted planes, using the continuous field as the target.'],
+  edge_mae:['Edges on inserted planes','Mean absolute intensity error where the simulated gradient magnitude reaches 0.12 or more on inserted planes. All methods use the same mask.'],
+  hidden_mae:['Withheld middle slice','Mean absolute intensity error against the clean slab average after removing the primary middle slice. The perpendicular view remains available to Weave.'],
+  paired_mae:['Sites accepted by all','Mean absolute error in mm on the same sites for all three methods. Each accepted site in the intersection has equal weight.'],
+  mae:['Each method’s sites','Mean absolute error in mm on each method’s own accepted sites. Different acceptance rates can change the difficulty of these subsets.'],
+  plane:['Predicted contours','Length-weighted error on predicted contours per view, averaged across views. Field distances approximate mm.'],
+  reverse:['Truth to mesh','Mean distance in mm from sampled points on the true surface to the predicted mesh.'],
+  tail:['Worst 5% of area','Mean absolute field error on the worst 5% of surface area, in approximate mm.'],
+  harm:['Local worsening','Mean positive increase in field error from frozen 14 over the worst 5% of area, in approximate mm. Frozen 14 has zero increase by definition.'],
+  coverage:['Missing contour detail','Mean in-plane distance in mm from true contours to predicted contours. A missing contour costs the full image diagonal.']
+};
+const fmt=(v,d=5)=>v==null?'—':v.toFixed(d);
+const integer=v=>v.toLocaleString('en-US');
+const pct=(a,b)=>b?fmt(100*a/b,1)+'%':'—';
+const tone=x=>x>1e-10?'bad':x< -1e-10?'good':'';
+const table=(label,headers,rows)=>`<div class="scroll" tabindex="0" role="region" aria-label="${label}">
+  <table aria-label="${label}"><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead>
+  <tbody>${rows.join('')}</tbody></table></div>`;
+function select(label,options,id){
+  return `<label>${label}<select id="${id}">${Object.entries(options).map(([key,val])=>`<option value="${key}">${val}</option>`).join('')}</select></label>`;
+}
+function compare(d,key,ref){
+  const ids=Object.keys(d.methods), names=Object.values(d.methods);
+  const values=d.metrics[key].values, base=values[ids.indexOf(ref)], test=values.at(-1);
+  const max=Math.max(1e-10,...values.flat());
+  const rows=['All conditions',...Object.values(d.cases)].map((c,i)=>{
+    const delta=test[i]==null || base[i]==null?null:test[i]-base[i];
+    const bars=values.map((col,j)=>`<td class="num ${j===values.length-1?'final':''}">${fmt(col[i])}<i style="--x:${(col[i]||0)/max}"></i></td>`).join('');
+    const text=delta==null?'—':(delta>0?'+':'')+fmt(delta);
+    return `<tr class="${i?'':'total'}"><th scope="row">${c}</th>${bars}<td class="delta ${tone(delta)}">${text}</td></tr>`;
+  });
+  return table('Mean errors by condition',['Condition',...names,`${names.at(-1)} − ${d.methods[ref]}`],rows);
+}
+function outcome(d,key,ref){
+  const m=d.metrics[key], idx=Object.keys(d.methods).indexOf(ref);
+  const a=m.values[idx], b=m.values.at(-1);
+  let better=0,worse=0,tied=0;
+  for(let i=1;i<a.length;i++){
+    if(a[i]==null || b[i]==null) continue;
+    const sign=tone(b[i]-a[i]);
+    if(sign==='good') better++;
+    else if(sign==='bad') worse++;
+    else tied++;
+  }
+  const candidate=Object.values(d.methods).at(-1),name=d.methods[ref];
+  const phrase=(n,adj,css)=>n?`<b class="${css}">${adj} in ${n}</b>`:'';
+  const parts=[phrase(better,'lower','good'),phrase(worse,'higher','bad'),phrase(tied,'tied','')].filter(Boolean);
+  const total=better+worse+tied;
+  const line=total?`Across ${total} conditions, ${candidate}’s error compared with ${name} was ${parts.join(', ')}.`:'No comparable sites.';
+  let html=`<p class="summary">${line}</p>`;
+  if(d===trial.weave && ref==='linear'){
+    const alt=m.values[1], cases=Object.values(d.cases);
+    const worseThanParallel=cases.filter((_,i)=>b[i+1]>alt[i+1]+1e-10);
+    if(worseThanParallel.length) html+=`<p class="hint">Parallel had lower error than Weave under ${worseThanParallel.join(', ').toLowerCase()}.</p>`;
+  }
+  const stats=m.stats?.[ref];
+  if(stats){
+    const [lo,hi]=stats.ci95_pct;
+    html+=`<p class="hint">Mean error reduction <strong>${fmt(stats.reduction_pct,2)}%</strong> (95% paired interval ${fmt(lo,2)}% to ${fmt(hi,2)}%). Across ${stats.n} seeds, ${stats.wins} improved, ${stats.losses} worsened and ${stats.ties} tied.</p>`;
+  }
+  if(d.p?.[key]!=null && ref==='fourteen'){
+    html+=`<p class="hint">Adjusted p = ${fmt(d.p[key],5)} across the three primary mesh tests.</p>`;
+  }
+  return html;
+}
+function rates(d,i){
+  const methods=Object.values(d.methods), total=d.pools[0][i].total, common=d.pools[0][i].common;
+  const row=(v,j)=>{
+    const {accepted,wrong,within}=v[i];
+    const ratio=n=>n==null||!accepted?'—':integer(n)+' ('+pct(n,accepted)+')';
+    return `<tr><th scope="row">${methods[j]}</th><td>${integer(accepted)} (${pct(accepted,total)})</td><td>${ratio(wrong)}</td><td>${ratio(within)}</td></tr>`;
+  };
+  let issue='';
+  if(!i){
+    const worst=d.pools[2].slice(1).map((r,j)=>({...r,label:Object.values(d.cases)[j]}))
+      .filter(r=>r.within!=null).sort((a,b)=>a.within/a.accepted-b.within/b.accepted)[0];
+    if(worst && worst.within/worst.accepted<0.95){
+      issue=`<p class="hint"><b class="bad">Lowest Kriging coverage</b> · ${worst.label} had ${integer(worst.within)} of ${integer(worst.accepted)} accepted sites inside the interval (${pct(worst.within,worst.accepted)}).</p>`;
+    }
+  }
+  return `<p class="hint">All three accepted <b>${integer(common)} of ${integer(total)} sites</b> (${pct(common,total)}). The two outcome columns below use each method’s own accepted sites.</p>`
+    + table('Acceptance and uncertainty',['Method','Accepted','Error > 0.5 mm','Within ±1.96 SD'],d.pools.map(row))
+    + '<p class="hint">Linear has no uncertainty estimate. The last column shows how often the model interval contained the true offset. A nominal 95% interval may miss that target.</p>'+issue;
+}
+function intervals(d) {
+  const a=d.intervals,rows=a.rows;
+  const checked=a.seeds.filter(s=>rows.filter(r=>r.seed===s).every(r=>r.calibrated_within>=a.target*r.accepted)).length;
+  const body=Object.entries(d.cases).map(([key,name])=>{
+    const sample=rows.filter(r=>r.case===key);
+    const sum=f=>sample.reduce((acc,row)=>acc+f(row),0);
+    const n=sum(r=>r.accepted);
+    const coverage=p=>pct(sum(r=>r[p+'_within']),n);
+    const width=p=>n?fmt(sum(r=>r.accepted*r[p+'_width'])/n,3):'—';
+    return '<tr><th scope="row">'+name+'</th>'+[integer(n),coverage('raw'),coverage('calibrated'),width('raw'),width('calibrated')].map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+  });
+  return '<h3>How wide should the uncertainty band be?</h3>'+
+    '<p>In a separate test on seeds '+a.seeds[0]+'–'+a.seeds.at(-1)+', we kept each accepted position and changed only the band around it. Coverage is the share of accepted sites whose band included the true edge. Both half-width columns are in synthetic mm.</p>'+
+    table('Interval coverage and mean half-widths',['Condition','Accepted','Original coverage','Revised coverage','Original ±','Revised ±'],body)+
+    '<p class="hint">The original band uses 1.96 model standard deviations. The revised half-width is '+fmt(a.multiplier,3)+' × √(SD² + Δ²), with Δ the difference between parallel and intersecting estimates. If either is missing we use '+a.fallback+' mm for Δ. We chose the multiplier to cover at least 90% in every nonempty condition in each of the earlier 12 seeds. On the new data, '+checked+' of '+a.seeds.length+' seeds met that target. This exploratory analysis does not change the 3D mesh or establish coverage on real images. <a href="calibration.json">Inspect the simulation</a></p>';
+}
+function notes(id,d){
+  let text=`Synthetic seeds ${d.seeds.join(', ')}.`;
+  if(id==='hidden'){
+    text+=` Each seed contributes ${d.count} sites per condition. Cross and Kriging require support from at least two acquisitions and a predicted standard deviation below 0.36 mm. Linear requires two usable neighbors with matching contrast signs. Blank and noise-only controls have no target.`;
+  }else{
+    if(id==='mesh') text+=' The selected version 15 rule is '+Object.keys(d.methods).at(-1)+'.';
+    text+=' Conditions carry equal weight within each seed. The reduction is 100 × (1 − candidate mean / reference mean). A negative reduction means more error. The 95% percentile interval resamples whole paired seeds 20,000 times, holding conditions fixed. It reflects only variation between seeds.';
+    if(id==='mesh') text+=' The primary comparisons use Frozen 14 for predicted contours, surface error and truth to mesh. Adjusted p-values use joint sign flips across seeds, assuming symmetric differences. Other comparisons are exploratory. Local worsening uses Repeat 14 as its default reference.';
+  }
+  return `<details><summary>How the results were calculated</summary><p>${text}</p></details>`;
+}
+function mount(id,d){
+  const panel=document.querySelector('#'+id+' .panel');
+  if(!d){panel.textContent='The mesh validation results are pending.';return}
+  const keys=Object.keys(d.metrics), refs=Object.entries(d.methods).slice(0,-1);
+  const desc=k=>id==='mesh' && k==='mae'?['Surface error','Area-weighted absolute field error on the predicted surface, in approximate mm.']:definitions[k];
+  const labels=Object.fromEntries(keys.map(k=>[k,desc(k)[0]]));
+  panel.innerHTML=`<div class="controls">${select('Error measure',labels,id+'-metric')}${select('Reference',Object.fromEntries(refs),id+'-ref')}</div>
+    <div class="report" aria-live="polite"></div>`;
+  const metric=panel.querySelector('#'+id+'-metric'),ref=panel.querySelector('#'+id+'-ref');
+  function update(){
+    const k=metric.value;
+    panel.querySelector('.report').innerHTML=`<p class="hint">${desc(k)[1]}</p>${outcome(d,k,ref.value)}${compare(d,k,ref.value)}
+      <p class="hint">Bars start at zero and share one scale. A negative difference means lower error.${id==='hidden'?' A dash means no estimate is available.':''}</p>`;
+  }
+  metric.onchange=()=>{
+    if(id==='mesh') ref.value=metric.value==='harm'?'repeat':'fourteen';
+    update();
+  };
+  ref.onchange=update;
+  update();
+  if(id==='hidden'){
+    panel.insertAdjacentHTML('beforeend',`<h3>Which sites were accepted?</h3>${select('Condition',{all:'All conditions',...d.cases},'sites')}<div id="rates" aria-live="polite"></div>`);
+    const sites=panel.querySelector('#sites');
+    sites.onchange=()=>panel.querySelector('#rates').innerHTML=rates(d,sites.selectedIndex);
+    sites.onchange();
+    panel.insertAdjacentHTML("beforeend",intervals(d));
+    const rows=Object.entries(d.controls).map(([key,nums])=>`<tr><th scope="row">${key==='blank'?'Blank':'Noise only'}</th>${nums.map(n=>`<td>${integer(n)} / ${integer(d.count*d.seeds.length)}</td>`).join('')}</tr>`);
+    panel.insertAdjacentHTML('beforeend','<h3>Predictions on controls without a boundary</h3>'+table('Predictions on empty controls',['Control',...Object.values(d.methods)],rows));
+  }
+  if(id==='mesh'){
+    const counts=d.controls.map((n,i)=>Object.values(d.methods)[i]+' '+n+'/'+d.count);
+    panel.insertAdjacentHTML('beforeend',`<h3>Movement on negative controls</h3><p class="hint">${counts.join(' · ')}</p>`);
+  }
+  panel.insertAdjacentHTML('beforeend',notes(id,d));
+}
+for(const [id,data] of Object.entries(trial)) mount(id,data);
+</script>
+</body>
+</html>

@@ -810,7 +810,7 @@ function updateJumps() {
   stopLink();
   vetoIndex=0;
   vetoes=(stack.sites||[]).filter(v=>visible(v.part));
-  $('veto').hidden=!['companion','twin'].includes(data.method) || stack.role!=='fit';
+  $('veto').hidden=!['companion','twin','cross','fusion','hybrid'].includes(data.method) || stack.role!=='fit';
   $('veto').textContent='Revisar veto';
   $('veto').disabled=!vetoes.length;
   closeReader();
@@ -828,7 +828,7 @@ function updateJumps() {
     if (best) jumps.push([...best, index]);
   });
   traces.sort((a,b) => b.distance-a.distance);
-  $('readMargin').hidden = !['margin','companion','twin'].includes(data.method);
+  $('readMargin').hidden = !['margin','companion','twin','cross','fusion','hybrid'].includes(data.method);
   $('readMargin').disabled = !traces.length;
   $('readMargin').textContent = 'Leer margen';
   $('readMargin').title = traces.length ? 'Explorar perfiles de los trazos que cambiaron' : 'Sin perfiles disponibles en esta selección';
@@ -1116,8 +1116,8 @@ function initialize() {
     $('original').textContent = $('base').textContent = 'Anterior';
     $('adjusted').textContent = $('candidate').textContent = 'Nueva';
     document.querySelector('h1').textContent = ranked ? 'Ajuste de superficies · Comparación' : 'Ajuste por perfiles de gris';
-    if (['companion','twin'].includes(data.method)) {
-      const old=data.method==='twin'?13:12, next=old+1;
+    if (['companion','twin','cross','fusion','hybrid'].includes(data.method)) {
+      const old=['fusion','hybrid'].includes(data.method)?15:data.method==='cross'?14:data.method==='twin'?13:12, next=data.method==='hybrid'?17:old+1;
       document.querySelector('h1').textContent='Contornos y contraste · '+old+' y '+next;
       $('original').textContent=$('base').textContent='Anterior '+old;
       $('adjusted').textContent=$('candidate').textContent='Nueva '+next;
@@ -1130,6 +1130,32 @@ function initialize() {
       const labels=['Protección o falta de señal','Apoyo parcial','Veto por competencia','Ajuste permitido'];
       $('pairsKey').querySelectorAll('span').forEach((el,i)=>el.textContent=labels[i]);
       $('pairsKey').querySelector('p').textContent='El naranja conserva el punto por indicios de varias transiciones en él o en su entorno. El verde permite un ajuste antes del control geométrico. El mapa de cambios muestra el resultado final.';
+      if(data.method==='cross'){
+        $('pairsLabel').lastChild.textContent='Apoyo entre cortes';
+        const sources=['Sin propuesta local','Solo lectura local','Apoyo parcial','Ambos vecinos y cruce'];
+        $('pairsKey').querySelectorAll('span').forEach((el,i)=>el.textContent=sources[i]);
+        $('pairsKey').querySelector('p').textContent='Verde indica que la predicción usó los dos cortes vecinos y una serie transversal. Naranja indica que usó ambos vecinos u otro corte y una serie transversal. Es un mapa de las entradas del cálculo. Activa el mapa de cambios para ver el desplazamiento final.';
+      }
+      if(data.method==='fusion'){
+        $('pairsLabel').lastChild.textContent='Apoyo del ajuste';
+        const sources=['Sin propuesta local','Apoyo incompleto','Ajuste retenido','Ajuste permitido'];
+        $('pairsKey').querySelectorAll('span').forEach((el,i)=>el.textContent=sources[i]);
+        $('pairsKey').querySelector('p').textContent='El ajuste exige acuerdo entre lecturas originales y una superficie curva estimada con puntos vecinos. El naranja marca propuestas que no superaron el umbral. El verde permite un ajuste antes de los controles geométricos. El mapa de cambios muestra el resultado.';
+      }
+      if(data.method==='hybrid'){
+        $('pairsLabel').lastChild.textContent='Apoyo del ajuste';
+        const sources=['Sin propuesta local','Ajuste retenido','Lectura local limitada','Superficie curva'];
+        $('pairsKey').querySelectorAll('span').forEach((el,i)=>el.textContent=sources[i]);
+        $('pairsKey').querySelector('p').textContent='En verde, la superficie curva apoyó la propuesta. En naranja, la zona carecía de un ajuste geométrico estable. Se permitió hasta la mitad de la propuesta local de la versión 15. El mapa de cambios muestra el resultado final.';
+      }
+      if(['cross','fusion','hybrid'].includes(data.method)){
+        if(data.interpolation){
+          const link=document.createElement('a');
+          link.href=['fusion','hybrid'].includes(data.method)?'../fusion-16/interpolar.html':'../weave-15/interpolar.html';
+          link.textContent='Explorar interpolación';
+          document.querySelector('header a').before(link);
+        }
+      }
     } else if (data.method === 'margin') {
       document.querySelector('h1').textContent = 'Lectura de márgenes · 11 y 12';
       $('original').textContent = $('base').textContent = 'Anterior 11';
@@ -1176,7 +1202,7 @@ function initialize() {
       $('offSurface').textContent = 'Se conserva la versión anterior';
     }
   }
-  if (['patch','margin','companion','twin'].includes(data.method)) {
+  if (['patch','margin','companion','twin','cross','fusion','hybrid'].includes(data.method)) {
       $('switchVersion').hidden = false;
       $('switchVersion').onclick = () => {
         const showNew = pressed('original');

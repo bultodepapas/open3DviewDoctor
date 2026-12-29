@@ -6,6 +6,7 @@ Run from the checkout after [setup](../../README.md#try-it-locally). Use `.venv/
 
 | Change | Tests | Check |
 | --- | --- | --- |
+| Docker packaging | `python3 deploy/smoke.py` directly, with a local Docker engine | [Edition settings, access control, synthetic GLB, persistence and restore](./self-hosting.md#verification) |
 | Input or anatomy | `tests/ingest tests/triage tests/skills` | Refusals, ambiguous kinds, skill selection |
 | Geometry or export | `tests/run tests/verify tests/export tests/studio` | Asymmetric phantom, source grid, round trip, orientation |
 | Model or app | `tests/app tests/compare` | Imported recipe, repeat, snapshot, bilingual UI, comparison |

@@ -150,8 +150,8 @@ The two-view X-ray item is research with an uncertain outcome. No validated open
 
 ## Phase 8 — Packaging and first users
 
-- Docker Compose installation for an ordinary Linux host with one GPU, and a CPU-only mode.
-- Installation and operation guides; the model manifest with licences.
+- [Docker Compose installation](guide/self-hosting.md) for a Linux host or VM. The viewer was exercised on Debian. End-to-end CPU and GPU segmentation in the packaged images remains to be verified.
+- [Installation and operation](instalacion.es.md), [user manual](manual.es.md) and [bundled tools and model tasks](guide/self-hosting.md#components). Review redistribution terms before publishing an image.
 - A small usability study of the patient view, with a clinician present.
 - A review of the positioning text and the excluded features by someone qualified in Colombian health regulation, before any public release that invites patients.
 

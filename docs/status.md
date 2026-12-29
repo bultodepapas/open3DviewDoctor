@@ -6,6 +6,7 @@ Experimental, privately operated software. Identify builds by commit. Check the 
 
 | Available | Dependency or limit |
 | --- | --- |
+| [Self-hosting](guide/self-hosting.md) | Compose starts the viewer and synthetic workflow. Linux x86-64 builds can add local segmentation and Blender with CPU or NVIDIA. See [verification scope](guide/self-hosting.md#verification). |
 | [Exam library](guide/library.md), browser viewer and run comparison | One installation and password. Patient grouping provides no access isolation. De-identification is unavailable. |
 | [Reconstruction](guide/model.md) and fidelity report | A usable CT or MR stack and a local segmenter, or matching labels and a structure table. [Synthetic example](guide/quickstart.md) needs no weights. |
 | [Blender](guide/blender.md) | Scene export needs Blender or a compatible bpy environment. Automatic pictures require the executable. An eligible radiograph is a 2D reference only. |

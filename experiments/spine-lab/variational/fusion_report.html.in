@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Where does fusion help? · Synthetic comparisons · Spine Lab</title>
+<style>
+:root{--ink:#132442;--muted:#51627b;--rule:#d4deec;--soft:#f3f6fc;--blue:#1656c7;--low:#00695a;--high:#ab3d15}
+*{box-sizing:border-box;scrollbar-color:#7989a0 transparent}
+body{margin:0;color:var(--ink);font:1rem/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:72rem;padding:3rem 2.5rem;margin:auto}
+h1,h2,h3{margin:0;line-height:1.2;letter-spacing:-.025em;font-weight:650;text-wrap:balance}
+h1{font-size:2.125rem}
+h2{font-size:1.75rem}
+h3{font-size:1.125rem;margin:1.5rem 0 .5rem}
+p{margin:.5rem 0 1rem;color:var(--muted);max-width:73ch;text-wrap:pretty}
+a,summary{color:var(--blue);text-underline-offset:.2em}
+a:hover,summary:hover{color:var(--ink)}
+:focus-visible{outline:3px solid #0049bc;outline-offset:3px}
+::selection{color:var(--ink);background:#e0ecff}
+nav,footer,.tools{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.5rem}
+nav,footer{font-size:.875rem;font-weight:600;min-height:2.75rem}
+nav a,footer a{padding:.6rem 0}
+section,footer{border-top:1px solid var(--rule);padding-top:2rem;margin-top:2rem}
+section:first-of-type{margin-top:.75rem}
+.topline{display:flex;gap:.5rem 1rem;flex-wrap:wrap;align-items:baseline;justify-content:space-between}
+small,.note,details{font-size:.875rem;color:var(--muted)}
+.summary{color:var(--ink);font-weight:500;max-width:78ch}
+.tools{margin:1.5rem 0 .75rem}
+label,select{font-size:.875rem}
+label{font-weight:600;display:flex;gap:.5rem;align-items:center;max-width:100%;flex-wrap:wrap}
+select{max-width:100%;font:inherit;font-weight:400;background:white;color:var(--ink);border:1px solid #7989a0;border-radius:.5rem;min-height:2.75rem;padding:0 .625rem;cursor:pointer}
+select:hover{border-color:var(--blue)}
+select:disabled{cursor:default;background:var(--soft)}
+details{margin-top:1rem}
+summary{font-weight:600;cursor:pointer;padding:.5rem 0}
+.scroll{overflow:auto;margin:.75rem 0;max-width:100%}
+table{width:100%;border-spacing:0;text-align:right;font-size:.875rem;white-space:nowrap}
+th,td{border-bottom:1px solid var(--rule);padding:.56rem .7rem}
+th{font-weight:600;color:var(--muted)}
+th:first-child{text-align:left;position:sticky;left:0;background:white;z-index:1;white-space:normal;min-width:8rem}
+thead th{font-size:.8125rem}
+tbody th{color:var(--ink);font-weight:500}
+tbody tr:hover>*{background:var(--soft)}
+tr.total>*,tr.total:hover>*{background:#e0ecff;font-weight:650}
+.low{color:var(--low)}
+.high{color:var(--high)}
+.delta{font-weight:650}
+.track{display:inline-block;vertical-align:middle;position:relative;width:6rem;height:.75rem;margin-left:.8rem;background:#e8eef7}
+.track::after{content:'';position:absolute;left:50%;height:100%;width:1px;background:var(--muted)}
+.track i{position:absolute;top:.14rem;height:.47rem;left:50%;background:currentColor}
+.track.low i{left:auto;right:50%}
+.mobile{display:none}
+@media(max-width:640px){
+  main{padding:1.5rem 1rem}h1{font-size:1.75rem}h2{font-size:1.375rem}
+  section{padding-top:1.5rem}nav{column-gap:1rem}
+  .tools{display:grid;gap:.5rem}label{justify-content:space-between}
+  table{font-size:.8125rem}th,td{padding:.5rem .35rem}
+  th:first-child{min-width:6.25rem;max-width:7.25rem}
+  .track{width:4rem;margin-left:.35rem}
+  .overview table,.overview tbody{display:block}
+  .overview thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .overview tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--rule);padding:.5rem 0}
+  .overview tbody th{grid-column:1/-1;position:static;max-width:none;font-weight:650}
+  .overview tbody :is(th,td){border:0;text-align:left;padding:.25rem}
+  .overview .mobile{display:block;color:var(--muted);font-size:.75rem;white-space:normal}
+}
+@media print{main{padding:0}section{break-before:page}section:first-of-type{break-before:auto}nav,footer{display:none}.scroll{overflow:visible}table,thead th{font-size:8pt}th,td{padding:4px}.track{display:none}tr{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Where does fusion help?</h1>
+<p>The experiments compare predictions with known synthetic targets. Lower errors are better. Negative differences favor Fusion. The simulations provide no clinical validation.</p>
+<nav aria-label="Experiments"><a href="#volume">Image intensity</a><a href="#sites">Hidden boundaries</a><a href="#mesh">Surface refinement</a><a href="#patch">Sparse regions</a></nav>
+</header>
+<noscript>Enable JavaScript to view the tables. All results are embedded in this file.</noscript>
+<section id="volume">
+<h2>Image intensity between slices</h2>
+<p>Two new planes fill each gap. Linear interpolates neighboring slices. Parallel uses one stack. Weave and Fusion can also use an intersecting stack when alignment and contrast checks pass. Errors are in simulated intensity units.</p>
+</section>
+<section id="sites">
+<h2>Boundary position on a hidden slice</h2>
+<p>The central slice of one stack is erased before fitting. Linear uses neighboring slices. Cross uses intersecting views. Kriging and Fusion combine observations. Fusion keeps exactly the same sites as Kriging. The matched comparison includes only sites all four methods accepted.</p>
+</section>
+<section id="mesh">
+<h2>Surface refinement · Fusion 16</h2>
+<p>All passes start from Frozen 15. Repeat 15 applies version 15 again. Extra 14 applies version 14 instead. The “No quadratic” comparison omits the mesh height fit while retaining its neighborhood eligibility check and the slice reader.</p>
+</section>
+<footer>Spine Lab · Synthetic experiments <a href="#">Back to top</a></footer>
+</main>
+<script>
+const trial=/*TRIAL*/;
+const definitions={
+  inserted_mae:['Inserted planes','Mean absolute error against the continuous field on all inserted planes.'],
+  edge_mae:['Edges','The same error where the simulated gradient magnitude is at least 0.12. Each method uses the same mask.'],
+  hidden_mae:['Withheld slice','Mean absolute error against the clean slab average after withholding the middle slice.'],
+  paired_mae:['Matched sites','Mean absolute error in mm. Each site accepted by all four readers carries equal weight.'],
+  mae:['Own sites','Mean absolute error in mm on each reader’s accepted sites. Different subsets can differ in difficulty.'],
+  plane:['Predicted contours','Length-weighted absolute field error on predicted contours, averaged over views, in approximate mm.'],
+  surface:['Surface error','Area-weighted absolute field error on the estimated surface, in approximate mm.'],
+  reverse:['Truth to mesh','Mean distance from sampled points on the true surface to the mesh, in mm.'],
+  tail:['Worst 5%','Mean absolute field error over the worst 5% of surface area, in approximate mm.'],
+  harm:['Local worsening','Mean positive increase in field error from Frozen 15 over the worst 5% of area, in approximate mm. Frozen 15 has zero by definition.'],
+  coverage:['Missing detail','Mean in-plane distance from true contours to predicted contours in mm. Missing contours incur the image diagonal.']
+};
+const fmt=(v,d=5)=>v==null?'—':v.toFixed(d);
+const num=n=>n.toLocaleString('en-US');
+const ratio=(n,d)=>n==null||!d?'—':num(n)+' ('+fmt(100*n/d,1)+'%)';
+const tone=d=>d>1e-10?'high':d< -1e-10?'low':'';
+const signed=d=>d==null?'—':(d>0?'+':'')+(d!==0&&Math.abs(d)<.000005?d.toExponential(1):fmt(d));
+const subtract=(a,b)=>a==null||b==null?null:a-b;
+function table(title,headers,rows){
+  return `<div class="scroll" role="region" tabindex="0" aria-label="${title}"><table aria-label="${title}">
+    <thead><tr>${headers.map(x=>`<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+}
+function row(label,values,cls=''){
+  return `<tr class="${cls}"><th scope="row">${label}</th>${values.map(v=>`<td>${v}</td>`).join('')}</tr>`;
+}
+function select(label,id,options){
+  return `<label>${label}<select id="${id}">${Object.entries(options).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>`;
+}
+function delta(d,max){
+  let bar='';
+  if(max!=null&&d!=null) bar=`<span class="track ${tone(d)}" aria-hidden="true"><i style="width:${50*Math.abs(d)/max}%"></i></span>`;
+  return `<span class="delta ${tone(d)}">${signed(d)}</span>${bar}`;
+}
+function overview(id,d,labels){
+  const mesh=id==='mesh',names=Object.values(d.methods);
+  const extra=mesh?['Δ vs Frozen 15','Δ vs Repeat 15']:[];
+  const headers=['Fusion','Best alternative','Δ vs best',...extra];
+  const rows=Object.entries(d.metrics).map(([k,m])=>{
+    const a=m.values.map(v=>v[0]),test=a.at(-1);
+    const own=id==='sites'&&k==='mae';
+    const best=own?2:a.slice(0,-1).reduce((best,v,j)=>v==null||best!=null&&a[best]<=v?best:j,null);
+    const base=mesh?[delta(subtract(test,a[0])),delta(subtract(test,a[1]))]:[];
+    const comparison=best==null?'—':names[best]+'<br>'+fmt(a[best]);
+    const values=[fmt(test),comparison,delta(subtract(test,a[best])),...base];
+    return row(labels[k],values.map((v,i)=>`<span class="mobile" aria-hidden="true">${headers[i]}</span>${v}`));
+  });
+  const caveat=id==='sites'?' Only Kriging shares the same set of sites in the own-sites row.':'';
+  return '<div class="overview">'+table('Overall results',['Measure',...headers],rows)+'</div>'+
+    '<p class="note">Δ is Fusion minus the comparison error. The best alternative has the lowest mean error on the same targets.'+caveat+' This choice is descriptive.</p>';
+}
+function compare(d,key,ref){
+  const ids=Object.keys(d.methods),names=Object.values(d.methods),m=d.metrics[key];
+  const a=m.values[ids.indexOf(ref)],b=m.values.at(-1),diff=b.map((v,i)=>subtract(v,a[i]));
+  const max=Math.max(1e-10,...diff.map(v=>Math.abs(v)));
+  const rows=['All conditions',...Object.values(d.cases)].map((c,i)=>{
+    const counts=d.pools&&key==='paired_mae'?[num(d.pools[0][i].common)]:[];
+    return row(c,[delta(diff[i],max),...counts,...m.values.map(col=>fmt(col[i]))],i?'':'total');
+  });
+  const changes=diff.slice(1).filter(x=>x!=null);
+  const n=cls=>changes.filter(x=>tone(x)===cls).length;
+  const summary=changes.length?`Across ${changes.length} comparable conditions, Fusion had <b class="low">lower error in ${n('low')}</b>, <b class="high">higher error in ${n('high')}</b> and tied in ${n('')} against ${d.methods[ref]}.`:'No sites available for this comparison.';
+  const stat=m.stats?.[ref];
+  let detail='';
+  if(stat){
+    const [lo,hi]=stat.ci95_pct;
+    detail=`Mean reduction <strong>${fmt(stat.reduction_pct,2)}%</strong> (95% paired interval ${fmt(lo,2)}% to ${fmt(hi,2)}%). Across ${stat.n} seeds, ${stat.wins} improved, ${stat.losses} worsened and ${stat.ties} tied.`;
+  }
+  if(d.p?.[key]!=null&&ref==='fifteen') detail+=` Adjusted p = ${fmt(d.p[key])} across the primary measures.`;
+  const counts=d.pools&&key==='paired_mae'?['Matched sites']:[];
+  return `<p class="summary">${summary}</p><p class="note">${detail}</p>`+
+    table('Error by condition',['Condition','Δ vs '+d.methods[ref],...counts,...names],rows)+
+    '<p class="note">Bars share a scale centered on zero. Left means less error with Fusion. A dash means no estimate.</p>';
+}
+function rates(d,i){
+  const {common,total}=d.pools[0][i];
+  const rows=d.pools.map((group,j)=>{
+    const {accepted,wrong,within}=group[i];
+    return row(Object.values(d.methods)[j],[ratio(accepted,total),ratio(wrong,accepted),ratio(within,accepted)]);
+  });
+  return `<p>All four accepted ${num(common)} of ${num(total)} sites.</p>`+
+    table('Site acceptance and raw interval coverage',['Method','Accepted','Error > 0.5 mm','Within ±1.96 SD'],rows)+
+    '<p class="note">The last two columns use each method’s accepted sites. The raw interval uses 1.96 predicted standard deviations on either side of the estimate. Its coverage can fall below 95%. Linear supplies no interval.</p>';
+}
+function intervals(d,i){
+  if (!d.calibration) return "";
+  const {rows,seeds,calibration}=d.calibration;
+  const group=rows.filter(r=>!i||r.case===Object.keys(d.cases)[i-1]);
+  const sum=f=>group.reduce((a,r)=>a+f(r),0);
+  const total=sum(r=>r.accepted);
+  const entries=["raw","calibrated"].map((key,j)=>{
+    const success=seeds.filter(s=>group.every(r=>r.seed!==s||10*r[key+"_within"]>=9*r.accepted)).length;
+    return row(j?"Recalibrated":"Raw",[
+      ratio(sum(r=>r[key+"_within"]),total),
+      total?fmt(sum(r=>r.accepted*r[key+"_width"])/total,3):"—",
+      success+" / "+seeds.length
+    ]);
+  });
+  return '<h3>Separate uncertainty test</h3><p class="note">The same condition selector applies here. We checked how often the true edge fell inside each interval. Wider intervals can increase coverage. A seed passes if coverage reaches 90% in every selected condition.</p>'+
+    table("Uncertainty test",["Interval","Covered","Mean half-width (mm)","Seeds passing"],entries)+
+    '<p class="note">Recalibration uses disagreement between readers. We fixed the scale on seeds '+calibration[0]+'–'+calibration.at(-1)+' and evaluated seeds '+seeds[0]+'–'+seeds.at(-1)+'. These intervals apply only to the simulation. They do not affect mesh positions.</p>';
+}
+function controls(d){
+  if(d.pools){
+    const rows=Object.entries(d.controls).map(([key,values])=>row(key==='blank'?'Blank':'Noise only',values.map(n=>num(n)+' / '+num(d.count*d.seeds.length))));
+    return '<h3>Estimates on empty controls</h3>'+table('Empty controls',['Control',...Object.values(d.methods)],rows);
+  }
+  const counts=d.controls.map((v,i)=>Object.values(d.methods)[i]+' '+v+' / '+d.count);
+  return '<h3>Movement on empty controls</h3><p class="note">'+counts.join(' · ')+'</p>';
+}
+function notes(id,d){
+  let text='Synthetic seeds '+d.seeds.join(', ')+'. ';
+  if(id==='sites') text+=`Each seed supplies ${d.count} sites per condition. The means pool individual sites across seeds. Blank and noise-only controls have no target.`;
+  else {
+    text+='Each condition has equal weight within a seed. Reduction equals 100 × (1 − Fusion mean / reference mean). Negative reductions indicate higher error. The percentile interval resamples whole paired seeds 20,000 times with conditions fixed. It describes only variation across seeds.';
+    if(id==='mesh') text+=' The selected rule is '+Object.keys(d.methods).at(-1)+'. The three primary comparisons against Frozen 15 cover predicted contours, surface error and truth to mesh. Adjusted p-values use joint sign flips, assuming symmetric differences across independent seeds. Local worsening uses Repeat 15 as the reference. Other comparisons are exploratory.';
+  }
+  return `<details><summary>Methods and seeds</summary><p>${text}</p></details>`;
+}
+function patches(d){
+  const rows=[];
+  for (const [set,title] of [["replay","Replayed surfaces"],["tiles","New fragmented surfaces"]]){
+    const {stats,fallback}=d.patch[set];
+    for (const k of ["plane","mae","harm"]){
+      const ref=k==="harm"?"repeat":"fifteen",v=stats[k][ref];
+      const label=k==="mae"?"Surface error":definitions[k][0];
+      const [lo,hi]=v.ci95_pct;
+      rows.push(row(title+" · "+label,[
+        fmt(v.after,7),fmt(v.before,7),fmt(stats[k].sharp.before,7),
+        fmt(v.reduction_pct,4)+"%",fmt(lo,3)+"% to "+fmt(hi,3)+"%"
+      ]));
+    }
+  }
+  return '<h2 id="patch">Sparse regions · Version 17</h2>'+
+    '<p>Version 17 keeps the curved fit wherever it is supported. In a connected region without a stable fit it may apply at most half of the prior local allowance. Direct evidence and the competing-edge checks remain mandatory.</p>'+
+    '<p class="note">The baseline is Frozen 15 for contour and surface errors, and Repeat 15 for local worsening. Positive reductions favor version 17. The last column gives paired seed intervals for reductions relative to that baseline.</p>'+
+    table('Sparse regions',['Test and metric','Version 17','Baseline','Fusion 16','Reduction','95% interval'],rows)+
+    '<p class="note">Replay uses 252 earlier signal cases and 156 controls. The separate experiment adds protected grid lines to 24 new saddle cases and 12 controls, using seeds 9861–9872. No control moved. The sparse rule changes very few sites. Local worsening increased slightly compared with Fusion 16 in both tests. The interval for local worsening versus Repeat 15 on fragmented surfaces includes zero.</p>';
+}
+function mount(id,d){
+  const section=document.getElementById(id);
+  const describe=k=>definitions[id==='mesh'&&k==='mae'?'surface':k];
+  const labels=Object.fromEntries(Object.keys(d.metrics).map(k=>[k,describe(k)[0]]));
+  const refs=Object.fromEntries(Object.entries(d.methods).slice(0,-1));
+  const heading=section.querySelector('h2');
+  heading.outerHTML=`<div class="topline">${heading.outerHTML}<small>${d.seeds.length} seeds · ${Object.keys(d.cases).length} conditions</small></div>`;
+  section.insertAdjacentHTML('beforeend',overview(id,d,labels)+
+    `<div class="tools">${select('Measure',id+'-metric',labels)}${select('Compare with',id+'-ref',refs)}</div>
+    <div class="results" aria-live="polite"></div>`);
+  const metric=section.querySelector('#'+id+'-metric'),ref=section.querySelector('#'+id+'-ref');
+  function update(){
+    section.querySelector('.results').innerHTML=`<p class="note">${describe(metric.value)[1]}</p>`+compare(d,metric.value,ref.value);
+  }
+  metric.onchange=()=>{
+    if(id==='mesh') ref.value=metric.value==='harm'?'repeat':'fifteen';
+    if(id==='sites'){
+      ref.disabled=metric.value==='mae';
+      if(ref.disabled) ref.value='kriging';
+    }
+    update();
+  };
+  ref.onchange=update;
+  if(id==='volume') ref.value='weave';
+  if(id==='sites') ref.value='kriging';
+  update();
+  if(id==='sites'){
+    section.insertAdjacentHTML('beforeend','<h3>Acceptance and uncertainty</h3>'+select('Condition','condition',{all:'All conditions',...d.cases})+'<div id="rates" aria-live="polite"></div>');
+    const condition=section.querySelector('#condition');
+    condition.onchange=()=>section.querySelector('#rates').innerHTML=rates(d,condition.selectedIndex)+intervals(d,condition.selectedIndex);
+    condition.onchange();
+  }
+  if(d.controls) section.insertAdjacentHTML('beforeend',controls(d));
+  section.insertAdjacentHTML('beforeend',notes(id,d));
+  if(d.patch) section.insertAdjacentHTML('beforeend',patches(d));
+}
+for(const [id,d] of Object.entries(trial)) mount(id,d);
+</script>
+</body>
+</html>
