@@ -138,7 +138,8 @@ def sections(scene, rows, cards, limits):
                 add_gate(scene, ob, "Signal_view", "signal", " or signal == 0")
 
 
-def rebuild(scene):
+def rebuild(scene, versions=("GOLD 04", "GOLD 03"), notes=NOTES, prior="disc"):
+    current, previous = versions
     pack = read("planes.json")
     for key, file in [
         ("parent", "parent.blend"),
@@ -155,10 +156,10 @@ def rebuild(scene):
     old = arrays("parent.npz")
     focus = arrays("local.npz")
     support = read("support.json")["patches"]
-    scene.name = "GOLD 04 · Image review"
+    scene.name = current + " · Image review"
     scene["Status"] = "Illustration · incomplete coverage, no continuous root trajectories"
     scene["Review_SHA256"] = checked("planes.json")
-    studio.control(scene, "Section_view", 2, "0 Clean | 1 Slice lines | 2 Add prior disc line")
+    studio.control(scene, "Section_view", 2, f"0 Clean | 1 Slice lines | 2 Add prior {prior} line")
     studio.control(scene, "Signal_view", 1, "Local contrast only, no tissue labels")
     scene["Region"] = 1
     scene.id_properties_ui("Region").update(
@@ -166,7 +167,7 @@ def rebuild(scene):
         max=len(focus),
         description="Single unassigned patch for the 3D assembly. Signal_view must be on",
     )
-    scene.id_properties_ui("Model_view").update(description="0 GOLD 04 | 1 GOLD 03")
+    scene.id_properties_ui("Model_view").update(description=f"0 {current} | 1 {previous}")
     scene.id_properties_ui("Show_context").update(
         description="Partial context only. Cropped surfaces and open sheets"
     )
@@ -184,10 +185,10 @@ def rebuild(scene):
     )
     for layer in list(bpy.data.collections):
         if "GOLD 03" in layer.name:
-            layer.name = layer.name.replace("GOLD 03", "GOLD 04")
+            layer.name = layer.name.replace("GOLD 03", current)
     for layer in list(bpy.data.collections):
         if "GOLD 02" in layer.name:
-            layer.name = layer.name.replace("GOLD 02", "GOLD 03")
+            layer.name = layer.name.replace("GOLD 02", previous)
     for ob in list(scene.objects):
         if "Illustration" in ob or "Review_card" in ob:
             bpy.data.objects.remove(ob, do_unlink=True)
@@ -196,8 +197,8 @@ def rebuild(scene):
     crop.diffuse_color = (0.19, 0.31, 0.44, 1.0)
     crop.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = crop.diffuse_color
     for ver, version, parts, src in [
-        ("GOLD 03", "GOLD 04", new, "gold.npz"),
-        ("GOLD 02", "GOLD 03", old, "parent.npz"),
+        ("GOLD 03", current, new, "gold.npz"),
+        ("GOLD 02", previous, old, "parent.npz"),
     ]:
         for ob in list(scene.objects):
             if "Part" not in ob or ob.get("Version") != ver:
@@ -205,7 +206,11 @@ def rebuild(scene):
             k = ob["Part"]
             v, f = parts[k]
             me = ob.data
-            if len(me.vertices) != len(v) or k.startswith("iliopsoas"):
+            if (
+                len(me.vertices) != len(v)
+                or len(me.polygons) != len(f)
+                or k.startswith("iliopsoas")
+            ):
                 me.clear_geometry()
                 me.from_pydata((v * 0.001).tolist(), [], f.tolist(), shade_flat=False)
                 if me.validate():
@@ -271,7 +276,7 @@ def rebuild(scene):
     plate.legend(scene, studio.group(scene.collection, "10 · Assembly legend"))
     text = bpy.data.texts["START HERE"]
     text.from_string(
-        NOTES
+        notes
         + "\n".join(f"{i:03}    {r['label']}" for i, r in enumerate(cards, 1))
         + "\n\nREGION INDEX\n"
         + "\n".join(f"{i:02}   {k}" for i, k in enumerate(focus, 1))
@@ -286,7 +291,7 @@ def rebuild(scene):
     return new, old, focus, cards
 
 
-def verify(scene, models):
+def verify(scene, models, versions=("GOLD 04", "GOLD 03")):
     new, old, focus, cards = models
     if any(
         scene[k] != 0
@@ -296,7 +301,7 @@ def verify(scene, models):
     if any("Guide" in o or "Illustration" in o for o in scene.objects):
         raise ValueError("Stale object")
     errs = {}
-    for mode, version, parts in [(0, "GOLD 04", new), (1, "GOLD 03", old)]:
+    for mode, version, parts in [(0, versions[0], new), (1, versions[1], old)]:
         set_control(scene, "Model_view", mode)
         set_control(scene, "Show_context", 1)
         deps = set_control(scene, "Signal_view", 1)
@@ -365,14 +370,25 @@ def verify(scene, models):
     }
 
 
-def build():
+def build(
+    filename="gold04.blend",
+    versions=("GOLD 04", "GOLD 03"),
+    notes=NOTES,
+    prior="disc",
+    decorate=None,
+    extra_check=None,
+):
     scene = studio.open_default(Path("parent.blend"))
-    inputs = rebuild(scene)
+    inputs = rebuild(scene, versions, notes, prior)
+    if decorate is not None:
+        decorate(scene, inputs)
     with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as tmp:
-        path = Path(tmp) / "gold04.blend"
+        path = Path(tmp) / filename
         bpy.ops.wm.save_as_mainfile(filepath=str(path), compress=True, relative_remap=False)
         bpy.ops.wm.open_mainfile(filepath=str(path), load_ui=True, use_scripts=False)
-        info = verify(bpy.context.scene, inputs)
+        info = verify(bpy.context.scene, inputs, versions)
+        if extra_check is not None:
+            info.update(extra_check(bpy.context.scene))
         info["hash"] = sha(path)
         os.link(path, path.name)
         seal(path.name)
@@ -409,7 +425,11 @@ def render(mode):
         scene.render.resolution_y = 1550
     else:
         raise ValueError("Unknown mode")
-    scene.cycles.samples = 10 if mode == "paths" else 4
+    write_render(scene, mode)
+
+
+def write_render(scene, mode):
+    scene.cycles.samples = 10 if mode in ("paths", "posterior", "previous") else 4
     scene.cycles.transparent_max_bounces = 16
     with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as tmp:
         p = Path(tmp) / (mode + ".png")

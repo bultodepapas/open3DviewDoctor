@@ -17,14 +17,14 @@ from trasluz.core.hashing import write_sidecar
 HERE = Path(__file__).resolve().parent
 
 
-def checked_parent(old, out, neural):
+def checked_parent(old, out, neural, scene="gold04.blend"):
     release = document(old / "release.json")["files"]
     report = document(out / "checked.json")
     planes = document(out / "planes.json")
     neural_meta = document(neural / "neural-release.json")
     if (
         not report["verified"]
-        or report["hash"] != sealed(out / "gold04.blend")
+        or report["hash"] != sealed(out / scene)
         or report["pack"] != sealed(out / "planes.json")
         or planes["gold"] != sealed(out / "gold.npz")
         or planes["local"] != sealed(out / "local.npz")
@@ -37,8 +37,8 @@ def checked_parent(old, out, neural):
     return planes, document(neural / "viewer.json"), report
 
 
-def pack(old, out, neural):
-    planes, prior, report = checked_parent(old, out, neural)
+def pack(old, out, neural, scene="gold04.blend", extend=None):
+    planes, prior, report = checked_parent(old, out, neural, scene)
     geo = surfaces(out / "gold.npz")
     limits = Limits(
         document(out / "guide.json")["cards"], {k: (m.points, m.triangles) for k, m in geo.items()}
@@ -135,13 +135,15 @@ def pack(old, out, neural):
         "discs": list(DISCS),
         "scene": report["hash"],
     }
+    if extend is not None:
+        extend(data, geo, limits)
     dst = out / "compare.json"
     with dst.open("x") as f:
         f.write(serial(data))
     write_sidecar(dst)
 
 
-def page(out):
+def page(out, customize=None):
     sealed(out / "compare.json")
     data = (out / "compare.json").read_text()
     if "</script" in data.lower():
@@ -155,6 +157,8 @@ def page(out):
         ]
     )
     template = (HERE / "viewer04.html").read_text()
+    if customize is not None:
+        template = customize(template)
     if (out / "review.html").is_file():
         template = template.replace('href="README.md"', 'href="review.html"')
     if all((out / (name + ".png")).is_file() for name in ("paths", "detail", "exits")):
@@ -170,8 +174,8 @@ def page(out):
     )
 
 
-def render(out):
-    content = page(out)
+def render(out, customize=None):
+    content = page(out, customize)
     with (out / "index.html").open("x") as f:
         f.write(content)
     write_sidecar(out / "index.html")

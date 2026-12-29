@@ -1,4 +1,4 @@
-  const {ref,cards,before,signals,last,bones,discs}=JSON.parse($('#payload').textContent);
+  const {ref,cards,before,signals,last,bones,discs,posterior}=JSON.parse($('#payload').textContent);
   $('#payload').remove();
   const vec=(...v)=>new THREE.Vector3(...v),scene=new THREE.Scene(),canvas=$('#scene');
   const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
@@ -23,13 +23,17 @@
     centres[key]=g.boundingBox.getCenter(vec());
     if(bones.includes(key))bounds.union(g.boundingBox);
     const old=before.includes(key)||key==='earlier',cue=signals.includes(key);
-    const color=old?0xff6e88:cue?0xffb541:bones.includes(key)?0xefd7b4:discs.includes(key)?0x45bda9:key==='spinal_canal'?0x65bfe9:0xffc974;
-    const mat=new THREE.MeshStandardMaterial({color,roughness:.58,transparent:true,depthWrite:false,wireframe:key==='earlier'});
-    if(a.limit){
+    const color=posterior&&key==='earlier'?0xefd7b4:old?0xff6e88:cue?0xffb541:bones.includes(key)?0xefd7b4:discs.includes(key)?0x45bda9:key==='spinal_canal'?0x65bfe9:0xffc974;
+    const mat=new THREE.MeshStandardMaterial({color,roughness:.58,transparent:true,depthWrite:false,wireframe:!posterior&&key==='earlier'});
+    if(a.limit||a.proposal){
       const c=new THREE.Color(color),d=new THREE.Color(0x73879c);
       const t=new Float32Array(a.n*3);
       for(let n=0;n<a.n;n++)c.toArray(t,n*3);
-      for(const n of a.limit)d.toArray(t,n*3);
+      if(a.proposal){
+        const ochre=new THREE.Color(0xe5a257);
+        for(const n of a.proposal)ochre.toArray(t,n*3)
+      }
+      for(const n of a.limit||[])d.toArray(t,n*3);
       g.setAttribute('color',new THREE.BufferAttribute(t,3));mat.color.setHex(0xffffff);mat.vertexColors=true;
     }
     if(cue)mat.emissive.setHex(0x703107);
@@ -54,9 +58,11 @@
     ['Columna','source',9,0],['Borde L5–S1','source',8,5],['Ventana L5','ax5',6,5],
     ['Ventana L4','ax4',3,4],['Ventana L3','ax3',5,3],['Canal','ax3',3,3],['Transición superior','cross',11,1]
   ];
+  if(posterior)presets.push(['Sacro','cross',posterior.slice,5]);
   const toggle=(k,on)=>$('#'+k).setAttribute('aria-pressed',String(!!on));
   let level=5,preset=1,old=false,ink=true,wide=false,look='side',phot,card,pin,texMap,request=0;
-  function mid(){return level?centres[discs[level]].clone():bounds.getCenter(vec())}
+  let sacral=false;
+  function mid(){return sacral?vec(...posterior.focus):level?centres[discs[level]].clone():bounds.getCenter(vec())}
   function point(){return pin?.clone()||mid()}
   const matrix=()=>new THREE.Matrix4().set(...card.matrix.flat());
   const linked=()=>look==='match'&&card.i&&!wide;
@@ -89,7 +95,9 @@
     for(const [k,o] of Object.entries(parts)){
       const i=bones.indexOf(k),j=discs.indexOf(k);
       let a=0;
-      if(i>=0)a=(!level||i===level||i===level+1)?Number($('#alpha').value)/100:0;
+      if(posterior&&(k==='sacrum'||k==='earlier')){
+        a=((k==='earlier')===old&&(!level||level===5))?Number($('#alpha').value)/100:0;
+      }else if(i>=0)a=(!level||i===level||i===level+1)?Number($('#alpha').value)/100:0;
       else if(j>=0)a=check('discs')&&(!level||Math.abs(level-j)<=1)?.91:0;
       else if(signals.includes(k))a=check('signal')&&!!card.i&&zone.value===k?1:0;
       else if(before.includes(k))a=priorGuides&&(!level||k.startsWith('L'+level+'_')||k.startsWith('tail'))?.67:0;
@@ -101,12 +109,13 @@
     marker.visible=!!pin&&!!card.i;
     if(marker.visible)marker.position.copy(pin);
     for(const id of ['side','back','match'])toggle(id,id===look);
+    if(posterior)$('#old').textContent=old?'Volver a GOLD 05':'Comparar con GOLD 04';
     toggle('old',old);toggle('wide',wide);toggle('ink',ink&&card.i);
     for(const [i,b] of [...$('#jump').children].entries())b.setAttribute('aria-pressed',String(preset===i));
-    $('#title').textContent=!card.i?'Vista general sin registro':level?'Vista local · L'+level:'Columna';
+    $('#title').textContent=!card.i?'Vista general sin registro':sacral?'Sacro · '+(old?'GOLD 04':'GOLD 05'):level?'Vista local · L'+level:'Columna';
     $('#match').disabled=$('#ink').disabled=!card.i;
     $('#caption').textContent=!card.i?'Registro descartado. Esta imagen se conserva como contexto. No se proyecta sobre el modelo.':
-      (ink?'Intersecciones en el plano adquirido. ':'RM sin contornos. ')+(priorGuides?'Guías rosas de GOLD 03 sin respaldo suficiente para identificar raíces. ':old?'El rosa compara el contorno previo de L5–S1. ':'')+
+      (ink?'Intersecciones en el plano adquirido. ':'RM sin contornos. ')+(priorGuides?'Guías rosas de GOLD 03 sin respaldo suficiente para identificar raíces. ':posterior&&old?'GOLD 04 en 3D. El rosa discontinuo muestra el sacro previo sobre la RM. ':old?'El rosa compara el contorno previo de L5–S1. ':'')+
       (check('signal')&&zone.value?'3D muestra una región sin identificar. ':'')+
       (ink&&check('marks')&&card.groups.Marks?'Amarillo continuo para contraste repetido y discontinuo para contraste en un corte. ':'')+
       (ink&&check('signal')?(card.groups.Signal?'Ámbar indica contraste local de identidad incierta.':'Este plano no corta regiones de señal seleccionadas.'):'');
@@ -130,7 +139,7 @@
     ctx.translate(.5,.5);
     for(const [key,parts] of Object.entries(card.groups)){
       if((key==='Space'||key==='Cord')&&!check('space')||key==='Signal'&&!check('signal')||key==='Marks'&&!check('marks')||
-        (key==='Prior'||key==='Guides')&&!old||key==='Guides'&&!check('legacy')||(key==='Disc'||key==='Prior')&&!check('discs')||key==='Bone'&&$('#alpha').value==='0')continue;
+        (key==='Prior'||key==='Guides')&&!old||key==='Guides'&&!check('legacy')||(key==='Disc'||(!posterior&&key==='Prior'))&&!check('discs')||posterior&&key==='Prior'&&$('#alpha').value==='0'||key==='Bone'&&$('#alpha').value==='0')continue;
       ctx.strokeStyle=colors[key];
       ctx.lineWidth=(key==='Bone'?1:1.85)/rx;
       ctx.setLineDash(key==='Prior'?[4/rx,3/rx]:[]);
@@ -162,16 +171,16 @@
     const g=card.groups,mark=Number($('#ck').value),layers=[];
     if(active){
       if(g.Disc)layers.push('verde agua = disco estimado');
-      if(g.Bone)layers.push('lila = hueso estimado');
+      if(g.Bone&&!(posterior&&$('#cs').value==='2'))layers.push('lila = hueso estimado');
       if(g.Space)layers.push('azul = espacio central aproximado');
       if(g.Cord)layers.push('salmón = médula parcial');
       if(g.Limit)layers.push('gris azulado = límite de cobertura');
-      if(g.Prior&&$('#cs').value==='2')layers.push('rosa = borde de GOLD 03');
+      if(g.Prior&&$('#cs').value==='2')layers.push(posterior?'rosa = sacro de GOLD 04':'rosa = borde de GOLD 03');
       if(g.Signal&&$('#cg').value==='1')layers.push('ámbar = señal sin identificar');
       if(g.Marks?.repeat&&mark)layers.push('cian = contraste repetido');
       if(g.Marks?.local&&mark===2)layers.push('turquesa claro = contraste local');
     }
-    $('#renderCaption').textContent='GOLD 04 · '+$('#stamp').textContent+' · '+(layers.length?layers.join(' · '):'RM limpia')+'. Cobertura parcial. Los trazos y las manchas no identifican raíces ni demuestran contacto.';
+    $('#renderCaption').textContent=(posterior?'GOLD 05 · ':'GOLD 04 · ')+$('#stamp').textContent+' · '+(layers.length?layers.join(' · '):'RM limpia')+'. Cobertura parcial. Los trazos y las manchas no identifican raíces ni demuestran contacto.';
   }
   for(const id of ['cm','cs','ck','cg'])$('#'+id).onchange=caption;
   async function open(k,n){
@@ -181,7 +190,7 @@
     const choices=Object.keys(c.groups.Signal||{});
     const atLevel=signals.filter(k=>!level||Number(k.split('_')[1])===level);
     zone.value=choices.find(k=>atLevel.includes(k))||atLevel[0]||choices[0]||'';
-    if(!c.i){level=0;look='side'}
+    if(!c.i){level=0;look='side';sacral=false}
     series.value=k;slider.max=stacks[k].length;slider.value=n;
     $('#count').textContent=n+' / '+slider.max;
     $('#id').textContent=c.i?'MR '+String(c.i).padStart(3,'0'):'Sin registro';
@@ -194,6 +203,8 @@
     level=l;preset=i;wide=false;look=l?'match':'side';ink=true;
     $('#signal').checked=[2,3,4].includes(i);$('#space').checked=i>=5;$('#marks').checked=i===5;
     $('#alpha').value=[2,3,4,5].includes(i)?30:70;
+    sacral=!!posterior&&i===presets.length-1;
+    if(sacral){look='back';$('#alpha').value=100;$('#space').checked=false}
     return open(k,s)
   }
   for(const [i,r] of presets.entries()){
@@ -206,7 +217,7 @@
     const matches=cards.filter(c=>c.i&&c.groups.Signal?.[k]);
     const c=matches.find(c=>c.stack===card.stack&&c.s===card.s)||matches.find(c=>c.stack===card.stack)||matches.find(c=>c.stack==='ax'+n)||matches[0];
     if(!c)return;
-    level=n;preset=-1;ink=true;wide=false;look='match';
+    sacral=false;level=n;preset=-1;ink=true;wide=false;look='match';
     await open(c.stack,c.s);
     if(c!==card)return;
     zone.value=k;
@@ -225,11 +236,11 @@
     if(x<0||y<0||x>=phot.width||y>=phot.height)return;
     pin=vec(x,y,0).applyMatrix4(matrix());display();view();paint()
   };
-  series.onchange=()=>{preset=-1;const k=series.value;if(/^(ax|fit)/.test(k))level=Number(k.at(-1));
+  series.onchange=()=>{preset=-1;const k=series.value;if(/^(ax|fit)/.test(k)){level=Number(k.at(-1));sacral=false}
     open(k,Math.min(stacks[k].length,card.axis===stacks[k][0].axis?card.s:Math.ceil(stacks[k].length/2)))};
   slider.oninput=()=>{preset=-1;open(series.value,Number(slider.value))};
   $('#prev').onclick=()=>{slider.stepDown();slider.oninput()};$('#next').onclick=()=>{slider.stepUp();slider.oninput()};
-  await jump(1);
+  await jump(posterior?presets.length-1:1);
   new ResizeObserver(()=>view(false)).observe(canvas);new ResizeObserver(paint).observe(mr);
   status.hidden=true;
 }

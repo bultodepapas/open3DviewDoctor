@@ -8,6 +8,8 @@ To compare illustrative lumbar exit paths with acquired MR sections, see [GOLD 0
 
 For a source-linked review with optional local signal, camera-matched Blender sections and independent audits, see [GOLD 04](../gold04/README.md).
 
+For a bounded posterior surface proposal with a switchable parent and native contrast checks, see [GOLD 05](../gold05/README.md).
+
 To simulate MR signal from its Blender meshes and compare registered planes, see [Virtual MRI](../mrscan/README.md).
 
 Use this lab protocol to build a **private, versioned geometric reference** and score other illustrations in the same patient frame. GOLD is the experiment name. Clinical accuracy has not been established. The reference inherits biases from the starting segmentation, registration, smoothing and prior study of the images. Its mesh files are separate from the application, label map, measured surfaces, default reconstruction and selectable recipe history.

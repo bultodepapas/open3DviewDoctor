@@ -55,11 +55,19 @@ def legacy(folder, source):
 
 def prepare(gold, label, folder):
     guide = None
-    if label == "GOLD 04":
-        sys.path.insert(0, str(LAB / "gold04"))
-        from release04 import verify
+    if label in ("GOLD 04", "GOLD 05"):
+        if label == "GOLD 05":
+            sys.path.insert(0, str(LAB / "gold05"))
+            from release05 import verify as verify_revision
 
-        release = verify(gold["root"], folder)
+            release = verify_revision(gold["root"], gold["prior"], folder)
+            filename = "gold05.blend"
+        else:
+            sys.path.insert(0, str(LAB / "gold04"))
+            from release04 import verify
+
+            release = verify(gold["root"], folder)
+            filename = "gold04.blend"
         if release["volume"] != gold["volume"]:
             raise ValueError("Different source volume")
         # The app preview cannot show the plane controls or the uncertainty
@@ -68,7 +76,7 @@ def prepare(gold, label, folder):
         parts = [part(k, m.points, m.triangles) for k, m in items.items()]
         if not any(not p["context"] for p in parts):
             raise ValueError("Missing subject")
-        return folder / "gold04.blend", release["files"]["gold04.blend"], parts
+        return folder / filename, release["files"][filename], parts
     if label == "GOLD 03 Neural":
         sys.path.insert(0, str(LAB / "neural03"))
         from release_neural import manifest
@@ -103,13 +111,18 @@ def build(reference, choices, output):
     gold = check(reference)
     if gold.get("edition") != "GOLD 03":
         raise ValueError("Expected the sealed reference")
+    if "GOLD 05" in choices and "GOLD 04" not in choices:
+        raise ValueError("Include the verified GOLD 04 parent for GOLD 05")
     output.mkdir(mode=0o700)
     entries = {}
     for label, folder in choices.items():
-        if not re.fullmatch(r"GOLD 0[123]( Neural)?|GOLD 04|V1[1-6]( [A-H][12]?)?", label):
+        if not re.fullmatch(r"GOLD 0[123]( Neural)?|GOLD 0[45]|V1[1-6]( [A-H][12]?)?", label):
             raise ValueError("Unsupported edition")
         slug = label.lower().replace(" ", "-")
-        scene, expected, parts = prepare({**gold, "root": reference}, label, Path(folder))
+        context = {**gold, "root": reference}
+        if label == "GOLD 05":
+            context["prior"] = Path(choices["GOLD 04"])
+        scene, expected, parts = prepare(context, label, Path(folder))
         target = output / slug
         target.mkdir()
         shutil.copyfile(scene, target / "scene.blend")
