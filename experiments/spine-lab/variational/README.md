@@ -4,6 +4,8 @@
 
 This separate lab model starts with the staged TotalSpineSeg prediction. It uses the label identities and connectivity as priors. It rebuilds the geometry from that grid without importing a previous Blender surface. It cannot recover a missing label, fix the level scheme or resolve tissue identity. The output is an illustrative Tier D copy. No change is made to the label volume, application presets, source run or GOLD.
 
+For the ten experimental 3D intensity models, [compare their errors](ten-results/comparison.html), [inspect synthetic slices](ten-results/explorer.html) or [read the equations and follow-up](#ten-experimental-intensity-models-19). The latest combined surface model is [version 18](#combining-evidence-when-the-geometric-proposal-is-absent-17-and-18) with its own [offline comparison](fusion-results/estadisticas.html). The [version 16 image solver](fusion_volume.py) supplies the common grayscale estimate. These numbers identify Variational lab passes, independent of the application’s Spine Lab preset numbering.
+
 ## What drives a vertex
 
 1. Rebuild a shared surface net from the 1 mm prediction in physical coordinates. Verify the registered source, the label receipt, the structure inventory, the accepted series and the position of every image card. Lock contacts, boundaries, coincident vertex fans, fine crossing pairs and nearby competing labels. Use the accepted [GOLD split](../gold/reference.py) for reproducible fit and audit groups.
@@ -745,7 +747,7 @@ s² = 0.033² + 0.54² V + 0.21 (h − y)² + r² (L + 0.18) + 0.25 D²
 a = min(|y|, |c|, 0.14, 3 max(0, sign(y)c − 1.85 s))
 ```
 
-The interval from zero to sign(y)a is clipped to the remaining cumulative budget. Requests at or below 0.004 mm stay fixed. Constrain the graph solve and recheck the complete path, the 0.8 mm total cap, contacts, locks and quantized geometry. These are algorithm settings, not uncertainty bounds on any person's anatomy. The offline reviewer rebuilds both slice predictions and the geometric coefficients from archived evidence and rejects mismatches.
+The interval from zero to sign(y)a is clipped to the remaining cumulative budget. Requests at or below 0.004 mm stay fixed. Constrain the graph solve and recheck the complete path, the 0.8 mm total cap, contacts, locks and quantized geometry. These settings bound the algorithm’s movements. They say nothing about uncertainty on an individual scan. The offline reviewer rebuilds both slice predictions and the geometric coefficients from archived evidence and rejects mismatches.
 
 ### Estimating intensity
 
@@ -799,3 +801,160 @@ bash "$E/scene.sh" "$FUSION"
 ```
 
 **Apoyo del ajuste** distinguishes missing support, insufficient geometry, proposals below threshold and eligible updates. Use **Mapa de cambios 3D** to see final movement. **Explorar interpolación** links to the separate image comparison after matching the acquisition and parent receipts. The local masked test removes every third interior slice before normalization and fitting. It compares all methods to acquired slab intensities, including a common mask at the 90th percentile of smoothed in-plane gradient magnitude per slice. Registration and the region come from prior processing of the full study. This test and the original-image audit against the fixed GOLD 03 edition are retrospective. Neither validates anatomical accuracy.
+
+## Combining evidence when the geometric proposal is absent (17 and 18)
+
+[Final comparisons](fusion-results/estadisticas.html#consensus) · [Version 18 update](consensus.py) · [Version 18 trial](consensus-results/comparison.json) · [Local runner](continue_hybrid.py)
+
+The later passes are alternatives from the same frozen 15 input. Both use the Fusion 16 grayscale solver and leave it separate from the surface. Branching avoids accumulating repeated shifts. A version can be a useful synthetic challenger and still produce an identical mesh when every requested movement is vetoed. Keep an unchanged candidate as an experiment. Never manufacture a movement to satisfy a release check.
+
+**Version 17** falls back to at most half a version 15 interval only in a connected region without a single eligible geometric fit. The [tile experiment](hybrid-results/comparison.json) added a lattice of protected vertices after preparing the same raw profiles. On 24 fresh saddle cases (seeds 9861–9872), about 0.017% of vertices qualified for this extra rule on average. It moves too rarely to resolve the general sparse-support problem. One estimable point can exclude an entire component.
+
+**Version 18** retains every strong 16 interval. At each other point let r be the signed interval from repeating 15, z the geometric prediction, σg its scatter-based scale, and μ and σu the predicted offset and scale from averaging the two local slice models. Missing terms contribute zero. Use the worst standardized contradiction
+
+```text
+D = max(0, −sign(r) z / σg, −sign(r) μ / max(σu, 0.035))
+σg² = 0.05² + V + scatter² (1 + leverage)
+g = r / (16 (1 + D²))    if D < 1.3 and the repeat reader granted motion
+g = 0                    otherwise
+```
+
+Version 18 solves the same constrained graph problem on the union of the strong and discounted intervals. The factor 1/16 is an engineering limit. It does not express posterior confidence. The [rejected pilot](consensus-pilot/rejected.json) used 1/4 on seeds 9961–9972 and on the earlier replay cases. On replay its local worsening rose to 0.000848 from 0.000770 for Repeat 15. This motivated reducing the factor. Reproduce that pilot in a separate copy by changing the factor in `consensus.py` to 0.25 and setting FRESH to `tuple(range(9961, 9973))` in `compare_consensus.py`.
+
+| Version 18 test | Contour error reduction vs 15 | Surface error reduction vs 15 | Local worsening reduction vs Repeat 15 |
+| --- | ---: | ---: | ---: |
+| 252 reused signal cases | 0.187% [0.171%, 0.202%] | 0.184% [0.168%, 0.199%] | 4.25% [−2.81%, 10.30%] |
+| 24 fresh oblique-strip cases | 0.137% [0.095%, 0.181%] | 0.125% [0.098%, 0.151%] | 1.51% [−64.57%, 37.64%] |
+
+The intervals use the same paired-seed bootstrap and machine setup as 16. The 12 fresh seeds 10061–10072 each have a saddle, a displaced-view saddle and an empty control with the same oblique protected strips. All 12 fresh and 156 replay controls stayed fixed. The replay influenced the coefficient. Only the strip challenge remained fresh, and it covers one shape family. The observed difference in local worsening versus Repeat 15 remains uncertain. Local worsening increased 6.23% versus strict Fusion 16 on the fresh cases. Mean contour error fell only 0.004% relative to that strict pass. The main gains in this series are in intensity interpolation and missing-slice reading. A finer lattice and a validated file export cannot certify the location of an unseen boundary.
+
+For a new run, use the version 15 parent, the 16 grayscale and hidden-plane steps above, and a new local output directory `FINAL18`. The earlier synthetic parent cache can be reused after hash verification. Omit `--consensus` and use `hybrid-results` for version 17. No agent or language model participates in a reconstruction.
+
+```sh
+"$P" "$E/compare_hybrid.py" out/fusion-cache out/hybrid-replay
+"$P" "$E/compare_consensus.py" out/fusion-cache out/consensus-replay
+"$P" "$E/fusion_report.py"
+"$P" "$E/continue_hybrid.py" --consensus "$MANIFEST" "$VOLUMES" "$BASE" "$OUT" "$NEXT" "$FINAL" "$DEST" "$JOINT" "$PATCH" "$MARGIN" "$COMPANION" "$TWIN" "$CROSS" "$E/consensus-results" "$FINAL18"
+"$P" "$E/assess.py" "$MANIFEST" "$VOLUMES" "$BASE" "$FINAL18" "$GOLD" --baseline-audit "$CROSS/audit.json"
+"$P" "$E/publish_shell.py" build "$MANIFEST" "$VOLUMES" "$BASE" "$FINAL18"
+bash "$E/scene.sh" "$FINAL18"
+"$P" "$E/publish_shell.py" seal "$FINAL18"
+```
+
+In **Apoyo del ajuste**, green marks strong curved proposals and orange marks discounted local proposals. **Mapa de cambios 3D** shows the final displacement after the graph, contact and precision checks. The two maps can differ. **Cruzar series** links the same registered coordinates to native planes. Keep comparison and audit files offline.
+
+## Ten experimental intensity models (19)
+
+[Compare errors](ten-results/comparison.html) · [Explore planes](ten-results/explorer.html) · [Model API](ten_models.py) · [Follow-up blend](#can-one-estimate-retain-both-gains)
+
+These experiments ask two separate questions. Can the model predict an acquired slice it never saw? Can it locate the boundary of a known synthetic object? The answers diverge. A method can improve the second score while making typical grayscale predictions worse. The synthetic objects make the location of a level set testable. They provide no anatomical labels or clinical validation. All experiments leave the mesh, label field and GOLD unchanged.
+
+### What is held fixed
+
+[Prepare the acquisition](ten_core.py) on the reference affine, preserving both end planes and inserting two planes in each gap. For normalized intensities, let A₀ integrate through retained reference slabs, y₀ be their observed intensities, and Aᵥ integrate along intersecting rays. Each admitted view has a contrast-adjusted target yᵥ and weight cᵥ. Apply the same complete-ray, polarity and alignment checks as Fusion 16. Spacing alone cannot account for [acquisition shifts between spine MRI orientations](https://proceedings.mlr.press/v250/graf24a.html).
+
+```text
+D(x) = ½ ‖A₀x − y₀‖² + Σᵥ cᵥ Σᵢ H₀.₁₀₅((Aᵥx − yᵥ)ᵢ)
+H′δ(r) = clip(r, −δ, δ)
+L = 1.00001 maxᵢ (A₀ᵀ1 + Σᵥ cᵥ Aᵥᵀ1)ᵢ
+```
+
+For a nonnegative row a summing to one, Jensen's inequality gives (aᵀu)² ≤ Σᵢ aᵢuᵢ². Summing over rays bounds the curvature of D by L, since the Huber derivative has Lipschitz constant one. This bounds the **data** step. It does not guarantee convergence of all ten finite algorithms. Write p for the frozen Fusion 16 estimate, σ for its retained-plane noise estimate and G for the discrete gradient. Every candidate starts at p. Linear interpolation of the nearest retained planes is the second baseline. Withheld intensities are removed before initialization and estimation.
+
+### Ten different priors
+
+The papers below motivate the operator families. The combinations, schedules and coefficients here are lab choices. They have no calibrated physical or probabilistic meaning.
+
+[Spatial derivatives](ten_pde.py) use spacing in units of the median pitch, reflected or zero-flux boundaries, and an extra quadratic penalty on departure from p in low-contrast regions.
+
+1. **[Second-order total generalized variation](https://pubmed.ncbi.nlm.nih.gov/21264937/)** fits a slope field w alongside x. Add λ Σ(‖Gx − w‖ + 2‖sym Gw‖F), with λ = L max(0.002, 0.18σ). Sixteen primal-dual updates allow ramps to persist.
+2. **[Ambrosio–Tortorelli phase field](https://arpi.unipi.it/handle/11568/14155)** alternates 14 Jacobi sweeps of a continuous edge indicator v with image updates. Add 0.25L Σ[(v² + 0.005)‖Gx‖² + κ²((1 − v)² + 0.55²‖Gv‖²)], where κ = max(0.08, 1.5σ). Small v allows a jump.
+3. **[Tensor diffusion](https://insight-journal.org/pdfs/953.pdf)** forms J by smoothing gradient outer products of a smoothed pilot. Set T = (I − J/(tr J + κ²))², κ = max(0.01, 0.30σ). Twelve steps penalize 0.065L Σ(Gx)ᵀT(Gx). At a single strong boundary, diffusion is weaker across the normal than along the tangent plane.
+
+[Transform methods](ten_spectral.py) modify a correction to the pilot. Set e = ‖∇p‖² in grid units, w = 0.05 + 0.95e/(e + (0.06 + 3σ)²), z₀ = 0 and x = p + wz. Six times, apply the chosen operator to z − 0.6w∇D(x)/L. This limits unnecessary filtering in quiet regions.
+
+4. **[Local low rank](https://pubmed.ncbi.nlm.nih.gov/38076916/)** unfolds shifted 4³ blocks into 4 × 16 matrices, centers their columns, and maps each singular value s to max(0, s − 0.65σ). Cycle through the three unfolding axes.
+5. **[Starlet wavelets](https://www.cosmostat.org/wp-content/uploads/2014/12/chapter3d.pdf)** separate two undecimated cubic B-spline detail scales. Firm shrinkage zeros magnitudes below t and retains those above 4t, with t = 0.25σ times each scale's noise gain.
+6. **[Fractional Laplacian](https://www.aimsciences.org/article/doi/10.3934/mcrf.2021048)** applies the cosine-domain multiplier 1/(1 + 4σλ³ᐟ²), λ = Σⱼ[2 sin(πkⱼ/(2nⱼ))/hⱼ]² for physical pitches h. Reflecting boundaries keep opposite faces separate.
+
+[Statistical priors](ten_statistics.py) estimate populations or similarities once from p.
+
+7. **[Empirical Bayes Gaussian mixture](https://jmlr.org/papers/v22/19-042.html)** fits four components with ten EM iterations on up to 8,192 order statistics. Combine 90% local and 10% global memberships. For a proposed z, the component shift is τ²(μₖ − z)/Vₖ, using marginal variance Vₖ and τ = max(0.005, 0.16σ). Average with posterior responsibilities. Five steps attenuate the correction where local activity or conditional variance is high. These populations do not identify tissues.
+8. **[Nonlocal graph](https://pmc.ncbi.nlm.nih.gov/articles/PMC3969882/)** weights pairs using 3³ patch error, center intensity and physical distance at offsets reaching four grid steps. Normalize symmetrically to bound degrees by one. Six projected steps descend D/L + 10 Σ_(i<j) wᵢⱼ(xᵢ − xⱼ)² over unordered pairs.
+
+[Motion methods](ten_motion.py) interpolate between pilot planes at retained positions. Both attenuate a proposed change r by 1/(1 + (r/0.14)²), reduce its weight under intersecting coverage, and make three data corrections. Brightness patterns can appear or disappear across a gap, violating either correspondence assumption.
+
+9. **[Displacement interpolation](https://vccimaging.org/Publications/Bonneel2011DIU/Bonneel2011DIU.pdf)** interpolates quantiles Qₜ = (1 − t)F₀⁻¹ + tF₁⁻¹ at the union of cumulative mass knots. Invert the piecewise linear map at cell faces and interpolate total mass. Average the one-dimensional solutions over rows, columns, bright and dark densities. This approximates multidimensional transport.
+10. **[Optical flow interpolation](https://pubmed.ncbi.nlm.nih.gov/17492116/)** solves local two-dimensional Lucas–Kanade systems (JᵀWJ + ρI)Δ = JᵀWδI at two scales. Warp both endpoints toward the target fraction and blend. Ridge regularization limits unstable updates where only one gradient direction is observed.
+
+### How the ten compared
+
+The [first simulation](ten_trial.py) used seeds 11531–11542 after development on 11001–11002. Each test seed supplied ten signal conditions and two controls. [All 1,728 rows](ten-results/scores.csv) include both baselines. The shapes include a twist and a thin shell, with additional tests for magnitude noise and no crossing view. None of the twelve methods generated a 0.5 crossing in the 24 blank or noise-only controls. The [second simulation](ten_transfer.py) held the recipes fixed on seeds 11901–11912. It changed to a split object, oblique view, 0.75 × 1.05 × 3.45 mm reference grid and two slice thicknesses, each with both polarities. [All 576 rows](ten-results/transfer.csv) include two additional isovalues.
+
+- **Inserted** takes the mean absolute error on both new planes per gap against the known field. **Edge** restricts it to locations with known gradient magnitude at least 0.12 in grid units.
+- **Hidden** erases a central reference plane before fitting. Integrate the resulting estimate through the original thickness and compare to the clean simulated slab average. Linear interpolation directly predicts the missing average.
+- **Boundary** averages the two directional mean nearest-neighbor distances between 0.5 crossings of grid edges in physical coordinates. Linear interpolation places each crossing within its grid edge. **Tail** takes the worse directional 95th percentile. A missing contour incurs a grid-diagonal penalty. Sampling and threshold choice affect both metrics. These distances describe synthetic level sets.
+- Average conditions equally within each seed. Error reduction is 100 × (1 − mean candidate error / mean reference error). Each 95% percentile interval resamples whole paired seeds 20,000 times. The intervals are pointwise and capture seed variation only. The [maximum-statistic test](simultaneous.py) flips each seed's joint error differences together in all 4,096 combinations. It assumes independent seeds and joint sign symmetry under the null. Correct within each suite separately over 50 and 70 comparisons, excluding the linear control. The [complete results](ten-results/summary.json) include losses. The same Apple M1 and software versions as version 16 were used.
+
+| Error reduction vs Fusion 16 | Main test | Changed acquisition and shape |
+| --- | ---: | ---: |
+| Inserted, Gaussian mixture | 13.28% [11.96, 14.77] | 13.24% [12.50, 13.94] |
+| Hidden, Gaussian mixture | 6.26% [5.50, 7.06] | 4.67% [4.32, 5.02] |
+| Boundary, tensor diffusion | 9.53% [9.14, 9.87] | 9.53% [9.30, 9.80] |
+| Tail, tensor diffusion | 9.40% [9.01, 9.82] | 6.69% [5.82, 7.62] |
+
+**Where the models lost.** On the main test, tensor diffusion increased inserted-plane error by 5.83% and edge intensity error by 1.19%. Second-order variation increased inserted-plane error by 6.24%. The fractional Laplacian led on edge intensity with a 1.99% reduction. Under the changed acquisition, tensor diffusion led on that measure by 8.34% and kept the lowest mean boundary error at both 0.4 and 0.6. Transport and flow increased boundary error by 2.58% and 1.18% in the main test, then reduced it by 1.89% and 2.20% on the changed grid. The differences depend on the signal and geometry.
+
+**Does the intersecting view help?** [Replay without the extra view](ten-results/parallel.csv) compares each method to itself on the same inputs. Excluding the already parallel-only condition leaves 108 pairs per method. Adding the view reduced mixture hidden-slab error by 50.40% and tensor boundary error by 47.61% on average. The displaced view produced no change on those measures. These are exploratory comparisons on reused seeds. The linear control and parallel-only inputs must reproduce exactly.
+
+### Can one estimate retain both gains?
+
+After the ten-way comparison, a [separate experiment](ten_blend.py) combined the mixture M and tensor estimate T using the pilot gradient in units of median pitch. Local contrast sets the weight continuously. A uniform region gets M, and a steep transition approaches T.
+
+```text
+w = ‖Gp‖⁴ / (‖Gp‖⁴ + (0.12 + 2σ)⁴)
+x = M + w(T − M)
+```
+
+This rule is a heuristic. Noise can raise w and weak transitions can lower it. The comparison used 12 further seeds 12301–12312 across all 14 signal conditions, with Fusion 16, M, T and the simple average as controls. These are 168 new simulations of familiar shape families. [All 840 rows](ten-results/blend.csv) and [paired summaries](ten-results/blend.json) include 20 jointly tested comparisons. Positive numbers indicate less error with the adaptive blend.
+
+| Error | vs Fusion 16, 95% paired interval | vs mixture | vs tensor | vs simple average |
+| --- | ---: | ---: | ---: | ---: |
+| Inserted | 15.18% [14.53, 15.78] | 2.25% | 17.41% | 5.98% |
+| Hidden | 6.17% [5.72, 6.61] | 0.36% | 3.60% | 0.96% |
+| Edge intensity | 3.09% [2.73, 3.42] | 3.18% | 0.48% | −1.20% |
+| Boundary | 8.06% [7.90, 8.19] | 7.65% | −1.72% | 2.58% |
+| Tail | 6.64% [6.40, 6.91] | 5.72% | −2.41% | 1.58% |
+
+The blend had the lowest inserted and hidden errors of these five estimates. Tensor diffusion remained strongest for boundary position, while the simple average gave lower edge intensity error. No procedure here establishes which contour is anatomically correct in an acquired scan.
+
+### Running the experiments
+
+Use the project environment and thread limits from 15. The following commands run the synthetic tests into a fresh directory. The report and explorer commands verify and render the archived comparison in `ten-results`. The explorer uses the first test seed and rechecks each displayed method's inserted error before embedding its volume.
+
+```sh
+P=.venv/bin/python
+E=experiments/spine-lab/variational
+export TRASLUZ_THREADS=1 VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1
+"$P" "$E/ten_trial.py" out/ten-repeat
+"$P" "$E/ten_transfer.py" out/ten-repeat
+"$P" "$E/ten_ablation.py" out/ten-repeat
+"$P" "$E/ten_blend.py" out/ten-repeat
+"$P" "$E/ten_report.py"
+"$P" "$E/ten_view.py"
+"$P" -m pytest -W error -o addopts= -q "$E"/test_ten*.py
+```
+
+For individual normalized inputs, `ten_models.reconstruct(reference, others, method, hidden=())` returns the finer grid in X,Y,Z order, the reference affine with adjusted depth spacing, linear baseline, intersecting support mask and slab predictions. Pass registered `Slab` instances. Use `ten_core.prepare` once and `ten_blend.candidates` for the follow-up. These lower-level arrays use depth,X,Y order.
+
+For the local-only replay, set TEN to a fresh sibling of the verified `fusion-16` directory. Use the same manifest, registered stacks, staged prediction and version 15 parent as the Fusion 16 image step. The first viewer compares all ten with two baselines. The second adds the two blends to a smaller selection after checking the component volumes and masked predictions. Keep the resulting pages and volumes together and offline.
+
+```sh
+"$P" "$E/ten_local.py" "$MANIFEST" "$VOLUMES" "$BASE" "$CROSS" "$TEN"
+"$P" "$E/ten_view.py" "$TEN"
+"$P" "$E/ten_followup.py" "$MANIFEST" "$VOLUMES" "$BASE" "$CROSS" "$TEN"
+```
+
+Open `compare.html` or `blend.html`. Select a row to show a method in B, choose a plane, then switch the last panel to the absolute difference enlarged eightfold. The first panel can show either acquired neighbor across a gap. Download B for the full floating-point NIfTI. The display clips to a fixed window, stores 16 bits and draws 8-bit grayscale.
+
+The local table withholds every third interior plane before contrast scaling. It compares predictions with noisy measurements in units of the retained contrast range. Here the edge mask uses the top tenth of smoothed in-plane gradients in each withheld image. The crop and registration were derived earlier from full inputs. This retrospective check cannot validate missing anatomy or support new mesh edits.

@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>Ten reconstruction models · Spine Lab</title>
+<style>
+:root{--ink:#132442;--muted:#51627b;--rule:#d4deec;--blue:#1656c7;--good:#00685d;--bad:#a63d17;--soft:#f3f6fc}
+*{box-sizing:border-box;scrollbar-color:#7989a0 transparent}
+body{font:1rem/1.5 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);margin:0}
+::selection{background:#e0ecff;color:#103f96}
+:focus-visible{outline:3px solid #0049bc;outline-offset:3px}
+main{max-width:76rem;margin:auto;padding:2.5rem 3rem}
+header,.controls,footer,.readout{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+h1,h2,h3{margin:0;line-height:1.2;letter-spacing:-.03em;font-weight:670;text-wrap:balance}
+h1{font-size:2.125rem}h2{font-size:1.4rem}h3{font-size:1rem}
+a,summary{color:var(--blue);text-underline-offset:.22em;font-weight:600}
+a:hover,summary:hover{color:var(--ink)}
+header a{padding:.72rem 1rem;background:#e0ecff;border-radius:.5rem;text-decoration:none;font-size:.94rem}
+p{margin:.65rem 0;color:var(--muted);max-width:73ch;text-wrap:pretty}
+small,footer{font-size:.875rem;color:var(--muted)}
+select,button{font:inherit;color:inherit;background:white;cursor:pointer}
+button{padding:0;border:0;text-align:left}
+label{font-size:.875rem;font-weight:600;display:grid;gap:.33rem}
+select{min-height:2.75rem;border:1px solid #7989a0;padding:0 1.8rem 0 .68rem;border-radius:.5rem;font-weight:450;background:#fff}
+select:hover{border-color:var(--blue)}
+.controls{margin:1.5rem 0 1.25rem;padding-top:1.25rem;border-top:1px solid var(--rule);justify-content:flex-start}
+#description{font-size:.9rem;flex:1;min-width:16rem;margin:1rem 0 0}
+.layout{display:grid;grid-template-columns:minmax(0, 1.8fr) minmax(17.3rem,1fr);gap:2rem;align-items:start}
+.readout{padding:.9rem 0;border-bottom:1px solid var(--rule);margin-bottom:.45rem}
+#summary{font-size:.93rem;color:var(--ink);margin-bottom:1rem}
+#plot{display:grid}
+.row{display:grid;grid-template-columns: minmax(10rem,1.45fr) 1.8fr 5.3rem 5.4rem;align-items:center;width:100%;column-gap:.5rem;font-size:.9rem;min-height:2.87rem;border-bottom:1px solid #e0e7f0;padding:0 .5rem;border-radius:0}
+.row.focus{background:#e0ecff;color:#103f96;font-weight:650}
+button.row:hover{background:var(--soft);color:var(--blue)}
+.row span:nth-last-child(-n+2){text-align:right}
+.row b{font-weight:inherit;line-height:1.15}
+.row.head{font-size:.80rem;font-weight:600;color:var(--muted);min-height:2.5rem}
+.center{text-align:center}
+.bar{height:100%;position:relative;display:block}
+.bar:before{position:absolute;content:"";background:#aab8ce;left:50%;width:1px;height:100%}
+.bar i,.bar em{position:absolute;background:currentColor;height:8px;top:calc(50% - 4px);border-radius:1px}
+.bar em{height:2px;top:calc(50% - 1px);background:var(--ink)}
+.bar em:before,.bar em:after{content:"";position:absolute;top:-3px;width:2px;height:8px;background:inherit}
+.bar em:before{left:0}.bar em:after{right:0}
+.up{color:var(--good)}.down{color:var(--bad)}
+.detail{padding:1.45rem;background:var(--soft);border-radius:1rem;min-width:0}
+.detail h2{color:#103f96}.detail p,.note{font-size:.89rem}
+.detail h3{margin-top:1.25rem}
+#interval{color:var(--ink);padding:1rem 0;border-block:1px solid var(--rule);margin:1.1rem 0}
+#conditions .row{grid-template-columns:1fr .85fr 4.6rem;min-height:1.95rem;font-size:.81rem;padding:0;gap:.2rem}
+#conditions .row:last-child{border:0}
+.note{margin-top:1rem}#raw{font-size:.89rem;margin-top:1rem}
+#raw span{white-space:nowrap;display:inline-block;margin-right:1rem}
+details,footer{border-top:1px solid var(--rule);padding:1rem 0;margin-top:1.5rem}
+details p{font-size:.92rem}summary{cursor:pointer;padding:.35rem 0}
+footer{margin-top:0}noscript{display:block;padding:2rem}
+@media(max-width:950px){main{padding:1.5rem}.layout{grid-template-columns:1fr}.detail{padding:1.25rem}#description{margin:.4rem 0 0}}
+@media(max-width:600px){main{padding:1rem}h1{font-size:1.72rem}h2{font-size:1.2rem}
+header{gap:.6rem}header a{background:none;padding:.35rem 0;text-decoration:underline}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:.55rem;margin-top:1rem;padding-top:.8rem}
+#description{grid-column:span 2;min-width:0}label,select{min-width:0;width:100%}
+select{font-size:.86rem;padding:0 .2rem}.row{grid-template-columns:minmax(0,1.55fr) minmax(2.3rem,1fr) 3.8rem 4.15rem;padding:0 .16rem;gap:.28rem;font-size:.79rem;min-height:3.05rem}
+.row.head{font-size:.73rem}.long{display:none}.layout{gap:1rem}.readout{gap:.25rem}.detail{padding:1rem}}
+</style></head>
+<body>
+<main>
+<header><h1>Ten reconstruction models</h1><a href="explorer.html">Inspect the synthetic slices</a></header>
+<p>Compare each experiment with Fusion 16 on the same simulated acquisitions. The original shape is known, so we can check the intensity and the location of its boundary separately.</p>
+<noscript>Enable JavaScript to load the embedded results.</noscript>
+<div class="controls">
+<label>Test set<select id="suite"><option value="standard">Main series</option><option value="transfer">Changed grid</option></select></label>
+<label>Measure<select id="metric"></select></label>
+<p id="description"></p></div>
+<div class="layout">
+<section aria-label="Comparison">
+<div class="readout"><h2>Error reduction</h2><small id="sample"></small></div>
+<p id="summary" aria-live="polite"></p>
+<div class="row head"><span>Model</span><span class="center">95% <span class="long">paired </span>interval</span><span>Error</span><span>Change</span></div>
+<div id="plot"></div>
+<p id="raw"></p>
+<p class="note">Positive values mean less error. Dark vertical marks bound the 95% interval. All bars in this chart share a scale. Choose a model to see where it gained or lost accuracy.</p>
+</section>
+<aside class="detail" aria-live="polite">
+<h2 id="title"></h2><p id="note"></p>
+<p id="interval"></p>
+<h3>Reduction by condition</h3><p class="note">A separate scale shows gains and losses within this model.</p>
+<div id="conditions"></div>
+</aside>
+</div>
+<section id="angle" style="border-top:1px solid #d4deec;margin-top:2rem;padding-top:1.6rem">
+<h2>How much does the intersecting scan add?</h2>
+<p>For each method, compare the same inputs with and without the second view. This separate test uses the nine main conditions that supply another orientation. The misaligned view stays in the comparison even when the solver rejects it.</p>
+<div class="controls"><label>Method<select id="raymethod"></select></label>
+<label>Measure<select id="raymetric"><option value="surface">3D boundary</option><option value="hidden">Hidden slice</option></select></label>
+<p id="raytext" role="status"></p></div>
+<div class="row head"><span>Condition</span><span class="center">Reduction</span><span>Parallel</span><span>Both</span></div>
+<div id="rayplot"></div>
+<p class="note">Bars show relative error reduction. The numbers on the right are mean errors. This follow-up uses earlier inputs, so treat it as exploratory.</p></section>
+<details><summary>Experiment design, controls and limitations</summary>
+<p>The main series uses ten signal conditions and two empty controls per seed. The changed grid introduces oblique views, different in-plane sampling, two slab widths and reversed contrast. Each set uses a separate group of twelve seeds. Neither was used to tune the ten methods.</p>
+<p>The synthetic volume has two extra planes between each pair of acquired planes. Every method refines the same Fusion 16 estimate. Linear interpolation uses only the parallel neighbors. All hidden-slice runs erase the center before fitting. The same masks are used for every model.</p>
+<p>The boundary score samples the crossings of a fixed intensity on all three families of grid edges. The average gives equal weight to each direction of the nearest-point comparison. Its tail uses the larger of the two 95th percentiles. Sparse sampling and a fixed threshold can affect these distances.</p>
+<p id="null"></p><p id="method"></p>
+<p>Performance on simulated shapes cannot establish the accuracy of an individual scan. These volumes contain estimated intensities. They have no clinical validation.</p>
+</details>
+<footer><span>Spine Lab · Synthetic data only</span><a id="csv" href="scores.csv">Open the per-case CSV</a></footer>
+</main>
+<script>
+"use strict";
+const data=/*TRIAL*/;
+const $=id=>document.getElementById(id);
+const definitions={
+surface:["3D boundary","Mean symmetric distance between sampled 0.5-level boundaries on the complete fine grid, in millimeters."],
+edge:["Edge intensity","Mean absolute intensity error on inserted planes where the true grid gradient reaches 0.12."],
+inserted:["Inserted planes","Mean absolute intensity error across all estimated planes between acquired slices."],
+hidden:["Hidden slice","Mean absolute error when predicting the clean, thickness-averaged signal of an erased slice."],
+tail:["Boundary tail","Larger of the two directional 95th-percentile distances in millimeters. Lower values mean fewer large deviations."],
+low:["Boundary at 0.4","Repeat the 3D boundary test at a lower intensity threshold of 0.4."],
+high:["Boundary at 0.6","Repeat the 3D boundary test at a higher intensity threshold of 0.6."]};
+const num=x=>x.toFixed(5),pct=x=>(x>0?"+":"")+x.toFixed(2)+"%",tone=x=>x>=0?"up":"down";
+function bar(value,limit,interval){
+ const pos=x=>50+48*x/limit;
+ const left=Math.min(50,pos(value));
+ let html='<i style="left:'+left+'%;width:'+Math.abs(pos(value)-50)+'%"></i>';
+ if(interval)html+='<em style="left:'+pos(interval[0])+'%;width:'+(pos(interval[1])-pos(interval[0]))+'%"></em>';
+ return '<span aria-hidden="true" class="bar '+tone(value)+'">'+html+'</span>';
+}
+let focused=null;
+function setSuite(){
+ const group=data[$("suite").value],old=$("metric").value;
+ $("metric").replaceChildren();
+ Object.entries(definitions).forEach(([k,v])=>{if(group.metrics[k])$("metric").add(new Option(v[0],k))});
+ if(group.metrics[old])$("metric").value=old;
+ $("csv").href=$("suite").value==="standard"?"scores.csv":"transfer.csv";
+ $("method").textContent="Seeds "+group.seeds[0]+"–"+group.seeds.at(-1)+". Conditions have equal weight within each seed. Intervals resample 20,000 whole seed pairs. The adjusted p-value uses all 4,096 joint sign flips across "+group.count+" comparisons in this test set. It assumes joint symmetry of differences under the null. Intervals are unadjusted. The per-condition view is descriptive.";
+ compare();
+}
+function compare(){
+ const group=data[$("suite").value],k=$("metric").value,d=group.metrics[k];
+ $("description").textContent=definitions[k][1];
+ const models=Object.keys(d.stats).filter(m=>m!=="linear").sort((a,b)=>d.stats[a].after-d.stats[b].after);
+ const best=models[0],winner=d.stats[best],cases=Object.values(group.cases);
+ $("sample").textContent=group.seeds.length+" seeds × "+cases.length+" conditions";
+ $("summary").textContent=data.names[best]+" has the lowest mean error, "+num(winner.after)+" against "+num(winner.before)+" for Fusion 16.";
+ $("raw").innerHTML="<span>Fusion 16 · "+num(winner.before)+"</span> <span>Linear · "+num(d.stats.linear.after)+"</span>";
+ const limit=Math.max(.01,...models.flatMap(m=>[d.stats[m].reduction_pct,...d.stats[m].ci95_pct].map(Math.abs)));
+ const plot=$("plot");
+ plot.replaceChildren();
+ function pick(m){
+    focused=m;
+    for(const b of plot.children){
+      const chosen=b.dataset.model===m;b.classList.toggle("focus",chosen);b.setAttribute("aria-pressed",chosen);
+    }
+    const a=d.stats[m],lo=a.ci95_pct[0],hi=a.ci95_pct[1];
+    $("title").textContent=data.names[m];$("note").textContent=data.notes[m];
+    $("interval").textContent="95% interval from "+pct(lo)+" to "+pct(hi)+". Lower error in "+a.wins+" of "+a.n+" seeds. Adjusted p = "+a.p_max.toFixed(5)+".";
+    const r=d.cases[m].map((x,i)=>100*(1-x/d.cases.fusion[i]));
+    const max=Math.max(.01,...r.map(Math.abs));
+    $("conditions").innerHTML=cases.map((label,i)=>'<div class="row"><span>'+label+'</span>'+bar(r[i],max)+'<span class="'+tone(r[i])+'">'+pct(r[i])+'</span></div>').join("");
+ }
+ for(const m of models){
+   const s=d.stats[m],b=document.createElement("button"),r=s.reduction_pct;
+   b.className="row";b.dataset.model=m;
+   b.innerHTML="<b>"+data.names[m]+"</b>"+bar(r,limit,s.ci95_pct)+"<span>"+num(s.after)+'</span><span class="'+tone(r)+'">'+pct(r)+'</span>';
+   b.onclick=()=>pick(m);plot.append(b);
+ }
+ pick(focused||best);
+}
+$("null").textContent="On the 24 blank and noise-only control volumes in the main series, "+Object.values(data.controls).reduce((a,b)=>a+b,0)+" model outputs crossed the 0.5 intensity level. This threshold is specific to the simulation.";
+for(const [m,label] of Object.entries(data.names))$("raymethod").add(new Option(label,m));
+$("raymethod").value="tensor";
+function rays(){
+ const d=data.rays.stats[$("raymetric").value][$("raymethod").value],s=d.summary;
+ const labels=data.standard.cases;
+ const diff=d.combined.map((v,i)=>100*(1-v/d.parallel[i]));
+ const scale=Math.max(.01,...diff.map(Math.abs));
+ $("raytext").textContent="Mean reduction "+pct(s.reduction_pct)+". Paired interval from "+pct(s.ci95_pct[0])+" to "+pct(s.ci95_pct[1])+".";
+ $("rayplot").innerHTML=diff.map((v,i)=>'<div class="row"><span>'+labels[data.rays.cases[i]]+'</span>'+bar(v,scale)+'<span>'+num(d.parallel[i])+'</span><span>'+num(d.combined[i])+'</span></div>').join("");
+}
+$("raymethod").onchange=$("raymetric").onchange=rays;rays();
+$("suite").onchange=setSuite;$("metric").onchange=()=>{focused=null;compare()};setSuite();
+</script></body></html>

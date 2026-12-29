@@ -810,7 +810,7 @@ function updateJumps() {
   stopLink();
   vetoIndex=0;
   vetoes=(stack.sites||[]).filter(v=>visible(v.part));
-  $('veto').hidden=!['companion','twin','cross','fusion','hybrid'].includes(data.method) || stack.role!=='fit';
+  $('veto').hidden=!['companion','twin','cross','fusion','hybrid','consensus'].includes(data.method) || stack.role!=='fit';
   $('veto').textContent='Revisar veto';
   $('veto').disabled=!vetoes.length;
   closeReader();
@@ -828,7 +828,7 @@ function updateJumps() {
     if (best) jumps.push([...best, index]);
   });
   traces.sort((a,b) => b.distance-a.distance);
-  $('readMargin').hidden = !['margin','companion','twin','cross','fusion','hybrid'].includes(data.method);
+  $('readMargin').hidden = !['margin','companion','twin','cross','fusion','hybrid','consensus'].includes(data.method);
   $('readMargin').disabled = !traces.length;
   $('readMargin').textContent = 'Leer margen';
   $('readMargin').title = traces.length ? 'Explorar perfiles de los trazos que cambiaron' : 'Sin perfiles disponibles en esta selección';
@@ -1116,8 +1116,8 @@ function initialize() {
     $('original').textContent = $('base').textContent = 'Anterior';
     $('adjusted').textContent = $('candidate').textContent = 'Nueva';
     document.querySelector('h1').textContent = ranked ? 'Ajuste de superficies · Comparación' : 'Ajuste por perfiles de gris';
-    if (['companion','twin','cross','fusion','hybrid'].includes(data.method)) {
-      const old=['fusion','hybrid'].includes(data.method)?15:data.method==='cross'?14:data.method==='twin'?13:12, next=data.method==='hybrid'?17:old+1;
+    if (['companion','twin','cross','fusion','hybrid','consensus'].includes(data.method)) {
+      const old=['fusion','hybrid','consensus'].includes(data.method)?15:data.method==='cross'?14:data.method==='twin'?13:12, next=data.method==='consensus'?18:data.method==='hybrid'?17:old+1;
       document.querySelector('h1').textContent='Contornos y contraste · '+old+' y '+next;
       $('original').textContent=$('base').textContent='Anterior '+old;
       $('adjusted').textContent=$('candidate').textContent='Nueva '+next;
@@ -1148,10 +1148,16 @@ function initialize() {
         $('pairsKey').querySelectorAll('span').forEach((el,i)=>el.textContent=sources[i]);
         $('pairsKey').querySelector('p').textContent='En verde, la superficie curva apoyó la propuesta. En naranja, la zona carecía de un ajuste geométrico estable. Se permitió hasta la mitad de la propuesta local de la versión 15. El mapa de cambios muestra el resultado final.';
       }
-      if(['cross','fusion','hybrid'].includes(data.method)){
+      if(data.method==='consensus'){
+        $('pairsLabel').lastChild.textContent='Apoyo del ajuste';
+        const sources=['Sin propuesta local','Ajuste retenido','Lectura local limitada','Superficie curva'];
+        $('pairsKey').querySelectorAll('span').forEach((el,i)=>el.textContent=sources[i]);
+        $('pairsKey').querySelector('p').textContent='En verde, la superficie curva apoyó la propuesta. En naranja, el ajuste se limitó al 6,25 % de la propuesta local o menos. Las predicciones contrarias reducen o bloquean el ajuste. El mapa de cambios muestra el resultado final.';
+      }
+      if(['cross','fusion','hybrid','consensus'].includes(data.method)){
         if(data.interpolation){
           const link=document.createElement('a');
-          link.href=['fusion','hybrid'].includes(data.method)?'../fusion-16/interpolar.html':'../weave-15/interpolar.html';
+          link.href=['fusion','hybrid','consensus'].includes(data.method)?'../fusion-16/interpolar.html':'../weave-15/interpolar.html';
           link.textContent='Explorar interpolación';
           document.querySelector('header a').before(link);
         }
@@ -1202,7 +1208,7 @@ function initialize() {
       $('offSurface').textContent = 'Se conserva la versión anterior';
     }
   }
-  if (['patch','margin','companion','twin','cross','fusion','hybrid'].includes(data.method)) {
+  if (['patch','margin','companion','twin','cross','fusion','hybrid','consensus'].includes(data.method)) {
       $('switchVersion').hidden = false;
       $('switchVersion').onclick = () => {
         const showNew = pressed('original');

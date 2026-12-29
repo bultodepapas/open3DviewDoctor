@@ -74,9 +74,10 @@ tr.total>*,tr.total:hover>*{background:#e0ecff;font-weight:650}
 <header>
 <h1>Where does fusion help?</h1>
 <p>The experiments compare predictions with known synthetic targets. Lower errors are better. Negative differences favor Fusion. The simulations provide no clinical validation.</p>
-<nav aria-label="Experiments"><a href="#volume">Image intensity</a><a href="#sites">Hidden boundaries</a><a href="#mesh">Surface refinement</a><a href="#patch">Sparse regions</a></nav>
+<nav aria-label="Experiments"><a href="#consensus">Final surface</a><a href="#volume">Image intensity</a><a href="#sites">Hidden boundaries</a><a href="#mesh">Surface refinement</a><a href="#patch">Sparse regions</a></nav>
 </header>
 <noscript>Enable JavaScript to view the tables. All results are embedded in this file.</noscript>
+<section id="consensus"></section>
 <section id="volume">
 <h2>Image intensity between slices</h2>
 <p>Two new planes fill each gap. Linear interpolates neighboring slices. Parallel uses one stack. Weave and Fusion can also use an intersecting stack when alignment and contrast checks pass. Errors are in simulated intensity units.</p>
@@ -212,6 +213,27 @@ function notes(id,d){
   }
   return `<details><summary>Methods and seeds</summary><p>${text}</p></details>`;
 }
+function finalPass(d){
+  const rows=[];
+  for (const [set,title] of [["strips","Fresh"],["replay","Replay"]]){
+    const stats=d[set].stats;
+    for (const k of ["plane","mae","harm"]){
+      const name=k==="mae"?"Surface error":definitions[k][0];
+      const ref=k==="harm"?"repeat":"fifteen",comp=stats[k][ref];
+      const [lo,hi]=comp.ci95_pct;
+      rows.push(row(title+" · "+name,[
+        fmt(comp.after,7),fmt(comp.before,7),fmt(stats[k].sharp.before,7),
+        fmt(comp.reduction_pct,3)+"%",fmt(lo,3)+"% to "+fmt(hi,3)+"%"
+      ]));
+    }
+  }
+  return '<h2>Final surface · Version 18</h2>'+
+    '<p>The model uses the Fusion 16 proposal where it passes the curved surface check. Elsewhere it can use up to one sixteenth of the local allowance from Repeat 15, subject to disagreement and the original locks.</p>'+
+    '<p class="note">The baseline is Frozen 15 for contour and surface errors. Local worsening compares the worst 5% of positive error increases with Repeat 15. Field errors are approximate mm. A positive reduction favors version 18. Intervals resample paired seeds.</p>'+
+    table("Final surface",["Test","Version 18","Baseline","Fusion 16","Reduction","95% interval"],rows)+
+    '<p class="note">Fresh tests used 24 saddle cases with oblique bands of unavailable vertices and 12 empty controls on seeds 10061–10072. Replay used 252 earlier signal cases and 156 controls. No control moved. The initial quarter-sized allowance increased local worsening on replay and was rejected. Replay informed the revision. The fresh results are a separate check on one family of shapes.</p>'+
+    '<p class="note">The extra updates slightly improve average agreement at the cost of more local worsening than Fusion 16. The image and hidden-edge experiments below evaluate the readers separately from the mesh.</p>';
+}
 function patches(d){
   const rows=[];
   for (const [set,title] of [["replay","Replayed surfaces"],["tiles","New fragmented surfaces"]]){
@@ -268,6 +290,7 @@ function mount(id,d){
   section.insertAdjacentHTML('beforeend',notes(id,d));
   if(d.patch) section.insertAdjacentHTML('beforeend',patches(d));
 }
+if(trial.mesh?.consensus) document.getElementById("consensus").innerHTML=finalPass(trial.mesh.consensus);
 for(const [id,d] of Object.entries(trial)) mount(id,d);
 </script>
 </body>

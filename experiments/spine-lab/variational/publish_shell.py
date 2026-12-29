@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 
 import companion
+import consensus
 import cross
 import fusion
 import hybrid
@@ -229,13 +230,16 @@ def check_margin(
     cross_mode=False,
     fusion_mode=False,
     hybrid_mode=False,
+    consensus_mode=False,
 ):
     """Rebuild all grant decisions from the two archived slice-profile fits."""
+    hybrid_mode = hybrid_mode or consensus_mode
+    combined = consensus if consensus_mode else hybrid
     fusion_mode = fusion_mode or hybrid_mode
     cross_mode = cross_mode or fusion_mode
     twin_mode = twin_mode or cross_mode
     rules = (
-        hybrid.RULES
+        combined.RULES
         if hybrid_mode
         else fusion.RULES
         if fusion_mode
@@ -284,7 +288,7 @@ def check_margin(
                         model.geometric, fields[key + "__geometric"]
                     ) or not np.array_equal(model.auxiliary, fields[key + "__auxiliary"]):
                         raise ValueError("Unmatched geometric or held-centre prediction")
-                    decision = hybrid.edit(model, rule) if hybrid_mode else model.edit(rule)
+                    decision = combined.edit(model, rule) if hybrid_mode else model.edit(rule)
                 else:
                     decision = cross.edit(refs, prior, info, rule)
                     margins.verify(refs, prior, after.points - before.points, 1e-4)
@@ -487,7 +491,14 @@ def run(manifest, volumes, base, out):
                 distinct, transitions = check_patch(a, b, masks, k, data["rule"])
             elif data.get("method") == "margin":
                 distinct, transitions = check_margin(a, b, masks, k, data["rule"])
-            elif data.get("method") in ("companion", "twin", "cross", "fusion", "hybrid"):
+            elif data.get("method") in (
+                "companion",
+                "twin",
+                "cross",
+                "fusion",
+                "hybrid",
+                "consensus",
+            ):
                 distinct, transitions = check_margin(
                     a,
                     b,
@@ -499,6 +510,7 @@ def run(manifest, volumes, base, out):
                     data["method"] == "cross",
                     data["method"] == "fusion",
                     data["method"] == "hybrid",
+                    data["method"] == "consensus",
                 )
             support = support_map(votes, protected, allowed, adjacent, distinct)
             if not np.array_equal(a.points[~allowed], b.points[~allowed]):
@@ -536,10 +548,12 @@ def run(manifest, volumes, base, out):
                 "cross",
                 "fusion",
                 "hybrid",
+                "consensus",
             ),
-            data.get("method") in ("margin", "companion", "twin", "cross", "fusion", "hybrid"),
+            data.get("method")
+            in ("margin", "companion", "twin", "cross", "fusion", "hybrid", "consensus"),
         )
-        if data.get("method") in ("companion", "twin", "cross", "fusion", "hybrid"):
+        if data.get("method") in ("companion", "twin", "cross", "fusion", "hybrid", "consensus"):
             image, thickness = local[k]
             group["thickness"] = float(thickness)
             group["sites"] = (
@@ -553,9 +567,15 @@ def run(manifest, volumes, base, out):
             files[name] = write_sidecar(out / name)
             links.append({"series": k, "slice": i + 1})
             cards.append(position)
-    if data.get("method") in ("margin", "companion", "twin", "cross", "fusion", "hybrid") and data[
-        "acquisitions"
-    ] != {k: sources[k] for k in FIT}:
+    if data.get("method") in (
+        "margin",
+        "companion",
+        "twin",
+        "cross",
+        "fusion",
+        "hybrid",
+        "consensus",
+    ) and data["acquisitions"] != {k: sources[k] for k in FIT}:
         raise ValueError("Changed original acquisitions")
     files["plan.json"] = put(
         out / "plan.json",
@@ -594,19 +614,22 @@ def run(manifest, volumes, base, out):
         "cross": cross.CAP,
         "fusion": fusion.CAP,
         "hybrid": hybrid.CAP,
+        "consensus": consensus.CAP,
     }.get(method)
     if method in ("extend", "revisit", "mixed"):
         cap = BRANCH_CAP
     related = {}
-    if method in ("cross", "fusion", "hybrid"):
+    if method in ("cross", "fusion", "hybrid", "consensus"):
         import fusion_build
         import weave_build
 
-        companion_dir = out.parent / ("fusion-16" if method in ("fusion", "hybrid") else "weave-15")
+        companion_dir = out.parent / (
+            "fusion-16" if method in ("fusion", "hybrid", "consensus") else "weave-15"
+        )
         if companion_dir.is_dir():
-            side = (fusion_build if method in ("fusion", "hybrid") else weave_build).check(
-                companion_dir
-            )
+            side = (
+                fusion_build if method in ("fusion", "hybrid", "consensus") else weave_build
+            ).check(companion_dir)
             if side["parent"] == data["parent"] and all(
                 sources[k] == v for k, v in side["inputs"].items()
             ):

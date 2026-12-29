@@ -135,6 +135,7 @@ def _calibration():
 
 
 def payload():
+    import compare_consensus
     import compare_hybrid
     import fusion_bench
 
@@ -144,6 +145,10 @@ def payload():
     compare_hybrid.verify(folder)
     patch = json.loads((folder / "comparison.json").read_bytes())
     mesh["patch"] = {k: patch[k] for k in ("replay", "tiles")}
+    folder = HERE / "consensus-results"
+    compare_consensus.verify(folder)
+    final = json.loads((folder / "comparison.json").read_bytes())
+    mesh["consensus"] = {k: final[k] for k in ("replay", "strips")}
     return {
         "volume": _volume(volume),
         "sites": {**_sites(sites), "calibration": _calibration()},

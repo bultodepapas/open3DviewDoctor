@@ -1,0 +1,20 @@
+{
+  "self": "cb755af5b59be9e82199f2ea56d9a7f1a16c32f6e0f5702f184a91451cb70ddc",
+  "pipeline": {
+    "ten_core.py": "7159c53490a47c08c07feac010c0ffc00e3d80dd3b4988aa66beda156b7c4711",
+    "ten_models.py": "a848ec542b4d0b12667924e426529ffa214873ca595257aa4496780f910dbbcd",
+    "ten_motion.py": "0361e902ef4b0c61097058952bca8a962543d2632064856465123510b501bbec",
+    "ten_statistics.py": "7cfc63e5832a9bcf9adff68b1e7fefa6377dbadc81e2d075a8808a7169d5f258",
+    "ten_pde.py": "7ea8feb64b33833eee4dd3d18033f2d4dda68da9522432d7a052d85747933271",
+    "ten_spectral.py": "da85689e8864f7ca3d59849e1a04198c67480290feebdae231e61afa6688d87a",
+    "ten_scenes.py": "ab700c92b0881e218307fb0e1f56c08ec66885666c029fc4cdf33e7fb8fd4a2d",
+    "ten_trial.py": "cf9f0c7a068c88783dc320bf70223c79ede03b34629f96ee8985f2def3d52e46",
+    "weave_trial.py": "4363c7afe3dc3f254903d7ef83f9018b1845e3507745768d5bfff6f2bcd45c3a",
+    "weave.py": "6bd8ef42ac1b10ccc2dcc02f5a360cbc2eb23523919599196aef03bf2db17e5f",
+    "fusion_volume.py": "d226aa51877fa9976ee199da3a742ba53518cdcb5e5b749ff7871fbdb84e5ad8",
+    "elastic.py": "c49c363ebc340cde59a52dc4b8f346cacacd74abaded270008a0bac43f7a45be",
+    "paired_stats.py": "c390afdfdd920068c68507c266ab1bc2e75178c5983676faf0c8020eb451ef91",
+    "simultaneous.py": "2e2fb3484dd9fe590d90dd27e4514c4cbb27ce66f6072afa28e0e8e97482eef4"
+  },
+  "table": "7fe18d5f125141cfa257c6d851e8ce369c341a7cb6e83825fc84c442b7579593"
+}

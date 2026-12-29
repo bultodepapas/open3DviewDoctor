@@ -1,0 +1,234 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>Compare reconstructions · Spine Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#0d141e;--panel:#162232;--line:#344962;--ink:#f0f5ff;--muted:#bccde2;--accent:#a6c9ff}
+*{box-sizing:border-box;scrollbar-color:#6682a6 var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.48 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+::selection{background:#c5dcff;color:#122341}
+main{max-width:96rem;margin:auto;padding:1.85rem 2.35rem}
+h1,h2{margin:0;font-size:1.9rem;line-height:1.2;letter-spacing:-.025em;text-wrap:balance}
+h2{font-size:1.2rem}
+header,.tools,.linkbar,.readout,.zoom,.checks{display:flex;align-items:center;gap:.7rem 1rem;flex-wrap:wrap}
+header,.linkbar,.readout{justify-content:space-between}
+a{color:var(--accent);text-underline-offset:.23em;font-size:.94rem}a:hover{color:var(--ink)}
+p{max-width:76ch;text-wrap:pretty;margin:.5rem 0;color:var(--muted);font-size:.92rem}
+button,select{border:1px solid #57718f;border-radius:.5rem;background:var(--panel);color:inherit;font:inherit;min-height:2.65rem;padding:.42rem .82rem;cursor:pointer}
+button:hover,select:hover{background:#203651}
+button:disabled{color:#8195ad;cursor:default;background:transparent}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+label{display:flex;align-items:center;font-size:.88rem;gap:.55rem}
+.tools{padding:1rem 0;border-top:1px solid var(--line);margin-top:1.25rem}
+.tools label,.checks label{font-weight:550}
+select{font-weight:450;max-width:100%}
+.zoom{margin-left:auto}
+input{accent-color:#a5cbff;cursor:pointer}
+input[type=checkbox]{width:1rem;height:1rem}
+input[type=range]{flex:1;min-width:0}
+.views,.coords{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem}
+article{border:1px solid var(--line);border-radius:.7rem;overflow:hidden;background:var(--panel)}
+article .label{display:flex;align-items:center;justify-content:space-between;min-height:3.8rem;padding:.55rem .84rem;gap:.5rem}
+article select{min-width:0;padding:.25rem .35rem;max-width:80%;font-size:.9rem;background:#0e1929}
+article strong{font-size:.94rem;font-weight:600}
+canvas{background:#020508;display:block;width:100%;height:clamp(17rem,30vw,31rem);cursor:crosshair}
+.caption{padding:.65rem .85rem;color:var(--muted);font-size:.84rem;min-height:2.8rem}
+.readout{margin:1rem 0 .6rem}
+#status{font-size:.94rem;font-weight:600;letter-spacing:-.01em}
+button{font-size:.88rem}
+.coords{margin:.4rem 0 1rem;padding-bottom:1rem;border-bottom:1px solid var(--line)}
+.coords label{min-width:0;background:var(--panel);padding:.7rem .85rem;border-radius:.5rem}
+.coords output{min-width:3ch;text-align:right;font-size:.85rem}
+.checks{gap:.5rem 1.1rem}
+#methodNote{margin:1rem 0}
+small{font-size:.81rem;color:var(--muted)}
+section,details{margin-top:1.5rem;border-top:1px solid var(--line);padding-top:1.45rem}
+summary{cursor:pointer;font-weight:600;color:var(--accent)}
+table{width:100%;font-size:.91rem;border-collapse:collapse}
+td,th{border-bottom:1px solid var(--line);text-align:right;padding:.6rem .8rem}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:550}
+tr.selected{background:#1c3655}
+td button{background:transparent;border:0;text-decoration:underline;text-underline-offset:.2rem;color:var(--accent);padding:.2rem 0;min-height:2rem}
+.scroll{overflow:auto}
+#warning{color:#ffc080}
+@media(max-width:1000px){main{padding:1.2rem}.zoom{margin-left:0}.views{gap:.5rem}article .label{flex-wrap:wrap;align-content:center;gap:.25rem;min-height:5.8rem}article select{max-width:100%;width:100%}canvas{height:32vw}}
+@media(max-width:720px){main{padding:1rem}h1{font-size:1.52rem}.views,.coords{grid-template-columns:repeat(2,minmax(0,1fr))}
+article:first-child,.coords label:last-child{grid-column:1/-1}
+article:first-child .label{min-height:2.85rem}article:first-child select{width:auto}
+canvas{height:47vw}article:first-child canvas{height:39vw}
+article .label,.caption{padding:.5rem;font-size:.78rem}
+article select{font-size:.8rem}
+.tools{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto;align-items:end;gap:.55rem}
+.tools label{display:grid;gap:.28rem;min-width:0}
+.tools select{width:100%;min-width:0;padding:.4rem}
+#scenario:not([hidden]){grid-column:1/3}
+#reset{padding:.4rem .55rem}
+.tools:has(#scenario[hidden]){grid-template-columns:1fr 1fr}
+.controls,.readout{gap:.65rem}.coords{gap:.5rem}.coords label{padding:.4rem .55rem;gap:.25rem}
+.zoom{display:contents}.checks{gap:.5rem}.readout button{min-height:2.45rem}
+table{font-size:.81rem}th,td{padding:.5rem .35rem}
+}
+</style></head><body>
+<main>
+<header><h1 id="heading">Compare reconstructions</h1><a href="comparison.html" id="results">View synthetic results</a></header>
+<p id="intro">Loading the comparison…</p>
+<noscript>JavaScript is required to read the embedded volumes.</noscript>
+<p role="alert" id="warning"></p>
+<div class="tools">
+<label id="scenario">Object<select id="case"></select></label>
+<label>Plane<select id="plane"><option value="012">XY</option><option value="021">XZ</option><option value="210">ZY</option></select></label>
+<label>Last panel<select id="mode"><option value="estimate">Estimate B</option><option value="delta">Difference ×8</option><option value="truth">Error ×4</option></select></label>
+<div class="zoom"><label>Zoom<select id="zoom"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+<button id="reset">Reset</button></div>
+</div>
+<div class="views">
+<article><div class="label"><strong id="reference">Known shape</strong><select id="bracket" aria-label="Acquired plane" hidden><option value="0">Previous</option><option value="1">Next</option></select></div>
+<canvas id="original" aria-label="Reference image"></canvas><div class="caption" id="refText"></div></article>
+<article><div class="label"><strong>A</strong><select id="first" aria-label="Method A"></select></div>
+<canvas id="a" aria-label="Estimate A"></canvas><div class="caption" id="textA"></div></article>
+<article><div class="label"><strong>B</strong><select id="second" aria-label="Method B"></select></div>
+<canvas id="b" aria-label="Estimate B or absolute difference"></canvas><div class="caption" id="textB"></div></article>
+</div>
+<div class="readout"><span id="status" role="status"></span><div class="checks"><button id="prev">Previous plane</button><button id="next">Next plane</button></div></div>
+<div class="coords">
+<label>X<input id="x" type="range" min="1"><output for="x"></output></label>
+<label>Y<input id="y" type="range" min="1"><output for="y"></output></label>
+<label>Z<input id="z" type="range" min="1"><output for="z"></output></label>
+</div>
+<div class="checks"><label><input id="guides" type="checkbox" checked>Crosshairs</label>
+<label id="contours"><input id="lines" type="checkbox">Outline at 0.5</label>
+<button id="swap">Swap A and B</button>
+<a id="download" hidden>Open volume B</a></div>
+<p id="methodNote"></p>
+<small>Choose a point on any image to show the shared crosshairs. Differences show absolute intensity changes. Each view uses the same physical scale within its panel.</small>
+<section hidden id="audit">
+<h2>Prediction of withheld slices</h2>
+<p>Every third interior plane was removed before scaling and fitting. Each model predicted the same acquired planes. Errors use the retained contrast range. Lower values mean smaller absolute differences.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Intensity prediction comparison">
+<table><thead><tr><th>Show in B</th><th>Mean error</th><th>Edge error</th><th>95th percentile</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>Edge error uses the top tenth of smoothed in-plane gradients in each withheld image. The images above use the full inputs. Registration and crop came from earlier processing of the full study. This retrospective test checks grayscale predictions only.</p>
+</section>
+<details><summary>How to interpret these views</summary>
+<p>The inferred grid places two extra planes in each gap. Finer sampling cannot recover every unobserved feature. All ten methods start from the Fusion 16 estimate. A sharp line can be wrong even when the grayscale error is small.</p>
+<p>Display values are clipped to the common contrast window and encoded at 16 bits before rendering. Numerical errors use the full precision estimates. Different model outputs can look identical in 8-bit grayscale. Use the difference view to locate subtle changes.</p>
+</details>
+</main>
+<!--VOLUMES-->
+<script>
+"use strict";
+const meta=/*DATA*/;
+const $=id=>document.getElementById(id);
+const dims=meta.shape, sp=meta.spacing, fac=meta.factor, real=!!meta.scores;
+const size=dims[0]*dims[1],stride=4*Math.ceil(2*size/3);
+const sliders=["x","y","z"].map($),pt=[0,0,0],lookup=new Map(),canvases=["original","a","b"];
+function populate(id,entries){for(const [k,label] of Object.entries(entries))$(id).add(new Option(label,k))}
+populate("case",meta.cases);populate("first",meta.names);populate("second",meta.names);
+$("first").value="fusion";$("second").value="tensor";
+$("intro").textContent=real?"Local experimental MRI volumes. The first panel shows acquired samples. Panels A and B are estimates. No clinical validation or diagnostic use.":"Synthetic example from seed "+meta.seed+". The first panel is the known continuous field sampled on the fine grid. Compare two estimates on the same plane.";
+if(real){
+ $("reference").textContent="Acquired data";$("results").hidden=true;$("scenario").hidden=true;$("contours").hidden=true;
+ $("mode").options[2].remove();$("audit").hidden=false;$("download").hidden=false;
+ for(const [key,v] of Object.entries(meta.scores)){
+   const row=document.createElement("tr"),td=document.createElement("td"),button=document.createElement("button");
+   button.textContent=meta.names[key];button.onclick=()=>{$("second").value=key;update()};
+   row.dataset.model=key;td.append(button);row.append(td);
+   for(const n of v){const cell=document.createElement("td");cell.textContent=n.toFixed(6);row.append(cell)}
+   $("rows").append(row);
+ }
+}else $("case").value="shell";
+function volume(key){
+ const id="vol-"+$("case").value+"-"+key;
+ if(lookup.has(id))return lookup.get(id);
+ const text=$(id).textContent;
+ if(text.length!==stride*dims[2])throw Error("Incomplete display volume");
+ const data=new Uint16Array(size*dims[2]);
+ for(let z=0;z<dims[2];z++){
+   const bin=atob(text.slice(z*stride,(z+1)*stride));
+   if(bin.length!==size*2)throw Error("Invalid plane");
+   for(let i=0;i<size;i++)data[z*size+i]=bin.charCodeAt(i*2)+256*bin.charCodeAt(i*2+1);
+ }
+ if(lookup.size>=4)lookup.delete(lookup.keys().next().value);
+ lookup.set(id,data);
+ return data;
+}
+function crop(width,extent,center){return Math.min(0,Math.max(width-extent,width/2-center))}
+const scratch=document.createElement("canvas");
+function draw(id,values,z,other,factor){
+ const canvas=$(id),g=canvas.getContext("2d"),dpr=devicePixelRatio||1;
+ const [i,j,n]=Array.from($("plane").value,Number);
+ const w=dims[i],h=dims[j],origin=id==="original"&&real;
+ canvas.width=Math.round(canvas.clientWidth*dpr);canvas.height=Math.round(canvas.clientHeight*dpr);
+ const dx=canvas.width,dy=canvas.height;
+ const scale=Math.min(dx/(sp[i]*w),dy/(sp[j]*h))*Number($("zoom").value);
+ const sx=scale*sp[i],sy=scale*sp[j];
+ const ox=w*sx<dx?(dx-w*sx)/2:crop(dx,w*sx,(pt[i]+.5)*sx);
+ const oy=h*sy<dy?(dy-h*sy)/2:crop(dy,h*sy,(pt[j]+.5)*sy);
+ const pixelStride=[1,dims[0],size];
+ const img=g.createImageData(w,h),buf=img.data;
+ const u=pixelStride[i],v=pixelStride[j];
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const dest=4*(x+y*w),ix=z*pixelStride[n]+x*u+y*v;
+   const blank=origin&&(Math.floor(ix/size)%fac!==0);
+   const value=other?Math.abs(other[ix]-values[ix])*factor:values[ix];
+   const gray=blank?0:Math.round(value/257);
+   const edge=!other&&$("lines").checked&&!real&&values[ix]>=32768&&
+    ((x>0&&values[ix-u]<32768)||(x<w-1&&values[ix+u]<32768)||(y>0&&values[ix-v]<32768)||(y<h-1&&values[ix+v]<32768));
+   buf[dest]=edge?255:gray;buf[dest+1]=edge?191:gray;buf[dest+2]=edge?70:gray;buf[dest+3]=255;
+ }
+ scratch.width=w;scratch.height=h;scratch.getContext("2d").putImageData(img,0,0);
+ g.imageSmoothingEnabled=false;g.drawImage(scratch,ox,oy,w*sx,h*sy);
+ if($("guides").checked){
+   const px=ox+(pt[i]+.5)*sx,py=oy+(pt[j]+.5)*sy;
+   g.strokeStyle="#64e9fa";g.lineWidth=dpr;g.beginPath();
+   g.moveTo(px,oy);g.lineTo(px,oy+sy*h);g.moveTo(ox,py);g.lineTo(ox+sx*w,py);g.stroke();
+ }
+ canvas.onclick=e=>{
+   const rect=canvas.getBoundingClientRect();
+   const x=Math.floor(((e.clientX-rect.left)*dx/rect.width-ox)/sx),y=Math.floor(((e.clientY-rect.top)*dy/rect.height-oy)/sy);
+   if(x<0||y<0||x>=w||y>=h)return;
+   pt[i]=x;pt[j]=y;$("guides").checked=true;update();
+ };
+}
+function update(){
+ try{
+   const n=Number($("plane").value[2]);
+   pt[n]=Math.max(0,Math.min(dims[n]-1,pt[n]));
+   sliders.forEach((s,i)=>{s.max=dims[i];s.value=pt[i]+1;s.nextElementSibling.value=s.value});
+   const gap=pt[2]%fac,lower=Math.floor(pt[2]/fac);
+   const pair=real&&n===2&&gap>0;
+   $("bracket").hidden=!pair;
+   const original=pair?(lower+Number($("bracket").value))*fac:pt[n];
+   $("refText").textContent=real?(n===2?"Acquired slice "+(1+original/fac):"Only acquired planes are filled"):"Synthetic ground truth";
+   const a=$("first").value,b=$("second").value,mode=$("mode").value;
+   const x=volume(a),y=volume(b),ref=volume(real?"linear":"truth");
+   $("textA").textContent=meta.names[a];
+   $("textB").textContent=mode==="delta"?"Absolute difference from A ×8":mode==="truth"?"Error against truth ×4":meta.names[b];
+   $("methodNote").textContent=meta.names[b]+" · "+meta.notes[b];
+   $("status").textContent="Plane "+(pt[n]+1)+" of "+dims[n]+" · "+(n!==2?"Resliced profile":gap?"Between slices "+(lower+1)+" and "+(lower+2):"At acquired position "+(lower+1));
+   $("prev").disabled=pt[n]===0;$("next").disabled=pt[n]===dims[n]-1;
+   if(real){
+     $("download").href=b+".nii.gz";
+     for(const row of $("rows").children)row.classList.toggle("selected",row.dataset.model===b);
+   }
+   draw("original",ref,original,null,1);draw("a",x,pt[n],null,1);
+   draw("b",y,pt[n],mode==="delta"?x:mode==="truth"?ref:null,mode==="delta"?8:4);
+   $("warning").textContent="";
+ }catch(error){$("warning").textContent="Could not display the volume. Rebuild the offline comparison and reopen it.";throw error}
+}
+function reset(){
+ dims.forEach((d,i)=>pt[i]=Math.floor(d/2));if(pt[2]%fac===0)pt[2]++;
+ $("mode").value="estimate";$("plane").value="012";$("zoom").value="1";
+ $("guides").checked=false;$("bracket").value="0";$("lines").checked=false;
+ update();
+}
+$("swap").onclick=()=>{const value=$("first").value;$("first").value=$("second").value;$("second").value=value;update()};
+$("prev").onclick=()=>{pt[Number($("plane").value[2])]--;update()};
+$("next").onclick=()=>{pt[Number($("plane").value[2])]++;update()};
+$("reset").onclick=reset;
+for(const id of ["first","second","plane","mode","case","zoom","bracket","guides","lines"])$(id).onchange=update;
+sliders.forEach((s,i)=>s.oninput=()=>{pt[i]=+s.value-1;update()});
+window.addEventListener("resize",update);
+reset();
+</script></body></html>

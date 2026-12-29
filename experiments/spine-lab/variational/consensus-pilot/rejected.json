@@ -1,0 +1,11 @@
+{
+  "digests": {
+    "consensus.py": "5b308c2dff1986569599e65fc6f9baaa2f67ea486e2584e3e9d1b9b13ede9f8c",
+    "compare_consensus.py": "171d3b94d38fd073f49b6ec052eb8037be7b0ee170c42d5fb70a4b09432995ba",
+    "consensus-pilot/comparison.csv": "4152d284abc7e914d90139b398d1cc30513f5241f97b94645fd9323949df8866"
+  },
+  "rule": 0.25,
+  "seed_start": 9961,
+  "seed_end": 9972,
+  "decision": "Rejected after local worsening exceeded the repeat pass on the replay set."
+}

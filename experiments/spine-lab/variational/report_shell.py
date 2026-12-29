@@ -49,8 +49,9 @@ def report(audit, frozen, names, titles):
     joint = frozen.get("method") == "unanimous"
     patch = frozen.get("method") == "patch"
     margin = frozen.get("method") == "margin"
+    consensus = frozen.get("method") == "consensus"
     hybrid = frozen.get("method") == "hybrid"
-    fusion = frozen.get("method") == "fusion" or hybrid
+    fusion = frozen.get("method") == "fusion" or hybrid or consensus
     cross = frozen.get("method") == "cross"
     twin = frozen.get("method") == "twin"
     companion = frozen.get("method") == "companion"
@@ -122,6 +123,28 @@ def report(audit, frozen, names, titles):
             "El mapa de cambios muestra el movimiento final. La reconstrucción en grises "
             "se consulta aparte. Solo las imágenes originales aportan evidencia al ajuste.</p>"
         )
+        if consensus:
+            pieces[-1] = pieces[-1].replace("15 y 16", "15 y 18")
+            pieces.append(
+                "<p>En la versión 18, cada punto sin una propuesta geométrica sólida "
+                "puede conservar hasta un dieciseisavo de la propuesta de la versión 15 si "
+                "los perfiles originales la respaldan. El desacuerdo entre predicciones "
+                "reduce esta fracción o la anula. Se conservan las restricciones por "
+                "contacto, bordes en competencia y continuidad de la superficie.</p>"
+                "<p>La vista de grises compara los métodos 15 y 16. La "
+                "<a href='../probe-16/ocultos.html'>prueba local de cortes ocultos</a> "
+                "evalúa esa predicción de grises por separado.</p>"
+            )
+        if hybrid:
+            pieces[-1] = pieces[-1].replace("15 y 16", "15 y 17")
+            pieces.append(
+                "<p>En la versión 17, si ningún punto de una zona conectada admite "
+                "el ajuste de superficie, se vuelve a la lectura de perfiles de la versión 15. "
+                "Solo se permite hasta la mitad de su propuesta, con los mismos vetos por "
+                "bordes en competencia. Una superficie estimable que contradiga la lectura "
+                "local impide usar esa alternativa en toda la zona. La vista de grises "
+                "compara los métodos de las versiones 15 y 16.</p>"
+            )
     if cross:
         pieces.append(
             "<h2>Cómo revisar las versiones 14 y 15</h2>"
@@ -141,16 +164,6 @@ def report(audit, frozen, names, titles):
             "independiente. El ajuste y la auditoría de la malla usan las imágenes originales. "
             "El mapa de cambios presenta el resultado de los controles geométricos.</p>"
         )
-        if hybrid:
-            pieces[-1] = pieces[-1].replace("15 y 16", "15 y 17")
-            pieces.append(
-                "<p>En la versión 17, si ningún punto de una zona conectada admite "
-                "el ajuste de superficie, se vuelve a la lectura de perfiles de la versión 15. "
-                "Solo se permite hasta la mitad de su propuesta, con los mismos vetos por "
-                "bordes en competencia. Una superficie estimable que contradiga la lectura "
-                "local impide usar esa alternativa en toda la zona. La vista de grises "
-                "compara los métodos de las versiones 15 y 16.</p>"
-            )
     if twin:
         pieces.append(
             "<h2>Cómo revisar las versiones 13 y 14</h2>"

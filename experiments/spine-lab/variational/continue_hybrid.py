@@ -1,10 +1,12 @@
-"""Apply the patchwise rule to a verified v15 parent after synthetic replay."""
+"""Apply a combined rule to a verified v15 parent after synthetic replay."""
 
 import argparse
 import os
 from pathlib import Path
 
-import compare_hybrid as trial
+import compare_consensus
+import compare_hybrid
+import consensus
 import fusion
 import fusion_recipe
 import hybrid
@@ -24,7 +26,7 @@ from reference import copy_checked, put, save
 from trasluz.core.hashing import sha256_file, write_sidecar
 
 
-def fit_patchwise(refs, views, fixed, rule):
+def fit_combined(refs, views, fixed, rule, algorithm):
     # Version 16 supplies the screened evidence. Reconstruct the proposal and
     # require exact agreement before enabling a patchwise fallback.
     fit = fusion_recipe.fit(refs, views, fixed, "sharp")
@@ -41,7 +43,7 @@ def fit_patchwise(refs, views, fixed, rule):
     )
     if not np.array_equal(fit.edit.step, model.edit("sharp").step):
         raise ValueError("Inconsistent first pass")
-    result = hybrid.edit(model, rule)
+    result = algorithm.edit(model, rule)
     return fusion_recipe.Result(result, fields)
 
 
@@ -61,8 +63,13 @@ def build(
     parent,
     experiment_dir,
     out,
+    *,
+    consensus_mode=False,
 ):
     private_output(out)
+    trial, algorithm = (
+        (compare_consensus, consensus) if consensus_mode else (compare_hybrid, hybrid)
+    )
     rule = trial.verify(experiment_dir)
     data, table, models = checked_parent(
         manifest,
@@ -110,7 +117,7 @@ def build(
             mesh = before[k]
             other = [m for name, m in before.items() if name != k]
             fixed = old[k + "__protected"] | assembly.locks(mesh, other, labels, item.label)
-            fit = fit_patchwise(refs, views, fixed, rule)
+            fit = fit_combined(refs, views, fixed, rule, algorithm)
             edit = fit.edit
             candidate, verdict = assembly.select(mesh, edit.step, edit.allowed, labels, item)
             delta = candidate.points - mesh.points
@@ -168,7 +175,7 @@ def build(
             "files": files,
             "guard": data["guard"],
             "parent": proof,
-            "method": "hybrid",
+            "method": "consensus" if consensus_mode else "hybrid",
             "acquisitions": sources,
             "rule": rule,
             "choice": sha256_file(HERE / "fusion-results/validation.json"),
@@ -203,4 +210,5 @@ if __name__ == "__main__":
         "out",
     ):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--consensus", dest="consensus_mode", action="store_true")
     build(**vars(parser.parse_args()))
