@@ -1,0 +1,64 @@
+<!doctype html><html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline' blob:; worker-src blob:">
+<title>GOLD 06 · Contraste con la resonancia</title>
+<style>
+:root{color-scheme:dark;--dim:#b1c1c9;--line:#31434c;--teal:#92e1d1;--gold:#efb679;--white:#f7f6ed}
+*{box-sizing:border-box}body{font:15px/1.45 system-ui,sans-serif;color:var(--white);background:#0b131a;margin:0 auto 50px;max-width:1730px;padding:0 3vw}button,select,a{font:inherit}
+a{color:var(--teal);text-underline-offset:4px}header,nav,.line,.row,.actions,.key{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+header{border-bottom:1px solid var(--line);padding:16px 0;justify-content:space-between}nav{gap:18px;font-size:14px}
+small,.mono{font:600 12px/1.4 ui-monospace,monospace;letter-spacing:.05em;color:var(--gold)}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,3.1vw,39px);letter-spacing:-.035em;line-height:1.2}
+h2{font-size:19px}p{color:var(--dim);max-width:86ch}
+.line,.row{justify-content:space-between}.line{margin:19px 0 13px}
+button,select{background:#17262f;border:1px solid #40545e;color:#edf3ed;border-radius:7px;padding:8px 12px;cursor:pointer;font-size:14px;max-width:100%;min-width:0}
+button:hover,select:hover,button:focus-visible{border-color:var(--teal)}
+button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:#112227}
+button:disabled{opacity:.45;cursor:default}label{display:inline-flex;align-items:center;gap:4px;font-size:14px}
+input{accent-color:var(--teal)}.box{border-radius:12px;border:1px solid var(--line);background:#101e26;min-width:0;overflow:hidden}
+main{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.row{padding:10px 12px}canvas{display:block;width:100%;height:clamp(360px,49vh,680px);background:radial-gradient(ellipse at 50% 50%,#293a45,#0e1921);cursor:crosshair;touch-action:none}#scene{cursor:grab}#scene:active{cursor:grabbing}#mr{background:#05090b}
+#slice{min-width:48px;flex:1;margin:0}#part{width:min(335px,100%)}#spot{max-width:min(385px,100%)}#seq{max-width:210px}
+.key{gap:7px 16px;min-height:47px;padding:10px 0;font-size:14px;color:#d5dfe2}.key span{display:inline-flex;align-items:center;gap:6px}.key i{display:inline-block;width:11px;height:11px;border-radius:3px}
+#info{border-top:1px solid var(--line);padding:13px 0}#info p{max-width:110ch;margin-top:6px}#notice{color:#f2c394}
+details{padding:12px 0;border-top:1px solid var(--line)}summary{cursor:pointer;color:var(--teal);font-weight:600}details p{margin-top:12px}
+#sheet{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px;margin-top:13px}td,th{padding:7px 9px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}
+td button{background:none;border:0;padding:4px;color:var(--teal);text-align:left}tr:hover{background:#21313b}
+#progress{color:var(--gold);margin:15px 0}.warn{color:#efa3ac}.sub{font-size:14px}.sub label{font-size:13px}
+@media(max-width:990px){main{grid-template-columns:minmax(0,1fr)}canvas{height:400px}.line{margin:14px 0}.row{padding:9px}nav{gap:10px}}
+@media(max-width:560px){canvas{height:324px}button,select{font-size:13px;padding:8px}nav{font-size:13px}header{padding:10px 0}body{font-size:14px}.actions{gap:6px}#seq{max-width:169px}#part,#spot{width:100%}}
+</style></head>
+<body><header><small>SPINE LAB &nbsp; / &nbsp; GOLD 06 &nbsp; · &nbsp; LOCAL</small>
+<nav><a href="review.html">Informe y renders</a><a href="../gold-05/index.html">GOLD 05</a><a href="gold06.blend" download>Blender ↓</a></nav></header>
+<div class="line"><h1>Modelo y resonancia</h1><small>EXPERIMENTAL · SIN VALIDACIÓN CLÍNICA</small></div>
+<p>Elige una estructura o un punto de revisión. Los colores describen el proceso de reconstrucción. Ninguno confirma la identidad de un tejido.</p>
+<div id="progress">Abriendo la comparación local…</div>
+<div class="line"><div class="actions"><select id="part" aria-label="Estructura"></select><button id="reset">Sacro</button><button id="all">Columna</button><button id="alone">Aislar</button></div>
+<div class="actions"><select id="spot" aria-label="Punto de revisión"></select><button id="nextSpot">Siguiente punto</button></div></div>
+<main><div class="box">
+<div class="row"><select id="mode" aria-label="Capa 3D"><option value="review">Discrepancias</option><option value="edge">Bordes de señal</option><option value="cover">Cobertura</option><option value="all">Mapa de Blender</option><option value="plain">Forma estimada</option></select>
+<div class="actions"><button id="back">Posterior</button><button id="oblique">Oblicua</button><button id="match">Alinear</button></div></div>
+<canvas id="scene" aria-label="Vista 3D interactiva del modelo"></canvas>
+<div class="row"><span id="where" class="mono"></span><button id="old">Ver GOLD 05</button></div>
+</div>
+<div class="box"><div class="row"><select id="seq" aria-label="Serie"></select><span id="stamp" class="mono"></span><button id="wide">Campo completo</button></div>
+<canvas id="mr" aria-label="Resonancia original y sección real de la malla"></canvas>
+<div class="row"><button id="prev" aria-label="Corte anterior">‹</button><input type="range" min="1" id="slice" aria-label="Corte"><span id="count"></span><button id="next" aria-label="Corte siguiente">›</button></div></div></main>
+<div class="line sub"><div class="actions"><button id="center">Centrar</button><button id="locate">Corte más cercano</button><button id="other">T2 sagital</button><button id="loupe">Lupa ×4</button><button id="clean">RM limpia</button></div>
+<div class="actions"><label style="color:#fef2af"><input type="checkbox" id="cut" checked>Malla</label><label style="color:#beaeff"><input type="checkbox" id="delta">Comparar sacro</label><label style="color:#6ee9e1"><input type="checkbox" id="sag">Máscara sagital</label><label style="color:#ff83ae"><input type="checkbox" id="cor">Máscara coronal</label></div></div>
+<div class="key" id="key"></div>
+<section id="info"><h2 id="heading"></h2><p id="notice" role="status"></p><p id="pick"></p><p id="facts"></p></section>
+<details id="inventory"><summary>Revisión por estructura y región de señal</summary>
+<p>Las columnas muestran porcentajes del área de malla según los centros de sus triángulos. Los criterios pueden coincidir. Dos contrastes sagitales cuentan como una orientación. La columna de discrepancia exige dos máscaras disponibles. No son porcentajes de precisión.</p>
+<div id="sheet"><table><thead><tr><th>Modelo</th><th>Sin corte</th><th>Cobertura en 2+</th><th>Borde en 2+</th><th>Discrepancia</th><th>Propuesta</th><th>Alineación</th></tr></thead><tbody id="rows"></tbody></table></div></details>
+<details><summary>Cómo leer los mapas y sus límites</summary>
+<p>Gira la malla, usa la rueda para acercarte o pulsa una superficie para localizarla en la RM. El botón Alinear iguala la dirección de la cámara a la imagen. En vista posterior la orientación de la pantalla puede estar invertida respecto al corte coronal. El cursor discontinuo indica que el punto queda fuera del espesor del corte.</p>
+<p>La línea amarilla representa la malla seleccionada en el plano central. Con «Comparar sacro» la línea violeta discontinua muestra la otra versión. Pulsa sobre el detalle de interés y luego «Lupa ×4» para ampliar los píxeles existentes. La ampliación no aporta resolución.</p>
+<p>Turquesa y rosa son predicciones del algoritmo proyectadas sobre ese plano. Una máscara puede estar interpolada entre cortes. Usa «RM limpia» para mirar los píxeles originales. Los mapas de bordes y la tabla muestran la señal antes de revisar la alineación. En el mapa de Blender, las coincidencias que dependen de una alineación dudosa se marcan para revisión.</p>
+<p>Los puntos de revisión señalan discrepancias de los algoritmos. «Ambas máscaras» indica que coinciden en una región alejada de la malla. «Solo malla» señala lo contrario. El marcador blanco se dibuja por encima de la malla incluso si está detrás. El tamaño de los grupos depende del muestreo, del umbral de distancia y de la cobertura. Las zonas sin avisos siguen siendo estimaciones.</p>
+<p>Un borde débil también puede deberse al ángulo de la cara. Una transición de señal puede pertenecer a otro tejido. El color ocre abarca la propuesta local, el canal aproximado, las superficies inferidas y las señales sin identidad asignada. Ninguna zona está validada como anatomía real.</p></details>
+<script id="payload" type="application/json">%%DATA%%</script>
+<!-- %%LICENSE%% -->
+<script>const modules=%%MODULES%%;
+%%JS%%
+</script></body></html>

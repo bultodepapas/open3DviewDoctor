@@ -55,8 +55,14 @@ def legacy(folder, source):
 
 def prepare(gold, label, folder):
     guide = None
-    if label in ("GOLD 04", "GOLD 05"):
-        if label == "GOLD 05":
+    if label in ("GOLD 04", "GOLD 05", "GOLD 06"):
+        if label == "GOLD 06":
+            sys.path.insert(0, str(LAB / "gold06"))
+            from release06 import verify as verify_audit
+
+            release = verify_audit(gold["root"], gold["prior"], gold["previous"], folder)
+            filename = "gold06.blend"
+        elif label == "GOLD 05":
             sys.path.insert(0, str(LAB / "gold05"))
             from release05 import verify as verify_revision
 
@@ -113,15 +119,19 @@ def build(reference, choices, output):
         raise ValueError("Expected the sealed reference")
     if "GOLD 05" in choices and "GOLD 04" not in choices:
         raise ValueError("Include the verified GOLD 04 parent for GOLD 05")
+    if "GOLD 06" in choices and "GOLD 05" not in choices:
+        raise ValueError("Include the verified GOLD 05 parent for GOLD 06")
     output.mkdir(mode=0o700)
     entries = {}
     for label, folder in choices.items():
-        if not re.fullmatch(r"GOLD 0[123]( Neural)?|GOLD 0[45]|V1[1-6]( [A-H][12]?)?", label):
+        if not re.fullmatch(r"GOLD 0[123]( Neural)?|GOLD 0[456]|V1[1-6]( [A-H][12]?)?", label):
             raise ValueError("Unsupported edition")
         slug = label.lower().replace(" ", "-")
         context = {**gold, "root": reference}
-        if label == "GOLD 05":
+        if label in ("GOLD 05", "GOLD 06"):
             context["prior"] = Path(choices["GOLD 04"])
+        if label == "GOLD 06":
+            context["previous"] = Path(choices["GOLD 05"])
         scene, expected, parts = prepare(context, label, Path(folder))
         target = output / slug
         target.mkdir()
