@@ -2,6 +2,8 @@
 
 [Task index](../../../docs/guide/index.md) · [Solver](elastic.py) · [Controlled experiment](synthetic.csv) · [Native-plane audit](assess.py)
 
+Use [Patterns 23](#patterns-23) to review paired image crops and switch between the two checked Blender assemblies. The new soft-tissue replay documents how the solver handles points exactly on a boundary.
+
 For the separate spinal cord illustration in Blender, see [Cord 22](#cord-22) and the [synthetic shape trials](support-results/cord.json).
 
 This separate lab model starts with the staged TotalSpineSeg prediction. It uses the label identities and connectivity as priors. It rebuilds the geometry from that grid without importing a previous Blender surface. It cannot recover a missing label, fix the level scheme or resolve tissue identity. The output is an illustrative Tier D copy. No change is made to the label volume, application presets, source run or GOLD.
@@ -1109,7 +1111,7 @@ For hidden bends, the additional outlines and moving frame reduced errors by 68.
 
 ### Reproduce Neural 21
 
-The paired trials used Apple M1 arm64, Python 3.12.16, NumPy 2.5.5 and SciPy 1.18.1. Run from the checkout in the lab environment with Pillow. Open the generated HTML directly in a WebGL 2 browser with gzip decompression. Choose an unused output file.
+The original paired trials used Apple M1 arm64, Python 3.12.16, NumPy 2.5.5 and SciPy 1.18.1. Run batch trials in the project container with Pillow. The current section solver uses the [version 23 boundary rule](#soft-tissue-boundaries). Open the generated HTML directly in a WebGL 2 browser with gzip decompression. Choose an unused output file.
 
 ```sh
 P=.venv/bin/python
@@ -1175,4 +1177,72 @@ bash "$E/scene.sh" "$CORD/cord"
 bash "$E/scene.sh" "$CORD/context"
 "$P" "$E/cord_local.py" verify "$CORD"
 "$P" "$E/cord_review.py" "$GOLD" "$VOLUMES" "$NEURAL" "$CORD"
+```
+
+## Patterns 23
+
+[Paired crop model](profile23.py) · [Synthetic test](profile_trial.py) · [Results](support-results/patterns.json) · [Offline viewer builder](profile_review.py)
+
+Start with **Matched points**. The two marks locate the selected crossings on the acquired planes. Move the slider to inspect a different pair. **Proposed paths** adds the hypothetical lines. **View** switches between the partial spinal cord and surrounding soft tissues. Each view preserves a separately checked assembly. Combining all the meshes at once would require another contact check. Use the existing Neural 21 and Cord 22 files for Blender.
+
+The packager verifies both scenes, their common source and reference receipts, shared vertices, triangles, paired crossings and the sealed Neural 21 viewer. It uses the existing windowed 8-bit crops and the original pixel pitch. Windowing can hide differences. This review checks image shape only. It cannot identify a nerve, infer missing branches or authorize surface edits. For comparison, a [published lumbosacral nerve-root dataset](https://www.nature.com/articles/s41597-024-03919-4) used dedicated high-resolution CISS alongside DESS and T2-TSE imaging. This experiment does not reproduce that acquisition.
+
+### Competition between image patterns
+
+For each crop, select pixel centres inside a disk of radius 4 mm around the stored crossing. Abstain if the disk is clipped or any quadrant has fewer than eight samples. Compare four families of templates at that fixed centre. A compact trough has a radial Gaussian shape. Competitors represent a long stripe, a blurred edge of either sign and two nearby troughs. All dimensions and decision thresholds are experimental settings.
+
+1. Leave out one quadrant. On the other three, fit intensity as `y = Bβ + αg + ε` with `B = [1, x, z]`, a pattern column g and nonnegative gain α. Let R project away the affine background in the training set. Then `α = max(0, (Rg)ᵀ Ry) / ‖Rg‖²` with a numerical floor on the denominator. Pick the lowest training loss within each family and predict the omitted pixels.
+2. Sum the four held-out squared errors for each family. The winner must reduce baseline error by at least 35% and beat the runner-up by more than 7% of baseline error. Weak baseline variation or a near tie leaves the crop unresolved. Nearby pixels are correlated and the crossings were already selected using the images.
+3. Check whether the compact fit conceals elongation. Refit with a finer radial grid, first derivatives for small centring errors and a radial width term. Add the second angular harmonic `g(x² − z²), 2gxz`. Veto the compact result when `(1 + 10 / ν) RSS_full < RSS_reduced`, with ν equal to the number of pixels minus nine. This engineering threshold has no calibrated significance level.
+4. Both crops must pass for the pair to receive the compact description. The two positions can differ. Neither an uninformative crop nor a precise fit changes the verified geometry or the fidelity tier.
+
+The [paired trial](support-results/patterns.json) used 96 seeds per condition, 104301–104396. Seeds 41–56 informed development. Each synthetic pixel averages nine subpixel samples with varying orientation, drift, noise and pixel pitch. Each row starts with 96 pairs. The second column reapplies the earlier ring criterion to the same display pixels, without a 3D search. The last two columns count pairs described as compact after that criterion.
+
+| Synthetic signal | Passed ring | Quadrant test | With symmetry check |
+| --- | ---: | ---: | ---: |
+| Single compact trough | 96 | 72 | 71 |
+| Tilted single trough | 96 | 3 | 0 |
+| Stripe | 96 | 0 | 0 |
+| Two separated troughs | 96 | 0 | 0 |
+| Strongly merged pair | 96 | 56 | 37 |
+| Offset trough | 92 | 5 | 0 |
+| Compact in one crop, stripe in the other | 96 | 0 | 0 |
+| Edge or noise, each | 0 | 0 | 0 |
+| Same pixels as the first row, different identity | 96 | 72 | 71 |
+
+The symmetry check reduced confusion on merged pairs at the cost of losing a single compact example and the remaining tilted examples. Identical pixels with different identities give identical outputs. The experiment cannot estimate anatomical accuracy.
+
+### Soft-tissue boundaries
+
+The [original irregular-section replay](support-results/sections.json) on arm64 and a repeat on x86-64 disagreed on several counts. For example, the hidden-bend tendon trial skipped 18 gaps on arm64 and 17 on x86-64. Perturbing the zero boundary on the same CPU changed the decisions. Linear interpolation can place a pixel centre exactly on a contour, where tiny floating-point differences can change the sign and even disconnect a fill.
+
+The [current solver](support_shapes.py) treats the zero contour as part of the closed foreground with a roundoff allowance of 10⁻¹⁰ pixel units. Apply the same rule to both projected endpoints, the blended distance and the equal-input fixed control. A regression test reverses the planes and perturbs each projected field by ±10⁻¹². It checks an exact half-pixel shift and keeps every observed mask intact. The original benchmark remains archived above.
+
+The [new replay](support-results/sections23.json) keeps the same seeds and 18 hidden planes per shape. Counts are pooled voxel errors over simulated tendon, muscle, organ and connective-sheet masks. Skipped gaps count as empty. No new tissue labels enter the local scene.
+
+| Condition | Seven outlines, moving | Thirteen outlines, fixed | Thirteen outlines, moving |
+| --- | ---: | ---: | ---: |
+| Oblique | 6,336 | 9,130 | 5,373 |
+| Aligned | 5,581 | 5,274 | 4,314 |
+| Hidden bend | 54,372 | 23,501 | 17,238 |
+
+The oblique tendon examples skipped six gaps. Pooled errors fell from 552 with seven outlines to 543 with thirteen, although five of the sixteen seeds worsened. The extra outlines supply real information in this simulation. These numbers do not imply that synthesized sections can substitute for them.
+
+### Reproduce Patterns 23
+
+Both new trials ran twice with identical JSON on an AMD Ryzen 5 5500, x86-64, Python 3.12.16, NumPy 2.5.5 and SciPy 1.18.1. Cross-architecture equality of the full new run remains untested. Use a checkout in the project container for batch work. Keep the original and current result files separate.
+
+```sh
+E=experiments/spine-lab/variational
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+"$P" "$E/profile_trial.py"
+"$P" "$E/support_trial.py"
+"$P" -m pytest -W error -o addopts= -q "$E"/test_nerve*.py "$E"/test_profile23.py "$E"/test_profile_review.py "$E"/test_cord.py "$E"/test_support_shapes.py
+```
+
+For lightweight offline review, use the two verified private packages and a fresh private destination. Keep the resulting HTML and receipt private. No new render or volume reconstruction is needed.
+
+```sh
+umask 077
+"$P" "$E/profile_review.py" "$NEURAL" "$CORD" "$PATTERNS"
 ```

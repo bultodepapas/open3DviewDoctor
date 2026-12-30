@@ -1,5 +1,6 @@
 """Known-mask invariants for the independent synthetic shape experiment."""
 
+import hashlib
 import json
 from collections import Counter
 from pathlib import Path
@@ -121,10 +122,32 @@ def test_uneven_sampling_keeps_all_observations_and_skips_only_unsafe_gaps():
             shapes.interpolate(observed, positions=invalid)
 
 
+def test_boundary_ties_preserve_half_pixel_translation(monkeypatch):
+    masks = np.zeros((2, 18, 18), bool)
+    masks[0, 4:10, 5:11] = True
+    masks[1, 4:10, 6:12] = True
+    expected = masks[0] | masks[1]
+    original = shapes.ndi.affine_transform
+    for drift in (-1e-12, 0.0, 1e-12):
+
+        def perturbed(*args, delta=drift, **kwargs):
+            return original(*args, **kwargs) + delta
+
+        monkeypatch.setattr(shapes.ndi, "affine_transform", perturbed)
+        for order in (masks, masks[::-1]):
+            result = shapes.interpolate(order, positions=[0, 2])
+            assert result.decisions == ("filled",)
+            np.testing.assert_array_equal(result.mask[1], expected)
+            np.testing.assert_array_equal(result.mask[::2], order)
+    assert not shapes.inside(-1e-8)
+
+
 def test_extra_sections_replay_hidden_bend():
     import support_trial
 
-    report = json.loads((Path(__file__).parent / "support-results/sections.json").read_text())
+    report = json.loads((Path(__file__).parent / "support-results/sections23.json").read_text())
+    for name, digest in report["code_sha256"].items():
+        assert hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest() == digest
     assert not set(report["seeds"]).intersection(shapes.SEEDS)
     for group in shapes.GROUPS:
         counts = Counter()

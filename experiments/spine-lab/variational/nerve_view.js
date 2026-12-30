@@ -1,6 +1,19 @@
   const {synthetic,parts,paths,colours}=JSON.parse($('#payload').textContent);
   $('#payload').remove();
   const copy={
+    assembly:['View','Vista'],cord:['Partial spinal cord','Médula espinal parcial'],
+    cordMode:['Spine and cord','Columna y médula'],softMode:['Spine and soft tissue','Columna y tejidos blandos'],
+    compact:['Both patches look compact','Ambas muestras parecen compactas'],
+    compactNote:['A compact shape predicts the hidden pixels best in both crops. Overlapping signals can look the same.',
+      'Una forma compacta predice mejor los píxeles ocultos en ambos recortes. Señales superpuestas pueden verse iguales.'],
+    unresolved:['No clear match','Sin coincidencia clara'],
+    unresolvedNote:['A weak signal, an oblique view or two similar fits can leave the shape unresolved.',
+      'Una señal débil, una vista oblicua o dos ajustes similares pueden impedir distinguir la forma.'],
+    competing:['Another shape fits better','Otra forma se ajusta mejor'],
+    competingNote:['In at least one crop a stripe, an edge or two nearby spots predict the hidden pixels better.',
+      'En al menos un recorte, una franja, un borde o dos puntos cercanos predicen mejor los píxeles ocultos.'],
+    incomplete:['Limited coverage','Cobertura limitada'],
+    incompleteNote:['There are too few pixels around a crossing to compare shapes.','Faltan píxeles alrededor de un cruce para comparar formas.'],
     title:['Nerve exit paths','Trayectos de salida nerviosa'],
     demo:['Synthetic nerve paths','Trayectos nerviosos sintéticos'],
     notice:['Tier D illustration for research only. Local contrast cannot establish nerve identity, diameter or continuity.',
@@ -36,7 +49,8 @@
     research:['Research use only','Solo para investigación']
   };
   const keys=Object.keys(paths), canvas=$('#model'), vec=(...p)=>new THREE.Vector3(...p);
-  let es=false, isolated=false, sites=false, selected=keys[0], index=0;
+  const combined=Object.values(parts).some(p=>p.group==='cord');
+  let es=false, isolated=false, sites=combined, selected=keys[0], index=0;
   const t=key=>copy[key][Number(es)];
   const scene=new THREE.Scene(), rig=new THREE.Group(), camera=new THREE.OrthographicCamera(-1,1,1,-1,.01,4000);
   const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
@@ -64,6 +78,13 @@
     const label=document.createElement('label'),input=document.createElement('input'),name=document.createElement('span');
     input.type='checkbox';input.checked=true;input.style.accentColor=colours[group];input.onchange=display;
     name.dataset.copy=group;label.append(input,name);$('#layers').append(label);layers.set(group,input);
+  }
+  // These assemblies have separate contact checks. Never composite them.
+  $('#configuration').hidden=!combined;
+  $('#assembly').onchange=()=>{isolated=false;display();fit(false)};
+  function permitted(group){
+    if(!combined||group==='bone'||group==='disc')return true;
+    return (group==='cord')===($('#assembly').value==='cord');
   }
   // Screen-space marks stay legible at every zoom. The selected pair has two
   // distinct outlines even if both projected locations coincide.
@@ -117,6 +138,7 @@
     const v=vec(), plane=new THREE.Box2(), q=new THREE.Vector2();
     for(const [key,obj] of meshes){
       if(frame!==bounds&&key!==selected)continue;
+      if(parts[key].group!=='guide'&&!permitted(parts[key].group))continue;
       const pos=obj.geometry.attributes.position;
       for(let i=0;i<pos.count;i++){
         v.fromBufferAttribute(pos,i).sub(controls.target);
@@ -144,13 +166,14 @@
   function display(){
     for(const [key,obj] of meshes){
       const group=parts[key].group,guide=group==='guide',current=selected===key;
-      obj.visible=guide?!sites&&(!isolated||current):!isolated&&layers.get(group).checked&&$('#opacity').value>0;
-      obj.material.opacity=guide?(current?1:.38):$('#opacity').value/100;
+      obj.visible=guide?!sites&&(!isolated||current):!isolated&&permitted(group)&&layers.get(group).checked&&$('#opacity').value>0;
+      obj.material.opacity=guide?(current?1:.38):Math.min(1,$('#opacity').value*(group==='cord'?1.9:1)/100);
       obj.material.emissive.setHex(guide&&current?0x683100:0);
       obj.material.depthWrite=obj.material.opacity===1;
       obj.renderOrder=guide?(current?6:4):1;
     }
     for(const {spot,key,i} of marks)spot.visible=key===selected&&(sites||i===index);
+    for(const [group,input] of layers)input.parentElement.hidden=!permitted(group);
     for(const input of [...layers.values(),$('#opacity')])input.disabled=isolated;
     $('#isolate').textContent=t(isolated?'restore':'isolate');
     $('#isolate').setAttribute('aria-pressed',String(isolated));
@@ -169,6 +192,12 @@
     $('#pair').max=count;$('#pair').value=index+1;$('#pair').disabled=count<2;
     $('#statusText').textContent=t(row.status);
     $('#explain').textContent=t(synthetic?row.status+'Note':'localNote');
+    const pattern=row.patterns?.[index];
+    $('#patterns').hidden=!pattern;
+    if(pattern){
+      $('#pattern').textContent=t(pattern);
+      $('#patternNote').textContent=t(pattern+'Note');
+    }
     document.querySelectorAll('figure').forEach((figure,k)=>{
       const hit=row.pairs[index][k], img=figure.querySelector('img'), marker=figure.querySelector('i');
       const label=(synthetic?(k?'B':'A'):(k?'T2':'T1'))+' · '+t(synthetic?'plane':'slice')+' '+hit.slice;

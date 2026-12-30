@@ -31,6 +31,7 @@ COLOURS = {
     "vessel": "#6d9bcf",
     "tendon": "#d1e0ee",
     "sheet": "#63c2c2",
+    "cord": "#ffe78b",
 }
 GROUPS = {
     "muscle": "muscle",

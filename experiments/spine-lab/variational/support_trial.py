@@ -33,7 +33,7 @@ def score(seed, group, case):
     fields = [shapes._section(m)[2] for m in observations]
     for i, (a, b) in enumerate(pairwise(indices)):
         for j in range(a + 1, b):
-            fixed[j] = (b - j) * fields[i] + (j - a) * fields[i + 1] > 0
+            fixed[j] = shapes.inside(((b - j) * fields[i] + (j - a) * fields[i + 1]) / (b - a))
 
     def errors(mask):
         return int(np.count_nonzero((mask != truth)[hidden]))
@@ -57,6 +57,7 @@ def benchmark():
 
     return {
         "scope": "Synthetic voxel errors on the same 18 hidden planes. Skipped gaps count as empty.",
+        "ties": "Both distance blends include zero with 1e-10 pixel roundoff allowance.",
         "code_sha256": {
             p.name: hashlib.sha256(p.read_bytes()).hexdigest()
             for p in (Path(__file__), Path(shapes.__file__))

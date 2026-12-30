@@ -59,8 +59,12 @@ figcaption{font-size:.86rem;font-weight:550;display:flex;align-items:center;gap:
 figcaption:before,.sample{content:"";display:inline-block;width:.7rem;height:.7rem;border:2px solid var(--mark);flex:none}
 .round figcaption:before,.sample{border-radius:50%}
 aside label,.legend,footer{font-size:.88rem}
-#decision{padding-top:1rem;border-top:1px solid var(--ui-border)}
-#decision strong{display:block;color:var(--ui-text);margin-bottom:.32rem;font-size:1rem}
+#decision,#patterns{padding-top:.85rem;border-top:1px solid var(--ui-border)}
+#decision strong,#patterns strong{display:block;color:var(--ui-text);margin-bottom:.32rem;font-size:1rem}
+#patterns p,#decision p{font-size:.88rem}
+#layers label:has(input:disabled){opacity:.55}
+#configuration{display:flex;gap:.65rem;align-items:center;margin:.75rem 0 .25rem;flex-wrap:wrap;font-size:.9rem}
+#configuration select{min-height:2.3rem;padding-block:.35rem}
 #pairRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.9rem;align-items:center}
 .icon{display:grid;place-content:center;min-width:2.7rem;padding:.35rem}
 svg{display:block;width:1.3rem;height:1.3rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -122,6 +126,8 @@ aside,.layers{padding:1rem}aside{display:flex;align-items:stretch}.photos{gap:.6
 </div>
 <div class="layers">
 <div class="row"><h2 data-copy="layers"></h2><label id="opacityLabel"><span data-copy="opacity"></span><input type="range" min="0" max="100" value="46" id="opacity"></label></div>
+<label id="configuration" hidden><span data-copy="assembly"></span>
+<select id="assembly"><option value="cord" data-copy="cordMode"></option><option value="soft" data-copy="softMode"></option></select></label>
 <div id="layers"></div>
 </div>
 </article>
@@ -137,6 +143,7 @@ aside,.layers{padding:1rem}aside{display:flex;align-items:stretch}.photos{gap:.6
 <button class="icon" id="next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
 </div>
 <label><input type="checkbox" id="marks" checked><span data-copy="marks"></span></label>
+<div id="patterns" role="status" hidden><strong id="pattern"></strong><p id="patternNote"></p></div>
 <div id="decision" role="status"><strong id="statusText"></strong><p id="explain"></p></div>
 <p id="empty" hidden data-copy="empty"></p>
 </aside>

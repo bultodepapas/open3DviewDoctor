@@ -23,6 +23,11 @@ CASES = ("oblique", "aligned", "alias", "split", "missing")
 SEEDS = range(23100, 23108)
 
 
+def inside(distance):
+    """Closed foreground at exact boundary ties, including roundoff in pixel units."""
+    return distance >= -1.0e-10
+
+
 @dataclass(frozen=True)
 class Proposal:
     mask: np.ndarray
@@ -105,8 +110,8 @@ def interpolate(masks, *, translation_only=False, positions=None):
             second = transform @ first
             d0 = ndi.affine_transform(da, first, p - first @ centre, order=1, cval=-1)
             d1 = ndi.affine_transform(db, second, q - second @ centre, order=1, cval=-1)
-            result[start + k] = (1 - t) * d0 + t * d1 > 0
-            disagreement[start + k] = (d0 > 0) != (d1 > 0)
+            result[start + k] = inside((1 - t) * d0 + t * d1)
+            disagreement[start + k] = inside(d0) != inside(d1)
 
         # Fail closed on disconnected volumes or strong shape conflict. Both
         # thresholds are synthetic heuristics, not statistical confidence levels.

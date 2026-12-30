@@ -1,0 +1,99 @@
+{
+  "scope": "Synthetic pairs. Alias has the same pixels as single and a different latent identity.",
+  "seeds": [
+    104301,
+    104396
+  ],
+  "cases": {
+    "single": {
+      "compact": 71,
+      "unresolved": 25
+    },
+    "tilted": {
+      "unresolved": 61,
+      "competing": 35
+    },
+    "stripe": {
+      "competing": 96
+    },
+    "step": {
+      "ring_rejected": 96
+    },
+    "pair": {
+      "unresolved": 18,
+      "competing": 78
+    },
+    "merged": {
+      "compact": 37,
+      "unresolved": 58,
+      "competing": 1
+    },
+    "offset": {
+      "unresolved": 92,
+      "ring_rejected": 4
+    },
+    "noise": {
+      "ring_rejected": 96
+    },
+    "mixed": {
+      "competing": 94,
+      "unresolved": 2
+    },
+    "alias": {
+      "compact": 71,
+      "unresolved": 25
+    }
+  },
+  "without_symmetry": {
+    "single": {
+      "compact": 72,
+      "unresolved": 24
+    },
+    "tilted": {
+      "unresolved": 58,
+      "competing": 35,
+      "compact": 3
+    },
+    "stripe": {
+      "competing": 96
+    },
+    "step": {
+      "ring_rejected": 96
+    },
+    "pair": {
+      "unresolved": 18,
+      "competing": 78
+    },
+    "merged": {
+      "compact": 56,
+      "unresolved": 39,
+      "competing": 1
+    },
+    "offset": {
+      "unresolved": 87,
+      "compact": 5,
+      "ring_rejected": 4
+    },
+    "noise": {
+      "ring_rejected": 96
+    },
+    "mixed": {
+      "competing": 94,
+      "unresolved": 2
+    },
+    "alias": {
+      "compact": 72,
+      "unresolved": 24
+    }
+  },
+  "environment": [
+    "x86_64",
+    "3.12.16",
+    "2.5.5",
+    "1.18.1"
+  ],
+  "code_sha256": {
+    "profile_trial.py": "983d5adc7f6efedddeebc1d2fc6d201d33622d2a086a7ae14309f09c4b8b0d1c",
+    "profile23.py": "e1a31e37020b29f7f9fcd3068354d837065984075cc35f28865428e79c60e8e9"
+  }
+}
