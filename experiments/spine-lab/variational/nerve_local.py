@@ -149,20 +149,40 @@ def inspect(review, line, origin, axis, offset):
                 hits.append(h)
     pairs = nerve_path.matches(hits)
     # Score only the two actual contributing intersections in each matched pair.
-    lookup = {(h["card"], h["index"]): h for h in hits}
-    score = sum(
-        min(lookup[a, i]["contrast"], lookup[b, j]["contrast"], 0.26) for a, b, i, j in pairs
-    )
-    return {"pairs": pairs, "support": float(score), "hits": hits}
+    lookup = {(h["card"], h["index"]): h["contrast"] for h in hits}
+    gains = [min(lookup[a, i], lookup[b, j], 0.26) for a, b, i, j in pairs]
+    return {"pairs": pairs, "support": float(sum(gains)), "gains": gains, "hits": hits}
 
 
 def preserves(before, after):
-    pairs = lambda x: {tuple(p[:2]) for p in x["pairs"]}
+    def gains(row):
+        return {tuple(p[:2]): g for p, g in zip(row["pairs"], row["gains"], strict=True)}
+
+    revised = gains(after)
     return (
-        bool(after["pairs"])
-        and pairs(before) <= pairs(after)
+        bool(revised)
+        and all(revised.get(pair, -1) >= gain - 1e-5 for pair, gain in gains(before).items())
         and after["support"] > before["support"] + 1e-5
     )
+
+
+def choose(options, review, origin, axis, sign):
+    """Rank at export precision. A repeated crossing cannot earn a second vote."""
+    candidates = {}
+    for name, option in options.items():
+        if option["clear"] < 1.85 or option["entry"] < 1.1 or option["aperture"] < 2:
+            continue
+        prior = np.asarray(option["exit"])
+        offset = (prior[0] - origin) @ axis - sign * routes.X[0]
+        initial = tube(prior)
+        before = inspect(review, initial[1], origin, axis, offset)
+        if before["pairs"] or name == "geometry":
+            score = (len(before["pairs"]), before["support"], option["aperture"])
+            candidates[name] = score, prior, initial, before, offset
+    if candidates:
+        name = max(candidates, key=lambda k: candidates[k][0])
+        return name, *candidates[name][1:]
+    return None
 
 
 def solve(grid, review, sample):
@@ -175,21 +195,18 @@ def solve(grid, review, sample):
     for index, (k, sign) in enumerate(((k, s) for k in DISCS[1:] for s in (-1, 1)), 1):
         key = f"guide_{index:02}"
         options = routes.guide(grid, k, sign, review)
-        name = bundles.select(options)
-        row = audit[key] = {"prior": name, "displayed": False}
-        if name is None:
+        origin, frame = field.axes(grid.meshes[k])
+        choice = choose(options, review, origin, frame[0], sign)
+        row = audit[key] = {"prior": None, "displayed": False}
+        if choice is None:
             row["reason"] = "no_clear_route"
             continue
-        prior = np.asarray(options[name]["exit"])
-        origin, frame = field.axes(grid.meshes[k])
-        offset = (prior[0] - origin) @ frame[0] - sign * routes.X[0]
+        name, prior, initial, before, offset = choice
+        row["prior"] = name
         proposed, diagnostics = nerve_path.refine(prior, sample, clear)
         row["refinement"] = diagnostics
-        initial = tube(prior)
         revised = tube(proposed)
-        before, after = [
-            inspect(review, m[1], origin, frame[0], offset) for m in (initial, revised)
-        ]
+        after = inspect(review, revised[1], origin, frame[0], offset)
         row.update(before=before, after=after)
         choices = []
         if preserves(before, after):
@@ -351,6 +368,9 @@ def verify(out):
         or set(meta["files"]) != {"model.glb", "plan.json", "audit.json"}
         or any(sealed(out / k) != v for k, v in meta["files"].items())
         or not checks["context"]["passed"]
+        or checks["illustration"] is not True
+        or checks["nerve_identity_verified"] is not False
+        or checks["clinical_validation"] is not False
         or not (out / "scene.blend").stat().st_size
     ):
         raise ValueError("Unverified scene")

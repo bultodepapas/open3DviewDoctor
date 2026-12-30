@@ -1,0 +1,88 @@
+{
+  "metric": "Synthetic mm, corresponding vertices of the shell proposal before export checks",
+  "environment": [
+    "arm64",
+    "3.12.16",
+    "2.5.5",
+    "1.18.1"
+  ],
+  "seeds": [
+    98201,
+    98202,
+    98203,
+    98204,
+    98205,
+    98206,
+    98207,
+    98208,
+    98209,
+    98210,
+    98211,
+    98212,
+    98213,
+    98214,
+    98215,
+    98216
+  ],
+  "sha256": {
+    "cord_trial.py": "114c98c5652880efb3cc701118602461ae4925dc055dd419777b68c170925d78",
+    "cord_fit.py": "299e18865f9d4d480e7f1b0d1d337e9db3805f66f9c0014ec92c35298445b7a5",
+    "elastic.py": "c49c363ebc340cde59a52dc4b8f346cacacd74abaded270008a0bac43f7a45be"
+  },
+  "cases": {
+    "clean": {
+      "prior": 0.15896702327200263,
+      "refined": 0.1291637667146434,
+      "mean_max_before": 0.47687084066734553,
+      "mean_max_after": 0.47681400816239805,
+      "better": 16,
+      "worse": 0,
+      "unchanged": 0
+    },
+    "flat": {
+      "prior": 0.15896702327200263,
+      "refined": 0.15896702327200263,
+      "mean_max_before": 0.47687084066734553,
+      "mean_max_after": 0.47687084066734553,
+      "better": 0,
+      "worse": 0,
+      "unchanged": 16
+    },
+    "one_view": {
+      "prior": 0.15896702327200263,
+      "refined": 0.15896702327200263,
+      "mean_max_before": 0.47687084066734553,
+      "mean_max_after": 0.47687084066734553,
+      "better": 0,
+      "worse": 0,
+      "unchanged": 16
+    },
+    "opposed": {
+      "prior": 0.15896702327200263,
+      "refined": 0.15896702327200263,
+      "mean_max_before": 0.47687084066734553,
+      "mean_max_after": 0.47687084066734553,
+      "better": 0,
+      "worse": 0,
+      "unchanged": 16
+    },
+    "common_shift": {
+      "prior": 0.15896702327200263,
+      "refined": 0.15896702327200263,
+      "mean_max_before": 0.47687084066734553,
+      "mean_max_after": 0.47687084066734553,
+      "better": 0,
+      "worse": 0,
+      "unchanged": 16
+    },
+    "exact_prior": {
+      "prior": 0.0,
+      "refined": 0.0,
+      "mean_max_before": 0.0,
+      "mean_max_after": 0.0,
+      "better": 0,
+      "worse": 0,
+      "unchanged": 16
+    }
+  }
+}

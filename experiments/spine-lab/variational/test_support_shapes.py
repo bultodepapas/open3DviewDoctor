@@ -93,3 +93,41 @@ def test_oblique_results_replay():
             if key != "gaps":
                 assert count == sum(errors[key] for errors, _ in rows)
         assert expected["gaps"] == sum((gaps for _, gaps in rows), Counter())
+
+
+def test_uneven_sampling_keeps_all_observations_and_skips_only_unsafe_gaps():
+    sections = np.zeros((11, 24, 30), bool)
+    for i in range(11):
+        sections[i, 8:13, 2 + i : 7 + i] = True
+    ids = [0, 1, 4, 6, 10]
+    observed = sections[ids]
+    result = shapes.interpolate(observed, positions=ids)
+    assert result.decisions == ("observed", "filled", "filled", "filled")
+    np.testing.assert_array_equal(result.mask, sections)
+    observed[2] = False
+    skipped = shapes.interpolate(observed, positions=ids)
+    assert skipped.decisions == ("observed", "empty", "empty", "filled")
+    np.testing.assert_array_equal(skipped.mask[ids], observed)
+    assert not skipped.mask[2:6].any()
+    for invalid in (
+        [0, 3, 2, 7, 10],
+        [0, 0, 1, 2, 3],
+        [0, 1, 7, 8, 10],
+        [0, 1.5, 4, 6, 10],
+        [1, 2, 4, 6, 10],
+        [0, 2],
+    ):
+        with pytest.raises(ValueError, match="increasing"):
+            shapes.interpolate(observed, positions=invalid)
+
+
+def test_extra_sections_replay_hidden_bend():
+    import support_trial
+
+    report = json.loads((Path(__file__).parent / "support-results/sections.json").read_text())
+    assert not set(report["seeds"]).intersection(shapes.SEEDS)
+    for group in shapes.GROUPS:
+        counts = Counter()
+        for seed in support_trial.SEEDS:
+            counts.update(support_trial.score(seed, group, "alias"))
+        assert dict(counts) == report["cases"]["alias"][group]

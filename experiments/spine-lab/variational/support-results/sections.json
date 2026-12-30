@@ -1,0 +1,135 @@
+{
+  "scope": "Synthetic voxel errors on the same 18 hidden planes. Skipped gaps count as empty.",
+  "code_sha256": {
+    "support_trial.py": "4c8aef68371c2e5ac215b850f872d21b2b1ef51f630e1da2b0a7c6b4d0bf4911",
+    "support_shapes.py": "2a4029adb714bd7f67e1cac7dc159699d43835ab77315095349eaeab6975f558"
+  },
+  "environment": [
+    "arm64",
+    "3.12.16",
+    "2.5.5",
+    "1.18.1"
+  ],
+  "seeds": [
+    24100,
+    24101,
+    24102,
+    24103,
+    24104,
+    24105,
+    24106,
+    24107,
+    24108,
+    24109,
+    24110,
+    24111,
+    24112,
+    24113,
+    24114,
+    24115
+  ],
+  "cases": {
+    "oblique": {
+      "tendon": {
+        "sparse": 552,
+        "fixed": 1121,
+        "moving": 685,
+        "worse_than_fixed": 0,
+        "worse_than_sparse": 12,
+        "skipped": 17
+      },
+      "muscle": {
+        "sparse": 2032,
+        "fixed": 2755,
+        "moving": 1801,
+        "worse_than_fixed": 0,
+        "worse_than_sparse": 3,
+        "skipped": 0
+      },
+      "organ": {
+        "sparse": 2008,
+        "fixed": 2771,
+        "moving": 1790,
+        "worse_than_fixed": 0,
+        "worse_than_sparse": 1,
+        "skipped": 0
+      },
+      "connective_sheet": {
+        "sparse": 1744,
+        "fixed": 3636,
+        "moving": 1764,
+        "worse_than_fixed": 0,
+        "worse_than_sparse": 6,
+        "skipped": 1
+      }
+    },
+    "aligned": {
+      "tendon": {
+        "sparse": 38,
+        "fixed": 36,
+        "moving": 32,
+        "worse_than_fixed": 1,
+        "worse_than_sparse": 6,
+        "skipped": 0
+      },
+      "muscle": {
+        "sparse": 1680,
+        "fixed": 1630,
+        "moving": 1378,
+        "worse_than_fixed": 1,
+        "worse_than_sparse": 0,
+        "skipped": 0
+      },
+      "organ": {
+        "sparse": 2106,
+        "fixed": 2391,
+        "moving": 1731,
+        "worse_than_fixed": 0,
+        "worse_than_sparse": 0,
+        "skipped": 0
+      },
+      "connective_sheet": {
+        "sparse": 1757,
+        "fixed": 1506,
+        "moving": 1453,
+        "worse_than_fixed": 1,
+        "worse_than_sparse": 0,
+        "skipped": 0
+      }
+    },
+    "alias": {
+      "tendon": {
+        "sparse": 4201,
+        "fixed": 2766,
+        "moving": 1610,
+        "worse_than_fixed": 0,
+        "worse_than_sparse": 0,
+        "skipped": 18
+      },
+      "muscle": {
+        "sparse": 17653,
+        "fixed": 6714,
+        "moving": 5419,
+        "worse_than_fixed": 0,
+        "worse_than_sparse": 0,
+        "skipped": 0
+      },
+      "organ": {
+        "sparse": 16346,
+        "fixed": 6261,
+        "moving": 4986,
+        "worse_than_fixed": 0,
+        "worse_than_sparse": 0,
+        "skipped": 0
+      },
+      "connective_sheet": {
+        "sparse": 16172,
+        "fixed": 9786,
+        "moving": 5255,
+        "worse_than_fixed": 0,
+        "worse_than_sparse": 0,
+        "skipped": 0
+      }
+    }
+  }
+}

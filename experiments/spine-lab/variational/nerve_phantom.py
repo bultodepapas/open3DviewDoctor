@@ -12,13 +12,14 @@ from scipy.ndimage import map_coordinates
 
 CASES = ("signal", "competing", "parallel", "merged", "obstacle", "gap", "flat", "noise")
 HOLDOUT = tuple(range(93201, 93233))
+CHALLENGE = ("blurred_pair", "broad_single")
 X = np.linspace(-12, 12, 97)
 BAND = abs(X) <= 4
 
 
 def scene(seed, case):
     """Same prior, latent curve and noise across stresses. Only the scorer sees truth."""
-    if case not in CASES:
+    if case not in CASES + CHALLENGE:
         raise ValueError("Unknown phantom")
     rng = np.random.default_rng([seed, 215])
     angle, phase = rng.uniform(0, 2 * np.pi, 2)
@@ -38,14 +39,23 @@ def scene(seed, case):
     base, target = curves(x)
     grid = np.stack(np.meshgrid(yz, yz, indexing="ij"), axis=-1)
 
-    def tube(centres):
+    def tube(centres, width=0.70):
         d = grid - centres[:, None, None, :]
-        return np.exp(-np.sum(d**2, axis=-1) / (2 * 0.70**2))
+        return np.exp(-np.sum(d**2, axis=-1) / (2 * width**2))
 
     pixels = np.full((len(x), len(yz), len(yz)), 0.72)
     if case != "flat":
         pixels += rng.normal(0, 0.035, pixels.shape)
-    if case not in ("flat", "noise"):
+    if case in CHALLENGE:
+        # Identical broad target, gain, bias and noise with and without a rival.
+        width = rng.uniform(0.85, 1.20)
+        strength = rng.uniform(0.23, 0.32)
+        pixels += 0.04 * np.sin(grid[..., 1] / 3 + phase)
+        pixels -= strength * tube(target, width)
+        if case == "blurred_pair":
+            separation = rng.uniform(0.20, 0.65)
+            pixels -= rng.uniform(0.24, 0.38) * tube(base - separation * normal, width)
+    elif case not in ("flat", "noise"):
         pixels -= 0.30 * tube(target)
     if case in ("competing", "obstacle"):
         pixels -= 0.48 * tube(base - 1.4 * normal) * (abs(x) <= 5)[:, None, None]
@@ -106,7 +116,8 @@ def benchmark(guard=True):
 
     result = {}
     for case in CASES:
-        rows = [score(seed, case, partial(nerve_path.refine, guard=guard)) for seed in HOLDOUT]
+        solver = partial(nerve_path.refine, guard=guard, profile=False)
+        rows = [score(seed, case, solver) for seed in HOLDOUT]
         result[case] = {
             "rows": rows,
             "mean": {

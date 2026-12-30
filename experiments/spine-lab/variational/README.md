@@ -2,9 +2,11 @@
 
 [Task index](../../../docs/guide/index.md) · [Solver](elastic.py) · [Controlled experiment](synthetic.csv) · [Native-plane audit](assess.py)
 
+For the separate spinal cord illustration in Blender, see [Cord 22](#cord-22) and the [synthetic shape trials](support-results/cord.json).
+
 This separate lab model starts with the staged TotalSpineSeg prediction. It uses the label identities and connectivity as priors. It rebuilds the geometry from that grid without importing a previous Blender surface. It cannot recover a missing label, fix the level scheme or resolve tissue identity. The output is an illustrative Tier D copy. No change is made to the label volume, application presets, source run or GOLD.
 
-Start with [Synthesis 20](#synthesis-20), its [reusable recipe](synthesis-results/recipe.json) and the [interactive validation](synthesis-results/comparison.html). This run pairs a new grayscale reconstruction with the unchanged [version 18 surface](#combining-evidence-when-the-geometric-proposal-is-absent-17-and-18). For the preceding ten intensity models, [compare errors](ten-results/comparison.html), [inspect synthetic slices](ten-results/explorer.html) or [read the equations](#ten-experimental-intensity-models-19). The [version 16 image solver](fusion_volume.py) supplies their common starting estimate. These numbers identify Variational lab passes, independent of the application’s Spine Lab preset numbering.
+For illustrative exit paths, open the [synthetic viewer](support-results/explorer.html) or read [Neural 21](#neural-21). For grayscale reconstruction start with [Synthesis 20](#synthesis-20), its [reusable recipe](synthesis-results/recipe.json) and the [interactive validation](synthesis-results/comparison.html). This run pairs a new grayscale reconstruction with the unchanged [version 18 surface](#combining-evidence-when-the-geometric-proposal-is-absent-17-and-18). For the preceding ten intensity models, [compare errors](ten-results/comparison.html), [inspect synthetic slices](ten-results/explorer.html) or [read the equations](#ten-experimental-intensity-models-19). The [version 16 image solver](fusion_volume.py) supplies their common starting estimate. These numbers identify Variational lab passes, independent of the application’s Spine Lab preset numbering.
 
 ## What drives a vertex
 
@@ -1049,3 +1051,128 @@ The local replay requires the verified 15 parent, 16 volume, 18 surface, GOLD 03
 ```
 
 Open `review.html` to compare Adaptive 19 in A with Synthesis 20 in B. Choose **Difference ×8** for subtle changes, or inspect the perpendicular reslices and acquired neighbors. The withheld table repeats the original 19 baseline predictions before scoring the new estimate. The earlier crop and registration make this retrospective. The local package contains the full-precision volumes, copied recipe and byte-verified Blender scene and GLB. The surface review and GOLD links open the original sibling pages. Keep the complete lab offline.
+
+## Neural 21
+
+[Open the offline synthetic viewer](support-results/explorer.html) · [Curve tests](support-results/profiles.json) · [Section tests](support-results/sections.json)
+
+This experiment addresses short lumbar exit corridors. The amber line is a Tier D hypothesis. Its constant width is a drawing choice. A pair of local contrast samples cannot establish the identity, extent, diameter or continuity of a nerve. The experiment leaves the application, voxel labels, locked surfaces and GOLD unchanged.
+
+In the viewer, choose **Merged signals**, then **Isolate**. **Matched points** hides all connecting lines. Step through the pairs with the slider or arrows. The circle and square identify the two crossings in 3D and in the image crops. The markers remain visible through the surfaces. Clear **Mark crossings on images** to inspect unobstructed pixels. In **Proposed paths**, turn on **Show known target** to compare a synthetic line with its generating curve. The four surrounding shapes are independent interpolation examples arranged for display. A and B use disjoint planes of the same simulated grid. The local version instead displays T1 and T2 and has no known target.
+
+### How an edit earns a place in the illustration
+
+1. [Build](nerve_local.py) the [Neural 03 search corridors](../neural03/README.md#decisions-and-failure-modes) on the checked version 18 geometry. Rank eligible options by unique T1/T2 plane pairs, summed capped contrast and aperture coverage. Match nearest first within 1.85 mm. A plane can vote once per path. Track the actual segment crossing each plane even when a curve doubles back. Only the geometry option can start without a pair.
+2. [Refine](nerve_path.py) using Synthesis 20 as a search field. At 25 stations along the prior, transport two transverse axes and compare opposed radial samples. A discrete chain has 29 possible offsets inside a 1.35 mm disk. Its log weights combine ring response, squared offset and the squared change between adjacent offsets. Forward and backward sums give the mean displacement and spread at each station. The endpoints remain fixed. This spread describes a finite search model and has no calibrated probability interpretation.
+3. Veto competing minima, abrupt switches and incompatible ends. For signals that merge, compute a weighted transverse covariance in a 3.2 mm disk. The weight is the positive dark deficit relative to the outer annulus after subtracting 22% of the peak deficit. A mixture with component weights *w* and *1 − w* adds *w(1 − w) d dᵀ* to the within-component covariance, where *d* separates the component centres. This motivates a widening test even if the image has one minimum. The thresholded finite disk only approximates that model.
+4. Let *a ≤ b* be the two eigenvalues and *B* the median major variance at eligible end stations. Veto the edit if the mean of *b / √(aB)* exceeds 1.5 across five consecutive eligible profiles. Subtract the straight trend between the two end centroids from the sequence of transverse centroids. Require a cosine of at least 0.8 between these residuals and the proposed displacements, stacked across at least two active eligible stations. A dominant basin inside the exclusion distance cannot vote in these tests. The thresholds are synthetic heuristics.
+5. Recheck the exported curve on the acquired planes. Each pair contributes the lesser of the two median contrasts, capped at 0.26. A revision must keep every previous plane pair, preserve each contribution within 0.00001 and increase the total by more than 0.00001. A prior still needs a pair to appear. The search and review reuse information. Neither synthesized planes nor repeated intersections supply independent observations.
+6. Require a closed, outward-facing, self-crossing-free guide with clearance from the protected solids and earlier guides. Add only eligible [registered muscles, organs and vessels](nerve_context.py), checking contacts at float32 metre export precision. Omit conflicting context rather than move it. [The viewer builder](nerve_view.py) checks the Blender receipt and recomputes the exact crossings from the GLB against the registered source planes before embedding the crops.
+
+### What improved and what remains uncertain
+
+[Original trial](support-results/curves.json) · [New paired trial](nerve_trial.py) · [Generator](nerve_phantom.py)
+
+Development included seeds 41–120, the earlier 32-seed trial and a 48-seed pilot (94501–94548). The pilot still had eight regressions for blurred pairs after testing width alone. Freeze the direction test and compare all three versions on seeds 95101–95164. Each condition uses the same 64 latent curves. The starting mean point error is 0.47607 synthetic mm. Each entry averages Euclidean errors at 97 corresponding curve indices, including unchanged cases. These tests evaluate the path solver before local image and assembly checks.
+
+| Synthetic condition | Earlier guard | With profile | With both | Earlier worse | Both better / unchanged / worse |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Single tube | 0.08668 | 0.08668 | 0.08668 | 0 | 63 / 1 / 0 |
+| Midway competitor | 0.48116 | 0.47607 | 0.47607 | 1 | 0 / 64 / 0 |
+| Parallel competitor | 0.47607 | 0.47607 | 0.47607 | 0 | 0 / 64 / 0 |
+| Merged pair | 0.54134 | 0.47607 | 0.47607 | 63 | 0 / 64 / 0 |
+| Broader blurred pair | 0.47023 | 0.47796 | 0.47129 | 33 | 5 / 59 / 0 |
+| Broad single tube | 0.11876 | 0.11876 | 0.11876 | 0 | 63 / 1 / 0 |
+| Competitor behind obstacle | 0.15051 | 0.15051 | 0.15051 | 0 | 61 / 3 / 0 |
+| Missing central band | 0.36393 | 0.38354 | 0.38354 | 0 | 64 / 0 / 0 |
+| Flat or noise, each | 0.47607 | 0.47607 | 0.47607 | 0 | 0 / 64 / 0 |
+
+The combined rule trades useful edits for fewer regressions. It slightly increased mean error relative to the earlier guard on the broader blurred pairs and increased it in the gap condition. No method moved the missing central band in this trial. The solver can still confuse aligned signals, suppress a real widening or retain an incorrect prior. Zero observed regressions in these simulations does not certify future performance.
+
+### Sparse soft-tissue outlines
+
+[Moving-frame interpolation](support_shapes.py) · [Original results](support-results/shapes.json) · [Additional-section trial](support_trial.py)
+
+For two single connected masks, interpolate the centre and apply the positive symmetric map *F* satisfying *F A Fᵀ = B* for the endpoint covariances. Pull the two signed-distance fields into this common intermediate frame and blend them. Keep the supplied planes exactly. The solver rejects incomplete outlines, splits, excessive displacement, disconnected fills and strong disagreements. An all-false rejected gap means unknown. Check the decisions before using the mask.
+
+With every fifth plane available, the original oblique trial reduced errors from 10,793 to 4,193 voxels relative to the cubic control. Hidden bends increased errors from 40,010 to 40,722. A bend that vanishes at every observed section cannot be recovered from those sections alone.
+
+The solver now accepts irregular integer plane indices. On seeds 24100–24115 we supplied one **additional observed mask** two or three planes into each gap. All methods were scored on the same 18 remaining hidden planes. The fixed-grid control linearly blends signed distances with those same additional observations. Counts pool tendon, muscle, organ and connective-sheet phantoms. Rejected gaps count as empty.
+
+| Hidden voxel errors | Seven outlines, moving | Thirteen outlines, fixed | Thirteen outlines, moving |
+| --- | ---: | ---: | ---: |
+| Oblique | 6,336 | 10,283 | 6,040 |
+| Aligned | 5,581 | 5,563 | 4,594 |
+| Hidden bend | 54,372 | 25,527 | 17,270 |
+
+For hidden bends, the additional outlines and moving frame reduced errors by 68.2% against sparse transport and 32.3% against equal-input fixed interpolation. On oblique tendons, errors rose from 552 to 685 relative to sparse transport. The denser interpolation skipped 17 gaps in that group. These phantoms test geometry only. The experiment has no source of tendon or connective-sheet labels for the local reconstruction.
+
+### Reproduce Neural 21
+
+The paired trials used Apple M1 arm64, Python 3.12.16, NumPy 2.5.5 and SciPy 1.18.1. Run from the checkout in the lab environment with Pillow. Open the generated HTML directly in a WebGL 2 browser with gzip decompression. Choose an unused output file.
+
+```sh
+P=.venv/bin/python
+E=experiments/spine-lab/variational
+"$P" "$E/nerve_trial.py"
+"$P" "$E/support_trial.py"
+"$P" "$E/nerve_demo.py" out/nerve-demo.html
+"$P" -m pytest -W error -rs "$E"/test_nerve*.py "$E"/test_support_shapes.py
+```
+
+For the separate local illustration use the verified inputs from [version 20](#reproduce-and-inspect-version-20). Set NEURAL to a fresh directory under the ignored lab root. Keep the HTML, audit, GLB and Blender scene private. The approved offline template reopens the scene and checks the geometry.
+
+```sh
+umask 077
+"$P" "$E/nerve_local.py" "$MANIFEST" "$VOLUMES" "$BASE" "$CROSS" "$FINAL18" "$GOLD" "$SYNTH" "$NEURAL"
+bash "$E/scene.sh" "$NEURAL"
+"$P" "$E/nerve_view.py" "$GOLD" "$VOLUMES" "$NEURAL"
+```
+
+Open `index.html` for the paired review or `scene.blend` for the grouped illustration. If no route qualifies, the viewer offers only the checked context.
+
+## Cord 22
+
+[Shell solver](cord_fit.py) · [Synthetic trial](cord_trial.py) · [Results](support-results/cord.json) · [Blender jobs](cord_local.py) · [Source check](cord_review.py)
+
+Open `cord/scene.blend` first. The pale yellow object is the partial spinal cord. Use frames 1–4 for four camera views. Enable the **Image references** collection in the Outliner with the monitor icon and use Material Preview to inspect one original slice at a time. Each plane shows a cropped, windowed selection of native pixels. The rectangle follows the outer pixel edges in the registered frame. The largest complete section by summed absolute loop area selects each plane. This is a framing rule. It gives no indication of image quality.
+
+Open `context/scene.blend` to see the identical mesh with the spine and any previously admitted hypothetical guides. Toggle collections to expose the cord. The close-up omits surrounding geometry. The context view omits the image planes and extra soft tissue. Both scenes are Tier D illustrations. Their ends delimit the displayed segment. They offer no evidence of the anatomical endpoints, internal tracts, roots or continuity beyond the supplied surface.
+
+### What can change
+
+The starting shell is the registered `spinal_cord` mesh that Neural 21 used for clearance, from the checked V14 assembly preserved with GOLD. Only that shell can move. The solver never substitutes the canal, joins an exit guide to the cord, fills gaps or extends either end. All processing stays in a new lab directory. GOLD, Neural 21 and the source labels remain unchanged.
+
+1. For each connected component, find the dominant eigenvector of the area-weighted vertex covariance. Freeze components with an ambiguous axis and a 3 mm band at each end of the projected span. Also freeze field boundaries, coincident seams, fine crossing pairs and regions near other labels or displayed objects. These are algorithm settings.
+2. Use the single-plane blurred transition fit described [above](#what-drives-a-vertex) with three profiles. Require at least two fit stacks to agree within 0.60 mm. Discard conflicting directions and steps within one search bin of zero. A candidate must belong to a triangle with all three corners supported in the same direction. The other registered stacks can veto vertices or lower their travel caps. They contribute no targets. Because they affect the solve, they cannot serve as independent validation. No synthesized volume votes.
+3. Reject repeated fit stacks, including reindexed copies and affine changes of brightness. This check cannot prove independence. For each stack with at least 24 valid votes, regress the offsets on the three components of the surface normal using the vote weights. If a single translation explains over 70% of the weighted squared signal relative to zero, keep the whole starting surface. The check can also reject genuine local variation and miss shifts in sparse evidence.
+4. Multiply each graph edge weight by `1 + 1.5 cos² θ`, where θ is its angle to the component axis. This penalizes abrupt changes along the long direction. For weighted graph Laplacian L, vote weights W and targets d, minimize
+
+   `(u−d)ᵀW(u−d) + 0.12 uᵀu + 0.17 uᵀLu + 0.023 ‖Lu‖²`
+
+   over the free scalar normal offsets, fixing the rest at zero. Project each result onto the agreed direction and cap it at the nearest valid vote with a 0.35 mm edit budget including export rounding. This budget describes the algorithm and gives no estimate of anatomical accuracy. Changing the free set can also change the solution at other free vertices.
+5. Check the float32-metre coordinates that Blender receives. Try the full update, half, one quarter and finally zero. Each candidate must preserve indexing and orientation, respect locks, pass the label round trip and clear the simultaneous assembly contact checks. Reject the job if even zero fails. The private `review.md` records whether any edits survived. `audit.json` and `fields.npz` retain the decision, inputs, votes, locks and actual displacement.
+
+### Synthetic results
+
+The [paired trial](support-results/cord.json) uses 16 tapered, bent elliptical shells with known corresponding points, three independent noisy grids and a prescribed starting deformation. Two stacks supply targets and a third can veto. Each condition uses seeds 98201–98216. On the clean trials all 16 proposals improved mean point error. The across-seed mean fell from 0.15897 to 0.12916 synthetic mm (18.7%). The average maximum point error barely changed, from 0.47687 to 0.47681 synthetic mm. All 80 controls stayed fixed across flat images, one informative stack, opposed displacements, shared translation and exact starting geometry. These results describe proposals before export checks on generated shapes. The tests do not establish accuracy on a scan.
+
+The run used Apple M1 arm64, Python 3.12.16, NumPy 2.5.5 and SciPy 1.18.1. Run from the checkout with the project environment.
+
+```sh
+P=.venv/bin/python
+E=experiments/spine-lab/variational
+"$P" "$E/cord_trial.py"
+"$P" -m pytest -W error -rs "$E/test_cord.py"
+```
+
+For local use, take the same verified inputs as [Neural 21](#reproduce-neural-21). Set CORD to a fresh directory inside the ignored private lab. Keep the outputs there, including the packed original crops. The offline Blender template reopens each scene and checks mesh buffers, camera poses, image dimensions and placement. The last step independently checks the prior plus the saved update, unchanged context surfaces, native crop values and registered pixel boundaries.
+
+```sh
+umask 077
+"$P" "$E/cord_local.py" prepare "$GOLD" "$VOLUMES" "$NEURAL" "$CORD"
+bash "$E/scene.sh" "$CORD/cord"
+bash "$E/scene.sh" "$CORD/context"
+"$P" "$E/cord_local.py" verify "$CORD"
+"$P" "$E/cord_review.py" "$GOLD" "$VOLUMES" "$NEURAL" "$CORD"
+```

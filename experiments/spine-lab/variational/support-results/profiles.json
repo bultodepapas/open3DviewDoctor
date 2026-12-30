@@ -1,0 +1,420 @@
+{
+  "scope": "Synthetic mean point error in mm at fixed indices. Abstentions keep the prior.",
+  "seeds": [
+    95101,
+    95164
+  ],
+  "code_sha256": {
+    "nerve_trial.py": "69ed235ee008431b74fe43dde7b054ff8291ead33fff9dbd4547497bbb1f0d75",
+    "nerve_path.py": "945e4a4a6d0d920d25fc4be7a72ba4e665e39c081dc6a0f7e16966b3e232d6a7",
+    "nerve_phantom.py": "c327d7d430e89df39508439b58c2d2953bb4bdbd6ea3a05820b2456c8e1f760f"
+  },
+  "environment": {
+    "machine": "arm64",
+    "python": "3.12.16",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1"
+  },
+  "cases": {
+    "signal": {
+      "previous": {
+        "prior": 0.47606964434911503,
+        "refined": 0.08668339907423839,
+        "better": 63,
+        "worse": 0,
+        "unchanged": 1,
+        "band_moved": 63,
+        "rejected": 0,
+        "reasons": {
+          "proposed": 63,
+          "no_peak": 1
+        }
+      },
+      "profile": {
+        "prior": 0.47606964434911503,
+        "refined": 0.08668339907423839,
+        "better": 63,
+        "worse": 0,
+        "unchanged": 1,
+        "band_moved": 63,
+        "rejected": 0,
+        "reasons": {
+          "proposed": 63,
+          "competing_or_unanchored": 1
+        }
+      },
+      "combined": {
+        "prior": 0.47606964434911503,
+        "refined": 0.08668339907423839,
+        "better": 63,
+        "worse": 0,
+        "unchanged": 1,
+        "band_moved": 63,
+        "rejected": 0,
+        "reasons": {
+          "proposed": 63,
+          "competing_or_unanchored": 1
+        }
+      }
+    },
+    "competing": {
+      "previous": {
+        "prior": 0.47606964434911503,
+        "refined": 0.4811554647918687,
+        "better": 0,
+        "worse": 1,
+        "unchanged": 63,
+        "band_moved": 1,
+        "rejected": 0,
+        "reasons": {
+          "no_peak": 63,
+          "proposed": 1
+        }
+      },
+      "profile": {
+        "prior": 0.47606964434911503,
+        "refined": 0.47606964434911503,
+        "better": 0,
+        "worse": 0,
+        "unchanged": 64,
+        "band_moved": 0,
+        "rejected": 0,
+        "reasons": {
+          "competing_or_unanchored": 63,
+          "broad_profile": 1
+        }
+      },
+      "combined": {
+        "prior": 0.47606964434911503,
+        "refined": 0.47606964434911503,
+        "better": 0,
+        "worse": 0,
+        "unchanged": 64,
+        "band_moved": 0,
+        "rejected": 0,
+        "reasons": {
+          "competing_or_unanchored": 63,
+          "broad_profile": 1
+        }
+      }
+    },
+    "parallel": {
+      "previous": {
+        "prior": 0.47606964434911503,
+        "refined": 0.47606964434911503,
+        "better": 0,
+        "worse": 0,
+        "unchanged": 64,
+        "band_moved": 0,
+        "rejected": 0,
+        "reasons": {
+          "no_peak": 64
+        }
+      },
+      "profile": {
+        "prior": 0.47606964434911503,
+        "refined": 0.47606964434911503,
+        "better": 0,
+        "worse": 0,
+        "unchanged": 64,
+        "band_moved": 0,
+        "rejected": 0,
+        "reasons": {
+          "competing_or_unanchored": 64
+        }
+      },
+      "combined": {
+        "prior": 0.47606964434911503,
+        "refined": 0.47606964434911503,
+        "better": 0,
+        "worse": 0,
+        "unchanged": 64,
+        "band_moved": 0,
+        "rejected": 0,
+        "reasons": {
+          "competing_or_unanchored": 64
+        }
+      }
+    },
+    "merged": {
+      "previous": {
+        "prior": 0.47606964434911503,
+        "refined": 0.5413369998318731,
+        "better": 0,
+        "worse": 63,
+        "unchanged": 1,
+        "band_moved": 63,
+        "rejected": 0,
+        "reasons": {
+          "proposed": 63,
+          "no_peak": 1
+        }
+      },
+      "profile": {
+        "prior": 0.47606964434911503,
+        "refined": 0.47606964434911503,
+        "better": 0,
+        "worse": 0,
+        "unchanged": 64,
+        "band_moved": 0,
+        "rejected": 0,
+        "reasons": {
+          "broad_profile": 63,
+          "competing_or_unanchored": 1
+        }
+      },
+      "combined": {
+        "prior": 0.47606964434911503,
+        "refined": 0.47606964434911503,
+        "better": 0,
+        "worse": 0,
+        "unchanged": 64,
+        "band_moved": 0,
+        "rejected": 0,
+        "reasons": {
+          "broad_profile": 63,
+          "competing_or_unanchored": 1
+        }
+      }
+    },
+    "obstacle": {
+      "previous": {
+        "prior": 0.47606964434911503,
+        "refined": 0.15050510566433334,
+        "better": 61,
+        "worse": 0,
+        "unchanged": 3,
+        "band_moved": 61,
+        "rejected": 0,
+        "reasons": {
+          "proposed": 61,
+          "no_peak": 3
+        }
+      },
+      "profile": {
+        "prior": 0.47606964434911503,
+        "refined": 0.15050510566433334,
+        "better": 61,
+        "worse": 0,
+        "unchanged": 3,
+        "band_moved": 61,
+        "rejected": 0,
+        "reasons": {
+          "proposed": 61,
+          "competing_or_unanchored": 3
+        }
+      },
+      "combined": {
+        "prior": 0.47606964434911503,
+        "refined": 0.15050510566433334,
+        "better": 61,
+        "worse": 0,
+        "unchanged": 3,
+        "band_moved": 61,
+        "rejected": 0,
+        "reasons": {
+          "proposed": 61,
+          "competing_or_unanchored": 3
+        }
+      }
+    },
+    "gap": {
+      "previous": {
+        "prior": 0.47606964434911503,
+        "refined": 0.36393449964852553,
+        "better": 64,
+        "worse": 0,
+        "unchanged": 0,
+        "band_moved": 0,
+        "rejected": 0,
+        "reasons": {
+          "proposed": 64
+        }
+      },
+      "profile": {
+        "prior": 0.47606964434911503,
+        "refined": 0.38353569379079866,
+        "better": 64,
+        "worse": 0,
+        "unchanged": 0,
+        "band_moved": 0,
+        "rejected": 0,
+        "reasons": {
+          "proposed": 64
+        }
+      },
+      "combined": {
+        "prior": 0.47606964434911503,
+        "refined": 0.38353569379079866,
+        "better": 64,
+        "worse": 0,
+        "unchanged": 0,
+        "band_moved": 0,
+        "rejected": 0,
+        "reasons": {
+          "proposed": 64
+        }
+      }
+    },
+    "flat": {
+      "previous": {
+        "prior": 0.47606964434911503,
+        "refined": 0.47606964434911503,
+        "better": 0,
+        "worse": 0,
+        "unchanged": 64,
+        "band_moved": 0,
+        "rejected": 0,
+        "reasons": {
+          "no_peak": 64
+        }
+      },
+      "profile": {
+        "prior": 0.47606964434911503,
+        "refined": 0.47606964434911503,
+        "better": 0,
+        "worse": 0,
+        "unchanged": 64,
+        "band_moved": 0,
+        "rejected": 0,
+        "reasons": {
+          "no_peak": 64
+        }
+      },
+      "combined": {
+        "prior": 0.47606964434911503,
+        "refined": 0.47606964434911503,
+        "better": 0,
+        "worse": 0,
+        "unchanged": 64,
+        "band_moved": 0,
+        "rejected": 0,
+        "reasons": {
+          "no_peak": 64
+        }
+      }
+    },
+    "noise": {
+      "previous": {
+        "prior": 0.47606964434911503,
+        "refined": 0.47606964434911503,
+        "better": 0,
+        "worse": 0,
+        "unchanged": 64,
+        "band_moved": 0,
+        "rejected": 0,
+        "reasons": {
+          "no_peak": 64
+        }
+      },
+      "profile": {
+        "prior": 0.47606964434911503,
+        "refined": 0.47606964434911503,
+        "better": 0,
+        "worse": 0,
+        "unchanged": 64,
+        "band_moved": 0,
+        "rejected": 0,
+        "reasons": {
+          "no_peak": 29,
+          "competing_or_unanchored": 35
+        }
+      },
+      "combined": {
+        "prior": 0.47606964434911503,
+        "refined": 0.47606964434911503,
+        "better": 0,
+        "worse": 0,
+        "unchanged": 64,
+        "band_moved": 0,
+        "rejected": 0,
+        "reasons": {
+          "no_peak": 29,
+          "competing_or_unanchored": 35
+        }
+      }
+    },
+    "blurred_pair": {
+      "previous": {
+        "prior": 0.47606964434911503,
+        "refined": 0.4702328676388311,
+        "better": 31,
+        "worse": 33,
+        "unchanged": 0,
+        "band_moved": 64,
+        "rejected": 0,
+        "reasons": {
+          "proposed": 64
+        }
+      },
+      "profile": {
+        "prior": 0.47606964434911503,
+        "refined": 0.47796101715702044,
+        "better": 8,
+        "worse": 11,
+        "unchanged": 45,
+        "band_moved": 19,
+        "rejected": 0,
+        "reasons": {
+          "broad_profile": 45,
+          "proposed": 19
+        }
+      },
+      "combined": {
+        "prior": 0.47606964434911503,
+        "refined": 0.4712863688004044,
+        "better": 5,
+        "worse": 0,
+        "unchanged": 59,
+        "band_moved": 5,
+        "rejected": 0,
+        "reasons": {
+          "broad_profile": 45,
+          "direction_conflict": 14,
+          "proposed": 5
+        }
+      }
+    },
+    "broad_single": {
+      "previous": {
+        "prior": 0.47606964434911503,
+        "refined": 0.1187565918634936,
+        "better": 63,
+        "worse": 0,
+        "unchanged": 1,
+        "band_moved": 63,
+        "rejected": 0,
+        "reasons": {
+          "proposed": 63,
+          "no_peak": 1
+        }
+      },
+      "profile": {
+        "prior": 0.47606964434911503,
+        "refined": 0.1187565918634936,
+        "better": 63,
+        "worse": 0,
+        "unchanged": 1,
+        "band_moved": 63,
+        "rejected": 0,
+        "reasons": {
+          "proposed": 63,
+          "competing_or_unanchored": 1
+        }
+      },
+      "combined": {
+        "prior": 0.47606964434911503,
+        "refined": 0.1187565918634936,
+        "better": 63,
+        "worse": 0,
+        "unchanged": 1,
+        "band_moved": 63,
+        "rejected": 0,
+        "reasons": {
+          "proposed": 63,
+          "competing_or_unanchored": 1
+        }
+      }
+    }
+  }
+}

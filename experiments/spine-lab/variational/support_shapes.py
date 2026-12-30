@@ -60,28 +60,44 @@ def _section(mask):
     return centre, covariance, distance - 0.5 * np.sign(distance)
 
 
-def interpolate(masks, *, translation_only=False):
-    """Boolean (sections, rows, columns) at pitch 5:1:1, no extrapolation."""
+def interpolate(masks, *, translation_only=False, positions=None):
+    """Boolean sections at integer plane indices, by default every fifth plane."""
     if masks.dtype != bool or masks.ndim != 3 or len(masks) < 2 or min(masks.shape[1:]) < 3:
         raise ValueError("Expected at least two boolean masks with an interior")
-    result = np.zeros(((len(masks) - 1) * STEP + 1, *masks.shape[1:]), bool)
-    result[::STEP] = masks
+    if positions is None:
+        positions = np.arange(len(masks)) * STEP
+    positions = np.asarray(positions)
+    if (
+        positions.shape != (len(masks),)
+        or positions.dtype.kind not in "iu"
+        or positions[0] != 0
+        or np.any(positions[1:] <= positions[:-1])
+        or np.any(np.diff(positions) > STEP)
+    ):
+        raise ValueError("Expected increasing plane indices from zero with gaps of at most five")
+    positions = positions.astype(int)
+    result = np.zeros((positions[-1] + 1, *masks.shape[1:]), bool)
+    result[positions] = masks
     disagreement = np.zeros_like(result)
     decisions = []
     for index, (left, right) in enumerate(pairwise(map(_section, masks))):
+        start, stop = positions[index : index + 2]
+        step = stop - start
+        if step == 1:
+            decisions.append("observed")
+            continue
         if isinstance(left, str) or isinstance(right, str):
             decisions.append(left if isinstance(left, str) else right)
             continue
         p, a, da = left
         q, b, db = right
-        if np.linalg.norm(p - q) > 1.5 * STEP:
+        if np.linalg.norm(p - q) > min(1.5 * STEP, 3 * step):
             decisions.append("jump")
             continue
         transform = np.eye(2) if translation_only else _transport(a, b)
-        start = index * STEP
-        gap = slice(start + 1, start + STEP)
-        for k in range(1, STEP):
-            t = k / STEP
+        gap = slice(start + 1, stop)
+        for k in range(1, step):
+            t = k / step
             centre = (1 - t) * p + t * q
             # Invert the interpolated forward map to pull both distance fields
             # into the moving frame with a single bilinear sampling per endpoint.
@@ -94,7 +110,7 @@ def interpolate(masks, *, translation_only=False):
 
         # Fail closed on disconnected volumes or strong shape conflict. Both
         # thresholds are synthetic heuristics, not statistical confidence levels.
-        if ndi.label(result[start : start + STEP + 1])[1] != 1:
+        if ndi.label(result[start : stop + 1])[1] != 1:
             decisions.append("disconnected")
         elif disagreement[gap].sum() > 0.5 * result[gap].sum():
             decisions.append("conflict")
