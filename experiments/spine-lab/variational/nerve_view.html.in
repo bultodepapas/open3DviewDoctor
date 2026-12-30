@@ -62,6 +62,13 @@ aside label,.legend,footer{font-size:.88rem}
 #decision,#patterns{padding-top:.85rem;border-top:1px solid var(--ui-border)}
 #decision strong,#patterns strong{display:block;color:var(--ui-text);margin-bottom:.32rem;font-size:1rem}
 #patterns p,#decision p{font-size:.88rem}
+#comparison{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.25rem}
+#comparison button{font-size:.84rem;min-height:2.6rem;line-height:1.2;padding:.35rem .08rem;border-radius:var(--radius-md)}
+#comparison button[aria-pressed=true]{color:var(--ui-on-accent-soft);background:var(--ui-accent-soft);border-color:transparent}
+#projection p,#modeHint{font-size:.88rem}
+#projection strong{display:block;margin-bottom:.28rem}
+.photo em{position:absolute;inset:0;display:grid;place-items:center;padding:.6rem;color:#e5f1ff;font-size:.86rem;font-style:normal;text-align:center}
+.detail .photo img{image-rendering:pixelated}
 #layers label:has(input:disabled){opacity:.55}
 #configuration{display:flex;gap:.65rem;align-items:center;margin:.75rem 0 .25rem;flex-wrap:wrap;font-size:.9rem}
 #configuration select{min-height:2.3rem;padding-block:.35rem}
@@ -133,6 +140,10 @@ aside,.layers{padding:1rem}aside{display:flex;align-items:stretch}.photos{gap:.6
 </article>
 <aside>
 <div class="row"><h2 data-copy="samples"></h2><output id="counter" for="pair"></output></div>
+<div id="comparison" role="group" hidden>
+<button data-mode="full" data-copy="full"></button><button data-mode="detail" data-copy="detail"></button>
+<button data-mode="prediction" data-copy="prediction"></button><button data-mode="residual" data-copy="residual"></button>
+</div>
 <div class="photos">
 <figure class="round"><div class="photo"><img alt=""><i></i></div><figcaption></figcaption></figure>
 <figure class="square"><div class="photo"><img alt=""><i></i></div><figcaption></figcaption></figure>
@@ -143,6 +154,8 @@ aside,.layers{padding:1rem}aside{display:flex;align-items:stretch}.photos{gap:.6
 <button class="icon" id="next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
 </div>
 <label><input type="checkbox" id="marks" checked><span data-copy="marks"></span></label>
+<p id="modeHint" hidden></p>
+<div id="projection" role="status" hidden><strong id="projected"></strong><p id="projectNote"></p></div>
 <div id="patterns" role="status" hidden><strong id="pattern"></strong><p id="patternNote"></p></div>
 <div id="decision" role="status"><strong id="statusText"></strong><p id="explain"></p></div>
 <p id="empty" hidden data-copy="empty"></p>

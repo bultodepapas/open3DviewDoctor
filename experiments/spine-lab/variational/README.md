@@ -2,6 +2,8 @@
 
 [Task index](../../../docs/guide/index.md) · [Solver](elastic.py) · [Controlled experiment](synthetic.csv) · [Native-plane audit](assess.py)
 
+[Projection 24](#projection-24) predicts the appearance of an illustrative 3D path in two registered image planes. Compare original pixels with predictions, inspect errors and see the effect of neighboring slices.
+
 Use [Patterns 23](#patterns-23) to review paired image crops and switch between the two checked Blender assemblies. The new soft-tissue replay documents how the solver handles points exactly on a boundary.
 
 For the separate spinal cord illustration in Blender, see [Cord 22](#cord-22) and the [synthetic shape trials](support-results/cord.json).
@@ -1245,4 +1247,69 @@ For lightweight offline review, use the two verified private packages and a fres
 ```sh
 umask 077
 "$P" "$E/profile_review.py" "$NEURAL" "$CORD" "$PATTERNS"
+```
+
+## Projection 24
+
+[Solver](projection24.py) · [Trial](projection_trial.py) · [Paired results](support-results/projection.json) · [Viewer builder](projection_review.py) · [Demo builder](projection_demo.py)
+
+### Reading the viewer
+
+Start with **Matched points** and step through the sample pairs. **Original** shows the two windowed source crops. **Zoom** enlarges their pixels without smoothing. **Predicted** displays a separate prediction at each pixel inside a disk. **Error** shows the absolute difference from the original normalized brightness multiplied by four, clipped at white. Black outside the disk is unused space. Select **Mark crossings on images** to hide or restore the markers. A missing fit has no predicted image. **Proposed paths** shows the Tier D drawing from Neural 21. Select either the cord or the surrounding tissue assembly below the model.
+
+A single tube can project to an elongated spot. Patterns 23 tested for a compact spot and often rejected such examples. Projection 24 asks whether the proposed direction and the acquisition geometry can account for the pixels. The two tests can disagree. This pass never moves a surface, adds a branch, identifies tissue or promotes a fidelity tier. Neither a good fit nor a bright residual establishes a finding.
+
+### Forward model and statistics
+
+For a pair of registered crossings, take unit secants over five segments of the displayed curve. Reject a difference above 30 degrees. Normalize their mean to obtain a common local tangent t. Write U for two orthonormal rows spanning the plane perpendicular to t. For a sampled point x in a pixel prism relative to its marked crossing, the predicted deficit is based on
+
+`g(x) = exp(−‖U x − c‖² / (2s²))`.
+
+The fitted offset c and width s are nuisance parameters. Each crop has its own amplitude and affine brightness background. The prediction is conditional on the existing path. All thresholds below are experimental choices.
+
+1. **Integrate each pixel.** Use a 2 × 2 × 5 Gauss–Legendre product rule over physical pixel pitch and slice thickness. The slice profile is a uniform box. Do not synthesize extra observations. Reject a clipped disk, insufficient sampling, thickness above 6 mm and grazing intersections with absolute direction cosine below 0.45.
+2. **Predict hidden tiles.** Split a 4 mm radius disk into four interleaved sets of 2 × 2 pixel tiles. Fit three sets and predict the fourth. Project out the linear background, initialize width by a discrete search, then alternate linear least squares and bounded Gauss–Newton increments in c and log s. Five updates precede the final linear fit. A pixel has no influence on its own regression. The original path and crossing selection already used the images, so this is a conditional prediction test. It does not provide an independent validation of the reconstruction.
+3. **Check location and residual shape.** Require adequate contrast and at least 42% reduction in prediction loss against the affine baseline. The fitted centres must remain within 0.5 mm of the drawing and agree to 0.37 mm. On the full crop, integrate the two angular terms `g(u² − v²)` and `2guv`, where (u,v) is the standardized transverse displacement. Remove variation explained by the background, amplitude, centre and radial width. With remaining columns H, residual r and noise scale σ, form score `q = Hᵀr/σ²` and information `J = HᵀH/σ²`. Require sufficient information. Reject a score statistic `qᵀJ⁻¹q` above 12 in either image or above 8 after summing q and J across images.
+4. **Distinguish uncertainty from agreement.** Require `‖J⁻¹q‖ + 0.85 / √λ_min(J) ≤ 0.072` on the pair. The second term penalizes low precision in the least informative direction. Spatially correlated errors, selection and approximations in the forward model preclude interpreting this heuristic as a calibrated confidence bound.
+5. **Check adjacent slices.** Only an already compatible pair is eligible. Require consecutive plane numbers, monotone in each stack, with no repeats or missing planes across three pairs. Parallel transport the neighboring normal frames by the shortest rotation onto the central tangent. The two angular coefficients transform by twice the frame rotation. Rotate scores and information matrices consistently, sum the three contributions and veto a pooled statistic above 9 or envelope above 0.056. Skip this check if an adjacent fit is unusable or the tangent changes by over 30 degrees. A neighbor can veto a pair, never rescue one.
+
+### Controlled comparison
+
+The generator uses a separate 3 × 3 × 13 midpoint integrator, randomized pitch and thickness, brightness drift, noise and an imperfect tangent. Perpendicular refers to the two image planes. Their normals are orthogonal and each is oblique to the simulated cylinder. The tilted condition uses two more closely aligned planes. The hidden centre section and its neighbors share the underlying signal family except in the short-overlap control. Each row uses 96 trials on seeds 117801–117896. Development used seeds 141–156 and 161–176. Two full runs on an AMD Ryzen 5 5500, x86-64, Python 3.12.16, NumPy 2.5.5 and SciPy 1.18.1 returned identical JSON.
+
+Counts show how often the indicated test accepted the central example. All columns use the same initial ring check. The first column tests compactness. The next two compare a forced normal view with the supplied projection using the same angular veto. The fourth adds the uncertainty rule. The last adds neighboring pairs. Parentheses give 95% Wilson intervals in percent for the last column under independent synthetic seeds. Cases sharing a seed are paired. A higher count is desirable for single tubes and undesirable for overlaps.
+
+| Synthetic input | Patterns 23 | Forced normal | Projected | With uncertainty | With neighbors |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Single, near normal | 80 | 87 | 93 | 87 | 85 (80.6–93.5%) |
+| Single, tilted | 0 | 0 | 77 | 59 | 38 (30.4–49.6%) |
+| Single, perpendicular planes | 0 | 0 | 88 | 75 | 71 (64.4–81.7%) |
+| Merged pair, near normal | 41 | 48 | 37 | 21 | 3 (1.1–8.8%) |
+| Merged pair, tilted | 0 | 0 | 37 | 25 | 13 (8.1–21.8%) |
+| Very close pair, tilted | 0 | 0 | 75 | 52 | 33 (25.6–44.3%) |
+| Overlap only in the centre | 0 | 0 | 37 | 25 | 15 (9.7–24.2%) |
+| Separated pair | 2 | 1 | 0 | 0 | 0 (0–3.8%) |
+| Stripe, offset, noise or wrong tangent, each | 0 | 0 | 0 | 0 | 0 (0–3.8%) |
+| Tilted single, spatially correlated noise | 0 | 0 | 23 | 18 | 8 (4.3–15.6%) |
+| Identical single, different identity | 80 | 87 | 93 | 87 | 85 (80.6–93.5%) |
+
+The neighbor check removed 18 of 21 remaining near-normal overlaps. It also removed 21 of 59 remaining tilted singles. The model accepts more tilted overlaps than the previous compactness test. Near-coincident signals, spatially correlated noise and errors in the tangent remain important limitations. These are synthetic pattern counts, with no estimate of nerve detection accuracy. The offline demo reuses the separate, earlier synthetic Neural 21 example. Its alternating planes approximate point sampling with a 0.01 mm slab and do not form the held-out trial.
+
+### Reproduce Projection 24
+
+Run the batch trial and regression suite from the project checkout in the project container with the lab Python interpreter P. The trial needs only NumPy, SciPy and the local synthetic modules. The viewer tests use the existing lab dependencies.
+
+```sh
+E=experiments/spine-lab/variational
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+"$P" "$E/projection_trial.py"
+"$P" -m pytest -W error -o addopts= -q "$E"/test_projection24.py "$E"/test_nerve*.py "$E"/test_profile23.py "$E"/test_profile_review.py "$E"/test_cord.py "$E"/test_support_shapes.py
+"$P" "$E/projection_demo.py" out/projection24-demo.html
+```
+
+For lightweight private packaging, supply the bound GOLD reference and the original checked Neural 21 and Cord 22 packages. Choose a fresh destination under the private lab root. The builder checks the plane matrices against the existing crossing coordinates, pixel pitch and crop origins, then appends the derived image comparisons. Keep the resulting HTML and its receipt private.
+
+```sh
+umask 077
+"$P" "$E/projection_review.py" "$GOLD" "$NEURAL" "$CORD" "$PROJECTION"
 ```

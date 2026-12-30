@@ -1,6 +1,26 @@
   const {synthetic,parts,paths,colours}=JSON.parse($('#payload').textContent);
   $('#payload').remove();
   const copy={
+    full:['Original','Original'],detail:['Zoom','Ampliar'],prediction:['Predicted','Predicción'],residual:['Error','Error'],
+    fullHint:['Paired crops at the two marked crossings.','Recortes de los dos cruces marcados.'],
+    detailHint:['Enlarged original pixels around each crossing.','Píxeles originales ampliados alrededor de cada cruce.'],
+    predictionHint:['Predicted brightness inside the disk. Each pixel was hidden during its fit.','Brillo previsto dentro del círculo. Cada píxel se ocultó al calcular su predicción.'],
+    residualHint:['Brighter pixels show larger absolute errors, magnified four times. The black area outside the disk was excluded.',
+       'Más brillo indica mayor error absoluto, ampliado cuatro veces. Se excluyó la zona negra fuera del círculo.'],
+    unavailable:['No stable fit','Sin ajuste estable'],
+    compatible:['The projected shape fits','La forma proyectada se ajusta'],
+    compatibleText:['The proposed angle and slice thickness can explain both patterns. Overlapping signals may still look alike.',
+      'El ángulo propuesto y el espesor de corte pueden explicar ambos patrones. Las señales superpuestas pueden parecerse.'],
+    widening:['Unexpected directional pattern','Patrón direccional inesperado'],
+    wideningText:['The angle and slice thickness leave an unexplained shape in the residuals.','Queda una forma en los errores que el ángulo y el espesor de corte no explican.'],
+    mismatch:['The two fits disagree','Los dos ajustes difieren'],
+    mismatchText:['The two crops favour different positions relative to the proposed path.','Los recortes favorecen posiciones diferentes respecto al trayecto propuesto.'],
+    uncertain:['Shape still uncertain','La forma sigue siendo incierta'],
+    uncertainText:['The test cannot separate a single projected signal from possible overlap.','El modelo no logra separar una señal proyectada de una posible superposición.'],
+    persistent:['Adjacent pairs cast doubt','Los pares vecinos generan dudas'],
+    persistentText:['The local fit passes alone but fails when checked with the previous and next pairs.','El ajuste local pasa por sí solo y falla al comprobarlo con los pares anterior y siguiente.'],
+    unresolvedText:['The patches or the proposed direction give too little support for this fit.','Los recortes o la dirección propuesta no bastan para respaldar este ajuste.'],
+    comparison:['Compare pixels','Comparar píxeles'],previousTest:['Earlier shape check','Prueba de forma anterior'],
     assembly:['View','Vista'],cord:['Partial spinal cord','Médula espinal parcial'],
     cordMode:['Spine and cord','Columna y médula'],softMode:['Spine and soft tissue','Columna y tejidos blandos'],
     compact:['Both patches look compact','Ambas muestras parecen compactas'],
@@ -184,6 +204,9 @@
     for(const [key,line] of targets)line.visible=key===selected&&!sites&&$('#truth').checked;
     draw();
   }
+  let mode='full';
+  const modeButtons=document.querySelectorAll('#comparison button');
+  for(const el of modeButtons)el.onclick=()=>{mode=el.dataset.mode;updatePair()};
   function updatePair(){
     if(!selected)return;
     const row=paths[selected], count=row.pairs.length;
@@ -193,23 +216,45 @@
     $('#statusText').textContent=t(row.status);
     $('#explain').textContent=t(synthetic?row.status+'Note':'localNote');
     const pattern=row.patterns?.[index];
+    const projection=row.projections?.[index];
+    for(const id of ['comparison','projection','modeHint'])$('#'+id).hidden=!projection;
+    if(projection){
+      $('#comparison').setAttribute('aria-label',t('comparison'));
+      for(const el of modeButtons)el.setAttribute('aria-pressed',String(el.dataset.mode===mode));
+      $('#modeHint').textContent=t(mode+'Hint');
+      $('#projected').textContent=t(projection);
+      $('#projectNote').textContent=t(projection+'Text');
+    }
     $('#patterns').hidden=!pattern;
     if(pattern){
-      $('#pattern').textContent=t(pattern);
+      $('#pattern').textContent=projection?t('previousTest')+' · '+t(pattern):t(pattern);
       $('#patternNote').textContent=t(pattern+'Note');
     }
     document.querySelectorAll('figure').forEach((figure,k)=>{
       const hit=row.pairs[index][k], img=figure.querySelector('img'), marker=figure.querySelector('i');
+      const photo=figure.querySelector('.photo'), detail=projection&&mode!=='full';
+      const derived=detail&&mode!=='detail';
+      const src=derived?hit.check?.[mode]:hit.pic;
+      figure.classList.toggle('detail',Boolean(detail));
+      photo.querySelector('em')?.remove();
+      img.hidden=!src;
+      img.onload=null;
+      marker.hidden=true;
       const label=(synthetic?(k?'B':'A'):(k?'T2':'T1'))+' · '+t(synthetic?'plane':'slice')+' '+hit.slice;
-      figure.querySelector('figcaption').textContent=img.alt=label;
+      figure.querySelector('figcaption').textContent=label;
+      img.alt=projection?label+' · '+t(mode):label;
+      if(!src){
+        const note=document.createElement('em');note.textContent=t('unavailable');photo.append(note);
+        return;
+      }
       img.onload=()=>{
-        const [x,y]=hit.pitch,w=img.naturalWidth*x,h=img.naturalHeight*y,scale=100/Math.max(w,h);
-        const left=(100-w*scale)/2,top=(100-h*scale)/2;
+        const [x,y]=hit.pitch,w=img.naturalWidth*x,h=img.naturalHeight*y,scale=100/(detail?9.5:Math.max(w,h));
+        const left=detail?50-hit.uv[0]*x*scale:(100-w*scale)/2,top=detail?50-hit.uv[1]*y*scale:(100-h*scale)/2;
         Object.assign(img.style,{left:left+'%',top:top+'%',width:w*scale+'%',height:h*scale+'%'});
         marker.style.left=(left+hit.uv[0]*x*scale)+'%';marker.style.top=(top+hit.uv[1]*y*scale)+'%';
         marker.hidden=!$('#marks').checked;
       };
-      marker.hidden=true;img.src='data:image/png;base64,'+hit.pic;
+      img.src='data:image/png;base64,'+src;
     });
     display();
   }
@@ -235,7 +280,7 @@
   $('#prev').onclick=()=>{index--;updatePair()};
   $('#next').onclick=()=>{index++;updatePair()};
   $('#pair').oninput=e=>{index=Number(e.target.value)-1;updatePair()};
-  $('#marks').onchange=()=>document.querySelectorAll('figure i').forEach(el=>el.hidden=!$('#marks').checked);
+  $('#marks').onchange=()=>document.querySelectorAll('figure i').forEach(el=>el.hidden=!$('#marks').checked||el.parentElement.querySelector('img').hidden);
   $('#opacity').oninput=display;
   $('#truth').onchange=display;
   $('#paths').onclick=()=>{sites=false;display()};

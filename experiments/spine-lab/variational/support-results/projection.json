@@ -1,0 +1,173 @@
+{
+  "seeds": [
+    117801,
+    117896
+  ],
+  "scope": "Paired synthetic pixel prisms. Counts for the same ring gate. No tissue labels.",
+  "cases": {
+    "single": {
+      "compatible": 85,
+      "flat": 87,
+      "patterns23": 80,
+      "added": 13,
+      "lost": 8,
+      "before_angular_veto": 96,
+      "angular_only": 93,
+      "widening": 3,
+      "uncertain": 6,
+      "persistent": 2
+    },
+    "tilted": {
+      "compatible": 38,
+      "flat": 0,
+      "patterns23": 0,
+      "added": 38,
+      "lost": 0,
+      "before_angular_veto": 96,
+      "angular_only": 77,
+      "widening": 19,
+      "uncertain": 18,
+      "persistent": 21
+    },
+    "perpendicular": {
+      "compatible": 71,
+      "flat": 0,
+      "patterns23": 0,
+      "added": 71,
+      "lost": 0,
+      "before_angular_veto": 96,
+      "angular_only": 88,
+      "persistent": 4,
+      "uncertain": 13,
+      "widening": 8
+    },
+    "merged": {
+      "persistent": 18,
+      "flat": 48,
+      "patterns23": 41,
+      "added": 1,
+      "lost": 39,
+      "before_angular_veto": 96,
+      "angular_only": 37,
+      "widening": 59,
+      "uncertain": 16,
+      "compatible": 3
+    },
+    "merged_tilt": {
+      "widening": 59,
+      "flat": 0,
+      "patterns23": 0,
+      "added": 13,
+      "lost": 0,
+      "before_angular_veto": 96,
+      "angular_only": 37,
+      "uncertain": 12,
+      "compatible": 13,
+      "persistent": 12
+    },
+    "close": {
+      "compatible": 33,
+      "flat": 0,
+      "patterns23": 0,
+      "added": 33,
+      "lost": 0,
+      "before_angular_veto": 96,
+      "angular_only": 75,
+      "widening": 21,
+      "uncertain": 23,
+      "persistent": 19
+    },
+    "short_overlap": {
+      "widening": 59,
+      "flat": 0,
+      "patterns23": 0,
+      "added": 15,
+      "lost": 0,
+      "before_angular_veto": 96,
+      "angular_only": 37,
+      "uncertain": 12,
+      "compatible": 15,
+      "persistent": 10
+    },
+    "separated": {
+      "widening": 81,
+      "flat": 1,
+      "patterns23": 2,
+      "added": 0,
+      "lost": 2,
+      "before_angular_veto": 81,
+      "angular_only": 0,
+      "unresolved": 13,
+      "mismatch": 2
+    },
+    "stripe": {
+      "unresolved": 96,
+      "flat": 0,
+      "patterns23": 0,
+      "added": 0,
+      "lost": 0,
+      "before_angular_veto": 0,
+      "angular_only": 0
+    },
+    "offset": {
+      "mismatch": 77,
+      "flat": 0,
+      "patterns23": 0,
+      "added": 0,
+      "lost": 0,
+      "before_angular_veto": 0,
+      "angular_only": 0,
+      "unresolved": 19
+    },
+    "noise": {
+      "ring_rejected": 96
+    },
+    "wrong_tangent": {
+      "widening": 50,
+      "flat": 0,
+      "patterns23": 0,
+      "added": 0,
+      "lost": 0,
+      "before_angular_veto": 50,
+      "angular_only": 0,
+      "unresolved": 46
+    },
+    "correlated": {
+      "compatible": 8,
+      "flat": 0,
+      "patterns23": 0,
+      "added": 8,
+      "lost": 0,
+      "before_angular_veto": 93,
+      "angular_only": 23,
+      "widening": 70,
+      "persistent": 10,
+      "uncertain": 5,
+      "mismatch": 3
+    },
+    "duplicate_shape": {
+      "compatible": 85,
+      "flat": 87,
+      "patterns23": 80,
+      "added": 13,
+      "lost": 8,
+      "before_angular_veto": 96,
+      "angular_only": 93,
+      "widening": 3,
+      "uncertain": 6,
+      "persistent": 2
+    }
+  },
+  "environment": [
+    "x86_64",
+    "3.12.16",
+    "2.5.5",
+    "1.18.1"
+  ],
+  "code_sha256": {
+    "projection_trial.py": "3d17e23d6dd06968e71659c5e4fce5641262dc82155e7e96dd3bd3648cf1016f",
+    "projection24.py": "3b0803b511102892318a9790b8f114f319fef8a747d07de187e0c3f2d7ec19b5",
+    "profile23.py": "e1a31e37020b29f7f9fcd3068354d837065984075cc35f28865428e79c60e8e9",
+    "profile_trial.py": "983d5adc7f6efedddeebc1d2fc6d201d33622d2a086a7ae14309f09c4b8b0d1c"
+  }
+}
