@@ -387,10 +387,12 @@ def build(args):
         cards = np.load(cards_path)
         measured = collection("Measured planes")
         twins = collection("Fused estimate on the measured planes")
-        for key, label in LABELS.items():
-            if f"{key}_image" not in cards:
-                continue
+        keys = [k[: -len("_image")] for k in cards.files if k.endswith("_image")]
+        parts["facing"] = {}
+        for key in keys:
+            label = LABELS.get(key, key.replace("_", " "))
             pixels, place = cards[f"{key}_image"], cards[f"{key}_affine"]
+            parts["facing"][key] = place[:3, 2] / np.linalg.norm(place[:3, 2])
             a, b = collection(f"Measured {label}", measured), collection(f"Fused on {label}", twins)
             parts["measured"][key], parts["twins"][key] = [], []
             for plane in range(pixels.shape[2]):
@@ -405,11 +407,11 @@ def build(args):
                     )
                 )
                 parts["twins"][key].append(quad(f"fused on {label} {plane:02d}", corners, plain, b))
-            if key == "source":
+            if key == keys[0]:
                 # Halfway between two measured planes: nothing was measured here.
                 middle = pixels.shape[2] // 2 + 0.5
                 parts["between"] = quad(
-                    "fused between two sagittal planes",
+                    "fused between two measured planes",
                     plane_corners(place, pixels.shape, 2, middle),
                     plain,
                     b,
@@ -515,23 +517,20 @@ def shots(parts):
             render(f"deviation-{label}", parts, view, [by_label[label]])
     for o in cuts:
         o.data.materials[0] = parts["plain"]
-    pairs = (
-        ("source", "left", (1, 0, 0)),
-        ("cross", "front", (0, 1, 0)),
-        ("cross", "back", (0, 1, 0)),
-        ("ax3", "top", (0, 0, 1)),
-        ("ax4", "top", (0, 0, 1)),
-        ("ax5", "top", (0, 0, 1)),
-    )
-    for key, view, normal in pairs:
-        if key not in parts["measured"]:
-            continue
-        card = nearest(parts["measured"][key], centre, normal)
-        twin = parts["twins"][key][parts["measured"][key].index(card)]
-        render(f"measured-{key}-{view}", parts, view, [card])
-        render(f"fused-{key}-{view}", parts, view, [twin])
+    for key, group in parts["measured"].items():
+        normal = parts["facing"][key]
+        axis = int(np.argmax(np.abs(normal)))
+        for view in (("left",), ("front", "back"), ("top",))[axis]:
+            if axis == 1 and view == "back" and len(parts["measured"]) > 6:
+                continue
+            card = nearest(group, centre, normal)
+            twin = parts["twins"][key][group.index(card)]
+            render(f"measured-{key}-{view}", parts, view, [card])
+            render(f"fused-{key}-{view}", parts, view, [twin])
     if parts["between"]:
-        render("fused-between-planes-left", parts, "left", [parts["between"]])
+        first = next(iter(parts["facing"].values()))
+        view = ("left", "front", "top")[int(np.argmax(np.abs(first)))]
+        render(f"fused-between-planes-{view}", parts, view, [parts["between"]])
     everything = [group[len(group) // 2] for group in parts["measured"].values()]
     if everything:
         render("measured-geometry", parts, "oblique", everything)

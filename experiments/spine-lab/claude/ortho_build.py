@@ -28,22 +28,34 @@ def _draw(seed):
     return oc.sample(s["blocks"], s["grid"], s["fit"], np.random.default_rng(seed), **s["options"])
 
 
-def draw_spread(blocks, grid, fit, count, workers, thickness, seed=0, smooth=1.5):
+def draw_spread(blocks, grid, fit, count, workers, thickness, seed=0, smooth=1.5, lead=None):
     """Deviation of a reference slice centred on each node, from posterior draws.
 
     A draw perturbs every datum and every prior factor. The scanner measures an
     average across the slice, so each draw is averaged over the same width before
     its spread is taken. Only that quantity can be checked against a withheld
     plane. A few draws give a noisy variance. Average it over in-plane neighbours.
+
+    The slice lies across lattice axis 2 unless `lead` names another axis for a node.
     """
     _STATE.update(
         blocks=blocks, grid=grid, fit=fit, options={"inner": 200, "tol": 1e-5, "ridge": 1e-3}
     )
     with Pool(workers) as pool:
         sampled = pool.map(_draw, [seed + 1 + i for i in range(count)])
-    width = max(1, round(thickness / grid.spacing[2]))
-    slabs = [uniform_filter1d(d - fit.x, width, axis=2, mode="nearest") ** 2 for d in sampled]
-    return np.sqrt(gaussian_filter(np.mean(slabs, axis=0), (smooth, smooth, 0)))
+    out = None
+    for axis in (2, 0, 1):
+        here = None if lead is None else lead == axis
+        if axis != 2 and (here is None or not here.any()):
+            continue
+        width = max(1, round(thickness / grid.spacing[axis]))
+        slabs = [
+            uniform_filter1d(d - fit.x, width, axis=axis, mode="nearest") ** 2 for d in sampled
+        ]
+        blur = [0.0 if i == axis else smooth for i in range(3)]
+        found = np.sqrt(gaussian_filter(np.mean(slabs, axis=0), blur))
+        out = found if out is None else np.where(here, found, out)
+    return out
 
 
 def withheld(stacks, window, planes, steps, count, workers, seed=100):

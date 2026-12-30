@@ -115,9 +115,13 @@ def prepare(
     grid = oc.grid_on(sref, g_low, g_high, steps)
     blocks = [oc.observe(small[reference], grid, degree=0, thickness=thickness)]
     blocks += [oc.observe(s, grid, thickness=thickness) for k, s in small.items() if k != reference]
+    levels, parallel = {}, []
     for b in blocks[1:]:
         if sigma in ("bars", "bars+gain"):
             other = small[b.name]
+            if not ox.crosses(sref, other):
+                parallel.append(b)
+                continue
             pairs = ox.bars(sref, other, step=1.0)
             world = b.index @ other.affine[:3, :3].T + other.affine[:3, 3]
             if sigma == "bars":
@@ -128,9 +132,18 @@ def prepare(
                 b.gain = np.clip(b.basis @ b.coefficient, 0.2, 5).astype("f")
                 b.frozen = True
                 local = ox.disagreement(pairs, at_bars)(world) * b.gain
+            levels[b.name] = float(np.median(local))
             b.sigma = np.sqrt(b.sigma**2 + local**2).astype("f")
         elif sigma is not None:
             b.sigma = float(sigma)
+    # A stack parallel to the reference shares no bars with it. It borrows the
+    # typical bar error of its own exam, named before the slash, and keeps a
+    # fitted gain.
+    for b in parallel:
+        exam = b.name.split("/")[0]
+        same = [v for k, v in levels.items() if k.split("/")[0] == exam] or list(levels.values())
+        if same:
+            b.sigma = float(np.hypot(b.sigma, np.median(same)))
     return small, grid, blocks, (float(lo), unit)
 
 

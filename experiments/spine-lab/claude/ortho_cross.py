@@ -34,6 +34,12 @@ def _sample(stack, plane, points):
     return values, inside
 
 
+def crosses(a, b, least=0.5):
+    """Whether the planes of two stacks meet at a usable angle."""
+    na, nb = _frame(a)[0][:, 2], _frame(b)[0][:, 2]
+    return bool(np.linalg.norm(np.cross(na, nb)) >= least)
+
+
 def bars(a, b, step=1.0, samples=5):
     """Paired bar averages for every pair of finite planes.
 
@@ -194,19 +200,17 @@ def plane_motion(ref, other, reach=2.0, step=2.0):
     return shifts
 
 
-def disagreement(pairs, slope, pitch=4.0, smooth=1.5, floor=0.0):
-    """Local scale of the bar disagreement as a function of position.
+def scale_field(points, residual, pitch=4.0, smooth=1.5, floor=0.0, empty=None):
+    """Local scale of absolute residuals given at scattered points, as a function of position.
 
-    Bin the absolute difference on a coarse lattice, blur numerator and count
+    Bin the absolute residual on a coarse lattice, blur numerator and count
     with the same Gaussian and convert the mean absolute deviation to a normal
-    standard deviation. The result is the error of one stack as a predictor of
-    what the other would see, model error included. Cells that no bar reached
-    take the global value. `slope` may be one number or the gain at each bar.
+    standard deviation. Cells that no point reached take `empty`, by default
+    the mean over all points.
     """
     from scipy.ndimage import gaussian_filter
 
-    r = np.abs(pairs[:, 4] / slope - pairs[:, 3])
-    points = pairs[:, 5:8]
+    r = np.abs(residual)
     low = points.min(axis=0) - pitch
     cell = np.floor((points - low) / pitch).astype(int)
     shape = cell.max(axis=0) + 2
@@ -214,7 +218,7 @@ def disagreement(pairs, slope, pitch=4.0, smooth=1.5, floor=0.0):
     np.add.at(total, tuple(cell.T), r)
     np.add.at(count, tuple(cell.T), 1.0)
     total, count = gaussian_filter(total, smooth), gaussian_filter(count, smooth)
-    everywhere = float(r.mean())
+    everywhere = float(r.mean()) if empty is None else empty
     field = np.where(count > 0.05, total / np.maximum(count, 1e-9), everywhere)
 
     def scale(world):
@@ -223,6 +227,16 @@ def disagreement(pairs, slope, pitch=4.0, smooth=1.5, floor=0.0):
         return np.maximum(1.2533 * value, floor)
 
     return scale
+
+
+def disagreement(pairs, slope, pitch=4.0, smooth=1.5, floor=0.0):
+    """Local scale of the bar disagreement as a function of position.
+
+    The result is the error of one stack as a predictor of what the other
+    would see, model error included. `slope` may be one number or the gain at
+    each bar.
+    """
+    return scale_field(pairs[:, 5:8], pairs[:, 4] / slope - pairs[:, 3], pitch, smooth, floor)
 
 
 def three_cornered(ab, ac, bc):
