@@ -1,0 +1,420 @@
+{
+  "protocol": "Analytic single-object masks, 31x64x64, every fifth plane observed",
+  "metric": "Hidden voxel symmetric difference. Rejected gaps count as empty.",
+  "seeds": [
+    23100,
+    23101,
+    23102,
+    23103,
+    23104,
+    23105,
+    23106,
+    23107
+  ],
+  "environment": {
+    "architecture": "arm64",
+    "python": "3.12.16",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1"
+  },
+  "results": {
+    "oblique": {
+      "tendon": {
+        "control_errors": 1413,
+        "translation_errors": 424,
+        "translation_filled_gaps": 46,
+        "transport_errors": 342,
+        "false_additions": 148,
+        "false_omissions": 194,
+        "hidden_foreground": 2236,
+        "filled_control_errors": 1413,
+        "filled_transport_errors": 342,
+        "disputed_voxels": 397,
+        "disputed_errors": 148,
+        "better": 8,
+        "tied": 0,
+        "worse": 0,
+        "gaps": {
+          "filled": 48
+        }
+      },
+      "muscle": {
+        "control_errors": 2158,
+        "translation_errors": 3314,
+        "translation_filled_gaps": 43,
+        "transport_errors": 1264,
+        "false_additions": 367,
+        "false_omissions": 897,
+        "hidden_foreground": 24422,
+        "filled_control_errors": 2158,
+        "filled_transport_errors": 1264,
+        "disputed_voxels": 1720,
+        "disputed_errors": 600,
+        "better": 8,
+        "tied": 0,
+        "worse": 0,
+        "gaps": {
+          "filled": 48
+        }
+      },
+      "organ": {
+        "control_errors": 2277,
+        "translation_errors": 6728,
+        "translation_filled_gaps": 32,
+        "transport_errors": 1333,
+        "false_additions": 299,
+        "false_omissions": 1034,
+        "hidden_foreground": 25824,
+        "filled_control_errors": 2277,
+        "filled_transport_errors": 1333,
+        "disputed_voxels": 2311,
+        "disputed_errors": 665,
+        "better": 8,
+        "tied": 0,
+        "worse": 0,
+        "gaps": {
+          "filled": 48
+        }
+      },
+      "connective_sheet": {
+        "control_errors": 4945,
+        "translation_errors": 3588,
+        "translation_filled_gaps": 36,
+        "transport_errors": 1254,
+        "false_additions": 552,
+        "false_omissions": 702,
+        "hidden_foreground": 11762,
+        "filled_control_errors": 4945,
+        "filled_transport_errors": 1254,
+        "disputed_voxels": 2109,
+        "disputed_errors": 689,
+        "better": 8,
+        "tied": 0,
+        "worse": 0,
+        "gaps": {
+          "filled": 48
+        }
+      }
+    },
+    "aligned": {
+      "tendon": {
+        "control_errors": 40,
+        "translation_errors": 40,
+        "translation_filled_gaps": 48,
+        "transport_errors": 40,
+        "false_additions": 28,
+        "false_omissions": 12,
+        "hidden_foreground": 2472,
+        "filled_control_errors": 40,
+        "filled_transport_errors": 40,
+        "disputed_voxels": 120,
+        "disputed_errors": 38,
+        "better": 0,
+        "tied": 8,
+        "worse": 0,
+        "gaps": {
+          "filled": 48
+        }
+      },
+      "muscle": {
+        "control_errors": 1320,
+        "translation_errors": 2888,
+        "translation_filled_gaps": 44,
+        "transport_errors": 1166,
+        "false_additions": 274,
+        "false_omissions": 892,
+        "hidden_foreground": 24488,
+        "filled_control_errors": 1320,
+        "filled_transport_errors": 1166,
+        "disputed_voxels": 1696,
+        "disputed_errors": 586,
+        "better": 8,
+        "tied": 0,
+        "worse": 0,
+        "gaps": {
+          "filled": 48
+        }
+      },
+      "organ": {
+        "control_errors": 1766,
+        "translation_errors": 6766,
+        "translation_filled_gaps": 32,
+        "transport_errors": 1386,
+        "false_additions": 313,
+        "false_omissions": 1073,
+        "hidden_foreground": 25839,
+        "filled_control_errors": 1766,
+        "filled_transport_errors": 1386,
+        "disputed_voxels": 2163,
+        "disputed_errors": 746,
+        "better": 8,
+        "tied": 0,
+        "worse": 0,
+        "gaps": {
+          "filled": 48
+        }
+      },
+      "connective_sheet": {
+        "control_errors": 1450,
+        "translation_errors": 2310,
+        "translation_filled_gaps": 43,
+        "transport_errors": 1266,
+        "false_additions": 621,
+        "false_omissions": 645,
+        "hidden_foreground": 11827,
+        "filled_control_errors": 1450,
+        "filled_transport_errors": 1266,
+        "disputed_voxels": 2254,
+        "disputed_errors": 805,
+        "better": 8,
+        "tied": 0,
+        "worse": 0,
+        "gaps": {
+          "filled": 48
+        }
+      }
+    },
+    "alias": {
+      "tendon": {
+        "control_errors": 2636,
+        "translation_errors": 3105,
+        "translation_filled_gaps": 46,
+        "transport_errors": 3155,
+        "false_additions": 1558,
+        "false_omissions": 1597,
+        "hidden_foreground": 2229,
+        "filled_control_errors": 2636,
+        "filled_transport_errors": 3155,
+        "disputed_voxels": 397,
+        "disputed_errors": 201,
+        "better": 0,
+        "tied": 0,
+        "worse": 8,
+        "gaps": {
+          "filled": 48
+        }
+      },
+      "muscle": {
+        "control_errors": 12902,
+        "translation_errors": 13826,
+        "translation_filled_gaps": 43,
+        "transport_errors": 12866,
+        "false_additions": 6194,
+        "false_omissions": 6672,
+        "hidden_foreground": 24370,
+        "filled_control_errors": 12902,
+        "filled_transport_errors": 12866,
+        "disputed_voxels": 1720,
+        "disputed_errors": 856,
+        "better": 3,
+        "tied": 1,
+        "worse": 4,
+        "gaps": {
+          "filled": 48
+        }
+      },
+      "organ": {
+        "control_errors": 12647,
+        "translation_errors": 15038,
+        "translation_filled_gaps": 32,
+        "transport_errors": 12607,
+        "false_additions": 5905,
+        "false_omissions": 6702,
+        "hidden_foreground": 25886,
+        "filled_control_errors": 12647,
+        "filled_transport_errors": 12607,
+        "disputed_voxels": 2311,
+        "disputed_errors": 1116,
+        "better": 5,
+        "tied": 1,
+        "worse": 2,
+        "gaps": {
+          "filled": 48
+        }
+      },
+      "connective_sheet": {
+        "control_errors": 11825,
+        "translation_errors": 12068,
+        "translation_filled_gaps": 36,
+        "transport_errors": 12094,
+        "false_additions": 5970,
+        "false_omissions": 6124,
+        "hidden_foreground": 11766,
+        "filled_control_errors": 11825,
+        "filled_transport_errors": 12094,
+        "disputed_voxels": 2109,
+        "disputed_errors": 1037,
+        "better": 4,
+        "tied": 0,
+        "worse": 4,
+        "gaps": {
+          "filled": 48
+        }
+      }
+    },
+    "split": {
+      "tendon": {
+        "control_errors": 1573,
+        "translation_errors": 1005,
+        "translation_filled_gaps": 31,
+        "transport_errors": 961,
+        "false_additions": 96,
+        "false_omissions": 865,
+        "hidden_foreground": 2236,
+        "filled_control_errors": 1009,
+        "filled_transport_errors": 232,
+        "disputed_voxels": 273,
+        "disputed_errors": 100,
+        "better": 7,
+        "tied": 0,
+        "worse": 1,
+        "gaps": {
+          "filled": 32,
+          "split": 16
+        }
+      },
+      "muscle": {
+        "control_errors": 2383,
+        "translation_errors": 11638,
+        "translation_filled_gaps": 27,
+        "transport_errors": 9591,
+        "false_additions": 197,
+        "false_omissions": 9394,
+        "hidden_foreground": 24422,
+        "filled_control_errors": 1640,
+        "filled_transport_errors": 911,
+        "disputed_voxels": 1149,
+        "disputed_errors": 415,
+        "better": 0,
+        "tied": 0,
+        "worse": 8,
+        "gaps": {
+          "filled": 32,
+          "split": 16
+        }
+      },
+      "organ": {
+        "control_errors": 2429,
+        "translation_errors": 17091,
+        "translation_filled_gaps": 16,
+        "transport_errors": 11701,
+        "false_additions": 163,
+        "false_omissions": 11538,
+        "hidden_foreground": 25824,
+        "filled_control_errors": 1622,
+        "filled_transport_errors": 904,
+        "disputed_voxels": 1375,
+        "disputed_errors": 415,
+        "better": 0,
+        "tied": 0,
+        "worse": 8,
+        "gaps": {
+          "filled": 32,
+          "split": 16
+        }
+      },
+      "connective_sheet": {
+        "control_errors": 5103,
+        "translation_errors": 6082,
+        "translation_filled_gaps": 25,
+        "transport_errors": 4713,
+        "false_additions": 378,
+        "false_omissions": 4335,
+        "hidden_foreground": 11762,
+        "filled_control_errors": 3401,
+        "filled_transport_errors": 852,
+        "disputed_voxels": 1417,
+        "disputed_errors": 465,
+        "better": 5,
+        "tied": 0,
+        "worse": 3,
+        "gaps": {
+          "filled": 32,
+          "split": 16
+        }
+      }
+    },
+    "missing": {
+      "tendon": {
+        "control_errors": 1651,
+        "translation_errors": 1005,
+        "translation_filled_gaps": 31,
+        "transport_errors": 961,
+        "false_additions": 96,
+        "false_omissions": 865,
+        "hidden_foreground": 2236,
+        "filled_control_errors": 1008,
+        "filled_transport_errors": 232,
+        "disputed_voxels": 273,
+        "disputed_errors": 100,
+        "better": 8,
+        "tied": 0,
+        "worse": 0,
+        "gaps": {
+          "filled": 32,
+          "empty": 16
+        }
+      },
+      "muscle": {
+        "control_errors": 7534,
+        "translation_errors": 11638,
+        "translation_filled_gaps": 27,
+        "transport_errors": 9591,
+        "false_additions": 197,
+        "false_omissions": 9394,
+        "hidden_foreground": 24422,
+        "filled_control_errors": 1896,
+        "filled_transport_errors": 911,
+        "disputed_voxels": 1149,
+        "disputed_errors": 415,
+        "better": 0,
+        "tied": 0,
+        "worse": 8,
+        "gaps": {
+          "filled": 32,
+          "empty": 16
+        }
+      },
+      "organ": {
+        "control_errors": 8823,
+        "translation_errors": 17091,
+        "translation_filled_gaps": 16,
+        "transport_errors": 11701,
+        "false_additions": 163,
+        "false_omissions": 11538,
+        "hidden_foreground": 25824,
+        "filled_control_errors": 1880,
+        "filled_transport_errors": 904,
+        "disputed_voxels": 1375,
+        "disputed_errors": 415,
+        "better": 0,
+        "tied": 0,
+        "worse": 8,
+        "gaps": {
+          "filled": 32,
+          "empty": 16
+        }
+      },
+      "connective_sheet": {
+        "control_errors": 6667,
+        "translation_errors": 6082,
+        "translation_filled_gaps": 25,
+        "transport_errors": 4713,
+        "false_additions": 378,
+        "false_omissions": 4335,
+        "hidden_foreground": 11762,
+        "filled_control_errors": 3426,
+        "filled_transport_errors": 852,
+        "disputed_voxels": 1417,
+        "disputed_errors": 465,
+        "better": 7,
+        "tied": 0,
+        "worse": 1,
+        "gaps": {
+          "filled": 32,
+          "empty": 16
+        }
+      }
+    }
+  }
+}
