@@ -15,6 +15,7 @@ The [input](docs/guide/inputs.md) determines what is possible, from CT or MRI su
 
 - Connect [external agents](docs/guide/agents.md) through typed tools. Select [skills](docs/guide/skills.md) by modality, anatomy and task. Only deterministic checks can raise trust.
 - Test with [fresh subagents](docs/guide/standin.md) without inherited context to reduce API costs. Reserve [DeepSeek](docs/guide/deepseek.md) for approved public or synthetic tests.
+- On the owner's M1 Mac, keep only the repository and light work. Run heavy computation in the [remote project container](CLAUDE.md#where-to-compute).
 - Before editing, read [working rules](docs/guide/contributing.md). Keep private data and keys out of prompts and git.
 
 [Choose one task](docs/guide/index.md).

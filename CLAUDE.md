@@ -6,6 +6,10 @@ Read [AGENTS.md](AGENTS.md) and follow the [seven safeguards](docs/guide/contrib
 
 The owner has given standing permission to commit and push to `main` (2026-12-27, solo repository). Commit finished, tested pieces with a plain message. Before each commit inspect the staged diff. Exclude all patient data, run output, credentials and lab network information.
 
+## Where to compute
+
+The owner's computer is an M1 Mac with limited RAM. Use it as the repository: edit, review, run light checks and commit. Run heavy work in the project container on the lab node, which has more RAM and disk. That includes segmentation, reconstruction, model weights, batch experiments and long test suites. Heavy Blender renders of public data go to the separate Blender container. Keep large outputs there and copy back only what is needed. If the container is unreachable, say so and ask before running heavy work here. The data rules below still apply.
+
 ## Lab operations
 
 The lab is a Proxmox node called Uranio. Its addresses, access and history belong in the private Homelab repository. Before touching the node read that repository's `CLAUDE.md` and the node's page. Verify live state, plan changes and record them in its logbook.
