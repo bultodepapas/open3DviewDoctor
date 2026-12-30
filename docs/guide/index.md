@@ -22,6 +22,7 @@ Open the guide for the task. Follow its links only when you need more detail.
 | Inspect the partial spinal cord in Blender | [Cord 22](../../experiments/spine-lab/variational/README.md#cord-22) · [Synthetic tests](../../experiments/spine-lab/variational/support-results/cord.json) |
 | Explore illustrative nerve paths and synthetic soft tissue | [Neural 21](../../experiments/spine-lab/variational/README.md#neural-21) · [Offline synthetic viewer](../../experiments/spine-lab/variational/support-results/explorer.html) |
 | Fit a surface to blurred MR transitions and verify the Blender illustration | [Variational reconstruction](../../experiments/spine-lab/variational/README.md) |
+| Fuse sagittal, coronal and axial T2 stacks into one volume with a stated deviation and a Blender scene | [Claude Ortho](../../experiments/spine-lab/claude/README.md) |
 | Research how to refine spine reconstructions with Blender agents | [Techniques, evidence and proposed experiments (Spanish)](../research/20-columna-blender-agentes.md) |
 | Explore a reconstruction, cut a section or change layers | [Viewer and GOLD 02](./viewer.md) · [Audit (Spanish)](../research/16-spine-visualization.md) |
 | Export a scene, render or edit a copy | [Blender](./blender.md) · [Agent edits](./edits.md) |

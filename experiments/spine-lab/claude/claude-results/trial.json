@@ -1,0 +1,2692 @@
+{
+ "seeds": [
+  2101,
+  2102,
+  2103,
+  2104,
+  2105,
+  2106,
+  2107,
+  2108,
+  2109,
+  2110,
+  2111,
+  2112
+ ],
+ "units": "fraction of the simulated contrast range",
+ "environment": {
+  "machine": "x86_64",
+  "python": "3.12.16",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1"
+ },
+ "summary": {
+  "blobs": {
+   "withheld": {
+    "mean": {
+     "linear": 0.03279228042811155,
+     "reference, isotropic": 0.030379093096901972,
+     "reference, anisotropic": 0.029087890094767015,
+     "fused, thermal noise": 0.01960075778576235,
+     "fused, robust residuals": 0.018905071696887415,
+     "fused, bars": 0.016955065075308084,
+     "fused, bars, isotropic": 0.01422740868292749
+    },
+    "reduction_percent": {
+     "reference, anisotropic vs reference, isotropic": [
+      4.250301343810136,
+      1.6098120726860885,
+      7.207799494515455
+     ],
+     "fused, bars vs linear": [
+      48.29555964405219,
+      44.876564344756176,
+      51.54082992721611
+     ],
+     "fused, bars vs fused, thermal noise": [
+      13.497910332711992,
+      10.998059991499563,
+      15.60916675543905
+     ],
+     "fused, bars vs fused, robust residuals": [
+      10.314727459618068,
+      7.8728908469223935,
+      12.58538179500681
+     ],
+     "fused, bars vs fused, bars, isotropic": [
+      -19.17184255523432,
+      -23.380055017490772,
+      -15.090204462071208
+     ]
+    }
+   },
+   "lattice": {
+    "mean": {
+     "linear": 0.024017160119855347,
+     "reference, isotropic": 0.020000939774110646,
+     "reference, anisotropic": 0.023247161489635338,
+     "fused, thermal noise": 0.024133317330520303,
+     "fused, robust residuals": 0.023713310445737722,
+     "fused, bars": 0.021378407167144977,
+     "fused, bars, isotropic": 0.017386949060348558
+    },
+    "reduction_percent": {
+     "reference, anisotropic vs reference, isotropic": [
+      -16.230345934677647,
+      -17.93888928814252,
+      -14.655663140339364
+     ],
+     "fused, bars vs linear": [
+      10.986948246761585,
+      8.046247341613462,
+      13.833156354711033
+     ],
+     "fused, bars vs fused, thermal noise": [
+      11.415381174685491,
+      10.115098820451896,
+      12.659101522227266
+     ],
+     "fused, bars vs fused, robust residuals": [
+      9.84638262099936,
+      8.973144589484422,
+      10.699811168080295
+     ],
+     "fused, bars vs fused, bars, isotropic": [
+      -22.956633121443115,
+      -25.441374085188965,
+      -20.715377922193095
+     ]
+    }
+   }
+  },
+  "blobs, conflict": {
+   "withheld": {
+    "mean": {
+     "linear": 0.03279228042811155,
+     "reference, isotropic": 0.030379093096901972,
+     "reference, anisotropic": 0.029087890094767015,
+     "fused, thermal noise": 0.022250144587208826,
+     "fused, robust residuals": 0.020776954013854265,
+     "fused, bars": 0.01847418847804268,
+     "fused, bars, isotropic": 0.01592603186145425
+    },
+    "reduction_percent": {
+     "reference, anisotropic vs reference, isotropic": [
+      4.250301343810136,
+      1.6098120726860885,
+      7.207799494515455
+     ],
+     "fused, bars vs linear": [
+      43.66299556829395,
+      38.87578597559307,
+      48.46967323163502
+     ],
+     "fused, bars vs fused, thermal noise": [
+      16.97047897538998,
+      13.524380180336392,
+      19.818473033696634
+     ],
+     "fused, bars vs fused, robust residuals": [
+      11.083268193576778,
+      7.992485481053483,
+      13.870539261766783
+     ],
+     "fused, bars vs fused, bars, isotropic": [
+      -15.999946746029892,
+      -19.552492706470893,
+      -12.043382175542002
+     ]
+    }
+   },
+   "lattice": {
+    "mean": {
+     "linear": 0.024017160119855347,
+     "reference, isotropic": 0.020000939774110646,
+     "reference, anisotropic": 0.023247161489635338,
+     "fused, thermal noise": 0.025812652077491005,
+     "fused, robust residuals": 0.02533855261977531,
+     "fused, bars": 0.02151700053474,
+     "fused, bars, isotropic": 0.01772072545776016
+    },
+    "reduction_percent": {
+     "reference, anisotropic vs reference, isotropic": [
+      -16.230345934677647,
+      -17.93888928814252,
+      -14.655663140339364
+     ],
+     "fused, bars vs linear": [
+      10.409888482395669,
+      6.54861907104093,
+      14.370752145752483
+     ],
+     "fused, bars vs fused, thermal noise": [
+      16.641651271846158,
+      13.396146459688952,
+      19.685939189805858
+     ],
+     "fused, bars vs fused, robust residuals": [
+      15.081966765744959,
+      12.162693572049557,
+      18.29746743298871
+     ],
+     "fused, bars vs fused, bars, isotropic": [
+      -21.42279719884379,
+      -23.536243388966792,
+      -19.42653904926334
+     ]
+    }
+   }
+  },
+  "sheets": {
+   "withheld": {
+    "mean": {
+     "linear": 0.05487642933924993,
+     "reference, isotropic": 0.10192815959453583,
+     "reference, anisotropic": 0.0696676302080353,
+     "fused, thermal noise": 0.06776843468348186,
+     "fused, robust residuals": 0.06773646331081788,
+     "fused, bars": 0.05857989750802517,
+     "fused, bars, isotropic": 0.07808329537510872
+    },
+    "reduction_percent": {
+     "reference, anisotropic vs reference, isotropic": [
+      31.650261826399095,
+      29.95178986057234,
+      33.03389427595633
+     ],
+     "fused, bars vs linear": [
+      -6.748741150558724,
+      -16.423954024463598,
+      1.8562356788232088
+     ],
+     "fused, bars vs fused, thermal noise": [
+      13.558727183787733,
+      10.27594816568428,
+      16.737833649298363
+     ],
+     "fused, bars vs fused, robust residuals": [
+      13.517927206763925,
+      11.786672667312336,
+      15.603037968680683
+     ],
+     "fused, bars vs fused, bars, isotropic": [
+      24.977682836501824,
+      22.582738738124014,
+      26.98091116789525
+     ]
+    }
+   },
+   "lattice": {
+    "mean": {
+     "linear": 0.037495475804399346,
+     "reference, isotropic": 0.0758169376327253,
+     "reference, anisotropic": 0.04135952469941086,
+     "fused, thermal noise": 0.05892698856115668,
+     "fused, robust residuals": 0.06707063276714868,
+     "fused, bars": 0.041405131512506875,
+     "fused, bars, isotropic": 0.06998971148881859
+    },
+    "reduction_percent": {
+     "reference, anisotropic vs reference, isotropic": [
+      45.44817294023941,
+      42.57795682319926,
+      47.684800417555344
+     ],
+     "fused, bars vs linear": [
+      -10.427006523407844,
+      -18.30708180609622,
+      -3.554542482246312
+     ],
+     "fused, bars vs fused, thermal noise": [
+      29.734859147714555,
+      24.424938341997883,
+      34.52464148814803
+     ],
+     "fused, bars vs fused, robust residuals": [
+      38.26637709494343,
+      35.57156120917624,
+      40.91120477085906
+     ],
+     "fused, bars vs fused, bars, isotropic": [
+      40.841117027433846,
+      38.28327476085983,
+      42.795304548428945
+     ]
+    }
+   }
+  },
+  "sheets, conflict": {
+   "withheld": {
+    "mean": {
+     "linear": 0.05487642933924993,
+     "reference, isotropic": 0.10192815959453583,
+     "reference, anisotropic": 0.0696676302080353,
+     "fused, thermal noise": 0.07519522091994683,
+     "fused, robust residuals": 0.07347391700992982,
+     "fused, bars": 0.061100867576897144,
+     "fused, bars, isotropic": 0.08147055096924305
+    },
+    "reduction_percent": {
+     "reference, anisotropic vs reference, isotropic": [
+      31.650261826399095,
+      29.95178986057234,
+      33.03389427595633
+     ],
+     "fused, bars vs linear": [
+      -11.342644396863545,
+      -22.32084518149054,
+      -2.3493983531888882
+     ],
+     "fused, bars vs fused, thermal noise": [
+      18.74368233860846,
+      14.575775297808134,
+      23.018605139665677
+     ],
+     "fused, bars vs fused, robust residuals": [
+      16.840056902588284,
+      14.701549646131696,
+      19.730018134786608
+     ],
+     "fused, bars vs fused, bars, isotropic": [
+      25.002510907328855,
+      22.619240316433658,
+      27.06883438359987
+     ]
+    }
+   },
+   "lattice": {
+    "mean": {
+     "linear": 0.037495475804399346,
+     "reference, isotropic": 0.0758169376327253,
+     "reference, anisotropic": 0.04135952469941086,
+     "fused, thermal noise": 0.0665827899242512,
+     "fused, robust residuals": 0.07339177591533735,
+     "fused, bars": 0.041913251114648255,
+     "fused, bars, isotropic": 0.07139915350917332
+    },
+    "reduction_percent": {
+     "reference, anisotropic vs reference, isotropic": [
+      45.44817294023941,
+      42.57795682319926,
+      47.684800417555344
+     ],
+     "fused, bars vs linear": [
+      -11.782155621373857,
+      -20.839043790343307,
+      -4.242195391858938
+     ],
+     "fused, bars vs fused, thermal noise": [
+      37.05092387637794,
+      31.78462322866378,
+      42.02331939223796
+     ],
+     "fused, bars vs fused, robust residuals": [
+      42.891079290684864,
+      39.84255793873413,
+      45.915461637143466
+     ],
+     "fused, bars vs fused, bars, isotropic": [
+      41.29727166966586,
+      38.96287333607542,
+      43.12473744087719
+     ]
+    }
+   }
+  }
+ },
+ "rows": [
+  {
+   "condition": "blobs",
+   "seed": 2101,
+   "method": "linear",
+   "lattice": 0.021469568166562012,
+   "withheld": 0.026993734762072563
+  },
+  {
+   "condition": "blobs",
+   "seed": 2101,
+   "method": "reference, isotropic",
+   "lattice": 0.017799898276589222,
+   "withheld": 0.02386350929737091
+  },
+  {
+   "condition": "blobs",
+   "seed": 2101,
+   "method": "reference, anisotropic",
+   "lattice": 0.02140809121350104,
+   "withheld": 0.022977547720074654
+  },
+  {
+   "condition": "blobs",
+   "seed": 2101,
+   "method": "fused, thermal noise",
+   "lattice": 0.02060023808394188,
+   "withheld": 0.01387122180312872
+  },
+  {
+   "condition": "blobs",
+   "seed": 2101,
+   "method": "fused, robust residuals",
+   "lattice": 0.02070712797429441,
+   "withheld": 0.014143098145723343
+  },
+  {
+   "condition": "blobs",
+   "seed": 2101,
+   "method": "fused, bars",
+   "lattice": 0.0190219612012979,
+   "withheld": 0.013401880860328674
+  },
+  {
+   "condition": "blobs",
+   "seed": 2101,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.014527827543371988,
+   "withheld": 0.0106998635455966
+  },
+  {
+   "condition": "blobs",
+   "seed": 2102,
+   "method": "linear",
+   "lattice": 0.024381620311338392,
+   "withheld": 0.028266387060284615
+  },
+  {
+   "condition": "blobs",
+   "seed": 2102,
+   "method": "reference, isotropic",
+   "lattice": 0.020483517956070434,
+   "withheld": 0.023419197648763657
+  },
+  {
+   "condition": "blobs",
+   "seed": 2102,
+   "method": "reference, anisotropic",
+   "lattice": 0.02380474618766383,
+   "withheld": 0.023699145764112473
+  },
+  {
+   "condition": "blobs",
+   "seed": 2102,
+   "method": "fused, thermal noise",
+   "lattice": 0.02472037649330817,
+   "withheld": 0.018826035782694817
+  },
+  {
+   "condition": "blobs",
+   "seed": 2102,
+   "method": "fused, robust residuals",
+   "lattice": 0.024203468941953223,
+   "withheld": 0.017760811373591423
+  },
+  {
+   "condition": "blobs",
+   "seed": 2102,
+   "method": "fused, bars",
+   "lattice": 0.021925483326907604,
+   "withheld": 0.016671448945999146
+  },
+  {
+   "condition": "blobs",
+   "seed": 2102,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.017829173159713954,
+   "withheld": 0.013529482297599316
+  },
+  {
+   "condition": "blobs",
+   "seed": 2103,
+   "method": "linear",
+   "lattice": 0.02967280935356871,
+   "withheld": 0.04070925712585449
+  },
+  {
+   "condition": "blobs",
+   "seed": 2103,
+   "method": "reference, isotropic",
+   "lattice": 0.02510879969214715,
+   "withheld": 0.039309095591306686
+  },
+  {
+   "condition": "blobs",
+   "seed": 2103,
+   "method": "reference, anisotropic",
+   "lattice": 0.02835560260049143,
+   "withheld": 0.03649207577109337
+  },
+  {
+   "condition": "blobs",
+   "seed": 2103,
+   "method": "fused, thermal noise",
+   "lattice": 0.028839410012862894,
+   "withheld": 0.02348089963197708
+  },
+  {
+   "condition": "blobs",
+   "seed": 2103,
+   "method": "fused, robust residuals",
+   "lattice": 0.028555539115601585,
+   "withheld": 0.023388555273413658
+  },
+  {
+   "condition": "blobs",
+   "seed": 2103,
+   "method": "fused, bars",
+   "lattice": 0.025058555816589414,
+   "withheld": 0.01951763778924942
+  },
+  {
+   "condition": "blobs",
+   "seed": 2103,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.021293788556846282,
+   "withheld": 0.01800541579723358
+  },
+  {
+   "condition": "blobs",
+   "seed": 2104,
+   "method": "linear",
+   "lattice": 0.0229842415081599,
+   "withheld": 0.03415511175990105
+  },
+  {
+   "condition": "blobs",
+   "seed": 2104,
+   "method": "reference, isotropic",
+   "lattice": 0.01902091681157389,
+   "withheld": 0.03285348787903786
+  },
+  {
+   "condition": "blobs",
+   "seed": 2104,
+   "method": "reference, anisotropic",
+   "lattice": 0.02187330844814001,
+   "withheld": 0.0316011980175972
+  },
+  {
+   "condition": "blobs",
+   "seed": 2104,
+   "method": "fused, thermal noise",
+   "lattice": 0.025308912220280852,
+   "withheld": 0.021688230335712433
+  },
+  {
+   "condition": "blobs",
+   "seed": 2104,
+   "method": "fused, robust residuals",
+   "lattice": 0.023523575123262093,
+   "withheld": 0.019568808376789093
+  },
+  {
+   "condition": "blobs",
+   "seed": 2104,
+   "method": "fused, bars",
+   "lattice": 0.021481092935733234,
+   "withheld": 0.017735909670591354
+  },
+  {
+   "condition": "blobs",
+   "seed": 2104,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.017690643895081185,
+   "withheld": 0.014862733893096447
+  },
+  {
+   "condition": "blobs",
+   "seed": 2105,
+   "method": "linear",
+   "lattice": 0.026555199528721662,
+   "withheld": 0.04202579706907272
+  },
+  {
+   "condition": "blobs",
+   "seed": 2105,
+   "method": "reference, isotropic",
+   "lattice": 0.022300812527833953,
+   "withheld": 0.03760227560997009
+  },
+  {
+   "condition": "blobs",
+   "seed": 2105,
+   "method": "reference, anisotropic",
+   "lattice": 0.025144976424438286,
+   "withheld": 0.037484217435121536
+  },
+  {
+   "condition": "blobs",
+   "seed": 2105,
+   "method": "fused, thermal noise",
+   "lattice": 0.023330238043933506,
+   "withheld": 0.020048877224326134
+  },
+  {
+   "condition": "blobs",
+   "seed": 2105,
+   "method": "fused, robust residuals",
+   "lattice": 0.022945881582733012,
+   "withheld": 0.019593097269535065
+  },
+  {
+   "condition": "blobs",
+   "seed": 2105,
+   "method": "fused, bars",
+   "lattice": 0.02105704116527951,
+   "withheld": 0.017392180860042572
+  },
+  {
+   "condition": "blobs",
+   "seed": 2105,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.017290423751478608,
+   "withheld": 0.014209646731615067
+  },
+  {
+   "condition": "blobs",
+   "seed": 2106,
+   "method": "linear",
+   "lattice": 0.021980596379098015,
+   "withheld": 0.027798380702733994
+  },
+  {
+   "condition": "blobs",
+   "seed": 2106,
+   "method": "reference, isotropic",
+   "lattice": 0.018590999609125615,
+   "withheld": 0.024999501183629036
+  },
+  {
+   "condition": "blobs",
+   "seed": 2106,
+   "method": "reference, anisotropic",
+   "lattice": 0.022079666099507754,
+   "withheld": 0.024705994874238968
+  },
+  {
+   "condition": "blobs",
+   "seed": 2106,
+   "method": "fused, thermal noise",
+   "lattice": 0.024843593917215447,
+   "withheld": 0.019168628379702568
+  },
+  {
+   "condition": "blobs",
+   "seed": 2106,
+   "method": "fused, robust residuals",
+   "lattice": 0.024099948880419008,
+   "withheld": 0.018720826134085655
+  },
+  {
+   "condition": "blobs",
+   "seed": 2106,
+   "method": "fused, bars",
+   "lattice": 0.021529067736344637,
+   "withheld": 0.017554711550474167
+  },
+  {
+   "condition": "blobs",
+   "seed": 2106,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.01731970252156241,
+   "withheld": 0.014241068623960018
+  },
+  {
+   "condition": "blobs",
+   "seed": 2107,
+   "method": "linear",
+   "lattice": 0.025791357878133206,
+   "withheld": 0.03575922176241875
+  },
+  {
+   "condition": "blobs",
+   "seed": 2107,
+   "method": "reference, isotropic",
+   "lattice": 0.02142947843873051,
+   "withheld": 0.035987596958875656
+  },
+  {
+   "condition": "blobs",
+   "seed": 2107,
+   "method": "reference, anisotropic",
+   "lattice": 0.024441524632911493,
+   "withheld": 0.030321842059493065
+  },
+  {
+   "condition": "blobs",
+   "seed": 2107,
+   "method": "fused, thermal noise",
+   "lattice": 0.02501504320844325,
+   "withheld": 0.022325100377202034
+  },
+  {
+   "condition": "blobs",
+   "seed": 2107,
+   "method": "fused, robust residuals",
+   "lattice": 0.025224478629367202,
+   "withheld": 0.02202107198536396
+  },
+  {
+   "condition": "blobs",
+   "seed": 2107,
+   "method": "fused, bars",
+   "lattice": 0.022153456764994115,
+   "withheld": 0.018563760444521904
+  },
+  {
+   "condition": "blobs",
+   "seed": 2107,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.018498088773088915,
+   "withheld": 0.016972538083791733
+  },
+  {
+   "condition": "blobs",
+   "seed": 2108,
+   "method": "linear",
+   "lattice": 0.026733050325001256,
+   "withheld": 0.03792494535446167
+  },
+  {
+   "condition": "blobs",
+   "seed": 2108,
+   "method": "reference, isotropic",
+   "lattice": 0.02221475686609103,
+   "withheld": 0.036144256591796875
+  },
+  {
+   "condition": "blobs",
+   "seed": 2108,
+   "method": "reference, anisotropic",
+   "lattice": 0.025012384241968128,
+   "withheld": 0.03359019756317139
+  },
+  {
+   "condition": "blobs",
+   "seed": 2108,
+   "method": "fused, thermal noise",
+   "lattice": 0.02535750012527136,
+   "withheld": 0.020312530919909477
+  },
+  {
+   "condition": "blobs",
+   "seed": 2108,
+   "method": "fused, robust residuals",
+   "lattice": 0.025320355100663033,
+   "withheld": 0.020064229145646095
+  },
+  {
+   "condition": "blobs",
+   "seed": 2108,
+   "method": "fused, bars",
+   "lattice": 0.022708770242085462,
+   "withheld": 0.01727762259542942
+  },
+  {
+   "condition": "blobs",
+   "seed": 2108,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.019438989012946425,
+   "withheld": 0.015714341774582863
+  },
+  {
+   "condition": "blobs",
+   "seed": 2109,
+   "method": "linear",
+   "lattice": 0.022620504091457792,
+   "withheld": 0.029471978545188904
+  },
+  {
+   "condition": "blobs",
+   "seed": 2109,
+   "method": "reference, isotropic",
+   "lattice": 0.01855953147638568,
+   "withheld": 0.0274879802018404
+  },
+  {
+   "condition": "blobs",
+   "seed": 2109,
+   "method": "reference, anisotropic",
+   "lattice": 0.022146916248624415,
+   "withheld": 0.026722298935055733
+  },
+  {
+   "condition": "blobs",
+   "seed": 2109,
+   "method": "fused, thermal noise",
+   "lattice": 0.022802857580688063,
+   "withheld": 0.018207382410764694
+  },
+  {
+   "condition": "blobs",
+   "seed": 2109,
+   "method": "fused, robust residuals",
+   "lattice": 0.022646084748797705,
+   "withheld": 0.017071165144443512
+  },
+  {
+   "condition": "blobs",
+   "seed": 2109,
+   "method": "fused, bars",
+   "lattice": 0.020511088577029372,
+   "withheld": 0.016206927597522736
+  },
+  {
+   "condition": "blobs",
+   "seed": 2109,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.01633068201608702,
+   "withheld": 0.012595457024872303
+  },
+  {
+   "condition": "blobs",
+   "seed": 2110,
+   "method": "linear",
+   "lattice": 0.024715431792291277,
+   "withheld": 0.03431753069162369
+  },
+  {
+   "condition": "blobs",
+   "seed": 2110,
+   "method": "reference, isotropic",
+   "lattice": 0.020313491344466052,
+   "withheld": 0.03191480413079262
+  },
+  {
+   "condition": "blobs",
+   "seed": 2110,
+   "method": "reference, anisotropic",
+   "lattice": 0.023719621544266507,
+   "withheld": 0.03136720135807991
+  },
+  {
+   "condition": "blobs",
+   "seed": 2110,
+   "method": "fused, thermal noise",
+   "lattice": 0.02579039317720195,
+   "withheld": 0.023843001574277878
+  },
+  {
+   "condition": "blobs",
+   "seed": 2110,
+   "method": "fused, robust residuals",
+   "lattice": 0.024744979214618327,
+   "withheld": 0.022349778562784195
+  },
+  {
+   "condition": "blobs",
+   "seed": 2110,
+   "method": "fused, bars",
+   "lattice": 0.021989256322959082,
+   "withheld": 0.019447563216090202
+  },
+  {
+   "condition": "blobs",
+   "seed": 2110,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.01802838827838363,
+   "withheld": 0.016575638204813004
+  },
+  {
+   "condition": "blobs",
+   "seed": 2111,
+   "method": "linear",
+   "lattice": 0.02051057963595413,
+   "withheld": 0.028350021690130234
+  },
+  {
+   "condition": "blobs",
+   "seed": 2111,
+   "method": "reference, isotropic",
+   "lattice": 0.016735385535093333,
+   "withheld": 0.024149667471647263
+  },
+  {
+   "condition": "blobs",
+   "seed": 2111,
+   "method": "reference, anisotropic",
+   "lattice": 0.02010153300527331,
+   "withheld": 0.024811193346977234
+  },
+  {
+   "condition": "blobs",
+   "seed": 2111,
+   "method": "fused, thermal noise",
+   "lattice": 0.021666326580987792,
+   "withheld": 0.016698192805051804
+  },
+  {
+   "condition": "blobs",
+   "seed": 2111,
+   "method": "fused, robust residuals",
+   "lattice": 0.021377311372118502,
+   "withheld": 0.016084853559732437
+  },
+  {
+   "condition": "blobs",
+   "seed": 2111,
+   "method": "fused, bars",
+   "lattice": 0.019697681110183857,
+   "withheld": 0.015217610634863377
+  },
+  {
+   "condition": "blobs",
+   "seed": 2111,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.01540794708857375,
+   "withheld": 0.011960484087467194
+  },
+  {
+   "condition": "blobs",
+   "seed": 2112,
+   "method": "linear",
+   "lattice": 0.020790962467977767,
+   "withheld": 0.027734998613595963
+  },
+  {
+   "condition": "blobs",
+   "seed": 2112,
+   "method": "reference, isotropic",
+   "lattice": 0.01745368875522091,
+   "withheld": 0.026817744597792625
+  },
+  {
+   "condition": "blobs",
+   "seed": 2112,
+   "method": "reference, anisotropic",
+   "lattice": 0.020877567228837875,
+   "withheld": 0.025281768292188644
+  },
+  {
+   "condition": "blobs",
+   "seed": 2112,
+   "method": "fused, thermal noise",
+   "lattice": 0.021324918522108466,
+   "withheld": 0.01673899218440056
+  },
+  {
+   "condition": "blobs",
+   "seed": 2112,
+   "method": "fused, robust residuals",
+   "lattice": 0.021210974665024557,
+   "withheld": 0.016094565391540527
+  },
+  {
+   "condition": "blobs",
+   "seed": 2112,
+   "method": "fused, bars",
+   "lattice": 0.01940743080633548,
+   "withheld": 0.014473526738584042
+  },
+  {
+   "condition": "blobs",
+   "seed": 2112,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.014987734127048522,
+   "withheld": 0.011362234130501747
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2101,
+   "method": "linear",
+   "lattice": 0.021469568166562012,
+   "withheld": 0.026993734762072563
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2101,
+   "method": "reference, isotropic",
+   "lattice": 0.017799898276589222,
+   "withheld": 0.02386350929737091
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2101,
+   "method": "reference, anisotropic",
+   "lattice": 0.02140809121350104,
+   "withheld": 0.022977547720074654
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2101,
+   "method": "fused, thermal noise",
+   "lattice": 0.02274583288124275,
+   "withheld": 0.016966933384537697
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2101,
+   "method": "fused, robust residuals",
+   "lattice": 0.022163621359399085,
+   "withheld": 0.016825346276164055
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2101,
+   "method": "fused, bars",
+   "lattice": 0.020048145877765697,
+   "withheld": 0.015323622152209282
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2101,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.015739342122128443,
+   "withheld": 0.012745740823447704
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2102,
+   "method": "linear",
+   "lattice": 0.024381620311338392,
+   "withheld": 0.028266387060284615
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2102,
+   "method": "reference, isotropic",
+   "lattice": 0.020483517956070434,
+   "withheld": 0.023419197648763657
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2102,
+   "method": "reference, anisotropic",
+   "lattice": 0.02380474618766383,
+   "withheld": 0.023699145764112473
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2102,
+   "method": "fused, thermal noise",
+   "lattice": 0.024124880097096724,
+   "withheld": 0.01902621239423752
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2102,
+   "method": "fused, robust residuals",
+   "lattice": 0.023983693937434953,
+   "withheld": 0.0183886531740427
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2102,
+   "method": "fused, bars",
+   "lattice": 0.020947459301543066,
+   "withheld": 0.016245577484369278
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2102,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.017008531050944322,
+   "withheld": 0.013295496813952923
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2103,
+   "method": "linear",
+   "lattice": 0.02967280935356871,
+   "withheld": 0.04070925712585449
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2103,
+   "method": "reference, isotropic",
+   "lattice": 0.02510879969214715,
+   "withheld": 0.039309095591306686
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2103,
+   "method": "reference, anisotropic",
+   "lattice": 0.02835560260049143,
+   "withheld": 0.03649207577109337
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2103,
+   "method": "fused, thermal noise",
+   "lattice": 0.024572431273752596,
+   "withheld": 0.021284420043230057
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2103,
+   "method": "fused, robust residuals",
+   "lattice": 0.02495402511511431,
+   "withheld": 0.02007877081632614
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2103,
+   "method": "fused, bars",
+   "lattice": 0.022405521851795694,
+   "withheld": 0.01643718034029007
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2103,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.0186868852984868,
+   "withheld": 0.013393831439316273
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2104,
+   "method": "linear",
+   "lattice": 0.0229842415081599,
+   "withheld": 0.03415511175990105
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2104,
+   "method": "reference, isotropic",
+   "lattice": 0.01902091681157389,
+   "withheld": 0.03285348787903786
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2104,
+   "method": "reference, anisotropic",
+   "lattice": 0.02187330844814001,
+   "withheld": 0.0316011980175972
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2104,
+   "method": "fused, thermal noise",
+   "lattice": 0.029574389238284492,
+   "withheld": 0.027402056381106377
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2104,
+   "method": "fused, robust residuals",
+   "lattice": 0.028830285571880044,
+   "withheld": 0.024719063192605972
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2104,
+   "method": "fused, bars",
+   "lattice": 0.02224129934059471,
+   "withheld": 0.020933568477630615
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2104,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.018815160972920852,
+   "withheld": 0.018610570579767227
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2105,
+   "method": "linear",
+   "lattice": 0.026555199528721662,
+   "withheld": 0.04202579706907272
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2105,
+   "method": "reference, isotropic",
+   "lattice": 0.022300812527833953,
+   "withheld": 0.03760227560997009
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2105,
+   "method": "reference, anisotropic",
+   "lattice": 0.025144976424438286,
+   "withheld": 0.037484217435121536
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2105,
+   "method": "fused, thermal noise",
+   "lattice": 0.029081339943446895,
+   "withheld": 0.027866147458553314
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2105,
+   "method": "fused, robust residuals",
+   "lattice": 0.026526089426810496,
+   "withheld": 0.02420145459473133
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2105,
+   "method": "fused, bars",
+   "lattice": 0.02301306399772624,
+   "withheld": 0.022607499733567238
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2105,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.01947311611921877,
+   "withheld": 0.019370833411812782
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2106,
+   "method": "linear",
+   "lattice": 0.021980596379098015,
+   "withheld": 0.027798380702733994
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2106,
+   "method": "reference, isotropic",
+   "lattice": 0.018590999609125615,
+   "withheld": 0.024999501183629036
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2106,
+   "method": "reference, anisotropic",
+   "lattice": 0.022079666099507754,
+   "withheld": 0.024705994874238968
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2106,
+   "method": "fused, thermal noise",
+   "lattice": 0.02599090840674088,
+   "withheld": 0.020896242931485176
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2106,
+   "method": "fused, robust residuals",
+   "lattice": 0.024224812005363357,
+   "withheld": 0.018505457788705826
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2106,
+   "method": "fused, bars",
+   "lattice": 0.02182594277210216,
+   "withheld": 0.018050340935587883
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2106,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.01764450987814063,
+   "withheld": 0.014976267702877522
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2107,
+   "method": "linear",
+   "lattice": 0.025791357878133206,
+   "withheld": 0.03575922176241875
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2107,
+   "method": "reference, isotropic",
+   "lattice": 0.02142947843873051,
+   "withheld": 0.035987596958875656
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2107,
+   "method": "reference, anisotropic",
+   "lattice": 0.024441524632911493,
+   "withheld": 0.030321842059493065
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2107,
+   "method": "fused, thermal noise",
+   "lattice": 0.03115906867289388,
+   "withheld": 0.028664031997323036
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2107,
+   "method": "fused, robust residuals",
+   "lattice": 0.03170726122273807,
+   "withheld": 0.027852049097418785
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2107,
+   "method": "fused, bars",
+   "lattice": 0.0235569898943055,
+   "withheld": 0.02311541512608528
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2107,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.02019901081053359,
+   "withheld": 0.02256437949836254
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2108,
+   "method": "linear",
+   "lattice": 0.026733050325001256,
+   "withheld": 0.03792494535446167
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2108,
+   "method": "reference, isotropic",
+   "lattice": 0.02221475686609103,
+   "withheld": 0.036144256591796875
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2108,
+   "method": "reference, anisotropic",
+   "lattice": 0.025012384241968128,
+   "withheld": 0.03359019756317139
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2108,
+   "method": "fused, thermal noise",
+   "lattice": 0.02471420261045489,
+   "withheld": 0.018916113302111626
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2108,
+   "method": "fused, robust residuals",
+   "lattice": 0.02631507339534762,
+   "withheld": 0.018556823953986168
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2108,
+   "method": "fused, bars",
+   "lattice": 0.0225686099836323,
+   "withheld": 0.017968682572245598
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2108,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.01940322110786257,
+   "withheld": 0.016480188816785812
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2109,
+   "method": "linear",
+   "lattice": 0.022620504091457792,
+   "withheld": 0.029471978545188904
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2109,
+   "method": "reference, isotropic",
+   "lattice": 0.01855953147638568,
+   "withheld": 0.0274879802018404
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2109,
+   "method": "reference, anisotropic",
+   "lattice": 0.022146916248624415,
+   "withheld": 0.026722298935055733
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2109,
+   "method": "fused, thermal noise",
+   "lattice": 0.024613241198547412,
+   "withheld": 0.020509855821728706
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2109,
+   "method": "fused, robust residuals",
+   "lattice": 0.024463364579581794,
+   "withheld": 0.019624385982751846
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2109,
+   "method": "fused, bars",
+   "lattice": 0.020845740635877522,
+   "withheld": 0.01765581965446472
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2109,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.016807880099733608,
+   "withheld": 0.014637666754424572
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2110,
+   "method": "linear",
+   "lattice": 0.024715431792291277,
+   "withheld": 0.03431753069162369
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2110,
+   "method": "reference, isotropic",
+   "lattice": 0.020313491344466052,
+   "withheld": 0.03191480413079262
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2110,
+   "method": "reference, anisotropic",
+   "lattice": 0.023719621544266507,
+   "withheld": 0.03136720135807991
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2110,
+   "method": "fused, thermal noise",
+   "lattice": 0.02615028454040728,
+   "withheld": 0.02475907653570175
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2110,
+   "method": "fused, robust residuals",
+   "lattice": 0.02468699581533629,
+   "withheld": 0.022561313584446907
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2110,
+   "method": "fused, bars",
+   "lattice": 0.021085074102103054,
+   "withheld": 0.018736157566308975
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2110,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.017273569681563742,
+   "withheld": 0.0159307811409235
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2111,
+   "method": "linear",
+   "lattice": 0.02051057963595413,
+   "withheld": 0.028350021690130234
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2111,
+   "method": "reference, isotropic",
+   "lattice": 0.016735385535093333,
+   "withheld": 0.024149667471647263
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2111,
+   "method": "reference, anisotropic",
+   "lattice": 0.02010153300527331,
+   "withheld": 0.024811193346977234
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2111,
+   "method": "fused, thermal noise",
+   "lattice": 0.021545003060901156,
+   "withheld": 0.01620381325483322
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2111,
+   "method": "fused, robust residuals",
+   "lattice": 0.021409202511196084,
+   "withheld": 0.015697145834565163
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2111,
+   "method": "fused, bars",
+   "lattice": 0.01930980086387462,
+   "withheld": 0.014589935541152954
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2111,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.015180447774150275,
+   "withheld": 0.012002631090581417
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2112,
+   "method": "linear",
+   "lattice": 0.020790962467977767,
+   "withheld": 0.027734998613595963
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2112,
+   "method": "reference, isotropic",
+   "lattice": 0.01745368875522091,
+   "withheld": 0.026817744597792625
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2112,
+   "method": "reference, anisotropic",
+   "lattice": 0.020877567228837875,
+   "withheld": 0.025281768292188644
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2112,
+   "method": "fused, thermal noise",
+   "lattice": 0.025480243006123032,
+   "withheld": 0.024506831541657448
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2112,
+   "method": "fused, robust residuals",
+   "lattice": 0.024798206497101592,
+   "withheld": 0.022312983870506287
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2112,
+   "method": "fused, bars",
+   "lattice": 0.02035635779555946,
+   "withheld": 0.02002646215260029
+  },
+  {
+   "condition": "blobs, conflict",
+   "seed": 2112,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.01641703057743829,
+   "withheld": 0.017103994265198708
+  },
+  {
+   "condition": "sheets",
+   "seed": 2101,
+   "method": "linear",
+   "lattice": 0.03543743020974959,
+   "withheld": 0.047572676092386246
+  },
+  {
+   "condition": "sheets",
+   "seed": 2101,
+   "method": "reference, isotropic",
+   "lattice": 0.10110770142881136,
+   "withheld": 0.11698537319898605
+  },
+  {
+   "condition": "sheets",
+   "seed": 2101,
+   "method": "reference, anisotropic",
+   "lattice": 0.04982970680598011,
+   "withheld": 0.07570642232894897
+  },
+  {
+   "condition": "sheets",
+   "seed": 2101,
+   "method": "fused, thermal noise",
+   "lattice": 0.06414136749157974,
+   "withheld": 0.07297184318304062
+  },
+  {
+   "condition": "sheets",
+   "seed": 2101,
+   "method": "fused, robust residuals",
+   "lattice": 0.0810282227118562,
+   "withheld": 0.07900777459144592
+  },
+  {
+   "condition": "sheets",
+   "seed": 2101,
+   "method": "fused, bars",
+   "lattice": 0.051166577743267466,
+   "withheld": 0.0692497119307518
+  },
+  {
+   "condition": "sheets",
+   "seed": 2101,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.09272493969236216,
+   "withheld": 0.09406726062297821
+  },
+  {
+   "condition": "sheets",
+   "seed": 2102,
+   "method": "linear",
+   "lattice": 0.0448167227095821,
+   "withheld": 0.07017084211111069
+  },
+  {
+   "condition": "sheets",
+   "seed": 2102,
+   "method": "reference, isotropic",
+   "lattice": 0.09796343240833218,
+   "withheld": 0.12345775961875916
+  },
+  {
+   "condition": "sheets",
+   "seed": 2102,
+   "method": "reference, anisotropic",
+   "lattice": 0.05073343631889099,
+   "withheld": 0.08540812879800797
+  },
+  {
+   "condition": "sheets",
+   "seed": 2102,
+   "method": "fused, thermal noise",
+   "lattice": 0.08477465326167664,
+   "withheld": 0.09412723034620285
+  },
+  {
+   "condition": "sheets",
+   "seed": 2102,
+   "method": "fused, robust residuals",
+   "lattice": 0.08978960925517519,
+   "withheld": 0.0899018719792366
+  },
+  {
+   "condition": "sheets",
+   "seed": 2102,
+   "method": "fused, bars",
+   "lattice": 0.05252927840812991,
+   "withheld": 0.0779033824801445
+  },
+  {
+   "condition": "sheets",
+   "seed": 2102,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.09424500751294992,
+   "withheld": 0.10460938513278961
+  },
+  {
+   "condition": "sheets",
+   "seed": 2103,
+   "method": "linear",
+   "lattice": 0.037361722271317316,
+   "withheld": 0.04976813867688179
+  },
+  {
+   "condition": "sheets",
+   "seed": 2103,
+   "method": "reference, isotropic",
+   "lattice": 0.06649550919939379,
+   "withheld": 0.09521299600601196
+  },
+  {
+   "condition": "sheets",
+   "seed": 2103,
+   "method": "reference, anisotropic",
+   "lattice": 0.038775795549697074,
+   "withheld": 0.06593895703554153
+  },
+  {
+   "condition": "sheets",
+   "seed": 2103,
+   "method": "fused, thermal noise",
+   "lattice": 0.0701419183084567,
+   "withheld": 0.07570265233516693
+  },
+  {
+   "condition": "sheets",
+   "seed": 2103,
+   "method": "fused, robust residuals",
+   "lattice": 0.07479700955529106,
+   "withheld": 0.07343785464763641
+  },
+  {
+   "condition": "sheets",
+   "seed": 2103,
+   "method": "fused, bars",
+   "lattice": 0.03868642306674537,
+   "withheld": 0.05679768696427345
+  },
+  {
+   "condition": "sheets",
+   "seed": 2103,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.06301207887278991,
+   "withheld": 0.07534340023994446
+  },
+  {
+   "condition": "sheets",
+   "seed": 2104,
+   "method": "linear",
+   "lattice": 0.03613437312986232,
+   "withheld": 0.053436096757650375
+  },
+  {
+   "condition": "sheets",
+   "seed": 2104,
+   "method": "reference, isotropic",
+   "lattice": 0.07360877108603744,
+   "withheld": 0.10465153306722641
+  },
+  {
+   "condition": "sheets",
+   "seed": 2104,
+   "method": "reference, anisotropic",
+   "lattice": 0.03932582462987821,
+   "withheld": 0.07131881266832352
+  },
+  {
+   "condition": "sheets",
+   "seed": 2104,
+   "method": "fused, thermal noise",
+   "lattice": 0.05777203737813705,
+   "withheld": 0.06781767308712006
+  },
+  {
+   "condition": "sheets",
+   "seed": 2104,
+   "method": "fused, robust residuals",
+   "lattice": 0.06509315056453831,
+   "withheld": 0.06661106646060944
+  },
+  {
+   "condition": "sheets",
+   "seed": 2104,
+   "method": "fused, bars",
+   "lattice": 0.04034500655667899,
+   "withheld": 0.05844816938042641
+  },
+  {
+   "condition": "sheets",
+   "seed": 2104,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.06838895400991257,
+   "withheld": 0.07805076986551285
+  },
+  {
+   "condition": "sheets",
+   "seed": 2105,
+   "method": "linear",
+   "lattice": 0.036564498832344285,
+   "withheld": 0.06291116029024124
+  },
+  {
+   "condition": "sheets",
+   "seed": 2105,
+   "method": "reference, isotropic",
+   "lattice": 0.06427286456936293,
+   "withheld": 0.0915825366973877
+  },
+  {
+   "condition": "sheets",
+   "seed": 2105,
+   "method": "reference, anisotropic",
+   "lattice": 0.03761297015329444,
+   "withheld": 0.06723325699567795
+  },
+  {
+   "condition": "sheets",
+   "seed": 2105,
+   "method": "fused, thermal noise",
+   "lattice": 0.04313623290139658,
+   "withheld": 0.055030450224876404
+  },
+  {
+   "condition": "sheets",
+   "seed": 2105,
+   "method": "fused, robust residuals",
+   "lattice": 0.05327196223663062,
+   "withheld": 0.056310560554265976
+  },
+  {
+   "condition": "sheets",
+   "seed": 2105,
+   "method": "fused, bars",
+   "lattice": 0.03606994074086602,
+   "withheld": 0.05119394510984421
+  },
+  {
+   "condition": "sheets",
+   "seed": 2105,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.056618940486656374,
+   "withheld": 0.061230264604091644
+  },
+  {
+   "condition": "sheets",
+   "seed": 2106,
+   "method": "linear",
+   "lattice": 0.04086080056006688,
+   "withheld": 0.057873934507369995
+  },
+  {
+   "condition": "sheets",
+   "seed": 2106,
+   "method": "reference, isotropic",
+   "lattice": 0.09533556516594115,
+   "withheld": 0.11917507648468018
+  },
+  {
+   "condition": "sheets",
+   "seed": 2106,
+   "method": "reference, anisotropic",
+   "lattice": 0.04913862476397377,
+   "withheld": 0.08056942373514175
+  },
+  {
+   "condition": "sheets",
+   "seed": 2106,
+   "method": "fused, thermal noise",
+   "lattice": 0.0824512059239445,
+   "withheld": 0.09181834757328033
+  },
+  {
+   "condition": "sheets",
+   "seed": 2106,
+   "method": "fused, robust residuals",
+   "lattice": 0.08705572101963839,
+   "withheld": 0.088410884141922
+  },
+  {
+   "condition": "sheets",
+   "seed": 2106,
+   "method": "fused, bars",
+   "lattice": 0.05092279951347517,
+   "withheld": 0.07445943355560303
+  },
+  {
+   "condition": "sheets",
+   "seed": 2106,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.0900389900920483,
+   "withheld": 0.10015635937452316
+  },
+  {
+   "condition": "sheets",
+   "seed": 2107,
+   "method": "linear",
+   "lattice": 0.040966744293254344,
+   "withheld": 0.06409259140491486
+  },
+  {
+   "condition": "sheets",
+   "seed": 2107,
+   "method": "reference, isotropic",
+   "lattice": 0.09157964657841987,
+   "withheld": 0.12238087505102158
+  },
+  {
+   "condition": "sheets",
+   "seed": 2107,
+   "method": "reference, anisotropic",
+   "lattice": 0.04692093682235906,
+   "withheld": 0.08165901154279709
+  },
+  {
+   "condition": "sheets",
+   "seed": 2107,
+   "method": "fused, thermal noise",
+   "lattice": 0.05511698334256814,
+   "withheld": 0.06436457484960556
+  },
+  {
+   "condition": "sheets",
+   "seed": 2107,
+   "method": "fused, robust residuals",
+   "lattice": 0.06645411667729223,
+   "withheld": 0.06779398769140244
+  },
+  {
+   "condition": "sheets",
+   "seed": 2107,
+   "method": "fused, bars",
+   "lattice": 0.04408673918779425,
+   "withheld": 0.05924489349126816
+  },
+  {
+   "condition": "sheets",
+   "seed": 2107,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.07921138596209815,
+   "withheld": 0.08511801064014435
+  },
+  {
+   "condition": "sheets",
+   "seed": 2108,
+   "method": "linear",
+   "lattice": 0.04244855410209754,
+   "withheld": 0.0527365580201149
+  },
+  {
+   "condition": "sheets",
+   "seed": 2108,
+   "method": "reference, isotropic",
+   "lattice": 0.07201114601717933,
+   "withheld": 0.10006989538669586
+  },
+  {
+   "condition": "sheets",
+   "seed": 2108,
+   "method": "reference, anisotropic",
+   "lattice": 0.04293142570852974,
+   "withheld": 0.06725884974002838
+  },
+  {
+   "condition": "sheets",
+   "seed": 2108,
+   "method": "fused, thermal noise",
+   "lattice": 0.051779951197199386,
+   "withheld": 0.05649814382195473
+  },
+  {
+   "condition": "sheets",
+   "seed": 2108,
+   "method": "fused, robust residuals",
+   "lattice": 0.059430608634332464,
+   "withheld": 0.05692332610487938
+  },
+  {
+   "condition": "sheets",
+   "seed": 2108,
+   "method": "fused, bars",
+   "lattice": 0.0404284503574938,
+   "withheld": 0.0498354472219944
+  },
+  {
+   "condition": "sheets",
+   "seed": 2108,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.06514932185737131,
+   "withheld": 0.0693325325846672
+  },
+  {
+   "condition": "sheets",
+   "seed": 2109,
+   "method": "linear",
+   "lattice": 0.03535681454705345,
+   "withheld": 0.050965480506420135
+  },
+  {
+   "condition": "sheets",
+   "seed": 2109,
+   "method": "reference, isotropic",
+   "lattice": 0.06544126975337179,
+   "withheld": 0.08438669890165329
+  },
+  {
+   "condition": "sheets",
+   "seed": 2109,
+   "method": "reference, anisotropic",
+   "lattice": 0.03722637053128215,
+   "withheld": 0.058706942945718765
+  },
+  {
+   "condition": "sheets",
+   "seed": 2109,
+   "method": "fused, thermal noise",
+   "lattice": 0.05177092597630262,
+   "withheld": 0.058613214641809464
+  },
+  {
+   "condition": "sheets",
+   "seed": 2109,
+   "method": "fused, robust residuals",
+   "lattice": 0.058562609671510724,
+   "withheld": 0.058086954057216644
+  },
+  {
+   "condition": "sheets",
+   "seed": 2109,
+   "method": "fused, bars",
+   "lattice": 0.03797015835525611,
+   "withheld": 0.05235687643289566
+  },
+  {
+   "condition": "sheets",
+   "seed": 2109,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.06115104757957365,
+   "withheld": 0.06540237367153168
+  },
+  {
+   "condition": "sheets",
+   "seed": 2110,
+   "method": "linear",
+   "lattice": 0.03180925823384411,
+   "withheld": 0.049495846033096313
+  },
+  {
+   "condition": "sheets",
+   "seed": 2110,
+   "method": "reference, isotropic",
+   "lattice": 0.04536925292554626,
+   "withheld": 0.0707349106669426
+  },
+  {
+   "condition": "sheets",
+   "seed": 2110,
+   "method": "reference, anisotropic",
+   "lattice": 0.030624830455116953,
+   "withheld": 0.05391504243016243
+  },
+  {
+   "condition": "sheets",
+   "seed": 2110,
+   "method": "fused, thermal noise",
+   "lattice": 0.04604756371163445,
+   "withheld": 0.05677378177642822
+  },
+  {
+   "condition": "sheets",
+   "seed": 2110,
+   "method": "fused, robust residuals",
+   "lattice": 0.053807873905447,
+   "withheld": 0.055657487362623215
+  },
+  {
+   "condition": "sheets",
+   "seed": 2110,
+   "method": "fused, bars",
+   "lattice": 0.030753807236233874,
+   "withheld": 0.04715684428811073
+  },
+  {
+   "condition": "sheets",
+   "seed": 2110,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.04406771155656581,
+   "withheld": 0.05672994256019592
+  },
+  {
+   "condition": "sheets",
+   "seed": 2111,
+   "method": "linear",
+   "lattice": 0.03800740328666112,
+   "withheld": 0.05967903882265091
+  },
+  {
+   "condition": "sheets",
+   "seed": 2111,
+   "method": "reference, isotropic",
+   "lattice": 0.08479547849565759,
+   "withheld": 0.11413723975419998
+  },
+  {
+   "condition": "sheets",
+   "seed": 2111,
+   "method": "reference, anisotropic",
+   "lattice": 0.042611416650306086,
+   "withheld": 0.07524100691080093
+  },
+  {
+   "condition": "sheets",
+   "seed": 2111,
+   "method": "fused, thermal noise",
+   "lattice": 0.060880987579598526,
+   "withheld": 0.07123316079378128
+  },
+  {
+   "condition": "sheets",
+   "seed": 2111,
+   "method": "fused, robust residuals",
+   "lattice": 0.0707742471300284,
+   "withheld": 0.07164143025875092
+  },
+  {
+   "condition": "sheets",
+   "seed": 2111,
+   "method": "fused, bars",
+   "lattice": 0.04367050383517528,
+   "withheld": 0.06356515735387802
+  },
+  {
+   "condition": "sheets",
+   "seed": 2111,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.07868048067557924,
+   "withheld": 0.09036707878112793
+  },
+  {
+   "condition": "sheets",
+   "seed": 2112,
+   "method": "linear",
+   "lattice": 0.030181387476959084,
+   "withheld": 0.0398147888481617
+  },
+  {
+   "condition": "sheets",
+   "seed": 2112,
+   "method": "reference, isotropic",
+   "lattice": 0.051822613964649905,
+   "withheld": 0.08036302030086517
+  },
+  {
+   "condition": "sheets",
+   "seed": 2112,
+   "method": "reference, anisotropic",
+   "lattice": 0.03058295800362171,
+   "withheld": 0.05305570736527443
+  },
+  {
+   "condition": "sheets",
+   "seed": 2112,
+   "method": "fused, thermal noise",
+   "lattice": 0.03911003566138597,
+   "withheld": 0.04827014356851578
+  },
+  {
+   "condition": "sheets",
+   "seed": 2112,
+   "method": "fused, robust residuals",
+   "lattice": 0.044782461844043595,
+   "withheld": 0.04905436187982559
+  },
+  {
+   "condition": "sheets",
+   "seed": 2112,
+   "method": "fused, bars",
+   "lattice": 0.030231893148966158,
+   "withheld": 0.042747221887111664
+  },
+  {
+   "condition": "sheets",
+   "seed": 2112,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.04658767956791569,
+   "withheld": 0.05659216642379761
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2101,
+   "method": "linear",
+   "lattice": 0.03543743020974959,
+   "withheld": 0.047572676092386246
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2101,
+   "method": "reference, isotropic",
+   "lattice": 0.10110770142881136,
+   "withheld": 0.11698537319898605
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2101,
+   "method": "reference, anisotropic",
+   "lattice": 0.04982970680598011,
+   "withheld": 0.07570642232894897
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2101,
+   "method": "fused, thermal noise",
+   "lattice": 0.07684366413206467,
+   "withheld": 0.0827159732580185
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2101,
+   "method": "fused, robust residuals",
+   "lattice": 0.09222634442354745,
+   "withheld": 0.08743376284837723
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2101,
+   "method": "fused, bars",
+   "lattice": 0.05393213257540554,
+   "withheld": 0.07495307922363281
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2101,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.09696153095352861,
+   "withheld": 0.10035377740859985
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2102,
+   "method": "linear",
+   "lattice": 0.0448167227095821,
+   "withheld": 0.07017084211111069
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2102,
+   "method": "reference, isotropic",
+   "lattice": 0.09796343240833218,
+   "withheld": 0.12345775961875916
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2102,
+   "method": "reference, anisotropic",
+   "lattice": 0.05073343631889099,
+   "withheld": 0.08540812879800797
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2102,
+   "method": "fused, thermal noise",
+   "lattice": 0.06895716964519263,
+   "withheld": 0.07681616395711899
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2102,
+   "method": "fused, robust residuals",
+   "lattice": 0.08075750762808037,
+   "withheld": 0.07943517714738846
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2102,
+   "method": "fused, bars",
+   "lattice": 0.04870377063835871,
+   "withheld": 0.0679696798324585
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2102,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.08848494639325727,
+   "withheld": 0.09432221204042435
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2103,
+   "method": "linear",
+   "lattice": 0.037361722271317316,
+   "withheld": 0.04976813867688179
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2103,
+   "method": "reference, isotropic",
+   "lattice": 0.06649550919939379,
+   "withheld": 0.09521299600601196
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2103,
+   "method": "reference, anisotropic",
+   "lattice": 0.038775795549697074,
+   "withheld": 0.06593895703554153
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2103,
+   "method": "fused, thermal noise",
+   "lattice": 0.04512523461607886,
+   "withheld": 0.05346303805708885
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2103,
+   "method": "fused, robust residuals",
+   "lattice": 0.053127312762097804,
+   "withheld": 0.054660260677337646
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2103,
+   "method": "fused, bars",
+   "lattice": 0.03566803686901948,
+   "withheld": 0.04657470062375069
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2103,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.05802907122198848,
+   "withheld": 0.0637156218290329
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2104,
+   "method": "linear",
+   "lattice": 0.03613437312986232,
+   "withheld": 0.053436096757650375
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2104,
+   "method": "reference, isotropic",
+   "lattice": 0.07360877108603744,
+   "withheld": 0.10465153306722641
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2104,
+   "method": "reference, anisotropic",
+   "lattice": 0.03932582462987821,
+   "withheld": 0.07131881266832352
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2104,
+   "method": "fused, thermal noise",
+   "lattice": 0.07357925843722207,
+   "withheld": 0.08198502659797668
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2104,
+   "method": "fused, robust residuals",
+   "lattice": 0.07861126858601036,
+   "withheld": 0.07732513546943665
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2104,
+   "method": "fused, bars",
+   "lattice": 0.041939808178654586,
+   "withheld": 0.06433248519897461
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2104,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.07173833770421638,
+   "withheld": 0.08530575037002563
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2105,
+   "method": "linear",
+   "lattice": 0.036564498832344285,
+   "withheld": 0.06291116029024124
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2105,
+   "method": "reference, isotropic",
+   "lattice": 0.06427286456936293,
+   "withheld": 0.0915825366973877
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2105,
+   "method": "reference, anisotropic",
+   "lattice": 0.03761297015329444,
+   "withheld": 0.06723325699567795
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2105,
+   "method": "fused, thermal noise",
+   "lattice": 0.07415122184640005,
+   "withheld": 0.08478862792253494
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2105,
+   "method": "fused, robust residuals",
+   "lattice": 0.0754693891214063,
+   "withheld": 0.07596921920776367
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2105,
+   "method": "fused, bars",
+   "lattice": 0.03955187388929361,
+   "withheld": 0.0628279522061348
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2105,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.0634385637225807,
+   "withheld": 0.07564475387334824
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2106,
+   "method": "linear",
+   "lattice": 0.04086080056006688,
+   "withheld": 0.057873934507369995
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2106,
+   "method": "reference, isotropic",
+   "lattice": 0.09533556516594115,
+   "withheld": 0.11917507648468018
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2106,
+   "method": "reference, anisotropic",
+   "lattice": 0.04913862476397377,
+   "withheld": 0.08056942373514175
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2106,
+   "method": "fused, thermal noise",
+   "lattice": 0.08285825033102084,
+   "withheld": 0.09317963570356369
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2106,
+   "method": "fused, robust residuals",
+   "lattice": 0.08420633990713712,
+   "withheld": 0.08684027940034866
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2106,
+   "method": "fused, bars",
+   "lattice": 0.05120668122304724,
+   "withheld": 0.07440075278282166
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2106,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.08972290628639999,
+   "withheld": 0.09909193962812424
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2107,
+   "method": "linear",
+   "lattice": 0.040966744293254344,
+   "withheld": 0.06409259140491486
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2107,
+   "method": "reference, isotropic",
+   "lattice": 0.09157964657841987,
+   "withheld": 0.12238087505102158
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2107,
+   "method": "reference, anisotropic",
+   "lattice": 0.04692093682235906,
+   "withheld": 0.08165901154279709
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2107,
+   "method": "fused, thermal noise",
+   "lattice": 0.07701446981617929,
+   "withheld": 0.08444073051214218
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2107,
+   "method": "fused, robust residuals",
+   "lattice": 0.08748419819806288,
+   "withheld": 0.08564887195825577
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2107,
+   "method": "fused, bars",
+   "lattice": 0.04697788148515032,
+   "withheld": 0.0704476609826088
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2107,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.08580983644044478,
+   "withheld": 0.09954212605953217
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2108,
+   "method": "linear",
+   "lattice": 0.04244855410209754,
+   "withheld": 0.0527365580201149
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2108,
+   "method": "reference, isotropic",
+   "lattice": 0.07201114601717933,
+   "withheld": 0.10006989538669586
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2108,
+   "method": "reference, anisotropic",
+   "lattice": 0.04293142570852974,
+   "withheld": 0.06725884974002838
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2108,
+   "method": "fused, thermal noise",
+   "lattice": 0.05113607673815789,
+   "withheld": 0.05377167463302612
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2108,
+   "method": "fused, robust residuals",
+   "lattice": 0.060773316655574575,
+   "withheld": 0.05588296800851822
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2108,
+   "method": "fused, bars",
+   "lattice": 0.040602954605541426,
+   "withheld": 0.050470102578401566
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2108,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.06479637956273936,
+   "withheld": 0.06967165321111679
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2109,
+   "method": "linear",
+   "lattice": 0.03535681454705345,
+   "withheld": 0.050965480506420135
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2109,
+   "method": "reference, isotropic",
+   "lattice": 0.06544126975337179,
+   "withheld": 0.08438669890165329
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2109,
+   "method": "reference, anisotropic",
+   "lattice": 0.03722637053128215,
+   "withheld": 0.058706942945718765
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2109,
+   "method": "fused, thermal noise",
+   "lattice": 0.06679480564197988,
+   "withheld": 0.07233447581529617
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2109,
+   "method": "fused, robust residuals",
+   "lattice": 0.07194457461582467,
+   "withheld": 0.0699329674243927
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2109,
+   "method": "fused, bars",
+   "lattice": 0.039113783139147866,
+   "withheld": 0.05785474553704262
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2109,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.06359303444763369,
+   "withheld": 0.07174992561340332
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2110,
+   "method": "linear",
+   "lattice": 0.03180925823384411,
+   "withheld": 0.049495846033096313
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2110,
+   "method": "reference, isotropic",
+   "lattice": 0.04536925292554626,
+   "withheld": 0.0707349106669426
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2110,
+   "method": "reference, anisotropic",
+   "lattice": 0.030624830455116953,
+   "withheld": 0.05391504243016243
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2110,
+   "method": "fused, thermal noise",
+   "lattice": 0.04417603869390902,
+   "withheld": 0.05409737676382065
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2110,
+   "method": "fused, robust residuals",
+   "lattice": 0.05297743061243033,
+   "withheld": 0.0546007864177227
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2110,
+   "method": "fused, bars",
+   "lattice": 0.02974879255659512,
+   "withheld": 0.0447319932281971
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2110,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.04352770010079577,
+   "withheld": 0.05598330497741699
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2111,
+   "method": "linear",
+   "lattice": 0.03800740328666112,
+   "withheld": 0.05967903882265091
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2111,
+   "method": "reference, isotropic",
+   "lattice": 0.08479547849565759,
+   "withheld": 0.11413723975419998
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2111,
+   "method": "reference, anisotropic",
+   "lattice": 0.042611416650306086,
+   "withheld": 0.07524100691080093
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2111,
+   "method": "fused, thermal noise",
+   "lattice": 0.06763647425521406,
+   "withheld": 0.08180714398622513
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2111,
+   "method": "fused, robust residuals",
+   "lattice": 0.0732929327674027,
+   "withheld": 0.07734514772891998
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2111,
+   "method": "fused, bars",
+   "lattice": 0.04372082082382904,
+   "withheld": 0.06507271528244019
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2111,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.07955761486130994,
+   "withheld": 0.09332074224948883
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2112,
+   "method": "linear",
+   "lattice": 0.030181387476959084,
+   "withheld": 0.0398147888481617
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2112,
+   "method": "reference, isotropic",
+   "lattice": 0.051822613964649905,
+   "withheld": 0.08036302030086517
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2112,
+   "method": "reference, anisotropic",
+   "lattice": 0.03058295800362171,
+   "withheld": 0.05305570736527443
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2112,
+   "method": "fused, thermal noise",
+   "lattice": 0.0707208149375951,
+   "withheld": 0.08294278383255005
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2112,
+   "method": "fused, robust residuals",
+   "lattice": 0.06983069570647356,
+   "withheld": 0.0766124278306961
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2112,
+   "method": "fused, bars",
+   "lattice": 0.03179247739173603,
+   "withheld": 0.053574543446302414
+  },
+  {
+   "condition": "sheets, conflict",
+   "seed": 2112,
+   "method": "fused, bars, isotropic",
+   "lattice": 0.051129920415185055,
+   "withheld": 0.06894480437040329
+  }
+ ],
+ "clinical_validation": false
+}
