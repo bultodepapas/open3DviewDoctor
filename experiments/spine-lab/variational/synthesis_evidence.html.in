@@ -1,0 +1,75 @@
+<section id="validation">
+<header><h2>How well did the model generalize?</h2><a href="#heading">Back to slices</a></header>
+<p>These simulations have known intensities and boundaries. The four objects available in the viewer show the new shape tests at one fixed seed. The statistics include all seeds.</p>
+<div class="filters">
+<label>Test set<select id="suite"><option value="challenge">Unfamiliar shapes</option><option value="replay">Familiar shapes</option></select></label>
+<label>Baseline<select id="baseline"></select></label>
+<label>Measure<select id="score"></select></label>
+</div>
+<div class="resultgrid">
+<div>
+<h3 id="headline" role="status"></h3>
+<p id="bounds"></p>
+<div id="conditions"></div>
+<p class="note">Positive values mean less error with Synthesis 20. Each bar compares the same simulated inputs. The zero line stays fixed within each chart.</p>
+</div>
+<div>
+<h3>All measures</h3>
+<div class="scroll"><table>
+<thead><tr><th>Measure</th><th>Baseline</th><th>New</th><th>Change</th></tr></thead>
+<tbody id="compare"></tbody></table></div>
+<p id="defn" class="note"></p>
+</div>
+</div>
+<details><summary>Methods and limits</summary>
+<p>Three seeds were used to fit coefficients and four more to choose a recipe. We then froze it. Each test set uses twelve new seeds and gives equal weight to its conditions. The familiar shapes include a thin shell, notches and a split object. The unfamiliar shapes include a faint ring and a textured solid, each with and without a second oblique scan.</p>
+<p>The 95% intervals resample paired seeds 20,000 times. They capture variation across simulations with these shapes. The adjusted p-value uses 4,096 joint sign flips across 42 comparisons in each suite, assuming independent seeds and symmetric differences under the null. No method created a 0.5 crossing in the 24 blank or noise-only controls.</p>
+<p>The contour distances are sampled on synthetic grid edges. They cannot establish anatomical accuracy. Rendering uses a fixed display window. Differences at full precision can be invisible in the viewer.</p>
+</details>
+<nav><a href="recipe.json">Recipe</a><a href="scores.csv">Individual errors</a><a href="validation.json">Paired results</a><a href="controls.csv">Controls</a></nav>
+</section>
+<script>
+(function(){
+const suites=/*REPORT*/,cases=/*CASES*/,names=/*NAMES*/;
+const el=id=>document.getElementById(id);
+const metrics={
+ surface:["3D boundary","Symmetric mean distance between estimated and true 0.5 crossings, in simulated millimeters."],
+ tail:["Boundary tail","The larger of the two directional 95th-percentile distances at 0.5, in simulated millimeters."],
+ edge:["Edge intensity","Mean absolute error on inserted voxels where the true gradient magnitude is at least 0.12."],
+ inserted:["Inserted planes","Mean absolute error at the two inferred planes per gap."],
+ hidden:["Withheld slice","Mean absolute difference from the clean slab average after removing the central slice before fitting."],
+ low:["Boundary at 0.4","Mean distance after lowering the synthetic intensity threshold to 0.4."],
+ high:["Boundary at 0.6","Mean distance after raising the synthetic intensity threshold to 0.6. If the entire contour disappears, the penalty is the grid diagonal."]
+};
+for(const [k,n] of Object.entries(names))if(k!=="synthesis")el("baseline").add(new Option(n,k));
+for(const [k,[n]] of Object.entries(metrics))el("score").add(new Option(n,k));
+el("baseline").value="adaptive";
+const pc=x=>(x>0?"+":"")+x.toFixed(2)+"%";
+function render(){
+ const s=suites[el("suite").value],key=el("score").value,b=el("baseline").value;
+ const item=s.metrics[key],st=item.against[b];
+ el("headline").textContent=Math.abs(st.reduction_pct).toFixed(2)+"% "+(st.reduction_pct<0?"higher":"lower")+" error across "+(s.seeds.length*s.cases.length)+" simulations";
+ el("bounds").textContent="95% interval for reduction · "+st.ci95_pct.map(pc).join(" to ")+" · adjusted p = "+st.p_max.toFixed(5);
+ el("defn").textContent=metrics[key][1];
+ const changes=item.means.synthesis.map((v,j)=>100*(1-v/item.means[b][j]));
+ const max=Math.max(1,...changes.map(Math.abs));
+ el("conditions").replaceChildren();
+ changes.forEach((v,i)=>{
+  const r=document.createElement("div"),t=document.createElement("span"),track=document.createElement("span"),bar=document.createElement("i"),f=document.createElement("span");
+  r.className="change "+(v<0?"loss":"gain");t.textContent=cases[s.cases[i]];track.className="track";
+  bar.style.width=48*Math.abs(v)/max+"%";bar.style[v<0?"right":"left"]="50%";
+  track.append(bar);f.textContent=pc(v);r.append(t,track,f);el("conditions").append(r);
+ });
+ el("compare").replaceChildren();
+ for(const [k,[label]] of Object.entries(metrics)){
+  const row=document.createElement("tr"),r=s.metrics[k].against[b],button=document.createElement("button");
+  if(k===key)row.className="selected";
+  button.textContent=label;button.onclick=()=>{el("score").value=k;render();el("score").focus({preventScroll:true})};
+  row.insertCell().append(button);row.insertCell().textContent=r.before.toFixed(5);row.insertCell().textContent=r.after.toFixed(5);
+  const delta=row.insertCell();delta.textContent=pc(r.reduction_pct);delta.className=r.reduction_pct<0?"loss":"gain";el("compare").append(row);
+ }
+}
+for(const k of ["baseline","score","suite"])el(k).onchange=render;
+render();
+})();
+</script>

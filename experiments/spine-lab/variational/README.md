@@ -4,7 +4,7 @@
 
 This separate lab model starts with the staged TotalSpineSeg prediction. It uses the label identities and connectivity as priors. It rebuilds the geometry from that grid without importing a previous Blender surface. It cannot recover a missing label, fix the level scheme or resolve tissue identity. The output is an illustrative Tier D copy. No change is made to the label volume, application presets, source run or GOLD.
 
-For the ten experimental 3D intensity models, [compare their errors](ten-results/comparison.html), [inspect synthetic slices](ten-results/explorer.html) or [read the equations and follow-up](#ten-experimental-intensity-models-19). The latest combined surface model is [version 18](#combining-evidence-when-the-geometric-proposal-is-absent-17-and-18) with its own [offline comparison](fusion-results/estadisticas.html). The [version 16 image solver](fusion_volume.py) supplies the common grayscale estimate. These numbers identify Variational lab passes, independent of the application’s Spine Lab preset numbering.
+Start with [Synthesis 20](#synthesis-20), its [reusable recipe](synthesis-results/recipe.json) and the [interactive validation](synthesis-results/comparison.html). This run pairs a new grayscale reconstruction with the unchanged [version 18 surface](#combining-evidence-when-the-geometric-proposal-is-absent-17-and-18). For the preceding ten intensity models, [compare errors](ten-results/comparison.html), [inspect synthetic slices](ten-results/explorer.html) or [read the equations](#ten-experimental-intensity-models-19). The [version 16 image solver](fusion_volume.py) supplies their common starting estimate. These numbers identify Variational lab passes, independent of the application’s Spine Lab preset numbering.
 
 ## What drives a vertex
 
@@ -958,3 +958,94 @@ For the local-only replay, set TEN to a fresh sibling of the verified `fusion-16
 Open `compare.html` or `blend.html`. Select a row to show a method in B, choose a plane, then switch the last panel to the absolute difference enlarged eightfold. The first panel can show either acquired neighbor across a gap. Download B for the full floating-point NIfTI. The display clips to a fixed window, stores 16 bits and draws 8-bit grayscale.
 
 The local table withholds every third interior plane before contrast scaling. It compares predictions with noisy measurements in units of the retained contrast range. Here the edge mask uses the top tenth of smoothed in-plane gradients in each withheld image. The crop and registration were derived earlier from full inputs. This retrospective check cannot validate missing anatomy or support new mesh edits.
+
+## Synthesis 20
+
+[Inspect known shapes and compare errors](synthesis-results/comparison.html) · [Recipe](synthesis-results/recipe.json) · [Solver](synthesis.py) · [Model API](synthesis_model.py) · [All confirmation scores](synthesis-results/scores.csv)
+
+This is the current combined recipe for the Variational lab. It estimates grayscale between registered sections. It preserves the sealed version 18 geometry and its original GOLD 03 comparison. A lower intensity error cannot grant a surface edit. The Blender file contains the original version 18 image cards. The new volume is a separate NIfTI on the registered reference grid with two inferred planes per gap. Neither file is clinically validated.
+
+### What survived earlier experiments
+
+- Keep the physical slab integration, alignment checks and robust intersecting rays from Fusion 16. Parallel neighbors establish a fallback where there is no usable crossing view.
+- Keep the adaptive version 19 blend of empirical Bayes shrinkage and directional diffusion as anchor a. A fixed average sacrificed grayscale accuracy. Tensor diffusion alone remained competitive for boundaries. Retain both component estimates to learn when the anchor needs correction.
+- Use local contrast, curvature, sampling coverage and the acquisition residual to predict a bounded correction. Avoid forcing brightness correspondence across a gap. The transport and flow methods reversed their rankings under changed geometry. The earlier transform and variation experiments did not consistently lead on both grayscale and position.
+- Keep the local cubic contrast proposal as one input. It can sharpen a transition and overshoot a textured edge. Test it separately as a challenger. All coefficients come from simulated acquisitions. No agent, clinical label or review image is needed during estimation.
+
+### One fixed estimator
+
+[The cubic proposal](synthesis_variant.py) estimates a range from neighboring values of the smoothed anchor. If t is position within this range, the reaction is proportional to (2t − 1)t(1 − t) times the range. Three steps combine this with residuals from the acquisition loss D defined in version 19. A fixed gate from the tensor estimate attenuates changes in low-contrast regions.
+
+For a Gaussian neighborhood with mean m and variance v, take the following four quantities at widths 0.56 and 1.06 times the median voxel pitch. Gradients use spacing in units of that pitch. σ comes from the retained planes.
+
+```text
+a − m
+E[(a − m)³] / (v + (σ + 0.04)²)
+tr(Hm)
+(∇m)ᵀ Hm (∇m) / (‖∇m‖² + (σ + 0.035)²)
+```
+
+Here Hm is the finite-difference Hessian. The last term estimates curvature of the intensity profile along its gradient. The trace includes tangential changes as well. Add offsets from the anchor to the cubic proposal, mixture, tensor and Fusion estimate, plus ∇D(a)/L. This gives 13 features. Include four interactions per feature with two gradient gates, a through-plane slope fraction and inverse local exposure mass. There are 65 coefficients and no intercept. The estimator does not receive absolute image coordinates or an object identifier.
+
+[Fit](synthesis_fit.py) used seeds 13001–13003, fourteen conditions, full and central-plane-masked inputs, and 3,500 draws without replacement per field, giving 294,000 correlated examples. The supervised target is the simulated signal minus the anchor. The design matrix is Φ. Let uᵢ = 1 + 2 min(‖∇truthᵢ‖ / 0.3, 1). Six iteratively reweighted solves at each decreasing ridge coefficient use the preceding solution as initialization. This uses a [smooth robust loss](https://arxiv.org/abs/1701.03077) with residual scale 0.026.
+
+```text
+r = Φβ − target
+Wᵢᵢ = uᵢ / √(1 + (rᵢ/0.026)²)
+(ΦᵀWΦ + nλI) β_new = ΦᵀW target
+```
+
+[Selection](synthesis_select.py) evaluated three ridge coefficients, three gains and three projection steps on seeds 13101–13104. Let R be the vector of five mean error ratios against Adaptive 19 and M the largest ratio over individual condition means across those measures. Minimize mean(log R) + 0.5 max(log R) + 0.10 log M, requiring every mean ratio to beat one. The [record](synthesis-results/development.json) includes all 27 settings and three controls. Early feature and regularization experiments used the first two development seeds. The selected values were λ = 10⁻⁸, gain 1.3 and step 0.8. These are engineering choices. The independent tests below used the frozen recipe.
+
+For each voxel, constrain the correction d to an interval K that keeps a + d in [−0.08, 1.08] and |d| ≤ min(0.08, 0.32 × local standard deviation). Use a Gaussian width of 0.78 median pitches for this standard deviation. The final correction takes one projected descent step on the [Bregman divergence](https://users.cecs.anu.edu.au/~xzhang/teaching/bregman.pdf) of the acquisition loss from its value at the anchor.
+
+```text
+B(d) = D(a+d) − D(a) − ∇D(a)ᵀd
+d₀ = project_K(1.3 Φβ)
+d₁ = project_K(d₀ − (0.8/L) [∇D(a+d₀) − ∇D(a)])
+d = d₁ min(1, 0.4σ / RMS(A₀d₁))
+x = a + d
+```
+
+When the denominator vanishes retain d₁. For fixed accepted rays D is convex with L-Lipschitz gradient. Since d₀ is feasible, projection gives ∇B(d₀)ᵀ(d₁−d₀) ≤ −(L/0.8)‖d₁−d₀‖². The quadratic upper bound therefore implies B(d₁) ≤ B(d₀). Scaling toward zero preserves this inequality by convexity. This limits changes that project back onto sampled rays. The RMS bound is global across the retained primary slabs. It provides no pointwise accuracy bound and cannot constrain every change in the null space.
+
+### Confirmation and failures
+
+[Confirmation](synthesis_trial.py) used 168 simulations of familiar shape families with fresh seeds 13501–13512, plus 48 simulations from a [separate generator](synthesis_challenge.py) with seeds 13801–13812. Each new object has a paired parallel-only and oblique acquisition with identical primary measurements. The tilted faint ring and textured solid use 20-point Gauss–Legendre integration. None of the seven tested models produced a 0.5 crossing on any of the [24 empty controls](synthesis-results/controls.csv).
+
+| Reduction in mean error against Adaptive 19 | Familiar shapes, 95% interval | Unfamiliar shapes, 95% interval |
+| --- | ---: | ---: |
+| Inserted grayscale | 10.68% [10.23, 11.08] | 1.58% [1.44, 1.71] |
+| Edge grayscale | 17.02% [16.60, 17.46] | 6.02% [5.16, 6.79] |
+| Withheld slice | 14.16% [13.49, 14.89] | 2.27% [2.11, 2.44] |
+| Boundary at 0.5 | 10.83% [10.52, 11.15] | 11.86% [11.48, 12.28] |
+| Boundary tail | 9.29% [8.81, 9.78] | 10.00% [9.03, 10.93] |
+
+**Limits of the win.** On the textured object with an oblique view, inserted error increased 0.13%, edge intensity error increased 1.60% and the 0.4 boundary error increased 4.30% relative to Adaptive 19. On the new shapes as a group, the standalone cubic proposal had lower inserted and mean 0.5 boundary errors than Synthesis 20. All comparisons remain available. Blurred boundaries, missing support and orientation errors remain unresolved sources of uncertainty.
+
+The [paired summaries](synthesis-results/validation.json) use the version 19 metrics and environment, 20,000 whole-seed bootstrap draws, and exact joint sign flips for six baselines × seven measures in each suite. The two extra measures test 0.4 and 0.6 crossings. A missing crossing set incurs a grid-diagonal penalty, which can dominate the faint-object results. The intervals are pointwise and describe seed variability with fixed shape families. Neither these numbers nor the local withheld predictions measure mesh accuracy.
+
+### Reproduce and inspect version 20
+
+Use the variables from versions 15–19. Run in the lab environment at repository root. For a synthetic refit, choose a fresh destination. Code and table checks bind the selected coefficients to their inputs.
+
+```sh
+P=.venv/bin/python
+E=experiments/spine-lab/variational
+export TRASLUZ_THREADS=1 VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 VTK_SMP_MAX_THREADS=1
+"$P" "$E/synthesis_select.py" out/synthesis-repeat
+"$P" "$E/synthesis_model.py" out/synthesis-repeat
+"$P" "$E/synthesis_trial.py" out/synthesis-repeat
+"$P" -m pytest -W error -o addopts= -q "$E"/test_synthesis*.py
+```
+
+The lab recipe is specific to this solver. Use `synthesis_model.reconstruct(reference, others, hidden=())` for registered Slab inputs with primary intensities normalized using retained planes only. It returns the estimated intensity volume, native slab predictions, linear baseline, affine and coverage on the same axes as Fusion 16. The optional folder parameter accepts a checked refit. Running `synthesis_view.py` with no arguments rebuilds the archived synthetic viewer and checks its displayed estimates against the archived scores.
+
+The local replay requires the verified 15 parent, 16 volume, 18 surface, GOLD 03 and complete 19 follow-up. Choose a fresh SYNTH directory beside FINAL18. All output stays in ignored lab storage.
+
+```sh
+"$P" "$E/synthesis_local.py" "$MANIFEST" "$VOLUMES" "$BASE" "$CROSS" "$FINAL18" "$GOLD" "$TEN" "$SYNTH"
+"$P" "$E/synthesis_view.py" "$SYNTH"
+```
+
+Open `review.html` to compare Adaptive 19 in A with Synthesis 20 in B. Choose **Difference ×8** for subtle changes, or inspect the perpendicular reslices and acquired neighbors. The withheld table repeats the original 19 baseline predictions before scoring the new estimate. The earlier crop and registration make this retrospective. The local package contains the full-precision volumes, copied recipe and byte-verified Blender scene and GLB. The surface review and GOLD links open the original sibling pages. Keep the complete lab offline.
